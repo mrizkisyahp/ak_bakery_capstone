@@ -28,5 +28,5 @@ htmlcov/
 *.log
 
 # Model files
-models/*
-!models/.gitkeep
+# models/*
+# !models/.gitkeep

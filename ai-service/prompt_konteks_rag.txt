@@ -1089,6 +1089,11 @@ PROGRESS PENGERJAAN RAG:
    - ai-service/docs/
      - ai-service/docs/intent-router-contract.md
 
+   - ai-service/models
+     - ai-service/models/intent_classifier.joblib
+     - ai-service/models/preprocessing_config.json
+     - ai-service/models/tfidf_vectorizer.joblib
+
    - ai-service/scripts/
      - ai-service/scripts/check_connections.py
      - ai-service/scripts/check_qdrant_collection.py
