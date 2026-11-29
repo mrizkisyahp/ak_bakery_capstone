@@ -1044,6 +1044,10 @@ PROGRESS PENGERJAAN RAG:
        - ai-service/app/api/v1/
          - ai-service/app/api/v1/router.py
 
+     - ai-service/app/classifier/
+       - ai-service/app/classifier/__init__.py
+       - ai-service/app/classifier/intent_classifier.py
+         
      - ai-service/app/core/
        - ai-service/app/core/config.py
        - ai-service/app/core/logging.py
@@ -1061,6 +1065,10 @@ PROGRESS PENGERJAAN RAG:
        - ai-service/app/intent/keywords.py
        - ai-service/app/intent/schemas.py
        - ai-service/app/intent/router.py
+
+     - ai-service/app/preprocessing
+       - ai-service/app/preprocessing/__init__.py
+       - ai-service/app/preprocessing/text_preprocessor.py
      
      - ai-service/app/rag/
        - ai-service/app/rag/embeddings/
