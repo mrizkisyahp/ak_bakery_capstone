@@ -1112,7 +1112,9 @@ PROGRESS PENGERJAAN RAG:
    
    - ai-service/.gitignore
    
-   - ai-service/prompt_konteks_ai.txt
+   - ai-service/prompt_konteks_rag.txt
+   
+   - ai-service/prompt_konteks_klasifikasi_intent.txt
    
    - ai-service/README.md
    
