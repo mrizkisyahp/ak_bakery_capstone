@@ -1,4 +1,4 @@
-from qdrant_client.models import PointStruct
+from qdrant_client.models import PointStruct, PointIdsList
 
 from app.integrations.qdrant.client import get_qdrant_connection
 from app.rag.embeddings.embedding_service import EmbeddingService
@@ -37,5 +37,17 @@ class FAQService:
     self.client.upsert(
       collection_name=self.collection_name,
       points=[point],
+      wait=True
+    )
+  
+  def delete_faq(self, faq_id: int) -> None:
+    if faq_id <= 0:
+      raise ValueError("FAQ ID must be greater than zero")
+
+    self.client.delete(
+      collection_name=self.collection_name,
+      points_selector=PointIdsList(
+        points=[faq_id]
+      ),
       wait=True
     )

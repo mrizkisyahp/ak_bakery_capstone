@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.endpoints import chat
+from app.api.endpoints import chat, faq
 
 router = APIRouter()
 
@@ -10,3 +10,8 @@ router.include_router(
   tags=["chat"]
 )
 
+router.include_router(
+  faq.router,
+  prefix="/api/v1",
+  tags=["FAQ"]
+)

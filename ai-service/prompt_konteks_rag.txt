@@ -1108,6 +1108,7 @@ PROGRESS PENGERJAAN RAG:
      - ai-service/scripts/create_qdrant_collection.py
      - ai-service/scripts/create_qdrant_indexes.py
      - ai-service/scripts/check_qdrant_data.py
+     - ai-service/scripts/test_inactive_faq.py
    
    - ai-service/tests/
      - ai-service/tests/integration/
@@ -1177,4 +1178,7 @@ PROGRESS PENGERJAAN RAG:
 33. Menghubungkan alur pemrosesan chat dari Intent Classifier, Intent Router, hingga RAG Pipeline
 34. Membuat schema request dan response untuk sinkronisasi FAQ
 35. Membuat FAQService untuk membuat embedding pertanyaan FAQ dan menyimpan atau memperbarui FAQ beserta status aktifnya di Qdrant
-36. Catatan: FAQService sudah tersedia, tetapi endpoint HTTP untuk sinkronisasi FAQ belum dihubungkan ke API router
+36. Menambahkan endpoint POST /api/v1/faq/sync untuk menerima data FAQ dan menyinkronkannya ke Qdrant
+37. Menghubungkan endpoint FAQ ke API router versi 1
+38. Menambahkan operasi penghapusan FAQ dari Qdrant melalui FAQService dan endpoint DELETE /api/v1/faq/{faq_id}
+39. Membuat skrip pemeriksaan untuk memastikan FAQ nonaktif tidak muncul dalam hasil retrieval
