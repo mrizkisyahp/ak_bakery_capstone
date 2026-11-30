@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from app.intent.classifier import DummyIntentClassifier
+from app.intent.classifier import IntentClassifier
 from app.intent.router import IntentRouter
 from app.schemas.chat import ChatResponse
 
@@ -12,11 +12,20 @@ class ChatService:
   def __init__(
     self,
     rag_pipeline: "RAGPipeline",
-    classifier: DummyIntentClassifier | None = None,
+    classifier: IntentClassifier | None = None,
     router: IntentRouter | None = None,
   ):
-    self.classifier = classifier or DummyIntentClassifier()
-    self.router = router or IntentRouter()
+    self.classifier = (
+      classifier
+      if classifier is not None
+      else IntentClassifier()
+    )
+    self.router = (
+      router
+      if router is not None
+      else IntentRouter()
+    )
+    
     self.rag_pipeline = rag_pipeline
   
   def process_message(self, message: str) -> ChatResponse:

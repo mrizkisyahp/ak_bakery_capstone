@@ -4,39 +4,40 @@ from app.intent.schemas import (
 )
 
 class IntentRouter:
-  CONFIDENCE_THRESHOLD = 0.70
-  FALLBACK_PROMPT_TYPE = "other"
-  
-  ROUTING_MAPPING = {
-    "product_inquiry": "product_inquiry",
-    "ordering": "ordering",
-    "complaint": "complaint",
-    "other": "other",
+  ALLOWED_INTENTS = {
+    "product_inquiry",
+    "ordering",
+    "complaint",
+    "other"
   }
+  
+  CONFIDENCE_THRESHOLD = 0.70
   
   def route(
     self,
-    classification: IntentClassificationResult,
+    classification: IntentClassificationResult
   ) -> IntentRoutingResult:
+    
     if not isinstance(classification, IntentClassificationResult):
       raise TypeError(
-        "classification must be an IntentClassificationResult"
+        "Input harus berupa IntentClassificationResult"
       )
       
-    if classification.intent not in self.ROUTING_MAPPING:
+    if classification.intent not in self.ALLOWED_INTENTS:
       raise ValueError(
-        f"Unsupported intent: {classification.intent}"
+        f"Intent tidak dikenal: {classification.intent}"
       )
     
     fallback_applied = (
       classification.confidence < self.CONFIDENCE_THRESHOLD
     )
     
-    if fallback_applied:
-      prompt_type = self.FALLBACK_PROMPT_TYPE
-    else:
-      prompt_type = self.ROUTING_MAPPING[classification.intent]
-      
+    prompt_type = (
+      "other"
+      if fallback_applied
+      else classification.intent
+    )
+    
     return IntentRoutingResult(
       intent=classification.intent,
       prompt_type=prompt_type,

@@ -1,0 +1,36 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.core.config import get_settings
+from app.integrations.qdrant.client import get_qdrant_connection
+from app.rag.pipeline import RAGPipeline
+from app.services.chat_service import ChatService
+from app.api.v1.router import router
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+  # inisialisasi dependencies chatbot ketika startup
+  rag_pipeline = RAGPipeline()
+  chat_service = ChatService(
+    rag_pipeline=rag_pipeline
+  )
+  
+  app.state.chat_service = chat_service
+  
+  yield
+  
+  # menutup koneksi Qdrant ketika aplikasi berhenti
+  get_qdrant_connection().close()
+
+  
+settings = get_settings()
+
+
+app = FastAPI(
+  title=settings.app_name,
+  debug=settings.app_debug,
+  lifespan=lifespan
+)
+
+app.include_router(router)

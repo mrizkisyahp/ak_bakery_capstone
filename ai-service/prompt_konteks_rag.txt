@@ -1106,9 +1106,12 @@ PROGRESS PENGERJAAN RAG:
      - ai-service/scripts/check_connections.py
      - ai-service/scripts/check_qdrant_collection.py
      - ai-service/scripts/create_qdrant_collection.py
+     - ai-service/scripts/create_qdrant_indexes.py
+     - ai-service/scripts/check_qdrant_data.py
    
    - ai-service/tests/
      - ai-service/tests/integration/
+       - ai-service/tests/integration/test_intent_classification_flow.py
      - ai-service/tests/unit/
        - ai-service/tests/unit/test_intent_classifier.py
        - ai-service/tests/unit/test_intent_router.py
@@ -1160,3 +1163,12 @@ PROGRESS PENGERJAAN RAG:
 19. Membuat chat service
 20. Melakukan unit testing terhadap komponen-komponen AI Service
 21. Membuat collection pada Qdrant dengan nama adiskirani_faq
+22. Membuat model klasifikasi intent menggunakan Machine Learning
+23. Mengekspor model klasifikasi, TF-IDF vectorizer, dan konfigurasi preprocessing dari Google Colab
+24. Mengimplementasikan Text Preprocessor pada ai-service/app/preprocessing/text_preprocessor.py
+25. Mengimplementasikan ML Intent Classifier pada ai-service/app/classifier/intent_classifier.py
+26. Mengintegrasikan ML Intent Classifier dengan Intent Router melalui adapter pada ai-service/app/intent/classifier.py
+27. Mengganti Dummy Intent Classifier dengan ML Intent Classifier pada Chat Service
+28. Membuat integration test untuk menguji alur ML Intent Classifier dan Intent Router
+29. Melakukan pengujian ulang seluruh unit test AI Service dengan hasil 50/50 test passed
+30. Melakukan integration testing dengan hasil 4/4 test passed

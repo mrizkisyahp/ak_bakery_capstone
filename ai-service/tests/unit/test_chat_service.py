@@ -64,9 +64,9 @@ class TestChatService(unittest.TestCase):
     with self.assertRaises(ValueError):
       self.chat_service.process_message("  ")
       
-      self.classifier.classify.assert_not_called()
-      self.router.route.assert_not_called()
-      self.rag_pipeline.run.assert_not_called()
+    self.classifier.classify.assert_not_called()
+    self.router.route.assert_not_called()
+    self.rag_pipeline.run.assert_not_called()
     
   def test_classifier_error_is_propagated(self):
     self.classifier.classify.side_effect = RuntimeError(
@@ -97,10 +97,10 @@ class TestChatService(unittest.TestCase):
         self.message
       )
       
-      self.classifier.classify.assert_called_once_with(
-        self.message
-      )
-      self.rag_pipeline.run.assert_not_called()
+    self.classifier.classify.assert_called_once_with(
+      self.message
+    )
+    self.rag_pipeline.run.assert_not_called()
     
   def test_rag_pipeline_error_is_propagated(self):
     self.rag_pipeline.run.side_effect = RuntimeError(
