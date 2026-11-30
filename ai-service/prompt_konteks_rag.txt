@@ -1096,6 +1096,7 @@ PROGRESS PENGERJAAN RAG:
    
    - ai-service/docs/
      - ai-service/docs/intent-router-contract.md
+     - ai-service/docs/expressjs-api-contract.md
 
    - ai-service/models
      - ai-service/models/intent_classifier.joblib
@@ -1182,3 +1183,5 @@ PROGRESS PENGERJAAN RAG:
 37. Menghubungkan endpoint FAQ ke API router versi 1
 38. Menambahkan operasi penghapusan FAQ dari Qdrant melalui FAQService dan endpoint DELETE /api/v1/faq/{faq_id}
 39. Membuat skrip pemeriksaan untuk memastikan FAQ nonaktif tidak muncul dalam hasil retrieval
+40. Menyusun draft API contract antara Express.js dan FastAPI untuk sinkronisasi FAQ, termasuk alur create, update, activate, deactivate, dan delete
+41. Mencatat bahwa integrasi Express.js, autentikasi API key, dan mekanisme retry sinkronisasi masih belum diimplementasikan
