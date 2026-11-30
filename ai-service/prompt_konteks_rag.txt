@@ -1172,3 +1172,9 @@ PROGRESS PENGERJAAN RAG:
 28. Membuat integration test untuk menguji alur ML Intent Classifier dan Intent Router
 29. Melakukan pengujian ulang seluruh unit test AI Service dengan hasil 50/50 test passed
 30. Melakukan integration testing dengan hasil 4/4 test passed
+31. Menginisialisasi FastAPI application dan dependencies chatbot saat startup, serta menutup koneksi Qdrant saat aplikasi berhenti
+32. Membuat endpoint POST /api/v1/chat untuk menerima pesan dan mengembalikan respons chatbot
+33. Menghubungkan alur pemrosesan chat dari Intent Classifier, Intent Router, hingga RAG Pipeline
+34. Membuat schema request dan response untuk sinkronisasi FAQ
+35. Membuat FAQService untuk membuat embedding pertanyaan FAQ dan menyimpan atau memperbarui FAQ beserta status aktifnya di Qdrant
+36. Catatan: FAQService sudah tersedia, tetapi endpoint HTTP untuk sinkronisasi FAQ belum dihubungkan ke API router
