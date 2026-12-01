@@ -1,8 +1,11 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.api.endpoints import chat, faq
+from app.core.security import verify_api_key
 
-router = APIRouter()
+router = APIRouter(
+  dependencies=[Depends(verify_api_key)]
+)
 
 router.include_router(
   chat.router,

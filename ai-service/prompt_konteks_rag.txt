@@ -1051,6 +1051,7 @@ PROGRESS PENGERJAAN RAG:
      - ai-service/app/core/
        - ai-service/app/core/config.py
        - ai-service/app/core/logging.py
+       - ai-service/app/core/security.py
      
      - ai-service/app/integrations/
        - ai-service/app/integrations/gonka/
@@ -1184,4 +1185,7 @@ PROGRESS PENGERJAAN RAG:
 38. Menambahkan operasi penghapusan FAQ dari Qdrant melalui FAQService dan endpoint DELETE /api/v1/faq/{faq_id}
 39. Membuat skrip pemeriksaan untuk memastikan FAQ nonaktif tidak muncul dalam hasil retrieval
 40. Menyusun draft API contract antara Express.js dan FastAPI untuk sinkronisasi FAQ, termasuk alur create, update, activate, deactivate, dan delete
-41. Mencatat bahwa integrasi Express.js, autentikasi API key, dan mekanisme retry sinkronisasi masih belum diimplementasikan
+41. Mencatat bahwa integrasi Express.js dan mekanisme retry sinkronisasi di sisi Express.js masih belum diimplementasikan
+42. Mengimplementasikan autentikasi API key pada FastAPI melalui dependency verify_api_key dan melindungi seluruh endpoint di bawah router /api/v1 menggunakan header X-API-Key
+43. Memperbarui API contract sinkronisasi FAQ untuk mendokumentasikan autentikasi, skema status sinkronisasi, soft delete, serta rekomendasi retry di sisi Express.js
+44. Catatan: autentikasi API key sudah diterapkan pada FastAPI; pengujian otomatis khusus autentikasi belum ditemukan pada test suite, sehingga status pengujiannya perlu dikonfirmasi. Integrasi Express.js dan mekanisme retry di sisi Express.js masih belum tersedia
