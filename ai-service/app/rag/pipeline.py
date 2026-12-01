@@ -4,12 +4,32 @@ from app.rag.generation.generator import ResponseGenerator
 
 class RAGPipeline:
   
-  FALLBACK_RESPONSE = (
-    "Maaf, informasi tersebut belum tersedia dalam "
-    "basis pengetahuan chatbot Adiskirani Bakery. "
-    "Silakan hubungi pihak Adiskirani Bakery untuk "
-    "mendapatkan informasi lebih lanjut."
-  )
+  FALLBACK_RESPONSES = {
+    "product_inquiry": (
+      "Maaf, informasi produk yang kamu tanyakan belum "
+      "tersedia dalam basis pengetahuan chatbot "
+      "Adiskirani Bakery. Silakan hubungi pihak "
+      "Adiskirani Bakery untuk informasi lebih lanjut."
+    ),
+    "ordering": (
+      "Terima kasih atas ketertarikanmu pada "
+      "Adiskirani Bakery. Untuk informasi dan proses "
+      "pemesanan, silakan hubungi pihak Adiskirani "
+      "Bakery melalui WhatsApp."
+    ),
+    "complaint": (
+      "Mohon maaf atas ketidaknyamanan yang kamu alami. "
+      "Agar keluhanmu dapat ditindaklanjuti, silakan "
+      "sampaikan keluhan tersebut kepada pihak "
+      "Adiskirani Bakery melalui WhatsApp."
+    ),
+    "other": (
+      "Maaf, informasi tersebut belum tersedia dalam "
+      "basis pengetahuan chatbot Adiskirani Bakery. "
+      "Silakan hubungi pihak Adiskirani Bakery untuk "
+      "mendapatkan informasi lebih lanjut."
+    ),
+  }
   
   def __init__(
     self,
@@ -32,18 +52,25 @@ class RAGPipeline:
         "routing_result must be an IntentRoutingResult"
       )
       
+    prompt_type = routing_result.prompt_type
+    
+    if prompt_type not in self.FALLBACK_RESPONSES:
+      raise ValueError(
+        f"Unsupported prompt type: {prompt_type}"
+      )
+    
     # retrieve relevant FAQ context
     retrieved_context = self.retriever.retrieve(message)
     
-    # return fallback if no relevant FAQ is found
+    # return intent-specific fallback if no FAQ is found
     if not retrieved_context:
-      return self.FALLBACK_RESPONSE
-
+      return self.FALLBACK_RESPONSES[prompt_type]
+    
     # generate an answer based on retrieved FAQ context
     answer = self.generator.generate(
       message=message,
       context=retrieved_context,
-      prompt_type=routing_result.prompt_type,
+      prompt_type=prompt_type,
     )
     
     return answer

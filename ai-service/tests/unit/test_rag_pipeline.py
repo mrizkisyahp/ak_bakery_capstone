@@ -15,14 +15,21 @@ class TestRAGPipeline(unittest.TestCase):
       generator=self.generator
     )
     
-    self.routing_result = IntentRoutingResult(
-      intent="product_inquiry",
-      prompt_type="product_inquiry",
+  def create_routing_result(
+    self,
+    prompt_type: str,
+    intent: str | None = None
+  ) -> IntentRoutingResult:
+    return IntentRoutingResult(
+      intent=intent or prompt_type,
+      prompt_type=prompt_type,
       confidence=0.95,
       fallback_applied=False
     )
     
   def test_run_success(self):
+    message = "Apa produk Adiskirani Bakery?"
+    
     context = [
       {
         "question": "Apa produk Adiskirani Bakery?",
@@ -31,14 +38,18 @@ class TestRAGPipeline(unittest.TestCase):
       }
     ]
     
+    routing_result = self.create_routing_result(
+      prompt_type="product_inquiry"
+    )
+    
     self.retriever.retrieve.return_value = context
     self.generator.generate.return_value = (
       "Adiskirani menjual produk bakery."
     )
     
     result = self.pipeline.run(
-      message="Apa produk Adiskirani Bakery?",
-      routing_result=self.routing_result
+      message=message,
+      routing_result=routing_result
     )
     
     self.assertEqual(
@@ -46,50 +57,127 @@ class TestRAGPipeline(unittest.TestCase):
       "Adiskirani menjual produk bakery."
     )
     
-    self.retriever.retrieve.assert_called_once_with(
-      "Apa produk Adiskirani Bakery?"
-    )
+    self.retriever.retrieve.assert_called_once_with(message)
     
     self.generator.generate.assert_called_once_with(
-      message="Apa produk Adiskirani Bakery?",
+      message=message,
       context=context,
       prompt_type="product_inquiry"
     )
     
-  def test_run_returns_fallback_when_no_context(self):
+  def test_run_product_inquiry_fallback(self):
     self.retriever.retrieve.return_value = []
     
+    routing_result = self.create_routing_result(
+      prompt_type="product_inquiry",
+    )
+    
     result = self.pipeline.run(
-      message="Apa produk Adiskirani Bakery?",
-      routing_result=self.routing_result 
+      message="Apakah tersedia roti cokelat?",
+      routing_result=routing_result
     )
     
     self.assertEqual(
       result,
-      self.pipeline.FALLBACK_RESPONSE,
+      self.pipeline.FALLBACK_RESPONSES["product_inquiry"]
     )
     
     self.generator.generate.assert_not_called()
   
-  def test_run_empty_message_raises_error(self):
-    with self.assertRaises(ValueError):
-      self.pipeline.run(
-        message="",
-        routing_result=self.routing_result,
-      )
+  def test_run_ordering_fallback(self):
+    self.retriever.retrieve.return_value = []
     
-    self.retriever.retrieve.assert_not_called()
+    routing_result = self.create_routing_result(
+      prompt_type="ordering",
+    )
+    
+    result = self.pipeline.run(
+      message="Saya ingin memesan snack box.",
+      routing_result=routing_result
+    )
+    
+    self.assertEqual(
+      result,
+      self.pipeline.FALLBACK_RESPONSES["ordering"]
+    )
+    
+    self.generator.generate.assert_not_called()
+  
+  def test_run_complaint_fallback(self):
+    self.retriever.retrieve.return_value = []
+    
+    routing_result = self.create_routing_result(
+      prompt_type="complaint",
+    )
+    
+    result = self.pipeline.run(
+      message="Pesanan saya mengalami masalah.",
+      routing_result=routing_result
+    )
+    
+    self.assertEqual(
+      result,
+      self.pipeline.FALLBACK_RESPONSES["complaint"]
+    )
+    
+    self.generator.generate.assert_not_called()
+  
+  def test_run_other_fallback(self):
+    self.retriever.retrieve.return_value = []
+    
+    routing_result = self.create_routing_result(
+      prompt_type="other",
+    )
+    
+    result = self.pipeline.run(
+      message="Bagaimana cara membuat aplikasi?",
+      routing_result=routing_result
+    )
+    
+    self.assertEqual(
+      result,
+      self.pipeline.FALLBACK_RESPONSES["other"]
+    )
+    
     self.generator.generate.assert_not_called()
     
-  def test_run_invalid_routing_result_raises_error(self):
-    with self.assertRaises(TypeError):
+  def test_run_unsupported_prompt_type_raises_error(self):
+    routing_result = self.create_routing_result(
+      prompt_type="unsupported",
+    )
+    
+    with self.assertRaises(ValueError):
       self.pipeline.run(
-        message="Apa produk Adiskirani Bakery?",
-        routing_result={"intent": "product_inquiry"},
+        message="Pertanyaan pengguna",
+        routing_result=routing_result
       )
       
     self.retriever.retrieve.assert_not_called()
     self.generator.generate.assert_not_called()
+  
+  def test_run_empty_message_raises_error(self):
+    routing_result = self.create_routing_result(
+      prompt_type="product_inquiry",
+    )
     
+    with self.assertRaises(ValueError):
+      self.pipeline.run(
+        message="",
+        routing_result=routing_result
+      )
+      
+    self.retriever.retrieve.assert_not_called()
+    self.generator.generate.assert_not_called()
+  
+  def test_run_invalid_routing_result_raises_error(self):
+    with self.assertRaises(TypeError):
+      self.pipeline.run(
+        message="Apa produk Adiskirani Bakery?",
+        routing_result={"intent": "product_inquiry"}
+      )
+    
+    self.retriever.retrieve.assert_not_called()
+    self.generator.generate.assert_not_called()
+  
 if __name__ == "__main__":
   unittest.main()

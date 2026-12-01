@@ -1124,6 +1124,7 @@ PROGRESS PENGERJAAN RAG:
        - ai-service/tests/unit/test_rag_pipeline.py
        - ai-service/tests/unit/test_chat_service.py
        - ai-service/tests/unit/test_faq_vector_store.py
+       - ai-service/tests/unit/test_chat_endpoint.py
    
    - ai-service/.env
    
@@ -1173,7 +1174,7 @@ PROGRESS PENGERJAAN RAG:
 26. Mengintegrasikan ML Intent Classifier dengan Intent Router melalui adapter pada ai-service/app/intent/classifier.py
 27. Mengganti Dummy Intent Classifier dengan ML Intent Classifier pada Chat Service
 28. Membuat integration test untuk menguji alur ML Intent Classifier dan Intent Router
-29. Melakukan pengujian ulang seluruh unit test AI Service dengan hasil 50/50 test passed
+29. Pada pengujian ulang sebelumnya, seluruh 50 unit test AI Service berhasil dijalankan
 30. Melakukan integration testing dengan hasil 4/4 test passed
 31. Menginisialisasi FastAPI application dan dependencies chatbot saat startup, serta menutup koneksi Qdrant saat aplikasi berhenti
 32. Membuat endpoint POST /api/v1/chat untuk menerima pesan dan mengembalikan respons chatbot
@@ -1189,3 +1190,9 @@ PROGRESS PENGERJAAN RAG:
 42. Mengimplementasikan autentikasi API key pada FastAPI melalui dependency verify_api_key dan melindungi seluruh endpoint di bawah router /api/v1 menggunakan header X-API-Key
 43. Memperbarui API contract sinkronisasi FAQ untuk mendokumentasikan autentikasi, skema status sinkronisasi, soft delete, serta rekomendasi retry di sisi Express.js
 44. Catatan: autentikasi API key sudah diterapkan pada FastAPI; pengujian otomatis khusus autentikasi belum ditemukan pada test suite, sehingga status pengujiannya perlu dikonfirmasi. Integrasi Express.js dan mekanisme retry di sisi Express.js masih belum tersedia
+45. Menambahkan fallback RAG yang berbeda untuk setiap prompt type ketika retrieval tidak menemukan FAQ yang relevan; generation tidak dijalankan pada kondisi tersebut
+46. Memvalidasi prompt type pada RAG Pipeline sebelum melakukan retrieval dan menolak nilai yang tidak didukung
+47. Memperketat validasi ChatRequest dengan menghapus whitespace di awal/akhir serta membatasi panjang pesan menjadi 1-2000 karakter
+48. Memvalidasi faq_id pada endpoint DELETE FAQ agar bernilai lebih besar dari 0 dan menyeragamkan penanganan exception service sebagai HTTP 500
+49. Menambahkan unit test untuk endpoint chat dan memperluas pengujian fallback RAG per intent; seluruh 59 unit test berhasil dijalankan
+50. Memperbaiki typo pada instruksi prompt generator dan memastikan instruksi untuk intent other terpisah dengan benar

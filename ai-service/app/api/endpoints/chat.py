@@ -15,12 +15,6 @@ def chat(
 ) -> ChatResponse:
   chat_service = request.app.state.chat_service
   
-  try:
-    return chat_service.process_message(
-      message=payload.message
-    )
-  except ValueError as error:
-    raise HTTPException(
-      status_code=400,
-      detail=str(error)
-    ) from error
+  return chat_service.process_message(
+    message=payload.message
+  )

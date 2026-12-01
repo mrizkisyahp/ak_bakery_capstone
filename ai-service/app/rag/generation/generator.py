@@ -80,7 +80,7 @@ class ResponseGenerator:
         "Kamu adalah asisten virtual Adiskirani Bakery. "
         "Bantu pengguna memahami informasi pemesanan berdasarkan "
         "konteks FAQ. Jangan mengarang prosedur pemesanan. "
-        "Arahkan pengguna untuk mengubungi Adiskirani Bakery "
+        "Arahkan pengguna untuk menghubungi Adiskirani Bakery "
         "melalui WhatsApp jika ingin melakukan pesanan."
       ),
       "complaint": (
@@ -89,12 +89,12 @@ class ResponseGenerator:
         "Gunakan konteks FAQ jika relevan dan jangan menjanjikan "
         "penyelesaian yang tidak tercantum di dalamnya. "
         "Arahkan pengguna untuk menyampaikan keluhannya "
-        "lebih lenjut melalui WhatsApp Adiskirani Bakery."
+        "lebih lanjut melalui WhatsApp Adiskirani Bakery."
       ),
       "other": (
         "Kamu adalah asisten virtual Adiskirani Bakery. "
         "Jawab pertanyaan hanya jika masih relevan dengan "
-        "informasi bisnis Adiskirani Bakery dalam konteks FAQ."
+        "informasi bisnis Adiskirani Bakery dalam konteks FAQ. "
         "Jika di luar cakupan, sampaikan dengan sopan."
       )
     }

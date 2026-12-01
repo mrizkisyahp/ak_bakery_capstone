@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path
 
 from app.schemas.faq import FAQSyncRequest, FAQSyncResponse
 from app.services.faq_service import FAQService
@@ -19,20 +19,16 @@ def sync_faq(payload: FAQSyncRequest) -> FAQSyncResponse:
       message="FAQ berhasil disinkronisasi ke Qdrant."
     )
     
-  except ValueError as error:
-    raise HTTPException(
-      status_code=400,
-      detail=str(error),
-    ) from error
-  
   except Exception as error:
     raise HTTPException(
       status_code=500,
-      detail="Terjadi kesalahan saat sinkronisasi FAQ.",
+      detail="Terjadi kesalahan saat sinkronisasi FAQ."
     ) from error
     
 @router.delete("/faq/{faq_id}")
-def delete_faq(faq_id: int):
+def delete_faq(
+  faq_id: int = Path(gt=0)
+):
   try:
     faq_service.delete_faq(faq_id)
     
@@ -42,12 +38,6 @@ def delete_faq(faq_id: int):
       "message": "FAQ berhasil dihapus dari Qdrant.",
     }
   
-  except ValueError as error:
-    raise HTTPException(
-      status_code=400,
-      detail=str(error),
-    ) from error
-    
   except Exception as error:
     raise HTTPException(
       status_code=500,
