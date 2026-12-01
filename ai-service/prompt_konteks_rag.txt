@@ -1062,7 +1062,7 @@ PROGRESS PENGERJAAN RAG:
      - ai-service/app/intent/
        - ai-service/app/intent/__init__.py
        - ai-service/app/intent/classifier.py
-       - ai-service/app/intent/keywords.py
+       - ai-service/app/intent/keywords.py (sisa implementasi dummy berbasis keyword; bukan classifier yang digunakan Chat Service saat ini)
        - ai-service/app/intent/schemas.py
        - ai-service/app/intent/router.py
 
@@ -1134,7 +1134,7 @@ PROGRESS PENGERJAAN RAG:
    
    - ai-service/prompt_konteks_klasifikasi_intent.txt
    
-   - ai-service/README.md
+   - ai-service/README.md (saat ini masih kosong)
    
    - ai-service/requirements.txt
    
@@ -1151,9 +1151,9 @@ PROGRESS PENGERJAAN RAG:
 5. Mengisi file ai-service/app/core/config.py
 6. Mengisi file .env
 7. Membuat file ai-service/scripts/check_connections.py untuk memeriksa apakah semua API dapat berjalan dengan baik
-8. Saat ini, belum ada model klasifikasi intent yang dibuat, tetapi aku tetap mau menyiapkan infrastrukturnya dulu agar ketika nanti modelnya siap, bisa langsung diintegrasikan
-9. Sudah membuat simulasi intent yang terletak pada ai-service/app/intent
-10. Sudah menguji simulasi intent dengan file ai-service/tests/unit/test_intent_classifier.py
+8. Pada tahap awal, model klasifikasi intent belum tersedia sehingga infrastruktur dan dummy classifier berbasis keyword disiapkan terlebih dahulu; model ML kemudian dibuat dan diintegrasikan (lihat poin 22-27)
+9. Dummy classifier berbasis keyword pernah digunakan sebagai simulasi awal; Chat Service saat ini menggunakan ML Intent Classifier melalui adapter di ai-service/app/intent/classifier.py
+10. Pengujian dummy classifier merupakan pengujian tahap awal; pengujian classifier ML saat ini tercatat pada poin 28-30
 11. Sudah membuat intent router
 12. Sudah menguji intent router
 13. Membuat integrasi dengan Gonka Broker untuk kebutuhan embedding
