@@ -16,7 +16,9 @@ class TestFAQRetriever(unittest.TestCase):
     self.qdrant_connection.get_client.return_value = (
       self.qdrant_client
     )
-    self.qdrant_connection.collection_name = "adiskirani_faq"
+    self.qdrant_connection.get_collection_name.return_value = (
+      "adiskirani_faq"
+    )
     
     self.retriever = FAQRetriever(
       embedding_service=self.embedding_service,

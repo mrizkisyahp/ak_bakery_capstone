@@ -44,6 +44,7 @@ class Settings(BaseSettings):
   qdrant_url: str = ""
   qdrant_api_key: SecretStr = SecretStr("")
   qdrant_collection_name: str = "adiskirani_faq"
+  qdrant_testing_collection_name: str = "adiskirani_faq_testing"
 
 @lru_cache
 def get_settings() -> Settings:

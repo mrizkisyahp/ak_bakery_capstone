@@ -1,0 +1,63 @@
+
+[
+  {
+    "faq_id": 1001,
+    "question": "Apakah Adiskirani Bakery menyediakan snack box?",
+    "answer": "Ya, Adiskirani Bakery menyediakan layanan snack box untuk berbagai kebutuhan acara.",
+    "is_active": true
+  },
+  {
+    "faq_id": 1002,
+    "question": "Apa saja produk roti yang dijual oleh Adiskirani Bakery?",
+    "answer": "Adiskirani Bakery menyediakan berbagai produk roti dengan pilihan rasa dan jenis yang dapat dilihat melalui katalog produk.",
+    "is_active": true
+  },
+  {
+    "faq_id": 1003,
+    "question": "Bagaimana cara memesan produk Adiskirani Bakery?",
+    "answer": "Pelanggan dapat menghubungi Adiskirani Bakery melalui WhatsApp untuk mendapatkan informasi produk dan melakukan pemesanan.",
+    "is_active": true
+  },
+  {
+    "faq_id": 1004,
+    "question": "Apakah bisa memesan snack box untuk acara kantor atau seminar?",
+    "answer": "Pelanggan dapat menghubungi Adiskirani Bakery untuk menanyakan ketersediaan dan kebutuhan snack box untuk acara kantor, seminar, atau kegiatan lainnya.",
+    "is_active": true
+  },
+  {
+    "faq_id": 1005,
+    "question": "Di mana lokasi central kitchen Adiskirani Bakery?",
+    "answer": "Adiskirani Bakery memiliki central kitchen sebagai tempat kegiatan produksi. Informasi alamat lengkap dapat diperoleh dengan menghubungi pihak Adiskirani Bakery.",
+    "is_active": true
+  },
+  {
+    "faq_id": 1006,
+    "question": "Bagaimana cara melihat katalog produk Adiskirani Bakery?",
+    "answer": "Pelanggan dapat melihat katalog produk Adiskirani Bakery melalui halaman katalog pada website resmi.",
+    "is_active": true
+  },
+  {
+    "faq_id": 1007,
+    "question": "Apakah Adiskirani Bakery menerima kerja sama reseller atau mitra bisnis?",
+    "answer": "Untuk informasi mengenai peluang kerja sama reseller atau mitra bisnis, silakan hubungi pihak Adiskirani Bakery.",
+    "is_active": true
+  },
+  {
+    "faq_id": 1008,
+    "question": "Apakah Adiskirani Bakery melayani pemesanan snack box dalam jumlah banyak?",
+    "answer": "Untuk pemesanan snack box dalam jumlah besar, pelanggan dapat menghubungi Adiskirani Bakery untuk mendiskusikan kebutuhan dan ketersediaannya.",
+    "is_active": true
+  },
+  {
+    "faq_id": 1009,
+    "question": "Bagaimana cara mengetahui harga produk Adiskirani Bakery?",
+    "answer": "Informasi harga produk dapat ditanyakan langsung kepada pihak Adiskirani Bakery melalui WhatsApp.",
+    "is_active": true
+  },
+  {
+    "faq_id": 1010,
+    "question": "Bagaimana cara menghubungi Adiskirani Bakery?",
+    "answer": "Pelanggan dapat menghubungi Adiskirani Bakery melalui kanal WhatsApp resmi untuk mendapatkan informasi produk dan layanan.",
+    "is_active": true
+  }
+]

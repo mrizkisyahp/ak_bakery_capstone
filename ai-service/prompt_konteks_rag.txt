@@ -1095,6 +1095,9 @@ PROGRESS PENGERJAAN RAG:
      
      - ai-service/app/main.py
    
+   - ai-service/data/
+     - ai-service/data/testing_faq.json
+
    - ai-service/docs/
      - ai-service/docs/intent-router-contract.md
      - ai-service/docs/expressjs-api-contract.md
@@ -1111,10 +1114,19 @@ PROGRESS PENGERJAAN RAG:
      - ai-service/scripts/create_qdrant_indexes.py
      - ai-service/scripts/check_qdrant_data.py
      - ai-service/scripts/test_inactive_faq.py
+     - ai-service/scripts/create_testing_collection.py
+     - ai-service/scripts/index_testing_faq.py
+     - ai-service/scripts/check_testing_faq.py
+     - ai-service/scripts/create_testing_payload_index.py
    
    - ai-service/tests/
      - ai-service/tests/integration/
        - ai-service/tests/integration/test_intent_classification_flow.py
+     - ai-service/tests/manual/
+       - ai-service/tests/manual/test_retrieval_live.py
+       - ai-service/tests/manual/test_qdrant_search_live.py
+       - ai-service/tests/manual/test_embedding_similarity.py
+       - ai-service/tests/manual/test_testing_retrieval.py
      - ai-service/tests/unit/
        - ai-service/tests/unit/test_intent_classifier.py
        - ai-service/tests/unit/test_intent_router.py
@@ -1196,3 +1208,8 @@ PROGRESS PENGERJAAN RAG:
 48. Memvalidasi faq_id pada endpoint DELETE FAQ agar bernilai lebih besar dari 0 dan menyeragamkan penanganan exception service sebagai HTTP 500
 49. Menambahkan unit test untuk endpoint chat dan memperluas pengujian fallback RAG per intent; seluruh 59 unit test berhasil dijalankan
 50. Memperbaiki typo pada instruksi prompt generator dan memastikan instruksi untuk intent other terpisah dengan benar
+51. Menambahkan konfigurasi collection Qdrant khusus pengujian agar pengujian retrieval dapat dipisahkan dari collection produksi
+52. Menyiapkan dataset FAQ pengujian pada ai-service/data/testing_faq.json beserta skrip untuk membuat collection, membuat indeks payload, mengindeks FAQ, dan memeriksa data
+53. Menambahkan pilihan collection produksi atau pengujian pada FAQRetriever serta opsi untuk melihat hasil retrieval tanpa menerapkan threshold skor
+54. Menambahkan skrip pengujian manual untuk membandingkan embedding, memeriksa hasil pencarian Qdrant, dan mengevaluasi retrieval pada collection pengujian
+55. Memperbarui unit test retriever agar menyesuaikan pemilihan collection melalui get_collection_name

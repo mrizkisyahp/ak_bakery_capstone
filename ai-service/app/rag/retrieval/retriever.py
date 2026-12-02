@@ -1,7 +1,11 @@
+from typing import Literal
+
 from qdrant_client.models import FieldCondition, Filter, MatchValue
 
 from app.integrations.qdrant.client import get_qdrant_connection
 from app.rag.embeddings.embedding_service import EmbeddingService
+
+CollectionType = Literal["production", "testing"]
 
 class FAQRetriever:
   
@@ -12,6 +16,7 @@ class FAQRetriever:
     self,
     embedding_service: EmbeddingService | None = None,
     qdrant_connection=None,
+    collection_type: CollectionType = "production"
   ):
     self.embedding_service = (
       embedding_service or EmbeddingService()
@@ -22,11 +27,16 @@ class FAQRetriever:
     )
     
     self.client = self.qdrant_connection.get_client()
+    
     self.collection_name = (
-      self.qdrant_connection.collection_name
+      self.qdrant_connection.get_collection_name(collection_type)
     )
     
-  def retrieve(self, query: str) -> list[dict]:
+  def retrieve(
+    self, 
+    query: str,
+    apply_threshold: bool = True
+  ) -> list[dict]:
     if not query or not query.strip():
       raise ValueError("Query cannot be empty")
     
@@ -53,7 +63,10 @@ class FAQRetriever:
     relevant_results = []
     
     for point in search_result.points:
-      if point.score < self.SCORE_THRESHOLD:
+      if(
+        apply_threshold
+        and point.score < self.SCORE_THRESHOLD
+      ):
         continue
       
       payload = point.payload or {}
