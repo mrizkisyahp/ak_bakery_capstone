@@ -1213,3 +1213,4 @@ PROGRESS PENGERJAAN RAG:
 53. Menambahkan pilihan collection produksi atau pengujian pada FAQRetriever serta opsi untuk melihat hasil retrieval tanpa menerapkan threshold skor
 54. Menambahkan skrip pengujian manual untuk membandingkan embedding, memeriksa hasil pencarian Qdrant, dan mengevaluasi retrieval pada collection pengujian
 55. Memperbarui unit test retriever agar menyesuaikan pemilihan collection melalui get_collection_name
+56. Mengatur FAQService agar sinkronisasi dan penghapusan FAQ menggunakan collection production secara eksplisit melalui get_collection_name("production")

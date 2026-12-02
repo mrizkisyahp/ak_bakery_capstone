@@ -18,7 +18,7 @@ class FAQService:
     
     self.qdrant_connection = get_qdrant_connection()
     self.client = self.qdrant_connection.get_client()
-    self.collection_name = self.qdrant_connection.collection_name
+    self.collection_name = self.qdrant_connection.get_collection_name("production")
     
   def sync_faq(self, faq: FAQSyncRequest) -> None:
     vector = self.embedding_service.embed(faq.question)
