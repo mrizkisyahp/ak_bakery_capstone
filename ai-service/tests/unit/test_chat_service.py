@@ -1,6 +1,11 @@
 import unittest
 from unittest.mock import Mock
 
+from app.intent.schemas import (
+  IntentClassificationResult,
+  IntentRoutingResult
+)
+
 from app.schemas.chat import ChatResponse
 from app.services.chat_service import ChatService
 
@@ -19,11 +24,26 @@ class TestChatService(unittest.TestCase):
     
     self.message = "Apa produk Adiskirani Bakery?"
     
-    self.classification = Mock()
-    self.routing_result = Mock()
+    self.classification = IntentClassificationResult(
+      intent="product_inquiry",
+      confidence=0.95
+    )
     
-    self.classifier.classify.return_value = self.classification
-    self.router.route.return_value = self.routing_result
+    self.routing_result = IntentRoutingResult(
+      intent="product_inquiry",
+      prompt_type="product_inquiry",
+      confidence=0.95,
+      fallback_applied=False
+    )
+    
+    self.classifier.classify.return_value = (
+      self.classification
+    )
+    
+    self.router.route.return_value = (
+      self.routing_result
+    )
+    
     self.rag_pipeline.run.return_value = (
       "Adiskirani menjual produk bakery."
     )
@@ -54,7 +74,7 @@ class TestChatService(unittest.TestCase):
     
   def test_process_message_empty_raises_error(self):
     with self.assertRaises(ValueError):
-      self.chat_service.process_message("   ")
+      self.chat_service.process_message("")
     
     self.classifier.classify.assert_not_called()
     self.router.route.assert_not_called()

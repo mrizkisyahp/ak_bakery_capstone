@@ -1214,3 +1214,6 @@ PROGRESS PENGERJAAN RAG:
 54. Menambahkan skrip pengujian manual untuk membandingkan embedding, memeriksa hasil pencarian Qdrant, dan mengevaluasi retrieval pada collection pengujian
 55. Memperbarui unit test retriever agar menyesuaikan pemilihan collection melalui get_collection_name
 56. Mengatur FAQService agar sinkronisasi dan penghapusan FAQ menggunakan collection production secara eksplisit melalui get_collection_name("production")
+57. Menambahkan log nama collection Qdrant yang dipilih saat FAQRetriever diinisialisasi untuk membantu memastikan collection production atau testing yang digunakan
+58. Memperbarui unit test ChatService agar menggunakan hasil klasifikasi dan routing sesuai schema Pydantic, bukan objek mock generik
+

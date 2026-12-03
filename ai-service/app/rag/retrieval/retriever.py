@@ -32,6 +32,8 @@ class FAQRetriever:
       self.qdrant_connection.get_collection_name(collection_type)
     )
     
+    print(f"Qdrant collection: {self.collection_name}")
+    
   def retrieve(
     self, 
     query: str,
