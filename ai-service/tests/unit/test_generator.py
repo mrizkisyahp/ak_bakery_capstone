@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 from types import SimpleNamespace
 
 from app.rag.generation.generator import ResponseGenerator
@@ -7,31 +7,14 @@ from app.rag.generation.generator import ResponseGenerator
 class TestResponseGenerator(unittest.TestCase):
   
   def setUp(self):
-    self.settings_patcher = patch(
-      "app.rag.generation.generator.get_settings"
-    )
-    mock_settings = self.settings_patcher.start()
+    self.mock_llm_client = Mock()
     
-    mock_settings.return_value = SimpleNamespace(
-      gonka_api_key=SimpleNamespace(
-        get_secret_value=lambda: "fake-api-key"
-      ),
-      gonka_base_url="https://example.com/v1",
-      llm_model="test_model"
+    self.generator = ResponseGenerator(
+      llm_client=self.mock_llm_client
     )
     
-    self.addCleanup(self.settings_patcher.stop)
-    
-    with patch(
-      "app.rag.generation.generator.OpenAI"
-    ) as mock_openai:
-      self.mock_client = Mock()
-      mock_openai.return_value = self.mock_client
-      
-      self.generator = ResponseGenerator()
-      
   def test_generate_success(self):
-    self.mock_client.chat.completions.create.return_value = (
+    self.mock_llm_client.create_chat_completion.return_value = (
       SimpleNamespace(
         choices=[
           SimpleNamespace(
@@ -61,7 +44,15 @@ class TestResponseGenerator(unittest.TestCase):
       result, 
       "Adiskirani menjual produk bakery."
     )
-    self.mock_client.chat.completions.create.assert_called_once()
+    self.mock_llm_client.create_chat_completion.assert_called_once()
+    
+    call_kwargs = (
+      self.mock_llm_client.create_chat_completion.call_args.kwargs
+    )
+    
+    self.assertEqual(call_kwargs["max_tokens"], 1024)
+    self.assertEqual(len(call_kwargs["messages"]), 2)
+    
     
   def test_generate_empty_message_raises_error(self):
     with self.assertRaises(ValueError):
@@ -71,7 +62,7 @@ class TestResponseGenerator(unittest.TestCase):
         prompt_type="product_inquiry"
       )
     
-    self.mock_client.chat.completions.create.assert_not_called()
+    self.mock_llm_client.create_chat_completion.assert_not_called()
     
   def test_generate_empty_context_raises_error(self):
     with self.assertRaises(ValueError):
@@ -81,7 +72,7 @@ class TestResponseGenerator(unittest.TestCase):
         prompt_type="product_inquiry",
       )
       
-    self.mock_client.chat.completions.create.assert_not_called()
+    self.mock_llm_client.create_chat_completion.assert_not_called()
     
   def test_generate_invalid_prompt_type_raises_error(self):
     with self.assertRaises(ValueError):
@@ -91,10 +82,10 @@ class TestResponseGenerator(unittest.TestCase):
         prompt_type="unknown",
       )
     
-    self.mock_client.chat.completions.create.assert_not_called()
+    self.mock_llm_client.create_chat_completion.assert_not_called()
     
   def test_generate_empty_llm_response_raises_error(self):
-    self.mock_client.chat.completions.create.return_value = (
+    self.mock_llm_client.create_chat_completion.return_value = (
       SimpleNamespace(
         choices=[
           SimpleNamespace(
@@ -132,6 +123,12 @@ class TestResponseGenerator(unittest.TestCase):
     self.assertIn("FAQ 2:", result)
     self.assertIn("Produk bakery.", result)
     self.assertIn("Hubungi Adiskirani.", result)
+    
+  def test_dependency_injection(self):
+    self.assertIs(
+      self.generator.llm_client,
+      self.mock_llm_client
+    )
       
 if __name__ == "__main__":
   unittest.main()

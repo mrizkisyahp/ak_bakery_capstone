@@ -1127,6 +1127,7 @@ PROGRESS PENGERJAAN RAG:
        - ai-service/tests/manual/test_qdrant_search_live.py
        - ai-service/tests/manual/test_embedding_similarity.py
        - ai-service/tests/manual/test_testing_retrieval.py
+       - ai-service/tests/manual/test_llm_client.py
      - ai-service/tests/unit/
        - ai-service/tests/unit/test_intent_classifier.py
        - ai-service/tests/unit/test_intent_router.py
@@ -1216,4 +1217,7 @@ PROGRESS PENGERJAAN RAG:
 56. Mengatur FAQService agar sinkronisasi dan penghapusan FAQ menggunakan collection production secara eksplisit melalui get_collection_name("production")
 57. Menambahkan log nama collection Qdrant yang dipilih saat FAQRetriever diinisialisasi untuk membantu memastikan collection production atau testing yang digunakan
 58. Memperbarui unit test ChatService agar menggunakan hasil klasifikasi dan routing sesuai schema Pydantic, bukan objek mock generik
-
+59. Menambahkan GonkaLLMClient sebagai adapter pemanggilan chat completion, dengan validasi konfigurasi API key, nama model, dan daftar pesan
+60. Mengubah ResponseGenerator agar menerima GonkaLLMClient melalui dependency injection dan menggunakan adapter tersebut untuk meminta jawaban LLM
+61. Memperbarui unit test ResponseGenerator agar memakai mock client yang diinjeksi, serta memeriksa parameter request dan dependency injection
+62. Menambahkan skrip pengujian manual ai-service/tests/manual/test_llm_client.py untuk memeriksa respons langsung dari Gonka
