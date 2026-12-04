@@ -10,8 +10,10 @@ const {
   createChangePasswordRateLimiter,
 } = require('./middlewares/rateLimit.middleware');
 const { createAuthService } = require('./services/auth.service');
+const { createUserService } = require('./services/user.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
+const { createUsersRouter } = require('./routes/user.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
 const AppError = require('./utils/appError');
@@ -51,9 +53,14 @@ function createApp({
     passwordUtil,
     tokenUtil,
   });
+  const userService = createUserService({
+    db,
+    passwordUtil,
+  });
   const authMiddleware = createAuthMiddleware({ authService, authConfig });
 
   app.use('/api/v1/auth', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/users', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
       origin: authConfig.corsOrigins,
@@ -70,6 +77,16 @@ function createApp({
       originCheck,
       loginRateLimiter: limiter,
       changePasswordRateLimiter: cpLimiter,
+    })
+  );
+
+  app.use(
+    '/api/v1/users',
+    createUsersRouter({
+      authConfig,
+      userService,
+      authMiddleware,
+      originCheck,
     })
   );
 
