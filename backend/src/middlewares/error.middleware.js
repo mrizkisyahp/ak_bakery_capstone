@@ -1,14 +1,26 @@
 const errorHandler = (err, req, res, next) => {
-  let statusCode = err.statusCode || 500;
-  let status = err.status || 'error';
+  let statusCode = err.statusCode || (typeof err.status === 'number' ? err.status : 500);
   let message = err.message || 'Terjadi kesalahan internal pada server';
 
-  // Tangani error validasi Joi
   if (err.isJoi) {
     statusCode = 400;
-    status = 'fail';
     message = err.details ? err.details.map((d) => d.message).join(', ') : err.message;
+  } else if (err.type === 'entity.too.large') {
+    statusCode = 413;
+    message = 'Ukuran payload terlalu besar.';
+  } else if (err.type === 'entity.parse.failed') {
+    statusCode = 400;
+    message = 'Format JSON tidak valid.';
+  } else if (err.type === 'charset.unsupported' || err.type === 'encoding.unsupported') {
+    statusCode = 415;
+    message = 'Tipe konten atau encoding tidak didukung.';
+  } else if (!err.isOperational && statusCode >= 400 && statusCode < 500) {
+    message = 'Request tidak valid.';
+  } else if (statusCode >= 500 && process.env.APP_ENV !== 'dev') {
+    message = 'Terjadi kesalahan internal pada server';
   }
+
+  const status = statusCode >= 400 && statusCode < 500 ? 'fail' : 'error';
 
   const response = {
     status,

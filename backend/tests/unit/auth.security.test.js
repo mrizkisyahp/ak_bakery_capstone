@@ -77,6 +77,17 @@ describe('auth.config', () => {
         assert.throws(() => loadAuthConfig({ ...BASE_ENV, TRUST_PROXY: '-1' }), /TRUST_PROXY/);
         assert.throws(() => loadAuthConfig({ ...BASE_ENV, TRUST_PROXY: '1.5' }), /TRUST_PROXY/);
     });
+
+    it('gagal jika SESSION_COOKIE_NAME mengandung karakter tidak valid', () => {
+        assert.throws(
+            () => loadAuthConfig({ ...BASE_ENV, SESSION_COOKIE_NAME: 'ak session' }),
+            /SESSION_COOKIE_NAME/
+        );
+        assert.throws(
+            () => loadAuthConfig({ ...BASE_ENV, SESSION_COOKIE_NAME: 'ak;session' }),
+            /SESSION_COOKIE_NAME/
+        );
+    });
 });
 
 describe('origin.middleware', () => {

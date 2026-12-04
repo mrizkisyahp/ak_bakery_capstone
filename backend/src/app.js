@@ -2,34 +2,94 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 
-const apiRoutes = require('./routes');
+const { loadAuthConfig } = require('./config/auth.config');
+const defaultDb = require('./config/db');
+const { createOriginCheck } = require('./middlewares/origin.middleware');
+const { createLoginRateLimiter } = require('./middlewares/rateLimit.middleware');
+const { createAuthService } = require('./services/auth.service');
+const { createAuthMiddleware } = require('./middlewares/auth.middleware');
+const { createAuthRouter } = require('./routes/auth.routes');
+const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
 const AppError = require('./utils/appError');
 
-const app = express();
+function createApp({
+  authConfig = loadAuthConfig(),
+  db = defaultDb,
+  passwordUtil,
+  tokenUtil,
+  loginRateLimiter,
+  onConfigureRoutes,
+} = {}) {
+  const app = express();
 
-// Middlewares
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+  app.set('trust proxy', authConfig.trustProxy);
 
-// Base Route
-app.get('/', (req, res) => {
-  res.status(200).json({
-    status: 'success',
-    message: 'Welcome to Adiskirani Bakery (AK) API. Use /api/v1/health to check service status.'
+  const originCheck = createOriginCheck(authConfig.corsOrigins);
+  const limiter =
+    loginRateLimiter ||
+    createLoginRateLimiter({
+      windowMs: authConfig.rateLimitWindowMs,
+      maxPerKey: authConfig.rateLimitMax,
+      maxPerIp: authConfig.rateLimitIpMax,
+    });
+
+  const authService = createAuthService({
+    authConfig,
+    db,
+    passwordUtil,
+    tokenUtil,
   });
-});
+  const authMiddleware = createAuthMiddleware({ authService, authConfig });
 
-// API v1 Routes
-app.use('/api/v1', apiRoutes);
+  app.use('/api/v1/auth', authMiddleware.noStoreAuthHeaders);
+  app.use(
+    cors({
+      origin: authConfig.corsOrigins,
+      credentials: true,
+    })
+  );
 
-// Catch-all middleware for undefined endpoints (Express 5 compatible)
-app.use((req, res, next) => {
-  next(new AppError(`Endpoint ${req.originalUrl} tidak ditemukan pada server ini.`, 404));
-});
+  app.use(
+    '/api/v1/auth',
+    createAuthRouter({
+      authConfig,
+      authService,
+      authMiddleware,
+      originCheck,
+      loginRateLimiter: limiter,
+    })
+  );
 
-// Centralized Error Handler
-app.use(errorHandler);
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+
+  app.get('/', (req, res) => {
+    res.status(200).json({
+      status: 'success',
+      message: 'Welcome to Adiskirani Bakery (AK) API. Use /api/v1/health to check service status.',
+    });
+  });
+
+  app.use('/api/v1', createApiRouter());
+
+  if (typeof onConfigureRoutes === 'function') {
+    onConfigureRoutes(app, { authMiddleware, authConfig, authService });
+  }
+
+  app.use((req, res, next) => {
+    next(new AppError(`Endpoint ${req.originalUrl} tidak ditemukan pada server ini.`, 404));
+  });
+
+  app.use(errorHandler);
+  app.init = () => authService.init();
+  app.locals.authMiddleware = authMiddleware;
+  app.locals.loginRateLimiter = limiter;
+
+  return app;
+}
+
+const app = createApp();
+app.createApp = createApp;
 
 module.exports = app;

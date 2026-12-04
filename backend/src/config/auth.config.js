@@ -1,3 +1,5 @@
+const COOKIE_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
 function parseNonNegativeInt(raw, name) {
     if (typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) {
         throw new Error(`${name} harus berupa bilangan bulat >= 0 (bukan boolean).`);
@@ -57,6 +59,9 @@ function loadAuthConfig(env = process.env) {
     const sessionCookieName = (env.SESSION_COOKIE_NAME || '').trim();
     if (!sessionCookieName) {
         throw new Error('SESSION_COOKIE_NAME wajib diisi.');
+    }
+    if (!COOKIE_NAME_REGEX.test(sessionCookieName)) {
+        throw new Error('SESSION_COOKIE_NAME mengandung karakter yang tidak valid untuk cookie.');
     }
 
     const sessionTtlDays = parsePositiveInt(env.SESSION_TTL_DAYS, 'SESSION_TTL_DAYS');

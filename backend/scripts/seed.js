@@ -51,6 +51,10 @@ async function seedUsers(client) {
 }
 
 async function seed() {
+    if (process.env.APP_ENV !== 'dev' || process.env.NODE_ENV === 'production') {
+        throw new Error('Seed bawaan hanya boleh dijalankan pada environment dev lokal.');
+    }
+
     validateDatabaseConfig();
 
     const client = await pool.connect();
