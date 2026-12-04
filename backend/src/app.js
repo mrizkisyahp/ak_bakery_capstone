@@ -16,12 +16,14 @@ const { createIdempotencyService } = require('./services/idempotency.service');
 const { createProductCategoryService } = require('./services/productCategory.service');
 const { createProductService } = require('./services/product.service');
 const { createPriceHistoryService } = require('./services/priceHistory.service');
+const { createSnackboxService } = require('./services/snackbox.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
 const { createUsersRouter } = require('./routes/user.routes');
 const { createAuditRouter } = require('./routes/audit.routes');
 const { createProductCategoriesRouter } = require('./routes/productCategory.routes');
 const { createProductsRouter } = require('./routes/product.routes');
+const { createSnackboxesRouter } = require('./routes/snackbox.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
 const AppError = require('./utils/appError');
@@ -60,6 +62,7 @@ function createApp({
   const productCategoryService = createProductCategoryService({ db, auditService });
   const productService = createProductService({ db, auditService });
   const priceHistoryService = createPriceHistoryService({ db });
+  const snackboxService = createSnackboxService({ db, auditService });
 
   const authService = createAuthService({
     authConfig,
@@ -80,6 +83,7 @@ function createApp({
   app.use('/api/v1/audit-logs', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/product-categories', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/products', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/snackboxes', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
       origin: authConfig.corsOrigins,
@@ -137,6 +141,15 @@ function createApp({
     })
   );
 
+  app.use(
+    '/api/v1/snackboxes',
+    createSnackboxesRouter({
+      snackboxService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
@@ -159,6 +172,7 @@ function createApp({
       productCategoryService,
       productService,
       priceHistoryService,
+      snackboxService,
     });
   }
 
@@ -176,6 +190,7 @@ function createApp({
   app.locals.productCategoryService = productCategoryService;
   app.locals.productService = productService;
   app.locals.priceHistoryService = priceHistoryService;
+  app.locals.snackboxService = snackboxService;
 
   return app;
 }

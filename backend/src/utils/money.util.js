@@ -41,8 +41,26 @@ function parseNonNegativeMoney(value, fieldLabel = 'Nominal') {
     return `${intPart}.${decPart}`;
 }
 
+function moneyToCents(value, fieldLabel = 'Nominal') {
+    const normalized = parseNonNegativeMoney(value, fieldLabel);
+    const [intPart, decPart] = normalized.split('.');
+    return BigInt(intPart) * 100n + BigInt(decPart);
+}
+
+function centsToMoney(cents) {
+    if (typeof cents !== 'bigint' || cents < 0n) {
+        throw new AppError('Nilai moneter non-negatif tidak valid.', 400);
+    }
+
+    const intPart = cents / 100n;
+    const decPart = (cents % 100n).toString().padStart(2, '0');
+    return `${intPart}.${decPart}`;
+}
+
 module.exports = {
     MONEY_PATTERN,
     MAX_MONEY_INTEGER_DIGITS,
     parseNonNegativeMoney,
+    moneyToCents,
+    centsToMoney,
 };

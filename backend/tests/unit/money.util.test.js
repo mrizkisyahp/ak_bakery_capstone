@@ -1,6 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { parseNonNegativeMoney } = require('../../src/utils/money.util');
+const { parseNonNegativeMoney, moneyToCents, centsToMoney } = require('../../src/utils/money.util');
 
 describe('money.util', () => {
     it('mengonversi angka dan string desimal valid menjadi string 2 desimal kanonis', () => {
@@ -47,6 +47,25 @@ describe('money.util', () => {
         for (const value of invalidValues) {
             assert.throws(
                 () => parseNonNegativeMoney(value, 'Harga'),
+                (err) => err && err.statusCode === 400
+            );
+        }
+    });
+
+    it('moneyToCents dan centsToMoney menghitung aritmetika desimal eksak berbasis BigInt', () => {
+        assert.equal(moneyToCents(0, 'Harga'), 0n);
+        assert.equal(moneyToCents('0.05', 'Harga'), 5n);
+        assert.equal(moneyToCents('15000.5', 'Harga'), 1500050n);
+        assert.equal(moneyToCents('9999999999999.99', 'Harga'), 999999999999999n);
+
+        assert.equal(centsToMoney(0n), '0.00');
+        assert.equal(centsToMoney(5n), '0.05');
+        assert.equal(centsToMoney(1500050n), '15000.50');
+        assert.equal(centsToMoney(100005n + 500010n), '6000.15');
+
+        for (const invalidCents of [-1n, 100, '100', null]) {
+            assert.throws(
+                () => centsToMoney(invalidCents),
                 (err) => err && err.statusCode === 400
             );
         }
