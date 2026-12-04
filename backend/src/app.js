@@ -20,6 +20,8 @@ const { createSnackboxService } = require('./services/snackbox.service');
 const { createMediaStorageService } = require('./services/mediaStorage.service');
 const { createMediaService } = require('./services/media.service');
 const { createPublicCatalogService } = require('./services/publicCatalog.service');
+const { createSalesChannelService } = require('./services/salesChannel.service');
+const { createConsignmentService } = require('./services/consignment.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
 const { createUsersRouter } = require('./routes/user.routes');
@@ -28,6 +30,9 @@ const { createProductCategoriesRouter } = require('./routes/productCategory.rout
 const { createProductsRouter } = require('./routes/product.routes');
 const { createSnackboxesRouter } = require('./routes/snackbox.routes');
 const { createPublicCatalogRouter } = require('./routes/publicCatalog.routes');
+const { createSalesChannelsRouter } = require('./routes/salesChannel.routes');
+const { createConsignmentPartnersRouter } = require('./routes/consignmentPartner.routes');
+const { createConsignmentBranchesRouter } = require('./routes/consignmentBranch.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
 const AppError = require('./utils/appError');
@@ -38,6 +43,8 @@ function createApp({
   passwordUtil,
   tokenUtil,
   mediaStorage,
+  checkChannelReferencedInFinance,
+  checkBranchReferencedInFinance,
   loginRateLimiter,
   changePasswordRateLimiter,
   onConfigureRoutes,
@@ -71,6 +78,16 @@ function createApp({
   const mediaStorageService = mediaStorage || createMediaStorageService();
   const mediaService = createMediaService({ db, auditService, mediaStorage: mediaStorageService });
   const publicCatalogService = createPublicCatalogService({ db });
+  const salesChannelService = createSalesChannelService({
+    db,
+    auditService,
+    checkChannelReferencedInFinance,
+  });
+  const consignmentService = createConsignmentService({
+    db,
+    auditService,
+    checkBranchReferencedInFinance,
+  });
 
   const authService = createAuthService({
     authConfig,
@@ -92,6 +109,9 @@ function createApp({
   app.use('/api/v1/product-categories', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/products', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/snackboxes', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/sales-channels', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/consignment-partners', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/consignment-branches', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
       origin: authConfig.corsOrigins,
@@ -165,6 +185,33 @@ function createApp({
     createPublicCatalogRouter({ publicCatalogService })
   );
 
+  app.use(
+    '/api/v1/sales-channels',
+    createSalesChannelsRouter({
+      salesChannelService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/consignment-partners',
+    createConsignmentPartnersRouter({
+      consignmentService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/consignment-branches',
+    createConsignmentBranchesRouter({
+      consignmentService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
@@ -191,6 +238,8 @@ function createApp({
       mediaService,
       publicCatalogService,
       mediaStorageService,
+      salesChannelService,
+      consignmentService,
     });
   }
 
@@ -212,6 +261,8 @@ function createApp({
   app.locals.mediaService = mediaService;
   app.locals.publicCatalogService = publicCatalogService;
   app.locals.mediaStorageService = mediaStorageService;
+  app.locals.salesChannelService = salesChannelService;
+  app.locals.consignmentService = consignmentService;
 
   return app;
 }
