@@ -1,4 +1,5 @@
 from qdrant_client.models import PointStruct, PointIdsList
+from uuid import UUID
 
 from app.integrations.qdrant.client import get_qdrant_connection
 from app.rag.embeddings.embedding_service import EmbeddingService
@@ -24,10 +25,10 @@ class FAQService:
     vector = self.embedding_service.embed(faq.question)
     
     point = PointStruct(
-      id=faq.faq_id,
+      id=str(faq.faq_id),
       vector=vector,
       payload={
-        "faq_id":faq.faq_id,
+        "faq_id":str(faq.faq_id),
         "question":faq.question,
         "answer":faq.answer,
         "is_active":faq.is_active,
@@ -40,14 +41,11 @@ class FAQService:
       wait=True
     )
   
-  def delete_faq(self, faq_id: int) -> None:
-    if faq_id <= 0:
-      raise ValueError("FAQ ID must be greater than zero")
-
+  def delete_faq(self, faq_id: UUID) -> None:
     self.client.delete(
       collection_name=self.collection_name,
       points_selector=PointIdsList(
-        points=[faq_id]
+        points=[str(faq_id)]
       ),
       wait=True
     )

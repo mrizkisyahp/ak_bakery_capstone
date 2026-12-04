@@ -1,5 +1,6 @@
 import unittest
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 from app.rag.storage.faq_vector_store import FAQVectorStore
 
@@ -16,11 +17,12 @@ class TestFAQVectorStore(unittest.TestCase):
       qdrant_connection=self.mock_connection
     )
     
+    self.faq_id = uuid4()
     self.embedding = [0.1, 0.2, 0.3]
     
   def test_upsert_faq_success(self):
     self.vector_store.upsert_faq(
-      faq_id=1,
+      faq_id=self.faq_id,
       question="Bagaimana cara memesan?",
       answer="Hubungi Adiskirani melalui WhatsApp.",
       embedding=self.embedding
@@ -31,8 +33,9 @@ class TestFAQVectorStore(unittest.TestCase):
     call_kwargs = self.mock_client.upsert.call_args.kwargs
     point = call_kwargs["points"][0]
     
-    self.assertEqual(point.id, 1)
+    self.assertEqual(point.id, self.faq_id)
     self.assertEqual(point.vector, self.embedding)
+    self.assertEqual(point.payload["faq_id"], str(self.faq_id))
     self.assertEqual(
       point.payload["question"],
       "Bagaimana cara memesan?",
@@ -51,7 +54,7 @@ class TestFAQVectorStore(unittest.TestCase):
     
   def test_upsert_faq_inactive(self):
     self.vector_store.upsert_faq(
-      faq_id=1,
+      faq_id=self.faq_id,
       question="Bagaimana cara memesan?",
       answer="Hubungi Adiskirani melalui WhatsApp.",
       embedding=self.embedding,
@@ -66,7 +69,7 @@ class TestFAQVectorStore(unittest.TestCase):
   def test_upsert_same_faq_id(self):
     for answer in ["Jawaban pertama", "Jawaban terbaru"]:
       self.vector_store.upsert_faq(
-        faq_id=1,
+        faq_id=self.faq_id,
         question="Bagaimana cara memesan?",
         answer=answer,
         embedding=self.embedding
@@ -86,21 +89,10 @@ class TestFAQVectorStore(unittest.TestCase):
     
     self.assertEqual(first_point.id, second_point.id)
   
-  def test_upsert_invalid_faq_id(self):
-    with self.assertRaises(ValueError):
-      self.vector_store.upsert_faq(
-        faq_id=0,
-        question="Pertanyaan",
-        answer="Jawaban",
-        embedding=self.embedding
-      )
-    
-    self.mock_client.upsert.assert_not_called()
-  
   def test_upsert_empty_question(self):
     with self.assertRaises(ValueError):
       self.vector_store.upsert_faq(
-        faq_id=1,
+        faq_id=self.faq_id,
         question=" ",
         answer="Jawaban",
         embedding=self.embedding
@@ -111,7 +103,7 @@ class TestFAQVectorStore(unittest.TestCase):
   def test_upsert_empty_answer(self):
     with self.assertRaises(ValueError):
       self.vector_store.upsert_faq(
-        faq_id=1,
+        faq_id=self.faq_id,
         question="Pertanyaan",
         answer=" ",
         embedding=self.embedding
@@ -122,7 +114,7 @@ class TestFAQVectorStore(unittest.TestCase):
   def test_upsert_empty_embedding(self):
     with self.assertRaises(ValueError):
       self.vector_store.upsert_faq(
-        faq_id=1,
+        faq_id=self.faq_id,
         question="Pertanyaan",
         answer="Jawaban",
         embedding=[]

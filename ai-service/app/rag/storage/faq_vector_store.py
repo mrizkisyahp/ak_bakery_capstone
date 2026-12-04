@@ -1,4 +1,5 @@
 from qdrant_client.models import PointStruct
+from uuid import UUID
 
 from app.integrations.qdrant.client import get_qdrant_connection
 
@@ -16,15 +17,12 @@ class FAQVectorStore:
   
   def upsert_faq(
     self,
-    faq_id: int,
+    faq_id: UUID,
     question: str,
     answer: str,
     embedding: list[float],
     is_active:bool = True
   ) -> None:
-    if faq_id <= 0:
-      raise ValueError("FAQ ID must be a positive integer")
-    
     if not question or not question.strip():
       raise ValueError("FAQ question cannot be empty")
     
@@ -38,7 +36,7 @@ class FAQVectorStore:
       id=faq_id,
       vector=embedding,
       payload={
-        "faq_id": faq_id,
+        "faq_id": str(faq_id),
         "question": question,
         "answer": answer,
         "is_active": is_active
