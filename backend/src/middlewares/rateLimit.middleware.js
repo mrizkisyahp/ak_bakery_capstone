@@ -1,0 +1,94 @@
+const AppError = require('../utils/appError');
+
+function createLoginRateLimiter({
+    windowMs,
+    maxPerKey,
+    maxPerIp,
+    maxEntries = 10000,
+    now = () => Date.now(),
+    onBlocked = (info) => {
+        console.warn(`[AUTH_RATE_LIMIT] Blocked (${info.bucket}) ip=${info.ip} retryAfter=${info.retryAfterSec}s`);
+    },
+}) {
+    const ipBuckets = new Map();
+    const accountBuckets = new Map();
+
+    function buildKeys(req) {
+        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+        const rawIdentifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
+        const normalizedIdentifier = rawIdentifier.trim().toLowerCase();
+        return { ip, accountKey: `${ip}|${normalizedIdentifier}` };
+    }
+
+    function pruneIfNeeded(map, currentTime) {
+        if (map.size < maxEntries) return;
+        for (const [key, entry] of map) {
+            if (entry.resetAt <= currentTime) {
+                map.delete(key);
+            }
+        }
+        while (map.size >= maxEntries) {
+            const oldestKey = map.keys().next().value;
+            map.delete(oldestKey);
+        }
+    }
+
+    function checkBucket(map, key, limit, currentTime) {
+        const existing = map.get(key);
+        if (!existing || existing.resetAt <= currentTime) {
+            return { allowed: true, entry: null };
+        }
+        if (existing.count >= limit) {
+            const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - currentTime) / 1000));
+            return { allowed: false, retryAfterSec };
+        }
+        return { allowed: true, entry: existing };
+    }
+
+    function recordHit(map, key, existingEntry, currentTime) {
+        if (existingEntry) {
+            existingEntry.count += 1;
+            return;
+        }
+        pruneIfNeeded(map, currentTime);
+        map.set(key, { count: 1, resetAt: currentTime + windowMs });
+    }
+
+    function middleware(req, res, next) {
+        const currentTime = now();
+        const { ip, accountKey } = buildKeys(req);
+
+        const ipCheck = checkBucket(ipBuckets, ip, maxPerIp, currentTime);
+        if (!ipCheck.allowed) {
+            res.set('Retry-After', String(ipCheck.retryAfterSec));
+            onBlocked({ bucket: 'ip', ip, retryAfterSec: ipCheck.retryAfterSec });
+            return next(new AppError('Terlalu banyak percobaan login. Coba lagi nanti.', 429));
+        }
+
+        const accountCheck = checkBucket(accountBuckets, accountKey, maxPerKey, currentTime);
+        if (!accountCheck.allowed) {
+            res.set('Retry-After', String(accountCheck.retryAfterSec));
+            onBlocked({ bucket: 'ip_identifier', ip, retryAfterSec: accountCheck.retryAfterSec });
+            return next(new AppError('Terlalu banyak percobaan login. Coba lagi nanti.', 429));
+        }
+
+        recordHit(ipBuckets, ip, ipCheck.entry, currentTime);
+        recordHit(accountBuckets, accountKey, accountCheck.entry, currentTime);
+        return next();
+    }
+
+    middleware.clearAccountBucket = (req) => {
+        const { accountKey } = buildKeys(req);
+        accountBuckets.delete(accountKey);
+    };
+
+    middleware.reset = () => {
+        ipBuckets.clear();
+        accountBuckets.clear();
+    };
+
+    return middleware;
+}
+
+module.exports = { createLoginRateLimiter };
+

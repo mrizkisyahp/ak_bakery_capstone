@@ -15,7 +15,7 @@ const errorHandler = (err, req, res, next) => {
     message
   };
 
-  if (process.env.NODE_ENV === 'development') {
+  if (process.env.APP_ENV === 'dev' && process.env.APP_DEBUG === 'true') {
     response.stack = err.stack;
   }
 

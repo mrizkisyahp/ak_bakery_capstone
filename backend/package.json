@@ -4,19 +4,26 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test \"tests/unit/**/*.test.js\"",
+    "test:integration": "node --test \"tests/integration/**/*.test.js\"",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "db:init": "node scripts/init-db.js"
+    "db:migrate": "node scripts/migrate.js",
+    "db:status": "node scripts/migrate-status.js",
+    "db:seed": "node scripts/seed.js",
+    "db:migrate:seed": "npm run db:migrate && npm run db:seed",
+    "db:rollback": "node scripts/migrate.js --down"
   },
   "keywords": [],
   "type": "commonjs",
   "dependencies": {
+    "argon2": "^0.45.2",
     "cors": "^2.8.6",
     "dotenv": "^18.0.9",
     "express": "^5.3.0",
     "joi": "^18.3.2",
     "nodemon": "^3.1.14",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "pgsql-parser": "^17.10.0"
   }
 }
