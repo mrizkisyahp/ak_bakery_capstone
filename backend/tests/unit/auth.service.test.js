@@ -556,4 +556,112 @@ describe('auth.service changePassword (unit & race guards)', () => {
         );
         assert.equal(releasedWith, expectedRollbackErr);
     });
+
+    it('changePassword mencatat audit_logs sebelum COMMIT tanpa nilai password atau token', async () => {
+        const events = [];
+
+        const service = createAuthService({
+            authConfig,
+            db: {
+                query: async () => ({
+                    rows: [{
+                        id: '00000000-0000-0000-0000-000000000001',
+                        password: '$argon2id$real',
+                        is_active: true,
+                        version: 2,
+                    }],
+                }),
+                pool: {
+                    connect: async () => ({
+                        query: async (sql, params = []) => {
+                            if (sql.startsWith('BEGIN')) return {};
+                            if (sql.includes('FROM public.users') && sql.includes('FOR UPDATE')) {
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000001',
+                                        is_active: true,
+                                        must_change_password: true,
+                                        version: 2,
+                                    }],
+                                };
+                            }
+                            if (sql.includes('FROM public.user_sessions') && sql.includes('FOR UPDATE')) {
+                                return { rows: [{ id: '00000000-0000-0000-0000-000000000002', revoked_at: null }] };
+                            }
+                            if (sql.includes('clock_timestamp()')) {
+                                return { rows: [{ is_unexpired: true }] };
+                            }
+                            if (sql.includes('UPDATE public.users')) {
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000001',
+                                        full_name: 'Test',
+                                        username: 'tester',
+                                        email: 'tester@example.com',
+                                        role: 'SPG',
+                                        must_change_password: false,
+                                    }],
+                                };
+                            }
+                            if (sql.includes('UPDATE public.user_sessions')) return { rows: [] };
+                            if (sql.includes('UPDATE public.account_tokens')) return { rows: [] };
+                            if (sql.includes('INSERT INTO public.user_sessions')) {
+                                return { rows: [{ id: '00000000-0000-0000-0000-000000000003', expires_at: new Date('2026-12-11T00:00:00Z') }] };
+                            }
+                            if (sql.includes('INSERT INTO public.audit_logs')) {
+                                events.push({
+                                    type: 'audit',
+                                    action: params[1],
+                                    entityType: params[2],
+                                    before: JSON.parse(params[4]),
+                                    after: JSON.parse(params[5]),
+                                });
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000501',
+                                        actor_id: params[0],
+                                        action: params[1],
+                                        entity_type: params[2],
+                                        entity_id: params[3],
+                                        before_data: JSON.parse(params[4]),
+                                        after_data: JSON.parse(params[5]),
+                                        reason: params[6],
+                                        operation_id: params[7],
+                                        created_at: new Date('2026-12-04T00:00:00Z'),
+                                    }],
+                                };
+                            }
+                            if (sql === 'COMMIT') {
+                                events.push({ type: 'commit' });
+                                return {};
+                            }
+                            throw new Error(`Unexpected client SQL: ${sql}`);
+                        },
+                        release: () => {},
+                    }),
+                },
+            },
+            passwordUtil: {
+                hashPassword: async () => '$argon2id$new',
+                verifyPassword: async () => true,
+            },
+        });
+
+        await service.changePassword({
+            userId: '00000000-0000-0000-0000-000000000001',
+            sessionId: '00000000-0000-0000-0000-000000000002',
+            currentPassword: 'PasswordLama123!',
+            newPassword: 'PasswordBaru123!',
+        });
+
+        assert.equal(events.length, 2);
+        assert.equal(events[0].type, 'audit');
+        assert.equal(events[0].action, 'USER_PASSWORD_CHANGED');
+        assert.equal(events[0].entityType, 'USER');
+        assert.equal(events[0].before.must_change_password, true);
+        assert.equal(events[0].after.must_change_password, false);
+        assert.equal(events[0].after.password, undefined);
+        assert.equal(events[0].after.token, undefined);
+        assert.equal(events[1].type, 'commit');
+    });
 });

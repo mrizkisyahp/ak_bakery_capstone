@@ -68,6 +68,12 @@ describe('Integration: Auth Slice 1 (login, me, logout, security)', () => {
     after(async () => {
         try {
             if (createdUserIds.length > 0) {
+                await pool.query(
+                    `DELETE FROM public.audit_logs
+           WHERE actor_id = ANY($1::uuid[])
+              OR (entity_type = 'USER' AND entity_id = ANY($1::uuid[]))`,
+                    [createdUserIds]
+                );
                 await pool.query('DELETE FROM public.user_sessions WHERE user_id = ANY($1::uuid[])', [createdUserIds]);
                 await pool.query('DELETE FROM public.users WHERE id = ANY($1::uuid[])', [createdUserIds]);
             }

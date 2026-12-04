@@ -1,6 +1,7 @@
 const defaultDb = require('../config/db');
 const defaultPasswordUtil = require('../utils/password.util');
 const defaultTokenUtil = require('../utils/token.util');
+const { createAuditService } = require('./audit.service');
 const AppError = require('../utils/appError');
 
 const GENERIC_LOGIN_ERROR = 'Username/email atau password salah.';
@@ -22,6 +23,7 @@ function createAuthService({
     db = defaultDb,
     passwordUtil = defaultPasswordUtil,
     tokenUtil = defaultTokenUtil,
+    auditService = createAuditService({ db }),
 }) {
     let dummyHashPromise = null;
 
@@ -237,7 +239,7 @@ function createAuthService({
             inTransaction = true;
 
             const { rows: lockedRows } = await client.query(
-                `SELECT id, is_active, version
+                `SELECT id, is_active, must_change_password, version
          FROM public.users
          WHERE id = $1
          FOR UPDATE`,
@@ -320,6 +322,23 @@ function createAuthService({
          RETURNING id, expires_at`,
                 [userId, tokenHash, expiresAt]
             );
+
+            await auditService.recordAuditLog(client, {
+                actorId: userId,
+                action: 'USER_PASSWORD_CHANGED',
+                entityType: 'USER',
+                entityId: userId,
+                beforeData: {
+                    must_change_password: lockedUser.must_change_password,
+                    version: Number(lockedUser.version),
+                },
+                afterData: {
+                    must_change_password: false,
+                    version: Number(lockedUser.version) + 1,
+                    sessions_rotated: true,
+                    reset_tokens_invalidated: true,
+                },
+            });
 
             await client.query('COMMIT');
             inTransaction = false;

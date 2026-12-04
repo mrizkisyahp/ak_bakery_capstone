@@ -254,6 +254,12 @@ describe('Integration: Auth Slice 2 (POST /api/v1/auth/change-password)', () => 
         try {
             const cleanupIds = createdUserIds.filter((id) => !unconfirmedRaceUsers.has(id));
             if (cleanupIds.length > 0) {
+                await pool.query(
+                    `DELETE FROM public.audit_logs
+           WHERE actor_id = ANY($1::uuid[])
+              OR (entity_type = 'USER' AND entity_id = ANY($1::uuid[]))`,
+                    [cleanupIds]
+                );
                 await pool.query('DELETE FROM public.account_tokens WHERE user_id = ANY($1::uuid[])', [cleanupIds]);
                 await pool.query('DELETE FROM public.user_sessions WHERE user_id = ANY($1::uuid[])', [cleanupIds]);
                 await pool.query('DELETE FROM public.users WHERE id = ANY($1::uuid[])', [cleanupIds]);

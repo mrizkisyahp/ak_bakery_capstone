@@ -266,6 +266,12 @@ describe('Integration: Auth Slice 3 (RBAC requireRole, /api/v1/users, /api/v1/us
 
         const idsToDelete = [...allIds];
         if (idsToDelete.length > 0) {
+            await pool.query(
+                `DELETE FROM public.audit_logs
+         WHERE actor_id = ANY($1::uuid[])
+            OR (entity_type = 'USER' AND entity_id = ANY($1::uuid[]))`,
+                [idsToDelete]
+            );
             await pool.query('DELETE FROM public.account_tokens WHERE user_id = ANY($1::uuid[])', [idsToDelete]);
             await pool.query('DELETE FROM public.user_sessions WHERE user_id = ANY($1::uuid[])', [idsToDelete]);
             await pool.query('DELETE FROM public.users WHERE id = ANY($1::uuid[])', [idsToDelete]);

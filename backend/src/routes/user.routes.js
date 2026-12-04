@@ -1,47 +1,14 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
+const { validateQuery, validateUuidParam } = validate;
 const {
     createUserSchema,
     updateUserByOwnerSchema,
     updateSelfProfileSchema,
     listUsersQuerySchema,
-    uuidParamSchema,
 } = require('../validators/user.validator');
 const { successResponse } = require('../utils/response');
 const { getSessionCookieOptions } = require('../utils/cookie.util');
-
-function validateQuery(schema) {
-    return (req, res, next) => {
-        const { error, value } = schema.validate(req.query, {
-            abortEarly: false,
-            stripUnknown: false,
-        });
-
-        if (error) {
-            error.isJoi = true;
-            return next(error);
-        }
-
-        req.validatedQuery = value;
-        return next();
-    };
-}
-
-function validateUuidParam(paramName) {
-    return (req, res, next) => {
-        const { error, value } = uuidParamSchema.validate(req.params[paramName], {
-            abortEarly: false,
-        });
-
-        if (error) {
-            error.isJoi = true;
-            return next(error);
-        }
-
-        req.params[paramName] = value;
-        return next();
-    };
-}
 
 function createUsersRouter({
     authConfig,
@@ -114,7 +81,7 @@ function createUsersRouter({
         '/:id',
         requireAuth(),
         requireRole('SUPERADMIN'),
-        validateUuidParam('id'),
+        validateUuidParam('id', 'pengguna'),
         async (req, res, next) => {
             try {
                 const user = await userService.getUserById(req.params.id);
@@ -149,7 +116,7 @@ function createUsersRouter({
         '/:id',
         requireAuth(),
         requireRole('SUPERADMIN'),
-        validateUuidParam('id'),
+        validateUuidParam('id', 'pengguna'),
         express.json({ limit: '10kb' }),
         validate(updateUserByOwnerSchema, { stripUnknown: false }),
         async (req, res, next) => {

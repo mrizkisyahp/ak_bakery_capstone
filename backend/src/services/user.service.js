@@ -1,5 +1,6 @@
 const defaultDb = require('../config/db');
 const defaultPasswordUtil = require('../utils/password.util');
+const { createAuditService } = require('./audit.service');
 const AppError = require('../utils/appError');
 
 const USER_PUBLIC_COLUMNS = `
@@ -82,6 +83,7 @@ async function verifyActorSessionInTx(client, { actorId, actorSessionId }) {
 function createUserService({
     db = defaultDb,
     passwordUtil = defaultPasswordUtil,
+    auditService = createAuditService({ db }),
 }) {
     async function listUsers({ page = 1, limit = 20, role, isActive, search } = {}) {
         const conditions = [];
@@ -213,6 +215,21 @@ function createUserService({
                     data.role,
                 ]
             );
+
+            await auditService.recordAuditLog(client, {
+                actorId: normalizedActorId,
+                action: 'USER_CREATED',
+                entityType: 'USER',
+                entityId: inserted.id,
+                beforeData: null,
+                afterData: {
+                    username: inserted.username,
+                    role: inserted.role,
+                    is_active: inserted.is_active,
+                    must_change_password: inserted.must_change_password,
+                    version: Number(inserted.version),
+                },
+            });
 
             await client.query('COMMIT');
             inTransaction = false;
@@ -416,6 +433,37 @@ function createUserService({
                 );
             }
 
+            const changedFields = [];
+            if (nextFullName !== targetUser.full_name) changedFields.push('full_name');
+            if (nextUsername !== targetUser.username) changedFields.push('username');
+            if (emailChanged) changedFields.push('email');
+            if (nextPhone !== targetUser.phone_number) changedFields.push('phone_number');
+            if (nextAddress !== targetUser.address) changedFields.push('address');
+            if (nextRole !== targetUser.role) changedFields.push('role');
+            if (nextIsActive !== targetUser.is_active) changedFields.push('is_active');
+
+            await auditService.recordAuditLog(client, {
+                actorId: normalizedActorId,
+                action: 'USER_UPDATED_BY_OWNER',
+                entityType: 'USER',
+                entityId: normalizedTargetId,
+                beforeData: {
+                    username: targetUser.username,
+                    role: targetUser.role,
+                    is_active: targetUser.is_active,
+                    version: Number(targetUser.version),
+                },
+                afterData: {
+                    username: updated.username,
+                    role: updated.role,
+                    is_active: updated.is_active,
+                    version: Number(updated.version),
+                    changed_fields: changedFields,
+                    sessions_revoked: shouldRevokeSessions,
+                    reset_tokens_invalidated: emailChanged,
+                },
+            });
+
             await client.query('COMMIT');
             inTransaction = false;
 
@@ -518,7 +566,8 @@ function createUserService({
                 [nextFullName, nextEmail, nextPhone, nextAddress, normalizedUserId]
             );
 
-            if (nextEmail.toLowerCase() !== user.email.toLowerCase()) {
+            const emailChanged = nextEmail.toLowerCase() !== user.email.toLowerCase();
+            if (emailChanged) {
                 await client.query(
                     `UPDATE public.account_tokens
            SET used_at = now()
@@ -528,6 +577,27 @@ function createUserService({
                     [normalizedUserId]
                 );
             }
+
+            const changedFields = [];
+            if (nextFullName !== user.full_name) changedFields.push('full_name');
+            if (emailChanged) changedFields.push('email');
+            if (nextPhone !== user.phone_number) changedFields.push('phone_number');
+            if (nextAddress !== user.address) changedFields.push('address');
+
+            await auditService.recordAuditLog(client, {
+                actorId: normalizedUserId,
+                action: 'USER_SELF_PROFILE_UPDATED',
+                entityType: 'USER',
+                entityId: normalizedUserId,
+                beforeData: {
+                    version: Number(user.version),
+                },
+                afterData: {
+                    version: Number(updated.version),
+                    changed_fields: changedFields,
+                    reset_tokens_invalidated: emailChanged,
+                },
+            });
 
             await client.query('COMMIT');
             inTransaction = false;

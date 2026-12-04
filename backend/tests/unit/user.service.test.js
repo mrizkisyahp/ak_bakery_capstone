@@ -240,6 +240,7 @@ describe('user.service (unit & locking guards)', () => {
     it('updateUserByOwner mengunci UUID users secara ascending dan mengambil pg_advisory_xact_lock sebelum lock baris', async () => {
         for (const targetId of [TARGET_SMALLER_ID, TARGET_LARGER_ID]) {
             const lockSequence = [];
+            const auditEvents = [];
             const service = createUserService({
                 db: {
                     pool: {
@@ -274,7 +275,31 @@ describe('user.service (unit & locking guards)', () => {
                                 if (sql.includes('UPDATE public.user_sessions')) {
                                     return { rows: [] };
                                 }
-                                if (sql === 'COMMIT') return {};
+                                if (sql.includes('INSERT INTO public.audit_logs')) {
+                                    auditEvents.push({
+                                        action: params[1],
+                                        before: JSON.parse(params[4]),
+                                        after: JSON.parse(params[5]),
+                                    });
+                                    return {
+                                        rows: [{
+                                            id: '00000000-0000-4000-8000-000000000501',
+                                            actor_id: params[0],
+                                            action: params[1],
+                                            entity_type: params[2],
+                                            entity_id: params[3],
+                                            before_data: JSON.parse(params[4]),
+                                            after_data: JSON.parse(params[5]),
+                                            reason: params[6],
+                                            operation_id: params[7],
+                                            created_at: new Date('2026-12-04T00:00:00Z'),
+                                        }],
+                                    };
+                                }
+                                if (sql === 'COMMIT') {
+                                    auditEvents.push({ commit: true });
+                                    return {};
+                                }
                                 throw new Error(`Unexpected SQL: ${sql}`);
                             },
                             release: () => {},
@@ -293,6 +318,13 @@ describe('user.service (unit & locking guards)', () => {
 
             const expectedOrder = [ACTOR_ID, targetId].sort();
             assert.deepEqual(lockSequence, ['advisory', `user:${expectedOrder[0]}`, `user:${expectedOrder[1]}`]);
+            assert.equal(auditEvents.length, 2);
+            assert.equal(auditEvents[0].action, 'USER_UPDATED_BY_OWNER');
+            assert.equal(auditEvents[1].commit, true);
+            assert.equal(auditEvents[0].after.email, undefined);
+            assert.equal(auditEvents[0].after.phone_number, undefined);
+            assert.equal(auditEvents[0].after.address, undefined);
+            assert.equal(auditEvents[0].after.full_name, undefined);
         }
     });
 
@@ -431,6 +463,22 @@ describe('user.service (unit & locking guards)', () => {
                                 };
                             }
                             if (sql.includes('UPDATE public.user_sessions')) return { rows: [] };
+                            if (sql.includes('INSERT INTO public.audit_logs')) {
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-4000-8000-000000000502',
+                                        actor_id: params[0],
+                                        action: params[1],
+                                        entity_type: params[2],
+                                        entity_id: params[3],
+                                        before_data: JSON.parse(params[4]),
+                                        after_data: JSON.parse(params[5]),
+                                        reason: params[6],
+                                        operation_id: params[7],
+                                        created_at: new Date('2026-12-04T00:00:00Z'),
+                                    }],
+                                };
+                            }
                             throw new Error(`Unexpected SQL: ${sql}`);
                         },
                         release: () => {},
@@ -468,6 +516,22 @@ describe('user.service (unit & locking guards)', () => {
                                 return { rows: [createBaseUserRow({ id: actorLower, role: 'ADMIN', version: '2' })] };
                             }
                             if (sql.includes('UPDATE public.user_sessions')) return { rows: [] };
+                            if (sql.includes('INSERT INTO public.audit_logs')) {
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-4000-8000-000000000503',
+                                        actor_id: ACTOR_ID,
+                                        action: 'USER_UPDATED_BY_OWNER',
+                                        entity_type: 'USER',
+                                        entity_id: actorLower,
+                                        before_data: {},
+                                        after_data: {},
+                                        reason: null,
+                                        operation_id: '00000000-0000-4000-8000-000000000504',
+                                        created_at: new Date('2026-12-04T00:00:00Z'),
+                                    }],
+                                };
+                            }
                             throw new Error(`Unexpected SQL: ${sql}`);
                         },
                         release: () => {},
