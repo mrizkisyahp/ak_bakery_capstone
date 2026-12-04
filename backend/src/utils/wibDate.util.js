@@ -27,7 +27,7 @@ function isValidDateString(dateStr) {
     );
 }
 
-function parseStrictIsoTimestamp(str, errorMessage = 'Format waktu tidak valid.') {
+function validateAndExtractIsoParts(str, errorMessage = 'Format waktu tidak valid.') {
     if (typeof str !== 'string') {
         throw new AppError(errorMessage, 400);
     }
@@ -66,7 +66,39 @@ function parseStrictIsoTimestamp(str, errorMessage = 'Format waktu tidak valid.'
         throw new AppError(errorMessage, 400);
     }
 
-    return parsed;
+    const fullFraction = fracStr ? `.${fracStr}` : '';
+    const normalizedIso = `${datePart}T${hhStr}:${mmStr}:${ssStr}${fullFraction}${tzIso}`;
+
+    return {
+        parsed,
+        normalizedIso,
+    };
+}
+
+function parseStrictIsoTimestamp(str, errorMessage = 'Format waktu tidak valid.') {
+    return validateAndExtractIsoParts(str, errorMessage).parsed;
+}
+
+function normalizeInstantForSql(
+    instant,
+    errorMessage = 'Format waktu tidak valid (sertakan zona waktu eksplisit Z atau ±HH:MM).'
+) {
+    if (instant instanceof Date) {
+        if (Number.isNaN(instant.getTime())) {
+            throw new AppError(errorMessage, 400);
+        }
+        return instant.toISOString();
+    }
+
+    if (typeof instant === 'string') {
+        const trimmed = instant.trim();
+        if (!trimmed) {
+            throw new AppError(errorMessage, 400);
+        }
+        return validateAndExtractIsoParts(trimmed, errorMessage).normalizedIso;
+    }
+
+    throw new AppError(errorMessage, 400);
 }
 
 function parseInstant(
@@ -183,6 +215,8 @@ module.exports = {
     WIB_OFFSET,
     WIB_OFFSET_MS,
     isValidDateString,
+    parseInstant,
+    normalizeInstantForSql,
     getTodayWib,
     formatDateToWib,
     isFutureWibDate,
