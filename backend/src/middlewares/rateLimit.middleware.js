@@ -1,13 +1,16 @@
 const AppError = require('../utils/appError');
 
-function createLoginRateLimiter({
+function createDualRateLimiter({
     windowMs,
     maxPerKey,
     maxPerIp,
+    getAccountKey,
+    accountBucketLabel,
+    errorMessage,
     maxEntries = 10000,
     now = () => Date.now(),
     onBlocked = (info) => {
-        console.warn(`[AUTH_RATE_LIMIT] Blocked (${info.bucket}) ip=${info.ip} retryAfter=${info.retryAfterSec}s`);
+        console.warn(`[AUTH_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`);
     },
 }) {
     const ipBuckets = new Map();
@@ -15,9 +18,7 @@ function createLoginRateLimiter({
 
     function buildKeys(req) {
         const ip = req.ip || req.socket?.remoteAddress || 'unknown';
-        const rawIdentifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
-        const normalizedIdentifier = rawIdentifier.trim().toLowerCase();
-        return { ip, accountKey: `${ip}|${normalizedIdentifier}` };
+        return { ip, accountKey: getAccountKey(req, ip) };
     }
 
     function pruneIfNeeded(map, currentTime) {
@@ -61,15 +62,15 @@ function createLoginRateLimiter({
         const ipCheck = checkBucket(ipBuckets, ip, maxPerIp, currentTime);
         if (!ipCheck.allowed) {
             res.set('Retry-After', String(ipCheck.retryAfterSec));
-            onBlocked({ bucket: 'ip', ip, retryAfterSec: ipCheck.retryAfterSec });
-            return next(new AppError('Terlalu banyak percobaan login. Coba lagi nanti.', 429));
+            onBlocked({ bucket: 'ip', retryAfterSec: ipCheck.retryAfterSec });
+            return next(new AppError(errorMessage, 429));
         }
 
         const accountCheck = checkBucket(accountBuckets, accountKey, maxPerKey, currentTime);
         if (!accountCheck.allowed) {
             res.set('Retry-After', String(accountCheck.retryAfterSec));
-            onBlocked({ bucket: 'ip_identifier', ip, retryAfterSec: accountCheck.retryAfterSec });
-            return next(new AppError('Terlalu banyak percobaan login. Coba lagi nanti.', 429));
+            onBlocked({ bucket: accountBucketLabel, retryAfterSec: accountCheck.retryAfterSec });
+            return next(new AppError(errorMessage, 429));
         }
 
         recordHit(ipBuckets, ip, ipCheck.entry, currentTime);
@@ -90,5 +91,27 @@ function createLoginRateLimiter({
     return middleware;
 }
 
-module.exports = { createLoginRateLimiter };
+function createLoginRateLimiter(options) {
+    return createDualRateLimiter({
+        ...options,
+        getAccountKey: (req, ip) => {
+            const rawIdentifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
+            const normalizedIdentifier = rawIdentifier.trim().toLowerCase();
+            return `${ip}|${normalizedIdentifier}`;
+        },
+        accountBucketLabel: 'ip_identifier',
+        errorMessage: 'Terlalu banyak percobaan login. Coba lagi nanti.',
+    });
+}
+
+function createChangePasswordRateLimiter(options) {
+    return createDualRateLimiter({
+        ...options,
+        getAccountKey: (req) => `user:${req.auth?.user?.id || 'unknown'}`,
+        accountBucketLabel: 'user',
+        errorMessage: 'Terlalu banyak percobaan ganti password. Coba lagi nanti.',
+    });
+}
+
+module.exports = { createLoginRateLimiter, createChangePasswordRateLimiter };
 

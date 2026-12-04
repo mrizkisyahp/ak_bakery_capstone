@@ -5,7 +5,10 @@ require('dotenv').config();
 const { loadAuthConfig } = require('./config/auth.config');
 const defaultDb = require('./config/db');
 const { createOriginCheck } = require('./middlewares/origin.middleware');
-const { createLoginRateLimiter } = require('./middlewares/rateLimit.middleware');
+const {
+  createLoginRateLimiter,
+  createChangePasswordRateLimiter,
+} = require('./middlewares/rateLimit.middleware');
 const { createAuthService } = require('./services/auth.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
@@ -19,6 +22,7 @@ function createApp({
   passwordUtil,
   tokenUtil,
   loginRateLimiter,
+  changePasswordRateLimiter,
   onConfigureRoutes,
 } = {}) {
   const app = express();
@@ -29,6 +33,13 @@ function createApp({
   const limiter =
     loginRateLimiter ||
     createLoginRateLimiter({
+      windowMs: authConfig.rateLimitWindowMs,
+      maxPerKey: authConfig.rateLimitMax,
+      maxPerIp: authConfig.rateLimitIpMax,
+    });
+  const cpLimiter =
+    changePasswordRateLimiter ||
+    createChangePasswordRateLimiter({
       windowMs: authConfig.rateLimitWindowMs,
       maxPerKey: authConfig.rateLimitMax,
       maxPerIp: authConfig.rateLimitIpMax,
@@ -58,6 +69,7 @@ function createApp({
       authMiddleware,
       originCheck,
       loginRateLimiter: limiter,
+      changePasswordRateLimiter: cpLimiter,
     })
   );
 
@@ -85,6 +97,7 @@ function createApp({
   app.init = () => authService.init();
   app.locals.authMiddleware = authMiddleware;
   app.locals.loginRateLimiter = limiter;
+  app.locals.changePasswordRateLimiter = cpLimiter;
 
   return app;
 }

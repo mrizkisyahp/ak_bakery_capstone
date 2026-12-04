@@ -2,7 +2,11 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadAuthConfig } = require('../../src/config/auth.config');
 const { createOriginCheck } = require('../../src/middlewares/origin.middleware');
-const { createLoginRateLimiter } = require('../../src/middlewares/rateLimit.middleware');
+const {
+    createLoginRateLimiter,
+    createChangePasswordRateLimiter,
+} = require('../../src/middlewares/rateLimit.middleware');
+const { changePasswordSchema } = require('../../src/validators/auth.validator');
 
 const BASE_ENV = {
     APP_ENV: 'dev',
@@ -17,7 +21,7 @@ const BASE_ENV = {
     AUTH_RATE_LIMIT_IP_MAX: '50',
 };
 
-function runMiddleware(mw, { method = 'POST', headers = {}, ip = '127.0.0.1', body = {} } = {}) {
+function runMiddleware(mw, { method = 'POST', headers = {}, ip = '127.0.0.1', body = {}, auth } = {}) {
     const lowered = Object.fromEntries(
         Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])
     );
@@ -26,6 +30,7 @@ function runMiddleware(mw, { method = 'POST', headers = {}, ip = '127.0.0.1', bo
         method,
         ip,
         body,
+        auth,
         get: (name) => lowered[name.toLowerCase()],
     };
     const res = {
@@ -157,6 +162,8 @@ describe('rateLimit.middleware', () => {
         assert.equal(third.nextErr.statusCode, 429);
         assert.equal(third.resHeaders['retry-after'], '60');
         assert.equal(blocked.length, 1);
+        assert.equal(blocked[0].ip, undefined);
+        assert.equal(Object.prototype.hasOwnProperty.call(blocked[0], 'ip'), false);
 
         clock += 60_001;
         assert.equal(runMiddleware(mw, { body: { identifier: 'owner' } }).nextErr, undefined);
@@ -198,6 +205,135 @@ describe('rateLimit.middleware', () => {
         const fourth = runMiddleware(mw, { body: { identifier: 'd' } });
         assert.equal(fourth.nextErr.statusCode, 429);
         assert.equal(fourth.resHeaders['retry-after'], '60');
+    });
+});
+
+describe('changePassword.rateLimit.middleware', () => {
+    it('memblokir bucket userId yang sama meskipun IP berganti-ganti dengan 429 dan Retry-After', () => {
+        let clock = 1_000_000;
+        const blocked = [];
+        const mw = createChangePasswordRateLimiter({
+            windowMs: 60_000,
+            maxPerKey: 2,
+            maxPerIp: 10,
+            now: () => clock,
+            onBlocked: (info) => blocked.push(info),
+        });
+
+        const auth = { user: { id: 'user-1' } };
+        assert.equal(runMiddleware(mw, { ip: '10.0.0.1', auth }).nextErr, undefined);
+        assert.equal(runMiddleware(mw, { ip: '10.0.0.2', auth }).nextErr, undefined);
+
+        const third = runMiddleware(mw, { ip: '10.0.0.3', auth });
+        assert.equal(third.nextErr.statusCode, 429);
+        assert.equal(third.resHeaders['retry-after'], '60');
+        assert.equal(blocked.length, 1);
+        assert.equal(blocked[0].bucket, 'user');
+        assert.equal(blocked[0].ip, undefined);
+        assert.equal(Object.prototype.hasOwnProperty.call(blocked[0], 'ip'), false);
+
+        clock += 60_001;
+        assert.equal(runMiddleware(mw, { ip: '10.0.0.4', auth }).nextErr, undefined);
+    });
+
+    it('clearAccountBucket mereset bucket user tetapi tetap mempertahankan hitungan per-IP', () => {
+        const mw = createChangePasswordRateLimiter({
+            windowMs: 60_000,
+            maxPerKey: 2,
+            maxPerIp: 3,
+            now: () => 1_000_000,
+            onBlocked: () => { },
+        });
+
+        const auth = { user: { id: 'user-1' } };
+        const first = runMiddleware(mw, { ip: '127.0.0.1', auth });
+        assert.equal(first.nextErr, undefined);
+        assert.equal(runMiddleware(mw, { ip: '127.0.0.1', auth }).nextErr, undefined);
+
+        mw.clearAccountBucket(first.req);
+
+        assert.equal(runMiddleware(mw, { ip: '127.0.0.1', auth }).nextErr, undefined);
+        const fourth = runMiddleware(mw, { ip: '127.0.0.1', auth });
+        assert.equal(fourth.nextErr.statusCode, 429);
+        assert.equal(fourth.resHeaders['retry-after'], '60');
+    });
+
+    it('memblokir bucket per-IP meskipun userId berganti-ganti', () => {
+        const mw = createChangePasswordRateLimiter({
+            windowMs: 60_000,
+            maxPerKey: 10,
+            maxPerIp: 3,
+            now: () => 1_000_000,
+            onBlocked: () => { },
+        });
+
+        assert.equal(runMiddleware(mw, { ip: '127.0.0.1', auth: { user: { id: 'u1' } } }).nextErr, undefined);
+        assert.equal(runMiddleware(mw, { ip: '127.0.0.1', auth: { user: { id: 'u2' } } }).nextErr, undefined);
+        assert.equal(runMiddleware(mw, { ip: '127.0.0.1', auth: { user: { id: 'u3' } } }).nextErr, undefined);
+
+        const fourth = runMiddleware(mw, { ip: '127.0.0.1', auth: { user: { id: 'u4' } } });
+        assert.equal(fourth.nextErr.statusCode, 429);
+        assert.equal(fourth.resHeaders['retry-after'], '60');
+    });
+});
+
+describe('changePasswordSchema', () => {
+    it('menerima password valid dan mempertahankan spasi di awal/akhir tanpa trim', () => {
+        const payload = {
+            current_password: '  oldPass1  ',
+            new_password: '  SecretPass123!  ',
+        };
+        const { error, value } = changePasswordSchema.validate(payload, {
+            abortEarly: false,
+            stripUnknown: false,
+        });
+        assert.equal(error, undefined);
+        assert.equal(value.current_password, '  oldPass1  ');
+        assert.equal(value.new_password, '  SecretPass123!  ');
+    });
+
+    it('menolak password < 8 karakter, > 128 karakter, hanya spasi, NUL byte, sama, field asing, dan body kosong', () => {
+        const cases = [
+            undefined,
+            {},
+            { current_password: 'oldPass1', new_password: 'short' },
+            { current_password: 'oldPass1', new_password: 'a'.repeat(129) },
+            { current_password: 'a'.repeat(129), new_password: 'ValidNewPassword1!' },
+            { current_password: 'oldPass1', new_password: '        ' },
+            { current_password: 'oldPass1', new_password: 'valid\u0000pass' },
+            { current_password: 'old\u0000pass', new_password: 'ValidNewPassword1!' },
+            { current_password: 'oldPass1', new_password: 'ValidNewPassword1!', role: 'SUPERADMIN' },
+        ];
+
+        for (const payload of cases) {
+            const { error } = changePasswordSchema.validate(payload, {
+                abortEarly: false,
+                stripUnknown: false,
+            });
+            assert.ok(error, `Payload harus ditolak: ${JSON.stringify(payload)}`);
+        }
+
+        const secretSame = 'SameSecretPass99!';
+        const { error: sameErr } = changePasswordSchema.validate(
+            { current_password: secretSame, new_password: secretSame },
+            { abortEarly: false, stripUnknown: false }
+        );
+        assert.ok(sameErr);
+        const joinedMsg = sameErr.details.map((d) => d.message).join(', ');
+        assert.equal(joinedMsg.includes(secretSame), false);
+        assert.match(joinedMsg, /berbeda/);
+
+        const surrogateCurrent = 'Password1\uD800';
+        const surrogateNew = 'Password1\uD801';
+        const { error: surrogateErr } = changePasswordSchema.validate(
+            { current_password: surrogateCurrent, new_password: surrogateNew },
+            { abortEarly: false, stripUnknown: false }
+        );
+        assert.ok(surrogateErr);
+        const surrogateMsg = surrogateErr.details.map((d) => d.message).join(', ');
+        assert.equal(surrogateMsg.includes(surrogateCurrent), false);
+        assert.equal(surrogateMsg.includes(surrogateNew), false);
+        assert.match(surrogateMsg, /Password baru harus berbeda dari password saat ini\./);
     });
 });
 

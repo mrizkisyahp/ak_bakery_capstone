@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { loginSchema } = require('../validators/auth.validator');
+const { loginSchema, changePasswordSchema } = require('../validators/auth.validator');
 const { successResponse } = require('../utils/response');
 const { getSessionCookieOptions } = require('../utils/cookie.util');
 
@@ -10,6 +10,7 @@ function createAuthRouter({
     authMiddleware,
     originCheck,
     loginRateLimiter,
+    changePasswordRateLimiter,
 }) {
     const router = express.Router();
     const { requireAuth } = authMiddleware;
@@ -55,6 +56,37 @@ function createAuthRouter({
                 await authService.logout(req.rawSessionToken);
                 res.clearCookie(authConfig.sessionCookieName, getSessionCookieOptions(authConfig));
                 return successResponse(res, 200, 'Logout berhasil.', null);
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.post(
+        '/change-password',
+        requireAuth({ allowMustChangePassword: true }),
+        express.json({ limit: '10kb' }),
+        validate(changePasswordSchema, { stripUnknown: false }),
+        changePasswordRateLimiter,
+        async (req, res, next) => {
+            try {
+                const result = await authService.changePassword({
+                    userId: req.auth.user.id,
+                    sessionId: req.auth.sessionId,
+                    currentPassword: req.body.current_password,
+                    newPassword: req.body.new_password,
+                });
+                changePasswordRateLimiter.clearAccountBucket(req);
+
+                res.cookie(
+                    authConfig.sessionCookieName,
+                    result.rawToken,
+                    getSessionCookieOptions(authConfig, { maxAgeMs: authConfig.sessionTtlMs })
+                );
+
+                return successResponse(res, 200, 'Password berhasil diperbarui.', {
+                    user: result.user,
+                });
             } catch (error) {
                 return next(error);
             }
