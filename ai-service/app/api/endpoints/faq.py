@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Path
+from uuid import UUID
 
 from app.schemas.faq import FAQSyncRequest, FAQSyncResponse
 from app.services.faq_service import FAQService
@@ -26,15 +27,13 @@ def sync_faq(payload: FAQSyncRequest) -> FAQSyncResponse:
     ) from error
     
 @router.delete("/faq/{faq_id}")
-def delete_faq(
-  faq_id: int = Path(gt=0)
-):
+def delete_faq(faq_id: UUID):
   try:
     faq_service.delete_faq(faq_id)
     
     return{
       "success": True,
-      "faq_id": faq_id,
+      "faq_id": str(faq_id),
       "message": "FAQ berhasil dihapus dari Qdrant.",
     }
   

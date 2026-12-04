@@ -1,19 +1,17 @@
-from openai import OpenAI
-
-from app.core.config import get_settings
+from app.integrations.gonka.llm_client import GonkaLLMClient
 
 class ResponseGenerator:
   
-  def __init__(self):
-    settings = get_settings()
-    
-    self.client = OpenAI(
-      api_key=settings.gonka_api_key.get_secret_value(),
-      base_url=settings.gonka_base_url,
+  def __init__(
+    self,
+    llm_client: GonkaLLMClient | None = None
+  ):
+    self.llm_client = (
+      llm_client
+      if llm_client is not None
+      else GonkaLLMClient()
     )
     
-    self.model = settings.llm_model
-  
   def generate(
     self,
     message: str,
@@ -29,8 +27,7 @@ class ResponseGenerator:
     system_prompt = self._build_system_prompt(prompt_type)
     faq_context = self._format_context(context)
     
-    response = self.client.chat.completions.create(
-      model=self.model,
+    response = self.llm_client.create_chat_completion(
       messages=[
         {
           "role": "system",

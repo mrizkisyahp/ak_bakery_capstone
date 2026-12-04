@@ -75,12 +75,14 @@ class FAQRetriever:
       
       question = payload.get("question")
       answer = payload.get("answer")
+      faq_id = payload.get("faq_id")
       
       if not question or not answer:
         continue
       
       relevant_results.append(
         {
+          "faq_id": faq_id,
           "question": question,
           "answer": answer,
           "score": point.score,
