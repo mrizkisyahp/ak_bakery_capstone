@@ -1047,19 +1047,24 @@ PROGRESS PENGERJAAN RAG:
      - ai-service/app/classifier/
        - ai-service/app/classifier/__init__.py
        - ai-service/app/classifier/intent_classifier.py
-         
+
      - ai-service/app/core/
        - ai-service/app/core/config.py
        - ai-service/app/core/logging.py
        - ai-service/app/core/security.py
-     
+
+     - ai-service/app/domain/
+       - ai-service/app/domain/__init__.py
+       - ai-service/app/domain/checker.py
+       - ai-service/app/domain/schemas.py
+
      - ai-service/app/integrations/
        - ai-service/app/integrations/gonka/
          - ai-service/app/integrations/gonka/embedding_client.py
          - ai-service/app/integrations/gonka/llm_client.py
        - ai-service/app/integrations/qdrant/
          - ai-service/app/integrations/qdrant/client.py
-     
+
      - ai-service/app/intent/
        - ai-service/app/intent/__init__.py
        - ai-service/app/intent/classifier.py
@@ -1067,10 +1072,10 @@ PROGRESS PENGERJAAN RAG:
        - ai-service/app/intent/schemas.py
        - ai-service/app/intent/router.py
 
-     - ai-service/app/preprocessing
+     - ai-service/app/preprocessing/
        - ai-service/app/preprocessing/__init__.py
        - ai-service/app/preprocessing/text_preprocessor.py
-     
+
      - ai-service/app/rag/
        - ai-service/app/rag/embeddings/
          - ai-service/app/rag/embeddings/embedding_service.py
@@ -1083,18 +1088,18 @@ PROGRESS PENGERJAAN RAG:
          - ai-service/app/rag/storage/faq_vector_store.py
        - ai-service/app/rag/pipeline.py
        - ai-service/app/rag/prompts.py
-     
+
      - ai-service/app/schemas/
        - ai-service/app/schemas/chat.py
        - ai-service/app/schemas/common.py
        - ai-service/app/schemas/faq.py
-     
+
      - ai-service/app/services/
        - ai-service/app/services/chat_service.py
        - ai-service/app/services/faq_service.py
-     
+
      - ai-service/app/main.py
-   
+
    - ai-service/data/
      - ai-service/data/testing_faq.json
 
@@ -1102,7 +1107,7 @@ PROGRESS PENGERJAAN RAG:
      - ai-service/docs/intent-router-contract.md
      - ai-service/docs/expressjs-api-contract.md
 
-   - ai-service/models
+   - ai-service/models/
      - ai-service/models/intent_classifier.joblib
      - ai-service/models/preprocessing_config.json
      - ai-service/models/tfidf_vectorizer.joblib
@@ -1110,47 +1115,50 @@ PROGRESS PENGERJAAN RAG:
    - ai-service/scripts/
      - ai-service/scripts/check_connections.py
      - ai-service/scripts/check_qdrant_collection.py
+     - ai-service/scripts/check_qdrant_data.py
+     - ai-service/scripts/check_testing_faq.py
      - ai-service/scripts/create_qdrant_collection.py
      - ai-service/scripts/create_qdrant_indexes.py
-     - ai-service/scripts/check_qdrant_data.py
-     - ai-service/scripts/test_inactive_faq.py
      - ai-service/scripts/create_testing_collection.py
-     - ai-service/scripts/index_testing_faq.py
-     - ai-service/scripts/check_testing_faq.py
      - ai-service/scripts/create_testing_payload_index.py
-   
+     - ai-service/scripts/index_testing_faq.py
+     - ai-service/scripts/test_inactive_faq.py
+
    - ai-service/tests/
      - ai-service/tests/integration/
        - ai-service/tests/integration/test_intent_classification_flow.py
      - ai-service/tests/manual/
-       - ai-service/tests/manual/test_retrieval_live.py
-       - ai-service/tests/manual/test_qdrant_search_live.py
        - ai-service/tests/manual/test_embedding_similarity.py
-       - ai-service/tests/manual/test_testing_retrieval.py
        - ai-service/tests/manual/test_llm_client.py
+       - ai-service/tests/manual/test_qdrant_search_live.py
+       - ai-service/tests/manual/test_retrieval_live.py
+       - ai-service/tests/manual/test_testing_retrieval.py
      - ai-service/tests/unit/
+       - ai-service/tests/unit/test_chat_endpoint.py
+       - ai-service/tests/unit/test_chat_service.py
+       - ai-service/tests/unit/test_domain_checker.py
+       - ai-service/tests/unit/test_embedding_service.py
+       - ai-service/tests/unit/test_faq_vector_store.py
+       - ai-service/tests/unit/test_generator.py
        - ai-service/tests/unit/test_intent_classifier.py
        - ai-service/tests/unit/test_intent_router.py
-       - ai-service/tests/unit/test_embedding_service.py
-       - ai-service/tests/unit/test_retriever.py
-       - ai-service/tests/unit/test_generator.py
        - ai-service/tests/unit/test_rag_pipeline.py
-       - ai-service/tests/unit/test_chat_service.py
-       - ai-service/tests/unit/test_faq_vector_store.py
-       - ai-service/tests/unit/test_chat_endpoint.py
-   
+       - ai-service/tests/unit/test_retriever.py
+       - ai-service/tests/unit/test_faq_service.py
+       - ai-service/tests/unit/test_domain_checker.py
+
    - ai-service/.env
-   
+
    - ai-service/.env.example
-   
+
    - ai-service/.gitignore
-   
+
    - ai-service/prompt_konteks_rag.txt
-   
+
    - ai-service/prompt_konteks_klasifikasi_intent.txt
-   
+
    - ai-service/README.md (saat ini masih kosong)
-   
+
    - ai-service/requirements.txt
    
 2. Menentukan alur komunikasi Express.js dan FastAPI
@@ -1206,7 +1214,7 @@ PROGRESS PENGERJAAN RAG:
 45. Menambahkan fallback RAG yang berbeda untuk setiap prompt type ketika retrieval tidak menemukan FAQ yang relevan; generation tidak dijalankan pada kondisi tersebut
 46. Memvalidasi prompt type pada RAG Pipeline sebelum melakukan retrieval dan menolak nilai yang tidak didukung
 47. Memperketat validasi ChatRequest dengan menghapus whitespace di awal/akhir serta membatasi panjang pesan menjadi 1-2000 karakter
-48. Memvalidasi faq_id pada endpoint DELETE FAQ agar bernilai lebih besar dari 0 dan menyeragamkan penanganan exception service sebagai HTTP 500
+48. Sebelumnya memvalidasi faq_id integer pada endpoint DELETE FAQ; implementasi terbaru mengganti ID FAQ menjadi UUID (lihat poin 66)
 49. Menambahkan unit test untuk endpoint chat dan memperluas pengujian fallback RAG per intent; seluruh 59 unit test berhasil dijalankan
 50. Memperbaiki typo pada instruksi prompt generator dan memastikan instruksi untuk intent other terpisah dengan benar
 51. Menambahkan konfigurasi collection Qdrant khusus pengujian agar pengujian retrieval dapat dipisahkan dari collection produksi
@@ -1221,3 +1229,9 @@ PROGRESS PENGERJAAN RAG:
 60. Mengubah ResponseGenerator agar menerima GonkaLLMClient melalui dependency injection dan menggunakan adapter tersebut untuk meminta jawaban LLM
 61. Memperbarui unit test ResponseGenerator agar memakai mock client yang diinjeksi, serta memeriksa parameter request dan dependency injection
 62. Menambahkan skrip pengujian manual ai-service/tests/manual/test_llm_client.py untuk memeriksa respons langsung dari Gonka
+63. Menambahkan DomainChecker berbasis Gonka LLM untuk mengklasifikasikan apakah pesan intent other masih terkait dengan bisnis Adiskirani Bakery, dengan validasi output JSON dan schema
+64. Mengintegrasikan DomainChecker ke RAG Pipeline agar pertanyaan di luar domain ditolak sebelum retrieval, sedangkan pertanyaan dalam domain tetap diproses
+65. Mempertahankan fallback khusus ordering dan complaint ketika confidence classifier rendah dan retrieval tidak menemukan FAQ; jika FAQ ditemukan, generation tetap memakai prompt_type hasil routing
+66. Mengubah faq_id dari integer menjadi UUID pada schema API, endpoint penghapusan, FAQService, FAQVectorStore, payload Qdrant, dan FAQRetriever
+67. Menambahkan unit test untuk DomainChecker dan FAQService serta memperluas pengujian pipeline untuk klasifikasi domain dan fallback intent dengan confidence rendah
+68. Memperbarui API contract Express.js-FastAPI agar tipe ID FAQ, contoh request/response, dan validasi endpoint sinkronisasi serta penghapusan sesuai UUID

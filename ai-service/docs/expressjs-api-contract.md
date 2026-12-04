@@ -78,7 +78,7 @@ Untuk mendukung soft delete dan mekanisme retry, tabel FAQ direkomendasikan memi
 
 | Kolom | Type | Keterangan |
 |---|---|---|
-| id | integer | Primary key FAQ |
+| id | UUID | Primary key FAQ |
 | question | text | Pertanyaan FAQ |
 | answer | text | Jawaban FAQ |
 | is_active | boolean | Status aktif FAQ |
@@ -147,7 +147,7 @@ X-API-Key: <AI_SERVICE_API_KEY>
 
 ```json
 {
-  "faq_id": 1,
+  "faq_id": "550e8400-e29b-41d4-a716-446655440000",
   "question": "Apakah Adiskirani Bakery menerima pesanan snack box?",
   "answer": "Ya, kami menerima pesanan snack box untuk berbagai acara.",
   "is_active": true
@@ -156,7 +156,7 @@ X-API-Key: <AI_SERVICE_API_KEY>
 
 | Field | Type | Required | Keterangan |
 |---|---|---|---|
-| faq_id | integer | Yes | ID FAQ dari PostgreSQL, harus lebih besar dari 0 |
+| faq_id | UUID | Yes | UUID FAQ yang sama dengan ID record FAQ di PostgreSQL |
 | question | string | Yes | Pertanyaan FAQ, tidak boleh kosong |
 | answer | string | Yes | Jawaban FAQ, tidak boleh kosong |
 | is_active | boolean | Yes | Status aktif FAQ |
@@ -170,7 +170,7 @@ Endpoint ini hanya digunakan untuk FAQ yang belum dihapus secara logis.
 ```json
 {
   "success": true,
-  "faq_id": 1,
+  "faq_id": "550e8400-e29b-41d4-a716-446655440000",
   "sync_status": "synced",
   "message": "FAQ berhasil disinkronisasi ke Qdrant."
 }
@@ -189,20 +189,15 @@ Diberikan apabila API key tidak dikirim atau tidak valid.
 Diberikan apabila request body tidak sesuai dengan schema.
 
 Contoh:
-- `faq_id` bukan integer.
-- `faq_id` kurang dari atau sama dengan 0.
+- `faq_id` bukan UUID yang valid.
 - `question` kosong.
 - `answer` kosong.
 - Field wajib tidak dikirim.
 - Tipe data field tidak sesuai.
 
-**HTTP 400 — Bad Request**
-
-Diberikan apabila terjadi kesalahan validasi request yang ditangani sebagai `ValueError` oleh implementasi service saat ini.
-
 **HTTP 500 — Internal Server Error**
 
-Diberikan apabila terjadi kegagalan internal saat proses embedding atau sinkronisasi ke Qdrant.
+Diberikan apabila terjadi kegagalan saat proses embedding atau sinkronisasi ke Qdrant.
 
 ---
 
@@ -228,12 +223,12 @@ X-API-Key: <AI_SERVICE_API_KEY>
 
 | Parameter | Type | Required | Keterangan |
 |---|---|---|---|
-| faq_id | integer | Yes | ID FAQ yang akan dihapus dari Qdrant |
+| faq_id | UUID | Yes | UUID FAQ yang akan dihapus dari Qdrant |
 
 Contoh request:
 
 ```http
-DELETE /api/v1/faq/1
+DELETE /api/v1/faq/550e8400-e29b-41d4-a716-446655440000
 ```
 
 #### Success Response
@@ -243,7 +238,7 @@ DELETE /api/v1/faq/1
 ```json
 {
   "success": true,
-  "faq_id": 1,
+  "faq_id": "550e8400-e29b-41d4-a716-446655440000",
   "message": "FAQ berhasil dihapus dari Qdrant."
 }
 ```
@@ -254,13 +249,9 @@ DELETE /api/v1/faq/1
 
 Diberikan apabila API key tidak dikirim atau tidak valid.
 
-**HTTP 400 — Bad Request**
-
-Diberikan apabila `faq_id` kurang dari atau sama dengan 0.
-
 **HTTP 422 — Validation Error**
 
-Diberikan apabila format `faq_id` tidak sesuai dengan tipe integer.
+Diberikan apabila format `faq_id` tidak sesuai dengan UUID.
 
 **HTTP 500 — Internal Server Error**
 

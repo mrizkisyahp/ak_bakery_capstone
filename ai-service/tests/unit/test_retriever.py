@@ -1,4 +1,5 @@
 import unittest
+from uuid import uuid4
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -8,6 +9,7 @@ class TestFAQRetriever(unittest.TestCase):
   
   def setUp(self):
     self.embedding_service = Mock()
+    self.faq_id = str(uuid4())
     self.embedding_service.embed.return_value = [0.1, 0.2, 0.3]
     
     self.qdrant_client = Mock()
@@ -32,6 +34,7 @@ class TestFAQRetriever(unittest.TestCase):
           SimpleNamespace(
             score=0.85,
             payload={
+              "faq_id": self.faq_id,
               "question": "Apa produk Adiskirani Bakery?",
               "answer": "Adiskirani menjual berbagai produk bakery.",
               "is_active": True
@@ -45,6 +48,7 @@ class TestFAQRetriever(unittest.TestCase):
     
     self.assertEqual(len(result), 1)
     self.assertEqual(result[0]["score"], 0.85)
+    self.assertEqual(result[0]["faq_id"], self.faq_id)
     
     self.embedding_service.embed.assert_called_once_with(
       "Apa produk Adiskirani Bakery?"
