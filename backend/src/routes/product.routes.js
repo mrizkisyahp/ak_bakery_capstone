@@ -1,6 +1,7 @@
 const express = require('express');
 const AppError = require('../utils/appError');
 const { SUPERADMIN_ONLY_PRODUCT_FIELDS } = require('../services/product.service');
+const { mountMediaRoutes } = require('./media.routes');
 const validate = require('../middlewares/validate.middleware');
 const { validateQuery, validateUuidParam } = validate;
 const {
@@ -47,6 +48,7 @@ function rejectAdminMasterFields(req, res, next) {
 function createProductsRouter({
     productService,
     priceHistoryService,
+    mediaService,
     authMiddleware,
     originCheck,
 }) {
@@ -183,6 +185,15 @@ function createProductsRouter({
             }
         }
     );
+
+    if (mediaService) {
+        mountMediaRoutes(router, {
+            parentType: 'PRODUCT',
+            parentLabel: 'produk',
+            mediaService,
+            authMiddleware,
+        });
+    }
 
     return router;
 }

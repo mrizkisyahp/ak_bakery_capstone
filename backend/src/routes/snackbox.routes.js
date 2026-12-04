@@ -1,6 +1,7 @@
 const express = require('express');
 const AppError = require('../utils/appError');
 const { SUPERADMIN_ONLY_SNACKBOX_FIELDS } = require('../services/snackbox.service');
+const { mountMediaRoutes } = require('./media.routes');
 const validate = require('../middlewares/validate.middleware');
 const { validateQuery, validateUuidParam } = validate;
 const {
@@ -46,6 +47,7 @@ function rejectAdminSnackboxMasterFields(req, res, next) {
 
 function createSnackboxesRouter({
     snackboxService,
+    mediaService,
     authMiddleware,
     originCheck,
 }) {
@@ -171,6 +173,15 @@ function createSnackboxesRouter({
             }
         }
     );
+
+    if (mediaService) {
+        mountMediaRoutes(router, {
+            parentType: 'SNACKBOX',
+            parentLabel: 'snackbox',
+            mediaService,
+            authMiddleware,
+        });
+    }
 
     return router;
 }

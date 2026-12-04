@@ -17,6 +17,9 @@ const { createProductCategoryService } = require('./services/productCategory.ser
 const { createProductService } = require('./services/product.service');
 const { createPriceHistoryService } = require('./services/priceHistory.service');
 const { createSnackboxService } = require('./services/snackbox.service');
+const { createMediaStorageService } = require('./services/mediaStorage.service');
+const { createMediaService } = require('./services/media.service');
+const { createPublicCatalogService } = require('./services/publicCatalog.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
 const { createUsersRouter } = require('./routes/user.routes');
@@ -24,6 +27,7 @@ const { createAuditRouter } = require('./routes/audit.routes');
 const { createProductCategoriesRouter } = require('./routes/productCategory.routes');
 const { createProductsRouter } = require('./routes/product.routes');
 const { createSnackboxesRouter } = require('./routes/snackbox.routes');
+const { createPublicCatalogRouter } = require('./routes/publicCatalog.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
 const AppError = require('./utils/appError');
@@ -33,6 +37,7 @@ function createApp({
   db = defaultDb,
   passwordUtil,
   tokenUtil,
+  mediaStorage,
   loginRateLimiter,
   changePasswordRateLimiter,
   onConfigureRoutes,
@@ -63,6 +68,9 @@ function createApp({
   const productService = createProductService({ db, auditService });
   const priceHistoryService = createPriceHistoryService({ db });
   const snackboxService = createSnackboxService({ db, auditService });
+  const mediaStorageService = mediaStorage || createMediaStorageService();
+  const mediaService = createMediaService({ db, auditService, mediaStorage: mediaStorageService });
+  const publicCatalogService = createPublicCatalogService({ db });
 
   const authService = createAuthService({
     authConfig,
@@ -136,6 +144,7 @@ function createApp({
     createProductsRouter({
       productService,
       priceHistoryService,
+      mediaService,
       authMiddleware,
       originCheck,
     })
@@ -145,9 +154,15 @@ function createApp({
     '/api/v1/snackboxes',
     createSnackboxesRouter({
       snackboxService,
+      mediaService,
       authMiddleware,
       originCheck,
     })
+  );
+
+  app.use(
+    '/api/v1/public/catalog',
+    createPublicCatalogRouter({ publicCatalogService })
   );
 
   app.use(express.json());
@@ -173,6 +188,9 @@ function createApp({
       productService,
       priceHistoryService,
       snackboxService,
+      mediaService,
+      publicCatalogService,
+      mediaStorageService,
     });
   }
 
@@ -191,6 +209,9 @@ function createApp({
   app.locals.productService = productService;
   app.locals.priceHistoryService = priceHistoryService;
   app.locals.snackboxService = snackboxService;
+  app.locals.mediaService = mediaService;
+  app.locals.publicCatalogService = publicCatalogService;
+  app.locals.mediaStorageService = mediaStorageService;
 
   return app;
 }
