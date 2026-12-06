@@ -5,6 +5,7 @@ require('dotenv').config();
 const { loadAuthConfig } = require('./config/auth.config');
 const { loadAiConfig } = require('./config/ai.config');
 const { loadMailConfig } = require('./config/mail.config');
+const { loadFeedbackConfig } = require('./config/feedback.config');
 const defaultDb = require('./config/db');
 const { createOriginCheck } = require('./middlewares/origin.middleware');
 const {
@@ -14,6 +15,9 @@ const {
   createResetPasswordRateLimiter,
   createPublicChatRateLimiter,
   createPublicChatReadRateLimiter,
+  createPublicFeedbackRateLimiter,
+  createPublicFeedbackReadRateLimiter,
+  createPublicFeedbackLinkReadRateLimiter,
 } = require('./middlewares/rateLimit.middleware');
 const { createMailProvider } = require('./services/mailProvider.service');
 const { createAuthService } = require('./services/auth.service');
@@ -41,6 +45,8 @@ const { createSyncJobService } = require('./services/syncJob.service');
 const { createFaqService } = require('./services/faq.service');
 const { createChatService } = require('./services/chat.service');
 const { createReportService } = require('./services/report.service');
+const { createFeedbackService } = require('./services/feedback.service');
+const { createWebsiteSettingService } = require('./services/websiteSetting.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createEventAssignmentMiddleware } = require('./middlewares/eventAssignment.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
@@ -75,6 +81,10 @@ const {
 const { createInternalChatRouter } = require('./routes/internalChat.routes');
 const { createReportsRouter } = require('./routes/report.routes');
 const { createSpgRouter } = require('./routes/spg.routes');
+const { createFeedbackLinksRouter } = require('./routes/feedbackLink.routes');
+const { createFeedbacksRouter } = require('./routes/feedback.routes');
+const { createWebsiteSettingsRouter } = require('./routes/websiteSetting.routes');
+const { createPublicFeedbackRouter } = require('./routes/publicFeedback.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
 const AppError = require('./utils/appError');
@@ -83,6 +93,7 @@ function createApp({
   authConfig = loadAuthConfig(),
   aiConfig = loadAiConfig(),
   mailConfig = loadMailConfig(),
+  feedbackConfig = loadFeedbackConfig(),
   db = defaultDb,
   passwordUtil,
   tokenUtil,
@@ -93,12 +104,16 @@ function createApp({
   checkChannelReferencedInFinance,
   checkBranchReferencedInFinance,
   checkPeriodExternalDependencies,
+  generateFeedbackPublicCode,
   loginRateLimiter,
   changePasswordRateLimiter,
   forgotPasswordRateLimiter,
   resetPasswordRateLimiter,
   publicChatRateLimiter,
   publicChatReadRateLimiter,
+  publicFeedbackRateLimiter,
+  publicFeedbackReadRateLimiter,
+  publicFeedbackLinkReadRateLimiter,
   onConfigureRoutes,
 } = {}) {
   if (aiConfig.chatCookieName === authConfig.sessionCookieName) {
@@ -156,6 +171,27 @@ function createApp({
       windowMs: aiConfig.chatRateLimitWindowMs,
       maxPerKey: aiConfig.chatReadRateLimitMax,
       maxPerIp: aiConfig.chatReadRateLimitIpMax,
+    });
+  const feedbackSubmitLimiter =
+    publicFeedbackRateLimiter ||
+    createPublicFeedbackRateLimiter({
+      windowMs: feedbackConfig.submitRateLimitWindowMs,
+      maxPerKey: feedbackConfig.submitRateLimitMax,
+      maxPerIp: feedbackConfig.submitRateLimitIpMax,
+    });
+  const feedbackReadLimiter =
+    publicFeedbackReadRateLimiter ||
+    createPublicFeedbackReadRateLimiter({
+      windowMs: feedbackConfig.readRateLimitWindowMs,
+      maxPerKey: feedbackConfig.readRateLimitMax,
+      maxPerIp: feedbackConfig.readRateLimitIpMax,
+    });
+  const feedbackLinkReadLimiter =
+    publicFeedbackLinkReadRateLimiter ||
+    createPublicFeedbackLinkReadRateLimiter({
+      windowMs: feedbackConfig.readRateLimitWindowMs,
+      maxPerKey: feedbackConfig.readRateLimitMax,
+      maxPerIp: feedbackConfig.readRateLimitIpMax,
     });
 
   const auditService = createAuditService({ db });
@@ -229,6 +265,12 @@ function createApp({
     tokenUtil,
   });
   const reportService = createReportService({ db });
+  const feedbackService = createFeedbackService({
+    db,
+    auditService,
+    generatePublicCode: generateFeedbackPublicCode,
+  });
+  const websiteSettingService = createWebsiteSettingService({ db, auditService });
 
   const mailProvider = customMailProvider || createMailProvider({ mailConfig });
   const authService = createAuthService({
@@ -277,6 +319,10 @@ function createApp({
   app.use('/api/v1/chat-requests', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/reports', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/spg', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/feedback-links', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/feedbacks', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/website-settings', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/public/feedback-links', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
       origin: authConfig.corsOrigins,
@@ -564,6 +610,46 @@ function createApp({
     })
   );
 
+  app.use(
+    '/api/v1/feedback-links',
+    createFeedbackLinksRouter({
+      feedbackService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/feedbacks',
+    createFeedbacksRouter({
+      feedbackService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/website-settings',
+    createWebsiteSettingsRouter({
+      websiteSettingService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/public',
+    createPublicFeedbackRouter({
+      feedbackService,
+      websiteSettingService,
+      authMiddleware,
+      originCheck,
+      publicFeedbackRateLimiter: feedbackSubmitLimiter,
+      publicFeedbackReadRateLimiter: feedbackReadLimiter,
+      publicFeedbackLinkReadRateLimiter: feedbackLinkReadLimiter,
+    })
+  );
+
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
@@ -605,11 +691,17 @@ function createApp({
       faqService,
       chatService,
       reportService,
+      feedbackService,
+      websiteSettingService,
+      feedbackConfig,
       mailProvider,
       forgotPasswordRateLimiter: fpLimiter,
       resetPasswordRateLimiter: rpLimiter,
       publicChatRateLimiter: chatLimiter,
       publicChatReadRateLimiter: chatReadLimiter,
+      publicFeedbackRateLimiter: feedbackSubmitLimiter,
+      publicFeedbackReadRateLimiter: feedbackReadLimiter,
+      publicFeedbackLinkReadRateLimiter: feedbackLinkReadLimiter,
     });
   }
 
@@ -629,6 +721,10 @@ function createApp({
   app.locals.mailProvider = mailProvider;
   app.locals.publicChatRateLimiter = chatLimiter;
   app.locals.publicChatReadRateLimiter = chatReadLimiter;
+  app.locals.publicFeedbackRateLimiter = feedbackSubmitLimiter;
+  app.locals.publicFeedbackReadRateLimiter = feedbackReadLimiter;
+  app.locals.publicFeedbackLinkReadRateLimiter = feedbackLinkReadLimiter;
+  app.locals.feedbackConfig = feedbackConfig;
   app.locals.auditService = auditService;
   app.locals.idempotencyService = idempotencyService;
   app.locals.productCategoryService = productCategoryService;
@@ -653,6 +749,8 @@ function createApp({
   app.locals.faqService = faqService;
   app.locals.chatService = chatService;
   app.locals.reportService = reportService;
+  app.locals.feedbackService = feedbackService;
+  app.locals.websiteSettingService = websiteSettingService;
 
   return app;
 }

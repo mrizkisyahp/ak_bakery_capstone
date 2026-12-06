@@ -177,6 +177,62 @@ function createResetPasswordRateLimiter(options) {
     });
 }
 
+function createPublicFeedbackRateLimiter(options) {
+    return createDualRateLimiter({
+        onBlocked: (info) => {
+            console.warn(
+                `[FEEDBACK_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`
+            );
+        },
+        ...options,
+        getAccountKey: (req, ip) => {
+            const rawCode =
+                typeof req.body?.public_code === 'string' ? req.body.public_code.trim() : '';
+            if (!rawCode) {
+                return `feedback_general:${ip}`;
+            }
+            return `feedback_code:${ip}|${createHash('sha256').update(rawCode, 'utf8').digest('hex')}`;
+        },
+        accountBucketLabel: 'feedback_submit',
+        errorMessage: 'Terlalu banyak pengiriman feedback. Coba lagi beberapa saat lagi.',
+    });
+}
+
+function createPublicFeedbackReadRateLimiter(options) {
+    return createDualRateLimiter({
+        onBlocked: (info) => {
+            console.warn(
+                `[FEEDBACK_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`
+            );
+        },
+        ...options,
+        getAccountKey: (req, ip) => `feedback_read:${ip}`,
+        accountBucketLabel: 'feedback_read',
+        errorMessage: 'Terlalu banyak permintaan daftar feedback. Coba lagi nanti.',
+    });
+}
+
+function createPublicFeedbackLinkReadRateLimiter(options) {
+    return createDualRateLimiter({
+        onBlocked: (info) => {
+            console.warn(
+                `[FEEDBACK_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`
+            );
+        },
+        ...options,
+        getAccountKey: (req, ip) => {
+            const rawCode =
+                typeof req.params?.code === 'string' ? req.params.code.trim() : '';
+            if (!rawCode) {
+                return `feedback_link:${ip}`;
+            }
+            return `feedback_link:${ip}|${createHash('sha256').update(rawCode, 'utf8').digest('hex')}`;
+        },
+        accountBucketLabel: 'feedback_link',
+        errorMessage: 'Terlalu banyak permintaan tautan feedback. Coba lagi nanti.',
+    });
+}
+
 module.exports = {
     createLoginRateLimiter,
     createChangePasswordRateLimiter,
@@ -184,5 +240,8 @@ module.exports = {
     createResetPasswordRateLimiter,
     createPublicChatRateLimiter,
     createPublicChatReadRateLimiter,
+    createPublicFeedbackRateLimiter,
+    createPublicFeedbackReadRateLimiter,
+    createPublicFeedbackLinkReadRateLimiter,
 };
 

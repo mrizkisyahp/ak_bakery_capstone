@@ -156,7 +156,8 @@ async function defaultCheckPeriodExternalDependencies(client, { periodId, starts
             to_regclass('public.event_daily_stocks') IS NOT NULL AS has_daily_stocks,
             to_regclass('public.stock_deliveries') IS NOT NULL AS has_deliveries,
             to_regclass('public.stock_delivery_items') IS NOT NULL AS has_delivery_items,
-            to_regclass('public.sales') IS NOT NULL AS has_sales`
+            to_regclass('public.sales') IS NOT NULL AS has_sales,
+            to_regclass('public.feedbacks') IS NOT NULL AS has_feedbacks`
     );
 
     if (!regRow) {
@@ -234,6 +235,24 @@ async function defaultCheckPeriodExternalDependencies(client, { periodId, starts
             return {
                 ok: false,
                 reason: 'Terdapat transaksi penjualan event di luar rentang periode baru.',
+            };
+        }
+    }
+
+    if (regRow.has_feedbacks) {
+        const { rows: [feedbackRow] } = await client.query(
+            `SELECT EXISTS (
+                SELECT 1
+                FROM public.feedbacks
+                WHERE period_id = $1
+                  AND (submitted_at < $2::timestamptz OR submitted_at >= $3::timestamptz)
+             ) AS has_out_of_range`,
+            [periodId, startsIso, endsIso]
+        );
+        if (feedbackRow && feedbackRow.has_out_of_range) {
+            return {
+                ok: false,
+                reason: 'Terdapat feedback QR event di luar rentang periode baru.',
             };
         }
     }
