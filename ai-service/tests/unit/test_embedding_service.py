@@ -3,6 +3,10 @@ from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
 from app.rag.embeddings.embedding_service import EmbeddingService
+from app.core.exceptions import (
+  InvalidInputError,
+  InvalidExternalResponseError
+)
 
 class TestEmbeddingService(unittest.TestCase):
   
@@ -38,13 +42,13 @@ class TestEmbeddingService(unittest.TestCase):
     )
     
   def test_embed_empty_text_raises_error(self):
-    with self.assertRaises(ValueError):
+    with self.assertRaises(InvalidInputError):
       self.embedding_service.embed("")
     
     self.embedding_client.create_embedding.assert_not_called()
     
   def test_embed_whitespace_text_raises_error(self):
-    with self.assertRaises(ValueError):
+    with self.assertRaises(InvalidInputError):
       self.embedding_service.embed("    ")
       
     self.embedding_client.create_embedding.assert_not_called()
@@ -57,7 +61,7 @@ class TestEmbeddingService(unittest.TestCase):
     )
     
     with self.assertRaisesRegex(
-      ValueError,
+      InvalidExternalResponseError,
       "Invalid embedding dimension",
     ):
       self.embedding_service.embed("Apa produk Adiskirani Bakery?")

@@ -30,6 +30,7 @@ class Settings(BaseSettings):
   # gonka broker
   gonka_api_key: SecretStr = SecretStr("")
   gonka_base_url: str = "https://proxy.gonkabroker.com/v1"
+  gonka_timeout_seconds: float = Field(default=30.0, gt=0)
 
   # embedding model
   embedding_provider: str = "gonka"

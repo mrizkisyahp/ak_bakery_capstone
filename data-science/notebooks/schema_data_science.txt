@@ -29,13 +29,13 @@ Data Schema For Datascience:
         e. city
         f. branch_code
 
-    6. events (belum masuk output pipeline Transmart saat ini):
-        a. id -> PK (int)
+    6. events:
+        a. id -> PK (int, increment)
         b. event_name
-        c. description
+        c. description (nullable)
 
-    7. event_periods (belum masuk output pipeline Transmart saat ini):
-        a. id -> PK (int)
+    7. event_periods:
+        a. id -> PK (int, increment)
         b. event_id -> FK (events.id)
         c. starts_at
         d. ends_at
@@ -44,7 +44,7 @@ Data Schema For Datascience:
     8. sales:
         a. id -> PK (int, increment)
         b. channel_id -> FK (sales_channels.id)
-        c. branch_id -> FK (consignment_branches.id)
+        c. branch_id -> FK (consignment_branches.id, nullable)
         d. event_period_id -> FK (event_periods.id, nullable)
         e. transaction_date
         f. total_amount

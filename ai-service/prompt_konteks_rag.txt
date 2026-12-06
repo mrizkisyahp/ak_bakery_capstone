@@ -1041,6 +1041,7 @@ PROGRESS PENGERJAAN RAG:
          - ai-service/app/api/endpoints/chat.py
          - ai-service/app/api/endpoints/faq.py
          - ai-service/app/api/endpoints/health.py
+       - ai-service/app/api/exception_handlers.py
        - ai-service/app/api/v1/
          - ai-service/app/api/v1/router.py
 
@@ -1050,6 +1051,7 @@ PROGRESS PENGERJAAN RAG:
 
      - ai-service/app/core/
        - ai-service/app/core/config.py
+       - ai-service/app/core/exceptions.py
        - ai-service/app/core/logging.py
        - ai-service/app/core/security.py
 
@@ -1064,6 +1066,7 @@ PROGRESS PENGERJAAN RAG:
          - ai-service/app/integrations/gonka/llm_client.py
        - ai-service/app/integrations/qdrant/
          - ai-service/app/integrations/qdrant/client.py
+         - ai-service/app/integrations/qdrant/error_handler.py
 
      - ai-service/app/intent/
        - ai-service/app/intent/__init__.py
@@ -1126,6 +1129,7 @@ PROGRESS PENGERJAAN RAG:
 
    - ai-service/tests/
      - ai-service/tests/integration/
+       - ai-service/tests/integration/test_exception_handlers.py
        - ai-service/tests/integration/test_intent_classification_flow.py
      - ai-service/tests/manual/
        - ai-service/tests/manual/test_embedding_similarity.py
@@ -1138,14 +1142,14 @@ PROGRESS PENGERJAAN RAG:
        - ai-service/tests/unit/test_chat_service.py
        - ai-service/tests/unit/test_domain_checker.py
        - ai-service/tests/unit/test_embedding_service.py
+       - ai-service/tests/unit/test_faq_service.py
        - ai-service/tests/unit/test_faq_vector_store.py
        - ai-service/tests/unit/test_generator.py
        - ai-service/tests/unit/test_intent_classifier.py
        - ai-service/tests/unit/test_intent_router.py
+       - ai-service/tests/unit/test_qdrant_error_handler.py
        - ai-service/tests/unit/test_rag_pipeline.py
        - ai-service/tests/unit/test_retriever.py
-       - ai-service/tests/unit/test_faq_service.py
-       - ai-service/tests/unit/test_domain_checker.py
 
    - ai-service/.env
 
@@ -1209,7 +1213,7 @@ PROGRESS PENGERJAAN RAG:
 40. Menyusun draft API contract antara Express.js dan FastAPI untuk sinkronisasi FAQ, termasuk alur create, update, activate, deactivate, dan delete
 41. Mencatat bahwa integrasi Express.js dan mekanisme retry sinkronisasi di sisi Express.js masih belum diimplementasikan
 42. Mengimplementasikan autentikasi API key pada FastAPI melalui dependency verify_api_key dan melindungi seluruh endpoint di bawah router /api/v1 menggunakan header X-API-Key
-43. Memperbarui API contract sinkronisasi FAQ untuk mendokumentasikan autentikasi, skema status sinkronisasi, soft delete, serta rekomendasi retry di sisi Express.js
+43. Memperbarui API contract sinkronisasi FAQ untuk mendokumentasikan autentikasi, status sinkronisasi, dan rekomendasi retry; ketentuan penghapusan FAQ kemudian diperbarui menjadi hard delete pada draft versi 1.3 (lihat poin 69)
 44. Catatan: autentikasi API key sudah diterapkan pada FastAPI; pengujian otomatis khusus autentikasi belum ditemukan pada test suite, sehingga status pengujiannya perlu dikonfirmasi. Integrasi Express.js dan mekanisme retry di sisi Express.js masih belum tersedia
 45. Menambahkan fallback RAG yang berbeda untuk setiap prompt type ketika retrieval tidak menemukan FAQ yang relevan; generation tidak dijalankan pada kondisi tersebut
 46. Memvalidasi prompt type pada RAG Pipeline sebelum melakukan retrieval dan menolak nilai yang tidak didukung
@@ -1236,3 +1240,11 @@ PROGRESS PENGERJAAN RAG:
 67. Menambahkan unit test untuk DomainChecker dan FAQService serta memperluas pengujian pipeline untuk klasifikasi domain dan fallback intent dengan confidence rendah
 68. Memperbarui API contract Express.js-FastAPI agar tipe ID FAQ, contoh request/response, dan validasi endpoint sinkronisasi serta penghapusan sesuai UUID
 69. Memperluas API contract Express.js-FastAPI menjadi draft versi 1.3 yang mencakup alur chat, desain hybrid try-now + retry melalui tabel sync_jobs, versioning untuk anti-stale synchronization, kebijakan timeout, status integrasi, dan checklist; implementasi retry Express.js serta version guard FastAPI masih berstatus pending
+70. Menambahkan hierarki exception aplikasi untuk membedakan input tidak valid, resource tidak ditemukan, kegagalan layanan eksternal, timeout, dan respons eksternal tidak valid, dengan pemetaan ke HTTP status dan error code
+71. Menambahkan konfigurasi timeout Gonka dan memperbarui GonkaEmbeddingClient agar memetakan error autentikasi, rate limit, koneksi, timeout, status API, serta respons embedding kosong ke exception aplikasi; validasi input dan dimensi embedding juga menggunakan exception bertipe
+72. Menambahkan pemetaan error Qdrant untuk respons HTTP gagal, timeout, network error, dan respons yang tidak dapat diproses; FAQService menggunakan pemetaan ini saat sinkronisasi dan penghapusan FAQ
+73. Memperbarui endpoint FAQ agar memperoleh FAQService melalui dependency injection dan meneruskan exception secara eksplisit, menggantikan penanganan exception generik lokal
+74. Menambahkan unit test untuk pemetaan error Qdrant dan error FAQService, serta menyesuaikan pengujian EmbeddingService terhadap exception bertipe; pengujian terarah yang dijalankan mencakup 19 test dan seluruhnya lulus
+75. Mendaftarkan handler JSON terstandar pada FastAPI untuk exception aplikasi, HTTP error, validasi request, dan exception tak terduga
+76. Menambahkan integration test endpoint chat untuk memastikan input kosong, field message yang hilang, dan pesan melebihi 2000 karakter menghasilkan HTTP 422 dengan response error terstruktur
+77. Menjalankan seluruh 87 unit test dan 3 integration test exception handler; semuanya lulus. Pemetaan error Qdrant dan propagasi exception melalui FAQService tercakup dalam unit test, sedangkan pengujian error Gonka dan kegagalan upstream melalui alur API masih perlu ditambahkan
