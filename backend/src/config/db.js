@@ -20,6 +20,31 @@ function parseBoundedPoolInt(raw, fallback, { name, min, max }) {
   return value;
 }
 
+function resolveFallbackPoolerMode(env = {}) {
+  const normalized = typeof env.DB_POOLER_MODE === 'string'
+    ? env.DB_POOLER_MODE.trim().toLowerCase()
+    : '';
+  if (normalized === 'direct' || normalized === 'transaction') {
+    return normalized;
+  }
+  const candidate = String(env.DATABASE_URL || env.DB_HOST || '');
+  return /-pooler\./i.test(candidate) ? 'transaction' : 'direct';
+}
+
+function parsePoolerMode(raw, host = '') {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return /-pooler\./i.test(String(host || '')) ? 'transaction' : 'direct';
+  }
+  const normalized = String(raw).trim().toLowerCase();
+  if (normalized === 'auto') {
+    return /-pooler\./i.test(String(host || '')) ? 'transaction' : 'direct';
+  }
+  if (normalized === 'direct' || normalized === 'transaction') {
+    return normalized;
+  }
+  throw new Error('DB_POOLER_MODE harus bernilai "auto", "direct", atau "transaction".');
+}
+
 function parseSslRejectUnauthorized(raw) {
   if (raw === undefined || raw === null || String(raw).trim() === '') {
     return true;
@@ -112,16 +137,52 @@ function parseDatabaseConfig(env = process.env) {
     min: 1,
     max: 100,
   });
-  const idleTimeoutMillis = 30000;
-  const connectionTimeoutMillis = 10000;
+  const defaultIdleTimeoutMs = env.AK_TEST_DB_MODE === '1' ? 10000 : 30000;
+  const idleTimeoutMillis = parseBoundedPoolInt(env.DB_IDLE_TIMEOUT_MS, defaultIdleTimeoutMs, {
+    name: 'DB_IDLE_TIMEOUT_MS',
+    min: 1000,
+    max: 300000,
+  });
+  const connectionTimeoutMillis = parseBoundedPoolInt(env.DB_CONNECTION_TIMEOUT_MS, 10000, {
+    name: 'DB_CONNECTION_TIMEOUT_MS',
+    min: 500,
+    max: 60000,
+  });
+  const statementTimeoutMs = parseBoundedPoolInt(env.DB_STATEMENT_TIMEOUT_MS, 15000, {
+    name: 'DB_STATEMENT_TIMEOUT_MS',
+    min: 1000,
+    max: 120000,
+  });
+  const defaultQueryTimeoutMs = Math.max(20000, statementTimeoutMs + 5000);
+  const queryTimeoutMs = parseBoundedPoolInt(env.DB_QUERY_TIMEOUT_MS, defaultQueryTimeoutMs, {
+    name: 'DB_QUERY_TIMEOUT_MS',
+    min: 1000,
+    max: 180000,
+  });
+  if (queryTimeoutMs < statementTimeoutMs) {
+    throw new Error('DB_QUERY_TIMEOUT_MS tidak boleh lebih kecil dari DB_STATEMENT_TIMEOUT_MS.');
+  }
+  const idleInTransactionTimeoutMs = parseBoundedPoolInt(
+    env.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    30000,
+    {
+      name: 'DB_IDLE_IN_TRANSACTION_TIMEOUT_MS',
+      min: 1000,
+      max: 300000,
+    }
+  );
 
   if (env.AK_TEST_DB_MODE === '1') {
     const testConfig = loadTestDatabaseConfig(env);
     return {
       ...testConfig,
       max,
-      idleTimeoutMillis: 10000,
+      idleTimeoutMillis,
       connectionTimeoutMillis,
+      statementTimeoutMs,
+      queryTimeoutMs,
+      idleInTransactionTimeoutMs,
+      poolerMode: parsePoolerMode(env.DB_POOLER_MODE, testConfig.host),
       allowExitOnIdle: true,
     };
   }
@@ -133,6 +194,10 @@ function parseDatabaseConfig(env = process.env) {
       max,
       idleTimeoutMillis,
       connectionTimeoutMillis,
+      statementTimeoutMs,
+      queryTimeoutMs,
+      idleInTransactionTimeoutMs,
+      poolerMode: parsePoolerMode(env.DB_POOLER_MODE, parsedUrl.host),
     };
   }
 
@@ -146,6 +211,7 @@ function parseDatabaseConfig(env = process.env) {
     }
   }
 
+  const host = env.DB_HOST.trim().replace(/^\[|\]$/g, '');
   const port = parseBoundedPoolInt(env.DB_PORT, 5432, {
     name: 'DB_PORT',
     min: 1,
@@ -159,7 +225,7 @@ function parseDatabaseConfig(env = process.env) {
 
   return {
     source: 'DB_ENV',
-    host: env.DB_HOST.trim().replace(/^\[|\]$/g, ''),
+    host,
     port,
     database: env.DB_DATABASE.trim(),
     user: env.DB_USERNAME.trim(),
@@ -168,6 +234,10 @@ function parseDatabaseConfig(env = process.env) {
     max,
     idleTimeoutMillis,
     connectionTimeoutMillis,
+    statementTimeoutMs,
+    queryTimeoutMs,
+    idleInTransactionTimeoutMs,
+    poolerMode: parsePoolerMode(env.DB_POOLER_MODE, host),
   };
 }
 
@@ -196,6 +266,10 @@ function createDbPool(env = process.env, overrides = {}) {
         max: 10,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 10000,
+        statementTimeoutMs: 15000,
+        queryTimeoutMs: 20000,
+        idleInTransactionTimeoutMs: 30000,
+        poolerMode: resolveFallbackPoolerMode(env),
       };
     }
   } else {
@@ -209,6 +283,10 @@ function createDbPool(env = process.env, overrides = {}) {
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,
+      statementTimeoutMs: 15000,
+      queryTimeoutMs: 20000,
+      idleInTransactionTimeoutMs: 30000,
+      poolerMode: resolveFallbackPoolerMode(env),
     };
   }
 
@@ -222,6 +300,13 @@ function createDbPool(env = process.env, overrides = {}) {
     max: poolOptions.max,
     idleTimeoutMillis: poolOptions.idleTimeoutMillis,
     connectionTimeoutMillis: poolOptions.connectionTimeoutMillis,
+    query_timeout: poolOptions.queryTimeoutMs,
+    ...(poolOptions.poolerMode !== 'transaction'
+      ? {
+          statement_timeout: poolOptions.statementTimeoutMs,
+          idle_in_transaction_session_timeout: poolOptions.idleInTransactionTimeoutMs,
+        }
+      : {}),
     ...(poolOptions.allowExitOnIdle ? { allowExitOnIdle: true } : {}),
     ...overrides,
   });
@@ -238,5 +323,6 @@ module.exports = {
   pool,
   validateDatabaseConfig,
   parseDatabaseConfig,
+  parsePoolerMode,
   createDbPool,
 };

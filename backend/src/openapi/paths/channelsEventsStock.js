@@ -1,0 +1,849 @@
+const {
+    op,
+    jsonBody,
+    okRes,
+    createdRes,
+    qParam,
+    pathUuidParam,
+    enumParam,
+    boolStringParam,
+    stdListParams,
+    uuidSchema,
+    wibDateSchema,
+    timestampSchema,
+} = require('../components');
+
+const paths = {
+    '/api/v1/sales-channels': {
+        get: op({
+            operationId: 'listSalesChannels',
+            tags: ['Channels & Consignment'],
+            summary: 'Daftar kanal penjualan (SUPERADMIN)',
+            parameters: [
+                ...stdListParams({ sortFields: ['name', 'channel_kind', 'created_at', 'updated_at'], defaultSortBy: 'name', defaultSortOrder: 'asc' }),
+                boolStringParam('is_active', 'Filter status aktif kanal.'),
+                enumParam('channel_kind', ['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT'], 'Filter jenis kanal penjualan.'),
+            ],
+            responses: {
+                200: okRes('Daftar kanal penjualan.', {
+                    type: 'object',
+                    properties: {
+                        sales_channels: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+        post: op({
+            operationId: 'createSalesChannel',
+            tags: ['Channels & Consignment'],
+            summary: 'Buat kanal penjualan baru (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['name', 'channel_kind'],
+                additionalProperties: false,
+                properties: {
+                    name: { type: 'string', example: 'Bazaar Akhir Pekan' },
+                    channel_kind: { type: 'string', enum: ['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT'] },
+                    is_active: { type: 'boolean', default: true },
+                },
+            }),
+            errorCodes: [400, 401, 403, 409, 500],
+            responses: {
+                201: createdRes('Kanal penjualan berhasil dibuat.', {
+                    type: 'object',
+                    properties: { sales_channel: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/sales-channels/{id}': {
+        parameters: [pathUuidParam('id', 'UUID kanal penjualan.')],
+        get: op({
+            operationId: 'getSalesChannelById',
+            tags: ['Channels & Consignment'],
+            summary: 'Detail kanal penjualan (SUPERADMIN)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Detail kanal penjualan.', {
+                    type: 'object',
+                    properties: { sales_channel: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+        patch: op({
+            operationId: 'updateSalesChannel',
+            tags: ['Channels & Consignment'],
+            summary: 'Perbarui kanal penjualan (SUPERADMIN; cegah ubah channel_kind bila sudah dipakai transaksi)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version'],
+                additionalProperties: false,
+                properties: {
+                    name: { type: 'string' },
+                    channel_kind: { type: 'string', enum: ['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT'] },
+                    is_active: { type: 'boolean' },
+                    version: { type: 'integer', minimum: 1 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Kanal penjualan berhasil diperbarui.', {
+                    type: 'object',
+                    properties: { sales_channel: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/consignment-partners': {
+        get: op({
+            operationId: 'listConsignmentPartners',
+            tags: ['Channels & Consignment'],
+            summary: 'Daftar mitra konsinyasi (SUPERADMIN)',
+            parameters: [
+                ...stdListParams({ sortFields: ['name', 'created_at', 'updated_at'], defaultSortBy: 'name', defaultSortOrder: 'asc' }),
+                boolStringParam('is_active', 'Filter status aktif mitra.'),
+            ],
+            responses: {
+                200: okRes('Daftar mitra konsinyasi.', {
+                    type: 'object',
+                    properties: {
+                        partners: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+        post: op({
+            operationId: 'createConsignmentPartner',
+            tags: ['Channels & Consignment'],
+            summary: 'Buat mitra konsinyasi baru (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['name'],
+                additionalProperties: false,
+                properties: {
+                    name: { type: 'string', example: 'Transmart' },
+                    is_active: { type: 'boolean', default: true },
+                },
+            }),
+            errorCodes: [400, 401, 403, 409, 500],
+            responses: {
+                201: createdRes('Mitra konsinyasi berhasil dibuat.', {
+                    type: 'object',
+                    properties: { partner: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/consignment-partners/{id}': {
+        parameters: [pathUuidParam('id', 'UUID mitra konsinyasi.')],
+        get: op({
+            operationId: 'getConsignmentPartnerById',
+            tags: ['Channels & Consignment'],
+            summary: 'Detail mitra konsinyasi (SUPERADMIN)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Detail mitra konsinyasi.', {
+                    type: 'object',
+                    properties: { partner: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+        patch: op({
+            operationId: 'updateConsignmentPartner',
+            tags: ['Channels & Consignment'],
+            summary: 'Perbarui mitra konsinyasi (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version'],
+                additionalProperties: false,
+                properties: {
+                    name: { type: 'string' },
+                    is_active: { type: 'boolean' },
+                    version: { type: 'integer', minimum: 1 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Mitra konsinyasi berhasil diperbarui.', {
+                    type: 'object',
+                    properties: { partner: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/consignment-branches': {
+        get: op({
+            operationId: 'listConsignmentBranches',
+            tags: ['Channels & Consignment'],
+            summary: 'Daftar cabang konsinyasi (SUPERADMIN)',
+            parameters: [
+                ...stdListParams({ sortFields: ['name', 'created_at', 'updated_at'], defaultSortBy: 'name', defaultSortOrder: 'asc' }),
+                qParam('partner_id', uuidSchema(), 'Filter UUID mitra konsinyasi.'),
+                boolStringParam('is_active', 'Filter status aktif cabang.'),
+            ],
+            responses: {
+                200: okRes('Daftar cabang konsinyasi.', {
+                    type: 'object',
+                    properties: {
+                        branches: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+        post: op({
+            operationId: 'createConsignmentBranch',
+            tags: ['Channels & Consignment'],
+            summary: 'Buat cabang konsinyasi baru (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['partner_id', 'name'],
+                additionalProperties: false,
+                properties: {
+                    partner_id: uuidSchema(),
+                    name: { type: 'string', example: 'Transmart Dewi Sartika' },
+                    address: { type: 'string', nullable: true },
+                    city: { type: 'string', nullable: true, example: 'Depok' },
+                    branch_code: { type: 'string', nullable: true, example: 'TM-DPK-01' },
+                    is_active: { type: 'boolean', default: true },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                201: createdRes('Cabang konsinyasi berhasil dibuat.', {
+                    type: 'object',
+                    properties: { branch: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/consignment-branches/{id}': {
+        parameters: [pathUuidParam('id', 'UUID cabang konsinyasi.')],
+        get: op({
+            operationId: 'getConsignmentBranchById',
+            tags: ['Channels & Consignment'],
+            summary: 'Detail cabang konsinyasi (SUPERADMIN)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Detail cabang konsinyasi.', {
+                    type: 'object',
+                    properties: { branch: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+        patch: op({
+            operationId: 'updateConsignmentBranch',
+            tags: ['Channels & Consignment'],
+            summary: 'Perbarui cabang konsinyasi (SUPERADMIN; cegah reparent jika sudah direferensikan di keuangan)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version'],
+                additionalProperties: false,
+                properties: {
+                    partner_id: uuidSchema(),
+                    name: { type: 'string' },
+                    address: { type: 'string', nullable: true },
+                    city: { type: 'string', nullable: true },
+                    branch_code: { type: 'string', nullable: true },
+                    is_active: { type: 'boolean' },
+                    version: { type: 'integer', minimum: 1 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Cabang konsinyasi berhasil diperbarui.', {
+                    type: 'object',
+                    properties: { branch: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/events': {
+        get: op({
+            operationId: 'listEvents',
+            tags: ['Events & SPG'],
+            summary: 'Daftar master event (SUPERADMIN)',
+            parameters: [
+                ...stdListParams({ sortFields: ['name', 'created_at', 'updated_at'], defaultSortBy: 'created_at', defaultSortOrder: 'desc' }),
+                boolStringParam('is_active', 'Filter status aktif event.'),
+            ],
+            responses: {
+                200: okRes('Daftar event.', {
+                    type: 'object',
+                    properties: {
+                        events: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+        post: op({
+            operationId: 'createEvent',
+            tags: ['Events & SPG'],
+            summary: 'Buat master event baru (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['name'],
+                additionalProperties: false,
+                properties: {
+                    name: { type: 'string', example: 'Bazaar Ramadhan 2026' },
+                    description: { type: 'string', nullable: true },
+                    image_url: { type: 'string', format: 'uri', nullable: true },
+                    is_active: { type: 'boolean', default: true },
+                },
+            }),
+            errorCodes: [400, 401, 403, 500],
+            responses: {
+                201: createdRes('Event berhasil dibuat.', {
+                    type: 'object',
+                    properties: { event: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/events/{id}': {
+        parameters: [pathUuidParam('id', 'UUID event.')],
+        get: op({
+            operationId: 'getEventById',
+            tags: ['Events & SPG'],
+            summary: 'Detail event (SUPERADMIN)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Detail event.', {
+                    type: 'object',
+                    properties: { event: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+        patch: op({
+            operationId: 'updateEvent',
+            tags: ['Events & SPG'],
+            summary: 'Perbarui master event (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version'],
+                additionalProperties: false,
+                properties: {
+                    name: { type: 'string' },
+                    description: { type: 'string', nullable: true },
+                    image_url: { type: 'string', format: 'uri', nullable: true },
+                    is_active: { type: 'boolean' },
+                    version: { type: 'integer', minimum: 1 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Event berhasil diperbarui.', {
+                    type: 'object',
+                    properties: { event: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-periods': {
+        get: op({
+            operationId: 'listEventPeriods',
+            tags: ['Events & SPG'],
+            summary: 'Daftar periode event (SUPERADMIN)',
+            parameters: [
+                ...stdListParams({ sortFields: ['starts_at', 'ends_at', 'created_at', 'updated_at'], defaultSortBy: 'starts_at', defaultSortOrder: 'desc' }),
+                qParam('event_id', uuidSchema(), 'Filter UUID event.'),
+                boolStringParam('active_only', 'Tampilkan hanya periode yang sedang aktif sekarang.'),
+            ],
+            responses: {
+                200: okRes('Daftar periode event.', {
+                    type: 'object',
+                    properties: {
+                        event_periods: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+        post: op({
+            operationId: 'createEventPeriod',
+            tags: ['Events & SPG'],
+            summary: 'Buat periode event [starts_at, ends_at) baru (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['event_id', 'starts_at', 'ends_at', 'location'],
+                additionalProperties: false,
+                properties: {
+                    event_id: uuidSchema(),
+                    starts_at: { type: 'string', example: '2026-10-10', description: 'Tanggal YYYY-MM-DD (00:00 WIB) atau ISO timestamp berzona waktu.' },
+                    ends_at: { type: 'string', example: '2026-10-12', description: 'Tanggal YYYY-MM-DD (inklusif di UI -> 00:00 WIB hari berikutnya) atau ISO timestamp eksklusif.' },
+                    location: { type: 'string', example: 'Atrium Utama Mall Margocity' },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                201: createdRes('Periode event berhasil dibuat.', {
+                    type: 'object',
+                    properties: { event_period: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-periods/{id}': {
+        parameters: [pathUuidParam('id', 'UUID periode event.')],
+        get: op({
+            operationId: 'getEventPeriodById',
+            tags: ['Events & SPG'],
+            summary: 'Detail periode event (SUPERADMIN)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Detail periode event.', {
+                    type: 'object',
+                    properties: { event_period: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+        patch: op({
+            operationId: 'updateEventPeriod',
+            tags: ['Events & SPG'],
+            summary: 'Perbarui periode event (SUPERADMIN; dijaga Range Mutation Guard)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version'],
+                additionalProperties: false,
+                properties: {
+                    starts_at: { type: 'string' },
+                    ends_at: { type: 'string' },
+                    location: { type: 'string' },
+                    version: { type: 'integer', minimum: 1 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Periode event berhasil diperbarui.', {
+                    type: 'object',
+                    properties: { event_period: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-assignments': {
+        get: op({
+            operationId: 'listEventAssignments',
+            tags: ['Events & SPG'],
+            summary: 'Daftar penugasan SPG ke periode event (SUPERADMIN)',
+            parameters: [
+                ...stdListParams({ sortFields: ['starts_at', 'ends_at', 'created_at'], defaultSortBy: 'starts_at', defaultSortOrder: 'desc', includeSearch: false }),
+                qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
+                qParam('user_id', uuidSchema(), 'Filter UUID SPG.'),
+                boolStringParam('include_revoked', 'Sertakan penugasan yang sudah dicabut.', 'false'),
+                boolStringParam('active_only', 'Tampilkan hanya penugasan aktif saat ini.'),
+            ],
+            responses: {
+                200: okRes('Daftar penugasan event.', {
+                    type: 'object',
+                    properties: {
+                        assignments: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+        post: op({
+            operationId: 'createEventAssignment',
+            tags: ['Events & SPG'],
+            summary: 'Buat penugasan SPG non-overlap via GiST constraint (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['period_id', 'user_id'],
+                additionalProperties: false,
+                properties: {
+                    period_id: uuidSchema(),
+                    user_id: uuidSchema(),
+                    starts_at: { type: 'string', example: '2026-10-10', description: 'Tanggal YYYY-MM-DD atau ISO-8601 berzona waktu (tidak boleh null).' },
+                    ends_at: { type: 'string', example: '2026-10-12', description: 'Tanggal YYYY-MM-DD atau ISO-8601 berzona waktu (tidak boleh null).' },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                201: createdRes('Penugasan event berhasil dibuat.', {
+                    type: 'object',
+                    properties: { assignment: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-assignments/{id}': {
+        parameters: [pathUuidParam('id', 'UUID penugasan event.')],
+        get: op({
+            operationId: 'getEventAssignmentById',
+            tags: ['Events & SPG'],
+            summary: 'Detail penugasan event (SUPERADMIN)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Detail penugasan event.', {
+                    type: 'object',
+                    properties: { assignment: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+        patch: op({
+            operationId: 'updateEventAssignment',
+            tags: ['Events & SPG'],
+            summary: 'Ubah rentang waktu penugasan SPG (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version'],
+                additionalProperties: false,
+                properties: {
+                    starts_at: { type: 'string', example: '2026-10-10', description: 'Tanggal YYYY-MM-DD atau ISO-8601 berzona waktu (tidak boleh null).' },
+                    ends_at: { type: 'string', example: '2026-10-12', description: 'Tanggal YYYY-MM-DD atau ISO-8601 berzona waktu (tidak boleh null).' },
+                    version: { type: 'integer', minimum: 1 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Penugasan event berhasil diperbarui.', {
+                    type: 'object',
+                    properties: { assignment: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-assignments/{id}/revoke': {
+        parameters: [pathUuidParam('id', 'UUID penugasan event.')],
+        post: op({
+            operationId: 'revokeEventAssignment',
+            tags: ['Events & SPG'],
+            summary: 'Cabut penugasan SPG secara permanen (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version'],
+                additionalProperties: false,
+                properties: {
+                    version: { type: 'integer', minimum: 1 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Penugasan event berhasil dicabut.', {
+                    type: 'object',
+                    properties: { assignment: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/spg/active-assignment': {
+        get: op({
+            operationId: 'getSpgActiveAssignment',
+            tags: ['Events & SPG'],
+            summary: 'Status penugasan event aktif milik SPG yang login',
+            responses: {
+                200: okRes('Status penugasan aktif SPG.', {
+                    type: 'object',
+                    properties: {
+                        has_active_assignment: { type: 'boolean' },
+                        assignment: { type: 'object', additionalProperties: true, nullable: true },
+                    },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-daily-stocks': {
+        get: op({
+            operationId: 'listEventDailyStocks',
+            tags: ['Event Stock'],
+            summary: 'Daftar alokasi & saldo stok harian event (SUPERADMIN & SPG aktif)',
+            parameters: [
+                ...stdListParams({ sortFields: ['stock_date', 'product_name', 'initial_stock', 'real_time_stock', 'created_at', 'updated_at'], defaultSortBy: 'stock_date', defaultSortOrder: 'desc', includeSearch: false }),
+                qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
+                qParam('product_id', uuidSchema(), 'Filter UUID produk.'),
+                qParam('stock_date', wibDateSchema(), 'Filter tanggal stok persis (YYYY-MM-DD).'),
+                qParam('from_date', wibDateSchema(), 'Filter tanggal stok awal.'),
+                qParam('to_date', wibDateSchema(), 'Filter tanggal stok akhir.'),
+            ],
+            responses: {
+                200: okRes('Daftar stok harian event.', {
+                    type: 'object',
+                    properties: {
+                        daily_stocks: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-daily-stocks/{id}': {
+        parameters: [pathUuidParam('id', 'UUID stok harian event.')],
+        get: op({
+            operationId: 'getEventDailyStockById',
+            tags: ['Event Stock'],
+            summary: 'Detail stok harian event beserta daftar item pengirimannya (SUPERADMIN & SPG aktif)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Detail stok harian event.', {
+                    type: 'object',
+                    properties: { daily_stock: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-daily-stocks/{id}/history': {
+        parameters: [pathUuidParam('id', 'UUID stok harian event.')],
+        get: op({
+            operationId: 'listEventDailyStockHistory',
+            tags: ['Event Stock'],
+            summary: 'Riwayat mutasi stok_history per stok harian (SUPERADMIN)',
+            parameters: stdListParams({ defaultSortOrder: 'desc', includeSearch: false }),
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Riwayat mutasi stok harian event.', {
+                    type: 'object',
+                    properties: {
+                        history: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-daily-stocks/{id}/correct': {
+        parameters: [pathUuidParam('id', 'UUID stok harian event.')],
+        post: op({
+            operationId: 'correctEventDailyStock',
+            tags: ['Event Stock'],
+            summary: 'Koreksi saldo alokasi/tersedia stok harian secara teraudit (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version', 'reason'],
+                additionalProperties: false,
+                properties: {
+                    version: { type: 'integer', minimum: 1 },
+                    initial_stock: { type: 'integer', minimum: 0 },
+                    real_time_stock: { type: 'integer', minimum: 0 },
+                    reason: { type: 'string', minLength: 1, maxLength: 1000 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Stok harian event berhasil dikoreksi.', {
+                    type: 'object',
+                    properties: { daily_stock: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/stock-deliveries': {
+        get: op({
+            operationId: 'listStockDeliveries',
+            tags: ['Event Stock'],
+            summary: 'Daftar pengiriman stok event (SUPERADMIN & SPG aktif)',
+            parameters: [
+                ...stdListParams({ sortFields: ['sent_at', 'created_at'], defaultSortBy: 'sent_at', defaultSortOrder: 'desc', includeSearch: false }),
+                qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
+                enumParam('item_status', ['IN_TRANSIT', 'NEEDS_REVIEW', 'RECEIVED', 'CANCELLED'], 'Filter status item pengiriman.'),
+                qParam('from_date', wibDateSchema(), 'Filter tanggal kirim awal.'),
+                qParam('to_date', wibDateSchema(), 'Filter tanggal kirim akhir.'),
+            ],
+            responses: {
+                200: okRes('Daftar pengiriman stok event.', {
+                    type: 'object',
+                    properties: {
+                        deliveries: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+        post: op({
+            operationId: 'createStockDelivery',
+            tags: ['Event Stock'],
+            summary: 'Buat pengiriman stok multi-produk ke periode event (SUPERADMIN, wajib Idempotency-Key)',
+            parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }],
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['period_id', 'target_date', 'items'],
+                additionalProperties: false,
+                properties: {
+                    period_id: uuidSchema(),
+                    target_date: wibDateSchema(),
+                    dispatch_note: { type: 'string', nullable: true },
+                    sent_at: { ...timestampSchema(), nullable: true },
+                    items: {
+                        type: 'array',
+                        minItems: 1,
+                        items: {
+                            type: 'object',
+                            required: ['product_id', 'quantity'],
+                            additionalProperties: false,
+                            properties: {
+                                product_id: uuidSchema(),
+                                quantity: { type: 'integer', minimum: 1 },
+                            },
+                        },
+                    },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                201: createdRes('Pengiriman stok event berhasil dibuat.', {
+                    type: 'object',
+                    properties: { delivery: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/stock-deliveries/{id}': {
+        parameters: [pathUuidParam('id', 'UUID pengiriman stok.')],
+        get: op({
+            operationId: 'getStockDeliveryById',
+            tags: ['Event Stock'],
+            summary: 'Detail pengiriman stok event (SUPERADMIN & SPG aktif)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Detail pengiriman stok event.', {
+                    type: 'object',
+                    properties: { delivery: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/stock-delivery-items/{id}': {
+        parameters: [pathUuidParam('id', 'UUID item pengiriman stok.')],
+        get: op({
+            operationId: 'getStockDeliveryItemById',
+            tags: ['Event Stock'],
+            summary: 'Detail item pengiriman stok (SUPERADMIN & SPG aktif)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Detail item pengiriman stok.', {
+                    type: 'object',
+                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/stock-delivery-items/{id}/confirm': {
+        parameters: [pathUuidParam('id', 'UUID item pengiriman stok.')],
+        post: op({
+            operationId: 'confirmStockDeliveryItem',
+            tags: ['Event Stock'],
+            summary: 'Konfirmasi penerimaan item stok (SPG tertugas atau SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version'],
+                additionalProperties: false,
+                properties: {
+                    version: { type: 'integer', minimum: 1 },
+                    received_at: { ...timestampSchema(), nullable: true },
+                    confirmation_reason: { type: 'string', nullable: true },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Penerimaan item pengiriman stok berhasil dikonfirmasi.', {
+                    type: 'object',
+                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/stock-delivery-items/{id}/report-discrepancy': {
+        parameters: [pathUuidParam('id', 'UUID item pengiriman stok.')],
+        post: op({
+            operationId: 'reportStockDeliveryDiscrepancy',
+            tags: ['Event Stock'],
+            summary: 'Laporkan selisih jumlah fisik pengiriman (NEEDS_REVIEW)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version', 'reported_quantity', 'review_note'],
+                additionalProperties: false,
+                properties: {
+                    version: { type: 'integer', minimum: 1 },
+                    reported_quantity: { type: 'integer', minimum: 0 },
+                    review_note: { type: 'string', minLength: 1, maxLength: 1000 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Selisih penerimaan berhasil dilaporkan.', {
+                    type: 'object',
+                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/stock-delivery-items/{id}/revise': {
+        parameters: [pathUuidParam('id', 'UUID item pengiriman stok.')],
+        post: op({
+            operationId: 'reviseStockDeliveryItem',
+            tags: ['Event Stock'],
+            summary: 'Revisi qty pengiriman berstatus NEEDS_REVIEW dan reset ke IN_TRANSIT (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version', 'quantity', 'reason'],
+                additionalProperties: false,
+                properties: {
+                    version: { type: 'integer', minimum: 1 },
+                    quantity: { type: 'integer', minimum: 1 },
+                    reason: { type: 'string', minLength: 1, maxLength: 1000 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Item pengiriman berhasil direvisi.', {
+                    type: 'object',
+                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/stock-delivery-items/{id}/cancel': {
+        parameters: [pathUuidParam('id', 'UUID item pengiriman stok.')],
+        post: op({
+            operationId: 'cancelStockDeliveryItem',
+            tags: ['Event Stock'],
+            summary: 'Batalkan item pengiriman pending (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version', 'cancel_reason'],
+                additionalProperties: false,
+                properties: {
+                    version: { type: 'integer', minimum: 1 },
+                    cancel_reason: { type: 'string', minLength: 1, maxLength: 1000 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Item pengiriman pending berhasil dibatalkan.', {
+                    type: 'object',
+                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+    '/api/v1/stock-delivery-items/{id}/reschedule': {
+        parameters: [pathUuidParam('id', 'UUID item pengiriman stok.')],
+        post: op({
+            operationId: 'rescheduleStockDeliveryItem',
+            tags: ['Event Stock'],
+            summary: 'Pindahkan tanggal target item pengiriman pending dalam period_id sama (SUPERADMIN)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['version', 'target_date', 'reason'],
+                additionalProperties: false,
+                properties: {
+                    version: { type: 'integer', minimum: 1 },
+                    target_date: wibDateSchema(),
+                    reason: { type: 'string', minLength: 1, maxLength: 1000 },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Jadwal item pengiriman berhasil dipindahkan.', {
+                    type: 'object',
+                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                }),
+            },
+        }),
+    },
+};
+
+module.exports = paths;

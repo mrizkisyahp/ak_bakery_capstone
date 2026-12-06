@@ -133,10 +133,11 @@ const updateSelfProfileSchema = Joi.object({
     });
 
 const listUsersQuerySchema = Joi.object({
-    page: Joi.number().integer().min(1).default(1).messages({
+    page: Joi.number().integer().min(1).max(10000).default(1).messages({
         'number.base': 'Parameter page wajib berupa angka bulat >= 1.',
         'number.integer': 'Parameter page wajib berupa angka bulat >= 1.',
         'number.min': 'Parameter page minimal 1.',
+        'number.max': 'Parameter page maksimal 10000.',
     }),
     limit: Joi.number().integer().min(1).max(100).default(20).messages({
         'number.base': 'Parameter limit wajib berupa angka bulat 1-100.',

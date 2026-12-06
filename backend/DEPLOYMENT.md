@@ -66,7 +66,7 @@ Ikuti urutan ini ketika Anda siap mencoba deployment live (**Render Free + Neon 
    ```text
    postgresql://<user>:<password>@<ep-host>.neon.tech:5432/ak_bakery?sslmode=require
    ```
-3. Terapkan seluruh migration `001`–`044` dari mesin lokal Anda sebelum menyalakan server Render (PowerShell):
+3. Terapkan seluruh migration `001`–`045` dari mesin lokal Anda sebelum menyalakan server Render (PowerShell):
    ```powershell
    cd backend
    $env:DATABASE_URL="postgresql://<user>:<password>@<ep-host>.neon.tech:5432/ak_bakery?sslmode=require"
@@ -74,6 +74,7 @@ Ikuti urutan ini ketika Anda siap mencoba deployment live (**Render Free + Neon 
    npm run db:migrate
    npm run db:status
    ```
+   *(Catatan Timeout & Pooled Host Neon: Jika `DATABASE_URL` memakai endpoint `-pooler.` PgBouncer Neon, `DB_POOLER_MODE=auto` hanya mengirim timeout sisi-klien `DB_QUERY_TIMEOUT_MS` & `DB_CONNECTION_TIMEOUT_MS` agar bebas error `08P01 unsupported startup parameter`. Untuk batas sisi server pada pooled endpoint, jalankan 1x di Neon SQL Editor: `ALTER ROLE <user> SET statement_timeout = '15s'; ALTER ROLE <user> SET idle_in_transaction_session_timeout = '30s';`.)*
 4. **Provisioning Akun `SUPERADMIN` Pertama di Production:**
    Script `npm run db:seed` sengaja diblokir saat `APP_ENV=production` / `NODE_ENV=production`. Buat hash Argon2id dengan parameter yang sama di PowerShell, lalu jalankan `INSERT` melalui Neon SQL Editor (dengan password kuat unik):
    ```powershell

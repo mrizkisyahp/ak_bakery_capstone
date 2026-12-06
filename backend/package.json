@@ -15,7 +15,9 @@
     "db:seed": "node scripts/seed.js",
     "db:migrate:seed": "npm run db:migrate && npm run db:seed",
     "db:rollback": "node scripts/migrate.js --down",
-    "db:rollback:test": "node scripts/migrate.js --test-db --down"
+    "db:rollback:test": "node scripts/migrate.js --test-db --down",
+    "db:audit:perf": "node scripts/audit-performance.js",
+    "openapi:generate": "node scripts/generate-openapi.js"
   },
   "keywords": [],
   "type": "commonjs",
