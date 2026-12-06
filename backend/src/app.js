@@ -9,6 +9,8 @@ const { createOriginCheck } = require('./middlewares/origin.middleware');
 const {
   createLoginRateLimiter,
   createChangePasswordRateLimiter,
+  createPublicChatRateLimiter,
+  createPublicChatReadRateLimiter,
 } = require('./middlewares/rateLimit.middleware');
 const { createAuthService } = require('./services/auth.service');
 const { createUserService } = require('./services/user.service');
@@ -30,8 +32,10 @@ const { createSaleService } = require('./services/sale.service');
 const { createFinanceCategoryService } = require('./services/financeCategory.service');
 const { createFinanceService } = require('./services/finance.service');
 const { createAiSyncClient } = require('./services/aiSyncClient.service');
+const { createAiChatClient } = require('./services/aiChatClient.service');
 const { createSyncJobService } = require('./services/syncJob.service');
 const { createFaqService } = require('./services/faq.service');
+const { createChatService } = require('./services/chat.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createEventAssignmentMiddleware } = require('./middlewares/eventAssignment.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
@@ -58,6 +62,12 @@ const { createExpensesRouter } = require('./routes/expense.routes');
 const { createFaqsRouter } = require('./routes/faq.routes');
 const { createSyncJobsRouter } = require('./routes/syncJob.routes');
 const { createInternalSyncJobsRouter } = require('./routes/internalSyncJob.routes');
+const { createPublicChatRouter } = require('./routes/publicChat.routes');
+const {
+  createChatSessionsRouter,
+  createChatRequestsRouter,
+} = require('./routes/chatAdmin.routes');
+const { createInternalChatRouter } = require('./routes/internalChat.routes');
 const { createSpgRouter } = require('./routes/spg.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
@@ -71,13 +81,23 @@ function createApp({
   tokenUtil,
   mediaStorage,
   aiSyncClient: customAiSyncClient,
+  aiChatClient: customAiChatClient,
   checkChannelReferencedInFinance,
   checkBranchReferencedInFinance,
   checkPeriodExternalDependencies,
   loginRateLimiter,
   changePasswordRateLimiter,
+  publicChatRateLimiter,
+  publicChatReadRateLimiter,
   onConfigureRoutes,
 } = {}) {
+  if (aiConfig.chatCookieName === authConfig.sessionCookieName) {
+    throw new Error('CHAT_COOKIE_NAME tidak boleh sama dengan SESSION_COOKIE_NAME.');
+  }
+  if (aiConfig.chatCookieName.startsWith('__Host-') && !authConfig.cookieSecure) {
+    throw new Error('CHAT_COOKIE_NAME dengan prefix __Host- wajib disertai COOKIE_SECURE="true".');
+  }
+
   const app = express();
 
   app.set('trust proxy', authConfig.trustProxy);
@@ -96,6 +116,22 @@ function createApp({
       windowMs: authConfig.rateLimitWindowMs,
       maxPerKey: authConfig.rateLimitMax,
       maxPerIp: authConfig.rateLimitIpMax,
+    });
+  const chatLimiter =
+    publicChatRateLimiter ||
+    createPublicChatRateLimiter({
+      cookieName: aiConfig.chatCookieName,
+      windowMs: aiConfig.chatRateLimitWindowMs,
+      maxPerKey: aiConfig.chatRateLimitMax,
+      maxPerIp: aiConfig.chatRateLimitIpMax,
+    });
+  const chatReadLimiter =
+    publicChatReadRateLimiter ||
+    createPublicChatReadRateLimiter({
+      cookieName: aiConfig.chatCookieName,
+      windowMs: aiConfig.chatRateLimitWindowMs,
+      maxPerKey: aiConfig.chatReadRateLimitMax,
+      maxPerIp: aiConfig.chatReadRateLimitIpMax,
     });
 
   const auditService = createAuditService({ db });
@@ -150,6 +186,7 @@ function createApp({
     idempotencyService,
   });
   const aiSyncClient = customAiSyncClient || createAiSyncClient({ aiConfig });
+  const aiChatClient = customAiChatClient || createAiChatClient({ aiConfig });
   const syncJobService = createSyncJobService({
     db,
     auditService,
@@ -160,6 +197,12 @@ function createApp({
     db,
     auditService,
     syncJobService,
+  });
+  const chatService = createChatService({
+    db,
+    aiChatClient,
+    aiConfig,
+    tokenUtil,
   });
 
   const authService = createAuthService({
@@ -202,6 +245,9 @@ function createApp({
   app.use('/api/v1/faqs', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/sync-jobs', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/internal', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/public/chat', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/chat-sessions', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/chat-requests', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/spg', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
@@ -433,6 +479,44 @@ function createApp({
   );
 
   app.use(
+    '/api/v1/public/chat',
+    createPublicChatRouter({
+      chatService,
+      authConfig,
+      aiConfig,
+      originCheck,
+      publicChatRateLimiter: chatLimiter,
+      publicChatReadRateLimiter: chatReadLimiter,
+    })
+  );
+
+  app.use(
+    '/api/v1/chat-sessions',
+    createChatSessionsRouter({
+      chatService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/chat-requests',
+    createChatRequestsRouter({
+      chatService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/internal/chat',
+    createInternalChatRouter({
+      chatService,
+      aiConfig,
+    })
+  );
+
+  app.use(
     '/api/v1/spg',
     createSpgRouter({
       eventAssignmentService,
@@ -477,8 +561,12 @@ function createApp({
       financeCategoryService,
       financeService,
       aiSyncClient,
+      aiChatClient,
       syncJobService,
       faqService,
+      chatService,
+      publicChatRateLimiter: chatLimiter,
+      publicChatReadRateLimiter: chatReadLimiter,
     });
   }
 
@@ -491,6 +579,8 @@ function createApp({
   app.locals.authMiddleware = authMiddleware;
   app.locals.loginRateLimiter = limiter;
   app.locals.changePasswordRateLimiter = cpLimiter;
+  app.locals.publicChatRateLimiter = chatLimiter;
+  app.locals.publicChatReadRateLimiter = chatReadLimiter;
   app.locals.auditService = auditService;
   app.locals.idempotencyService = idempotencyService;
   app.locals.productCategoryService = productCategoryService;
@@ -510,8 +600,10 @@ function createApp({
   app.locals.financeCategoryService = financeCategoryService;
   app.locals.financeService = financeService;
   app.locals.aiSyncClient = aiSyncClient;
+  app.locals.aiChatClient = aiChatClient;
   app.locals.syncJobService = syncJobService;
   app.locals.faqService = faqService;
+  app.locals.chatService = chatService;
 
   return app;
 }

@@ -9,10 +9,10 @@ function sha256Digest(value) {
     return crypto.createHash('sha256').update(String(value), 'utf8').digest();
 }
 
-function requireCronSecret(aiConfig) {
+function requireCronSecret(aiConfig, resourceLabel = 'sync_jobs') {
     return function verifyCronSecret(req, res, next) {
         if (!aiConfig || !aiConfig.cronSecret) {
-            return next(new AppError('Cron secret sync_jobs belum dikonfigurasi.', 503));
+            return next(new AppError(`Cron secret ${resourceLabel} belum dikonfigurasi.`, 503));
         }
         const provided = req.get('x-cron-secret');
         if (typeof provided !== 'string' || !provided) {
@@ -63,4 +63,8 @@ function createInternalSyncJobsRouter({ syncJobService, aiConfig }) {
     return router;
 }
 
-module.exports = { createInternalSyncJobsRouter };
+module.exports = {
+    createInternalSyncJobsRouter,
+    requireCronSecret,
+    prepareProcessBody,
+};

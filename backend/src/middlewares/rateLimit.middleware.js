@@ -1,4 +1,8 @@
 const AppError = require('../utils/appError');
+const { parseCookie } = require('../utils/cookie.util');
+const { hashToken } = require('../utils/token.util');
+
+const VALID_CHAT_COOKIE_TOKEN_REGEX = /^[0-9a-f]{64}$/;
 
 function createDualRateLimiter({
     windowMs,
@@ -113,5 +117,42 @@ function createChangePasswordRateLimiter(options) {
     });
 }
 
-module.exports = { createLoginRateLimiter, createChangePasswordRateLimiter };
+function getChatRateLimitKey(req, ip, cookieName) {
+    const rawToken = parseCookie(req.headers?.cookie, cookieName);
+    if (typeof rawToken === 'string' && VALID_CHAT_COOKIE_TOKEN_REGEX.test(rawToken)) {
+        return `chat:${hashToken(rawToken)}`;
+    }
+    return `anon:${ip}`;
+}
+
+function createPublicChatRateLimiter({ cookieName = 'ak_chat_session', ...options }) {
+    return createDualRateLimiter({
+        onBlocked: (info) => {
+            console.warn(`[CHAT_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`);
+        },
+        ...options,
+        getAccountKey: (req, ip) => getChatRateLimitKey(req, ip, cookieName),
+        accountBucketLabel: 'chat_session',
+        errorMessage: 'Terlalu banyak pesan chatbot. Coba lagi beberapa saat lagi.',
+    });
+}
+
+function createPublicChatReadRateLimiter({ cookieName = 'ak_chat_session', ...options }) {
+    return createDualRateLimiter({
+        onBlocked: (info) => {
+            console.warn(`[CHAT_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`);
+        },
+        ...options,
+        getAccountKey: (req, ip) => getChatRateLimitKey(req, ip, cookieName),
+        accountBucketLabel: 'chat_read_session',
+        errorMessage: 'Terlalu banyak permintaan riwayat chat. Coba lagi nanti.',
+    });
+}
+
+module.exports = {
+    createLoginRateLimiter,
+    createChangePasswordRateLimiter,
+    createPublicChatRateLimiter,
+    createPublicChatReadRateLimiter,
+};
 
