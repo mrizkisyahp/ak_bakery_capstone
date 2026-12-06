@@ -1,11 +1,17 @@
+const { randomUUID } = require('node:crypto');
 const defaultDb = require('../config/db');
 const defaultPasswordUtil = require('../utils/password.util');
 const defaultTokenUtil = require('../utils/token.util');
 const { createAuditService } = require('./audit.service');
+const { createMailProvider } = require('./mailProvider.service');
 const AppError = require('../utils/appError');
 
 const GENERIC_LOGIN_ERROR = 'Username/email atau password salah.';
+const GENERIC_INVALID_RESET_TOKEN_ERROR = 'Token reset password tidak valid atau telah kedaluwarsa.';
 const TOKEN_HEX_REGEX = /^[0-9a-f]{64}$/;
+const DEFAULT_MAIL_ERROR_LOGGER = () => {
+    console.error('[PASSWORD_RESET_MAIL_ERROR] Pengiriman email reset password gagal.');
+};
 
 function formatSafeUser(row) {
     return {
@@ -24,8 +30,29 @@ function createAuthService({
     passwordUtil = defaultPasswordUtil,
     tokenUtil = defaultTokenUtil,
     auditService = createAuditService({ db }),
+    mailProvider = null,
+    onMailError = DEFAULT_MAIL_ERROR_LOGGER,
 }) {
     let dummyHashPromise = null;
+    const pendingMailTasks = new Set();
+
+    function trackMailTask(promise) {
+        const safeTask = Promise.resolve(promise)
+            .catch(() => {
+                console.warn('[PASSWORD_RESET_TASK_WARN] Tugas latar belakang reset password mengalami kegagalan tak terduga.');
+            })
+            .finally(() => {
+                pendingMailTasks.delete(safeTask);
+            });
+        pendingMailTasks.add(safeTask);
+        return safeTask;
+    }
+
+    async function flushPendingMailTasks() {
+        while (pendingMailTasks.size > 0) {
+            await Promise.allSettled([...pendingMailTasks]);
+        }
+    }
 
     function getDummyHash() {
         if (!dummyHashPromise) {
@@ -360,7 +387,413 @@ function createAuthService({
         }
     }
 
-    return { init, login, getSessionContext, logout, changePassword };
+    async function dispatchPasswordResetMail({
+        userId,
+        toEmail,
+        toName,
+        tokenId,
+        rawToken,
+        expiresAt,
+        ttlMinutes,
+        operationId,
+    }) {
+        await new Promise((resolve) => setImmediate(resolve));
+
+        let mailSucceeded = false;
+
+        try {
+            const provider = mailProvider || createMailProvider();
+            await provider.sendPasswordResetEmail({
+                toEmail,
+                toName,
+                rawToken,
+                expiresAt,
+                ttlMinutes,
+            });
+            mailSucceeded = true;
+        } catch {
+            if (typeof onMailError === 'function') {
+                try {
+                    onMailError();
+                } catch {
+                    // ignore logger error
+                }
+            }
+        }
+
+        if (mailSucceeded) {
+            try {
+                const client2 = await db.pool.connect();
+                let inTx2 = false;
+                let rollbackErr2;
+
+                try {
+                    await client2.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+                    inTx2 = true;
+
+                    await client2.query(
+                        `SELECT id
+             FROM public.users
+             WHERE id = $1
+             FOR UPDATE`,
+                        [userId]
+                    );
+
+                    await client2.query(
+                        `UPDATE public.account_tokens AS older
+             SET used_at = now()
+             FROM public.account_tokens AS current_tok
+             WHERE current_tok.id = $2
+               AND current_tok.user_id = $1
+               AND current_tok.used_at IS NULL
+               AND older.user_id = $1
+               AND older.purpose = 'PASSWORD_RESET'
+               AND older.used_at IS NULL
+               AND older.id <> current_tok.id
+               AND older.created_at < current_tok.created_at`,
+                        [userId, tokenId]
+                    );
+
+                    await client2.query('COMMIT');
+                    inTx2 = false;
+                } catch (error) {
+                    if (inTx2) {
+                        await client2.query('ROLLBACK').catch((failure) => {
+                            rollbackErr2 = failure;
+                        });
+                    }
+                    throw error;
+                } finally {
+                    client2.release(rollbackErr2);
+                }
+            } catch {
+                console.warn('[PASSWORD_RESET_CLEANUP_WARN] Gagal menonaktifkan token reset lama.');
+            }
+            return;
+        }
+
+        try {
+            const client2 = await db.pool.connect();
+            let inTx2 = false;
+            let rollbackErr2;
+
+            try {
+                await client2.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+                inTx2 = true;
+
+                await client2.query(
+                    `SELECT id
+           FROM public.users
+           WHERE id = $1
+           FOR UPDATE`,
+                    [userId]
+                );
+
+                await client2.query(
+                    `UPDATE public.account_tokens
+           SET used_at = now()
+           WHERE id = $1
+             AND user_id = $2
+             AND used_at IS NULL`,
+                    [tokenId, userId]
+                );
+
+                await auditService.recordAuditLog(client2, {
+                    actorId: null,
+                    action: 'USER_PASSWORD_RESET_DELIVERY_FAILED',
+                    entityType: 'USER',
+                    entityId: userId,
+                    operationId,
+                    afterData: {
+                        purpose: 'PASSWORD_RESET',
+                        delivery_failed: true,
+                    },
+                });
+
+                await client2.query('COMMIT');
+                inTx2 = false;
+            } catch (error) {
+                if (inTx2) {
+                    await client2.query('ROLLBACK').catch((failure) => {
+                        rollbackErr2 = failure;
+                    });
+                }
+                throw error;
+            } finally {
+                client2.release(rollbackErr2);
+            }
+        } catch {
+            console.warn('[PASSWORD_RESET_COMPENSATE_WARN] Gagal menonaktifkan token reset yang gagal dikirim.');
+        }
+    }
+
+    async function requestPasswordReset({ email } = {}) {
+        const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        if (!normalizedEmail) {
+            return { accepted: true };
+        }
+
+        const ttlMinutes = authConfig.passwordResetTtlMinutes || 30;
+        const operationId = randomUUID();
+        let user = null;
+        let insertedToken = null;
+        let rawToken = null;
+
+        const client1 = await db.pool.connect();
+        let inTx1 = false;
+        let rollbackErr1;
+
+        try {
+            await client1.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+            inTx1 = true;
+
+            const { rows: userRows } = await client1.query(
+                `SELECT id, full_name, email, is_active
+         FROM public.users
+         WHERE lower(email) = lower($1)
+         FOR UPDATE`,
+                [normalizedEmail]
+            );
+
+            user = userRows[0] || null;
+            if (!user || !user.is_active) {
+                await client1.query('ROLLBACK');
+                inTx1 = false;
+                tokenUtil.hashToken(tokenUtil.generateToken());
+                return { accepted: true };
+            }
+
+            rawToken = tokenUtil.generateToken();
+            const tokenHash = tokenUtil.hashToken(rawToken);
+
+            const { rows: tokenRows } = await client1.query(
+                `WITH ts AS (
+           SELECT GREATEST(
+             clock_timestamp(),
+             COALESCE(
+               (SELECT MAX(created_at) + interval '1 microsecond'
+                FROM public.account_tokens
+                WHERE user_id = $1
+                  AND purpose = 'PASSWORD_RESET'),
+               '-infinity'::timestamptz
+             )
+           ) AS now_ts
+         )
+         INSERT INTO public.account_tokens (user_id, purpose, target_email, token, expires_at, created_at)
+         SELECT $1, 'PASSWORD_RESET', lower($2), $3::text, ts.now_ts + make_interval(mins => $4), ts.now_ts
+         FROM ts
+         RETURNING id, created_at, expires_at`,
+                [user.id, user.email, tokenHash, ttlMinutes]
+            );
+            insertedToken = tokenRows[0];
+
+            await auditService.recordAuditLog(client1, {
+                actorId: null,
+                action: 'USER_PASSWORD_RESET_REQUESTED',
+                entityType: 'USER',
+                entityId: user.id,
+                operationId,
+                afterData: {
+                    purpose: 'PASSWORD_RESET',
+                    expires_at: insertedToken.expires_at,
+                },
+            });
+
+            await client1.query('COMMIT');
+            inTx1 = false;
+        } catch (error) {
+            if (inTx1) {
+                await client1.query('ROLLBACK').catch((failure) => {
+                    rollbackErr1 = failure;
+                });
+            }
+            throw error;
+        } finally {
+            client1.release(rollbackErr1);
+        }
+
+        trackMailTask(
+            dispatchPasswordResetMail({
+                userId: user.id,
+                toEmail: user.email,
+                toName: user.full_name,
+                tokenId: insertedToken.id,
+                rawToken,
+                expiresAt: insertedToken.expires_at,
+                ttlMinutes,
+                operationId,
+            })
+        );
+
+        return { accepted: true };
+    }
+
+    async function resetPassword({ token, newPassword } = {}) {
+        if (typeof token !== 'string' || !TOKEN_HEX_REGEX.test(token)) {
+            throw new AppError(GENERIC_INVALID_RESET_TOKEN_ERROR, 400);
+        }
+
+        if (
+            typeof newPassword !== 'string' ||
+            newPassword.length < 8 ||
+            newPassword.length > 128 ||
+            newPassword.includes('\u0000') ||
+            newPassword.trim().length === 0
+        ) {
+            throw new AppError('Password baru tidak valid.', 400);
+        }
+
+        const tokenHash = tokenUtil.hashToken(token);
+
+        const { rows: preRows } = await db.query(
+            `SELECT id, user_id, purpose, target_email, expires_at, used_at,
+              (expires_at > clock_timestamp()) AS is_unexpired
+       FROM public.account_tokens
+       WHERE token = $1
+         AND purpose = 'PASSWORD_RESET'`,
+            [tokenHash]
+        );
+        const preToken = preRows[0] || null;
+        if (!preToken || preToken.used_at !== null || !preToken.is_unexpired) {
+            throw new AppError(GENERIC_INVALID_RESET_TOKEN_ERROR, 400);
+        }
+
+        const newPasswordHash = await passwordUtil.hashPassword(newPassword);
+
+        const client = await db.pool.connect();
+        let inTransaction = false;
+        let rollbackError;
+
+        try {
+            await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+            inTransaction = true;
+
+            const { rows: userRows } = await client.query(
+                `SELECT id, email, is_active, must_change_password, version
+         FROM public.users
+         WHERE id = $1
+         FOR UPDATE`,
+                [preToken.user_id]
+            );
+
+            const lockedUser = userRows[0] || null;
+            if (!lockedUser || !lockedUser.is_active) {
+                await client.query('ROLLBACK');
+                inTransaction = false;
+                throw new AppError(GENERIC_INVALID_RESET_TOKEN_ERROR, 400);
+            }
+
+            const { rows: tokenRows } = await client.query(
+                `SELECT id, user_id, purpose, target_email, used_at
+         FROM public.account_tokens
+         WHERE id = $1
+           AND user_id = $2
+           AND token = $3
+           AND purpose = 'PASSWORD_RESET'
+         FOR UPDATE`,
+                [preToken.id, preToken.user_id, tokenHash]
+            );
+
+            const lockedToken = tokenRows[0] || null;
+            if (!lockedToken || lockedToken.used_at !== null) {
+                await client.query('ROLLBACK');
+                inTransaction = false;
+                throw new AppError(GENERIC_INVALID_RESET_TOKEN_ERROR, 400);
+            }
+
+            const { rows: [timeCheck] } = await client.query(
+                `SELECT (expires_at > clock_timestamp()) AS is_unexpired
+         FROM public.account_tokens
+         WHERE id = $1
+           AND user_id = $2
+           AND used_at IS NULL`,
+                [lockedToken.id, lockedUser.id]
+            );
+
+            if (!timeCheck || !timeCheck.is_unexpired) {
+                await client.query('ROLLBACK');
+                inTransaction = false;
+                throw new AppError(GENERIC_INVALID_RESET_TOKEN_ERROR, 400);
+            }
+
+            const tokenTargetEmail = String(lockedToken.target_email || '').trim().toLowerCase();
+            const currentUserEmail = String(lockedUser.email || '').trim().toLowerCase();
+            if (tokenTargetEmail !== currentUserEmail) {
+                await client.query('ROLLBACK');
+                inTransaction = false;
+                throw new AppError(GENERIC_INVALID_RESET_TOKEN_ERROR, 400);
+            }
+
+            await client.query(
+                `UPDATE public.users
+         SET password = $1,
+             must_change_password = false,
+             version = version + 1,
+             updated_at = now()
+         WHERE id = $2`,
+                [newPasswordHash, lockedUser.id]
+            );
+
+            await client.query(
+                `UPDATE public.user_sessions
+         SET revoked_at = now()
+         WHERE user_id = $1
+           AND revoked_at IS NULL`,
+                [lockedUser.id]
+            );
+
+            await client.query(
+                `UPDATE public.account_tokens
+         SET used_at = now()
+         WHERE user_id = $1
+           AND purpose = 'PASSWORD_RESET'
+           AND used_at IS NULL`,
+                [lockedUser.id]
+            );
+
+            await auditService.recordAuditLog(client, {
+                actorId: lockedUser.id,
+                action: 'USER_PASSWORD_RESET_COMPLETED',
+                entityType: 'USER',
+                entityId: lockedUser.id,
+                beforeData: {
+                    must_change_password: lockedUser.must_change_password,
+                    version: Number(lockedUser.version),
+                },
+                afterData: {
+                    must_change_password: false,
+                    version: Number(lockedUser.version) + 1,
+                    sessions_revoked: true,
+                    reset_tokens_invalidated: true,
+                },
+            });
+
+            await client.query('COMMIT');
+            inTransaction = false;
+
+            return { reset: true };
+        } catch (error) {
+            if (inTransaction) {
+                await client.query('ROLLBACK').catch((failure) => {
+                    rollbackError = failure;
+                });
+            }
+            throw error;
+        } finally {
+            client.release(rollbackError);
+        }
+    }
+
+    return {
+        init,
+        login,
+        getSessionContext,
+        logout,
+        changePassword,
+        requestPasswordReset,
+        resetPassword,
+        flushPendingMailTasks,
+    };
 }
 
 module.exports = { createAuthService };

@@ -5,8 +5,14 @@ const { createOriginCheck } = require('../../src/middlewares/origin.middleware')
 const {
     createLoginRateLimiter,
     createChangePasswordRateLimiter,
+    createForgotPasswordRateLimiter,
+    createResetPasswordRateLimiter,
 } = require('../../src/middlewares/rateLimit.middleware');
-const { changePasswordSchema } = require('../../src/validators/auth.validator');
+const {
+    changePasswordSchema,
+    forgotPasswordSchema,
+    resetPasswordSchema,
+} = require('../../src/validators/auth.validator');
 
 const BASE_ENV = {
     APP_ENV: 'dev',
@@ -334,6 +340,126 @@ describe('changePasswordSchema', () => {
         assert.equal(surrogateMsg.includes(surrogateCurrent), false);
         assert.equal(surrogateMsg.includes(surrogateNew), false);
         assert.match(surrogateMsg, /Password baru harus berbeda dari password saat ini\./);
+    });
+});
+
+describe('auth.config password reset bounds', () => {
+    it('menggunakan default password reset saat env kosong dan memvalidasi batas angka', () => {
+        const cfg = loadAuthConfig(BASE_ENV);
+        assert.equal(cfg.passwordResetTtlMinutes, 30);
+        assert.equal(cfg.passwordResetTtlMs, 30 * 60 * 1000);
+        assert.equal(cfg.passwordResetRateLimitWindowMs, 900000);
+        assert.equal(cfg.passwordResetRateLimitMax, 5);
+        assert.equal(cfg.passwordResetRateLimitIpMax, 20);
+
+        const custom = loadAuthConfig({
+            ...BASE_ENV,
+            PASSWORD_RESET_TTL_MINUTES: '15',
+            PASSWORD_RESET_RATE_LIMIT_WINDOW_MS: '60000',
+            PASSWORD_RESET_RATE_LIMIT_MAX: '3',
+            PASSWORD_RESET_RATE_LIMIT_IP_MAX: '10',
+        });
+        assert.equal(custom.passwordResetTtlMinutes, 15);
+        assert.equal(custom.passwordResetRateLimitWindowMs, 60000);
+        assert.equal(custom.passwordResetRateLimitMax, 3);
+        assert.equal(custom.passwordResetRateLimitIpMax, 10);
+
+        assert.throws(
+            () => loadAuthConfig({ ...BASE_ENV, PASSWORD_RESET_TTL_MINUTES: '0' }),
+            /PASSWORD_RESET_TTL_MINUTES/
+        );
+        assert.throws(
+            () => loadAuthConfig({ ...BASE_ENV, PASSWORD_RESET_RATE_LIMIT_MAX: 'abc' }),
+            /PASSWORD_RESET_RATE_LIMIT_MAX/
+        );
+    });
+});
+
+describe('forgotPasswordSchema & resetPasswordSchema', () => {
+    it('memvalidasi dan menormalisasi email pada forgotPasswordSchema', () => {
+        const { error, value } = forgotPasswordSchema.validate(
+            { email: '  Owner@Example.COM  ' },
+            { abortEarly: false, stripUnknown: false }
+        );
+        assert.equal(error, undefined);
+        assert.equal(value.email, 'owner@example.com');
+
+        for (const bad of [{}, { email: 'bukan-email' }, { email: 'a@b.com', extra: 1 }]) {
+            const res = forgotPasswordSchema.validate(bad, { abortEarly: false, stripUnknown: false });
+            assert.ok(res.error);
+        }
+    });
+
+    it('memvalidasi resetPasswordSchema tanpa trim password dan menolak payload invalid', () => {
+        const { error, value } = resetPasswordSchema.validate(
+            { token: 'a'.repeat(64), new_password: '  ValidReset123!  ' },
+            { abortEarly: false, stripUnknown: false }
+        );
+        assert.equal(error, undefined);
+        assert.equal(value.new_password, '  ValidReset123!  ');
+
+        for (const bad of [
+            {},
+            { token: '', new_password: 'ValidReset123!' },
+            { token: 'a'.repeat(64), new_password: 'short' },
+            { token: 'a'.repeat(64), new_password: '        ' },
+            { token: 'a'.repeat(64), new_password: 'ValidReset123!', role: 'SUPERADMIN' },
+        ]) {
+            const res = resetPasswordSchema.validate(bad, { abortEarly: false, stripUnknown: false });
+            assert.ok(res.error);
+        }
+    });
+});
+
+describe('forgot & reset password rate limiters', () => {
+    it('createForgotPasswordRateLimiter membatasi per email lintas IP tanpa log PII', () => {
+        const blockedLogs = [];
+        const mw = createForgotPasswordRateLimiter({
+            windowMs: 60_000,
+            maxPerKey: 2,
+            maxPerIp: 10,
+            now: () => 1_000_000,
+            onBlocked: (info) => blockedLogs.push(info),
+        });
+
+        assert.equal(
+            runMiddleware(mw, { ip: '10.0.0.1', body: { email: 'Owner@Example.com' } }).nextErr,
+            undefined
+        );
+        assert.equal(
+            runMiddleware(mw, { ip: '10.0.0.2', body: { email: '  owner@example.com ' } }).nextErr,
+            undefined
+        );
+
+        const third = runMiddleware(mw, { ip: '10.0.0.3', body: { email: 'owner@example.com' } });
+        assert.equal(third.nextErr.statusCode, 429);
+        assert.equal(third.resHeaders['retry-after'], '60');
+        assert.equal(blockedLogs[0].bucket, 'forgot_email');
+        assert.equal(JSON.stringify(blockedLogs).includes('owner@example.com'), false);
+    });
+
+    it('createResetPasswordRateLimiter membatasi per hash token lintas IP dan per IP', () => {
+        const blockedLogs = [];
+        const mw = createResetPasswordRateLimiter({
+            windowMs: 60_000,
+            maxPerKey: 2,
+            maxPerIp: 3,
+            now: () => 1_000_000,
+            onBlocked: (info) => blockedLogs.push(info),
+        });
+
+        const rawToken = 'b'.repeat(64);
+        assert.equal(runMiddleware(mw, { ip: '10.0.0.1', body: { token: rawToken } }).nextErr, undefined);
+        assert.equal(runMiddleware(mw, { ip: '10.0.0.2', body: { token: rawToken } }).nextErr, undefined);
+        const third = runMiddleware(mw, { ip: '10.0.0.3', body: { token: rawToken } });
+        assert.equal(third.nextErr.statusCode, 429);
+        assert.equal(JSON.stringify(blockedLogs).includes(rawToken), false);
+
+        assert.equal(runMiddleware(mw, { ip: '10.0.0.9', body: { token: 't1' } }).nextErr, undefined);
+        assert.equal(runMiddleware(mw, { ip: '10.0.0.9', body: { token: 't2' } }).nextErr, undefined);
+        assert.equal(runMiddleware(mw, { ip: '10.0.0.9', body: { token: 't3' } }).nextErr, undefined);
+        const fourthIp = runMiddleware(mw, { ip: '10.0.0.9', body: { token: 't4' } });
+        assert.equal(fourthIp.nextErr.statusCode, 429);
     });
 });
 

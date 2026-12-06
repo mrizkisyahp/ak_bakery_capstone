@@ -275,6 +275,10 @@ describe('user.service (unit & locking guards)', () => {
                                 if (sql.includes('UPDATE public.user_sessions')) {
                                     return { rows: [] };
                                 }
+                                if (sql.includes('UPDATE public.account_tokens')) {
+                                    lockSequence.push('invalidate_reset_tokens');
+                                    return { rows: [] };
+                                }
                                 if (sql.includes('INSERT INTO public.audit_logs')) {
                                     auditEvents.push({
                                         action: params[1],
@@ -317,10 +321,11 @@ describe('user.service (unit & locking guards)', () => {
             assert.equal(res.user.version, 2);
 
             const expectedOrder = [ACTOR_ID, targetId].sort();
-            assert.deepEqual(lockSequence, ['advisory', `user:${expectedOrder[0]}`, `user:${expectedOrder[1]}`]);
+            assert.deepEqual(lockSequence, ['advisory', `user:${expectedOrder[0]}`, `user:${expectedOrder[1]}`, 'invalidate_reset_tokens']);
             assert.equal(auditEvents.length, 2);
             assert.equal(auditEvents[0].action, 'USER_UPDATED_BY_OWNER');
             assert.equal(auditEvents[1].commit, true);
+            assert.equal(auditEvents[0].after.reset_tokens_invalidated, true);
             assert.equal(auditEvents[0].after.email, undefined);
             assert.equal(auditEvents[0].after.phone_number, undefined);
             assert.equal(auditEvents[0].after.address, undefined);
@@ -463,6 +468,7 @@ describe('user.service (unit & locking guards)', () => {
                                 };
                             }
                             if (sql.includes('UPDATE public.user_sessions')) return { rows: [] };
+                            if (sql.includes('UPDATE public.account_tokens')) return { rows: [] };
                             if (sql.includes('INSERT INTO public.audit_logs')) {
                                 return {
                                     rows: [{
@@ -516,6 +522,7 @@ describe('user.service (unit & locking guards)', () => {
                                 return { rows: [createBaseUserRow({ id: actorLower, role: 'ADMIN', version: '2' })] };
                             }
                             if (sql.includes('UPDATE public.user_sessions')) return { rows: [] };
+                            if (sql.includes('UPDATE public.account_tokens')) return { rows: [] };
                             if (sql.includes('INSERT INTO public.audit_logs')) {
                                 return {
                                     rows: [{

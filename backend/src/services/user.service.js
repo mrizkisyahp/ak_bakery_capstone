@@ -414,7 +414,8 @@ function createUserService({
             }
 
             const emailChanged = nextEmail.toLowerCase() !== targetUser.email.toLowerCase();
-            if (emailChanged) {
+            const shouldInvalidateResetTokens = emailChanged || shouldRevokeSessions;
+            if (shouldInvalidateResetTokens) {
                 await client.query(
                     `UPDATE public.account_tokens
            SET used_at = now()
@@ -452,7 +453,7 @@ function createUserService({
                     version: Number(updated.version),
                     changed_fields: changedFields,
                     sessions_revoked: shouldRevokeSessions,
-                    reset_tokens_invalidated: emailChanged,
+                    reset_tokens_invalidated: shouldInvalidateResetTokens,
                 },
             });
 

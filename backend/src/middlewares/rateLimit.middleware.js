@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const AppError = require('../utils/appError');
 const { parseCookie } = require('../utils/cookie.util');
 const { hashToken } = require('../utils/token.util');
@@ -149,9 +150,38 @@ function createPublicChatReadRateLimiter({ cookieName = 'ak_chat_session', ...op
     });
 }
 
+function createForgotPasswordRateLimiter(options) {
+    return createDualRateLimiter({
+        ...options,
+        getAccountKey: (req) => {
+            const rawEmail = typeof req.body?.email === 'string' ? req.body.email : '';
+            return `forgot:${rawEmail.trim().toLowerCase()}`;
+        },
+        accountBucketLabel: 'forgot_email',
+        errorMessage: 'Terlalu banyak permintaan reset password. Coba lagi nanti.',
+    });
+}
+
+function createResetPasswordRateLimiter(options) {
+    return createDualRateLimiter({
+        ...options,
+        getAccountKey: (req, ip) => {
+            const raw = typeof req.body?.token === 'string' ? req.body.token : '';
+            if (!raw) {
+                return `reset:empty:${ip}`;
+            }
+            return `reset:${createHash('sha256').update(raw, 'utf8').digest('hex')}`;
+        },
+        accountBucketLabel: 'reset_token',
+        errorMessage: 'Terlalu banyak percobaan reset password. Coba lagi nanti.',
+    });
+}
+
 module.exports = {
     createLoginRateLimiter,
     createChangePasswordRateLimiter,
+    createForgotPasswordRateLimiter,
+    createResetPasswordRateLimiter,
     createPublicChatRateLimiter,
     createPublicChatReadRateLimiter,
 };

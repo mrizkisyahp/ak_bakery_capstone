@@ -1,8 +1,21 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { loginSchema, changePasswordSchema } = require('../validators/auth.validator');
+const {
+    loginSchema,
+    changePasswordSchema,
+    forgotPasswordSchema,
+    resetPasswordSchema,
+} = require('../validators/auth.validator');
+const AppError = require('../utils/appError');
 const { successResponse } = require('../utils/response');
 const { getSessionCookieOptions } = require('../utils/cookie.util');
+
+function requireJsonContentType(req, res, next) {
+    if (!req.is('application/json')) {
+        return next(new AppError('Content-Type harus application/json.', 415));
+    }
+    return next();
+}
 
 function createAuthRouter({
     authConfig,
@@ -11,6 +24,8 @@ function createAuthRouter({
     originCheck,
     loginRateLimiter,
     changePasswordRateLimiter,
+    forgotPasswordRateLimiter,
+    resetPasswordRateLimiter,
 }) {
     const router = express.Router();
     const { requireAuth } = authMiddleware;
@@ -87,6 +102,52 @@ function createAuthRouter({
                 return successResponse(res, 200, 'Password berhasil diperbarui.', {
                     user: result.user,
                 });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.post(
+        '/forgot-password',
+        requireJsonContentType,
+        express.json({ limit: '10kb' }),
+        validate(forgotPasswordSchema, { stripUnknown: false }),
+        forgotPasswordRateLimiter,
+        async (req, res, next) => {
+            try {
+                await authService.requestPasswordReset({ email: req.body.email });
+                return successResponse(
+                    res,
+                    200,
+                    'Jika email terdaftar dan aktif, tautan reset password telah dikirim.',
+                    null
+                );
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.post(
+        '/reset-password',
+        requireJsonContentType,
+        express.json({ limit: '10kb' }),
+        validate(resetPasswordSchema, { stripUnknown: false }),
+        resetPasswordRateLimiter,
+        async (req, res, next) => {
+            try {
+                await authService.resetPassword({
+                    token: req.body.token,
+                    newPassword: req.body.new_password,
+                });
+                res.clearCookie(authConfig.sessionCookieName, getSessionCookieOptions(authConfig));
+                return successResponse(
+                    res,
+                    200,
+                    'Password berhasil direset. Silakan login kembali dengan password baru Anda.',
+                    null
+                );
             } catch (error) {
                 return next(error);
             }

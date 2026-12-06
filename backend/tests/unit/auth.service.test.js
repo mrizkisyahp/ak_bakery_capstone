@@ -664,4 +664,624 @@ describe('auth.service changePassword (unit & race guards)', () => {
         assert.equal(events[0].after.token, undefined);
         assert.equal(events[1].type, 'commit');
     });
+
+    it('requestPasswordReset mengembalikan accepted tanpa mutasi jika email tidak ditemukan atau nonaktif', async () => {
+        for (const mockRows of [[], [{ id: '00000000-0000-0000-0000-000000000010', email: 'off@example.com', is_active: false }]]) {
+            const sqlLog = [];
+            let mailCalled = false;
+            const service = createAuthService({
+                authConfig,
+                db: {
+                    pool: {
+                        connect: async () => ({
+                            query: async (sql) => {
+                                sqlLog.push(sql);
+                                if (sql.startsWith('BEGIN') || sql === 'ROLLBACK') return {};
+                                if (sql.includes('FROM public.users') && sql.includes('FOR UPDATE')) {
+                                    return { rows: mockRows };
+                                }
+                                throw new Error(`Unexpected SQL: ${sql}`);
+                            },
+                            release: () => {},
+                        }),
+                    },
+                },
+                mailProvider: {
+                    sendPasswordResetEmail: async () => {
+                        mailCalled = true;
+                    },
+                },
+            });
+
+            const result = await service.requestPasswordReset({ email: 'off@example.com' });
+            assert.deepEqual(result, { accepted: true });
+            assert.equal(mailCalled, false);
+            assert.equal(sqlLog.some((s) => s.includes('INSERT INTO public.account_tokens')), false);
+            assert.equal(sqlLog.includes('ROLLBACK'), true);
+        }
+    });
+
+    it('requestPasswordReset melepas koneksi TX1 dan merespons segera sebelum pengiriman email async selesai, lalu menonaktifkan token lama via SQL', async () => {
+        const events = [];
+        let connectCount = 0;
+        let tx2Sql = '';
+        let tx2Params = null;
+        let releaseMailGate;
+        const mailGate = new Promise((resolve) => {
+            releaseMailGate = resolve;
+        });
+
+        const service = createAuthService({
+            authConfig,
+            db: {
+                pool: {
+                    connect: async () => {
+                        connectCount += 1;
+                        const txNum = connectCount;
+                        return {
+                            query: async (sql, params = []) => {
+                                if (sql.startsWith('BEGIN')) return {};
+                                if (sql.includes('FROM public.users') && sql.includes('FOR UPDATE')) {
+                                    if (txNum === 1) {
+                                        return {
+                                            rows: [{
+                                                id: '00000000-0000-0000-0000-000000000011',
+                                                full_name: 'Owner Test',
+                                                email: 'owner@example.com',
+                                                is_active: true,
+                                            }],
+                                        };
+                                    }
+                                    events.push('tx2_lock_user');
+                                    return { rows: [{ id: '00000000-0000-0000-0000-000000000011' }] };
+                                }
+                                if (sql.includes('INSERT INTO public.account_tokens')) {
+                                    events.push('tx1_insert_token');
+                                    return {
+                                        rows: [{
+                                            id: '00000000-0000-0000-0000-000000000111',
+                                            created_at: new Date('2026-12-06T10:00:00Z'),
+                                            expires_at: new Date('2026-12-06T10:30:00Z'),
+                                        }],
+                                    };
+                                }
+                                if (sql.includes('INSERT INTO public.audit_logs')) {
+                                    events.push(`audit:${params[1]}`);
+                                    return {
+                                        rows: [{
+                                            id: '00000000-0000-0000-0000-000000000511',
+                                            actor_id: params[0],
+                                            action: params[1],
+                                            entity_type: params[2],
+                                            entity_id: params[3],
+                                            before_data: null,
+                                            after_data: JSON.parse(params[5]),
+                                            reason: params[6],
+                                            operation_id: params[7],
+                                            created_at: new Date('2026-12-06T10:00:00Z'),
+                                        }],
+                                    };
+                                }
+                                if (sql.includes('UPDATE public.account_tokens')) {
+                                    tx2Sql = sql;
+                                    tx2Params = params;
+                                    events.push('tx2_invalidate_older');
+                                    return { rows: [] };
+                                }
+                                if (sql === 'COMMIT') {
+                                    events.push(`commit_tx${txNum}`);
+                                    return {};
+                                }
+                                throw new Error(`Unexpected SQL: ${sql}`);
+                            },
+                            release: () => {
+                                events.push(`release_tx${txNum}`);
+                            },
+                        };
+                    },
+                },
+            },
+            tokenUtil: {
+                generateToken: () => 'c'.repeat(64),
+                hashToken: () => 'd'.repeat(64),
+            },
+            mailProvider: {
+                sendPasswordResetEmail: async (payload) => {
+                    events.push(`mail_start:${payload.toEmail}:${payload.rawToken.length}`);
+                    await mailGate;
+                    events.push('mail_done');
+                    return { provider: 'outbox', messageId: 'm1' };
+                },
+            },
+        });
+
+        const result = await service.requestPasswordReset({ email: 'Owner@Example.com' });
+        assert.deepEqual(result, { accepted: true });
+        assert.deepEqual(events, [
+            'tx1_insert_token',
+            'audit:USER_PASSWORD_RESET_REQUESTED',
+            'commit_tx1',
+            'release_tx1',
+        ]);
+
+        releaseMailGate();
+        await service.flushPendingMailTasks();
+
+        assert.match(tx2Sql, /FROM public\.account_tokens AS current_tok/);
+        assert.match(tx2Sql, /older\.created_at < current_tok\.created_at/);
+        assert.deepEqual(tx2Params, [
+            '00000000-0000-0000-0000-000000000011',
+            '00000000-0000-0000-0000-000000000111',
+        ]);
+        assert.deepEqual(events, [
+            'tx1_insert_token',
+            'audit:USER_PASSWORD_RESET_REQUESTED',
+            'commit_tx1',
+            'release_tx1',
+            'mail_start:owner@example.com:64',
+            'mail_done',
+            'tx2_lock_user',
+            'tx2_invalidate_older',
+            'commit_tx2',
+            'release_tx2',
+        ]);
+    });
+
+    it('requestPasswordReset saat mail gagal atau loadMailConfig gagal tetap mengembalikan accepted, mengompensasi token baru, dan menjaga operation_id sama', async () => {
+        const events = [];
+        const operationIds = [];
+        let connectCount = 0;
+
+        const service = createAuthService({
+            authConfig,
+            db: {
+                pool: {
+                    connect: async () => {
+                        connectCount += 1;
+                        const txNum = connectCount;
+                        return {
+                            query: async (sql, params = []) => {
+                                if (sql.startsWith('BEGIN')) return {};
+                                if (sql.includes('FROM public.users') && sql.includes('FOR UPDATE')) {
+                                    return {
+                                        rows: [{
+                                            id: '00000000-0000-0000-0000-000000000012',
+                                            full_name: 'Owner Test',
+                                            email: 'owner@example.com',
+                                            is_active: true,
+                                        }],
+                                    };
+                                }
+                                if (sql.includes('INSERT INTO public.account_tokens')) {
+                                    return {
+                                        rows: [{
+                                            id: '00000000-0000-0000-0000-000000000112',
+                                            created_at: new Date('2026-12-06T10:00:00Z'),
+                                            expires_at: new Date('2026-12-06T10:30:00Z'),
+                                        }],
+                                    };
+                                }
+                                if (sql.includes('UPDATE public.account_tokens')) {
+                                    events.push(`compensate:${params[0]}`);
+                                    return { rows: [] };
+                                }
+                                if (sql.includes('INSERT INTO public.audit_logs')) {
+                                    events.push(`audit:${params[1]}`);
+                                    operationIds.push(params[7]);
+                                    return {
+                                        rows: [{
+                                            id: '00000000-0000-0000-0000-000000000512',
+                                            actor_id: params[0],
+                                            action: params[1],
+                                            entity_type: params[2],
+                                            entity_id: params[3],
+                                            before_data: null,
+                                            after_data: JSON.parse(params[5]),
+                                            reason: params[6],
+                                            operation_id: params[7],
+                                            created_at: new Date('2026-12-06T10:00:00Z'),
+                                        }],
+                                    };
+                                }
+                                if (sql === 'COMMIT') {
+                                    events.push(`commit_tx${txNum}`);
+                                    return {};
+                                }
+                                throw new Error(`Unexpected SQL: ${sql}`);
+                            },
+                            release: () => {},
+                        };
+                    },
+                },
+            },
+            tokenUtil: {
+                generateToken: () => 'e'.repeat(64),
+                hashToken: () => 'f'.repeat(64),
+            },
+            mailProvider: {
+                sendPasswordResetEmail: async () => {
+                    throw new Error('Brevo outage');
+                },
+            },
+            onMailError: () => {
+                events.push('mail_error_logged');
+            },
+        });
+
+        const result = await service.requestPasswordReset({ email: 'owner@example.com' });
+        assert.deepEqual(result, { accepted: true });
+        await service.flushPendingMailTasks();
+
+        assert.deepEqual(events, [
+            'audit:USER_PASSWORD_RESET_REQUESTED',
+            'commit_tx1',
+            'mail_error_logged',
+            'compensate:00000000-0000-0000-0000-000000000112',
+            'audit:USER_PASSWORD_RESET_DELIVERY_FAILED',
+            'commit_tx2',
+        ]);
+        assert.equal(operationIds.length, 2);
+        assert.equal(operationIds[0], operationIds[1]);
+
+        const prevProvider = process.env.MAIL_PROVIDER;
+        process.env.MAIL_PROVIDER = 'invalid_test_provider';
+        try {
+            let lazyCompensated = false;
+            const lazyFailService = createAuthService({
+                authConfig,
+                db: {
+                    pool: {
+                        connect: async () => ({
+                            query: async (sql, params = []) => {
+                                if (sql.startsWith('BEGIN') || sql === 'COMMIT') return {};
+                                if (sql.includes('FROM public.users') && sql.includes('FOR UPDATE')) {
+                                    return {
+                                        rows: [{
+                                            id: '00000000-0000-0000-0000-000000000013',
+                                            full_name: 'Owner Test',
+                                            email: 'owner@example.com',
+                                            is_active: true,
+                                        }],
+                                    };
+                                }
+                                if (sql.includes('INSERT INTO public.account_tokens')) {
+                                    return {
+                                        rows: [{
+                                            id: '00000000-0000-0000-0000-000000000113',
+                                            created_at: new Date('2026-12-06T10:00:00Z'),
+                                            expires_at: new Date('2026-12-06T10:30:00Z'),
+                                        }],
+                                    };
+                                }
+                                if (sql.includes('UPDATE public.account_tokens')) {
+                                    lazyCompensated = true;
+                                    return { rows: [] };
+                                }
+                                if (sql.includes('INSERT INTO public.audit_logs')) {
+                                    return {
+                                        rows: [{
+                                            id: '00000000-0000-0000-0000-000000000513',
+                                            actor_id: params[0],
+                                            action: params[1],
+                                            entity_type: params[2],
+                                            entity_id: params[3],
+                                            before_data: null,
+                                            after_data: JSON.parse(params[5]),
+                                            reason: params[6],
+                                            operation_id: params[7],
+                                            created_at: new Date('2026-12-06T10:00:00Z'),
+                                        }],
+                                    };
+                                }
+                                throw new Error(`Unexpected SQL: ${sql}`);
+                            },
+                            release: () => {},
+                        }),
+                    },
+                },
+                tokenUtil: {
+                    generateToken: () => 'g'.repeat(64),
+                    hashToken: () => 'h'.repeat(64),
+                },
+                onMailError: () => {},
+            });
+
+            const lazyRes = await lazyFailService.requestPasswordReset({ email: 'owner@example.com' });
+            assert.deepEqual(lazyRes, { accepted: true });
+            await lazyFailService.flushPendingMailTasks();
+            assert.equal(lazyCompensated, true);
+        } finally {
+            if (prevProvider === undefined) {
+                delete process.env.MAIL_PROVIDER;
+            } else {
+                process.env.MAIL_PROVIDER = prevProvider;
+            }
+        }
+    });
+
+    it('resetPassword mengunci users sebelum account_tokens, mengecek clock_timestamp dan target_email, lalu mencabut sesi', async () => {
+        const events = [];
+
+        const service = createAuthService({
+            authConfig,
+            db: {
+                query: async () => ({
+                    rows: [{
+                        id: '00000000-0000-0000-0000-000000000201',
+                        user_id: '00000000-0000-0000-0000-000000000021',
+                        purpose: 'PASSWORD_RESET',
+                        target_email: 'spg@example.com',
+                        expires_at: new Date(Date.now() + 10 * 60 * 1000),
+                        used_at: null,
+                        is_unexpired: true,
+                    }],
+                }),
+                pool: {
+                    connect: async () => ({
+                        query: async (sql, params = []) => {
+                            if (sql.startsWith('BEGIN')) return {};
+                            if (sql.includes('FROM public.users') && sql.includes('FOR UPDATE')) {
+                                events.push('lock_users');
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000021',
+                                        email: 'SPG@Example.com',
+                                        is_active: true,
+                                        must_change_password: true,
+                                        version: 4,
+                                    }],
+                                };
+                            }
+                            if (sql.includes('FROM public.account_tokens') && sql.includes('FOR UPDATE')) {
+                                events.push('lock_account_tokens');
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000201',
+                                        user_id: '00000000-0000-0000-0000-000000000021',
+                                        purpose: 'PASSWORD_RESET',
+                                        target_email: 'spg@example.com',
+                                        used_at: null,
+                                    }],
+                                };
+                            }
+                            if (sql.includes('clock_timestamp()')) {
+                                events.push('check_clock_timestamp');
+                                return { rows: [{ is_unexpired: true }] };
+                            }
+                            if (sql.includes('UPDATE public.users')) {
+                                events.push('update_users');
+                                return { rows: [] };
+                            }
+                            if (sql.includes('UPDATE public.user_sessions')) {
+                                events.push('revoke_sessions');
+                                return { rows: [] };
+                            }
+                            if (sql.includes('UPDATE public.account_tokens')) {
+                                events.push('invalidate_tokens');
+                                return { rows: [] };
+                            }
+                            if (sql.includes('INSERT INTO public.audit_logs')) {
+                                events.push(`audit:${params[1]}`);
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000521',
+                                        actor_id: params[0],
+                                        action: params[1],
+                                        entity_type: params[2],
+                                        entity_id: params[3],
+                                        before_data: JSON.parse(params[4]),
+                                        after_data: JSON.parse(params[5]),
+                                        reason: params[6],
+                                        operation_id: params[7],
+                                        created_at: new Date('2026-12-06T10:00:00Z'),
+                                    }],
+                                };
+                            }
+                            if (sql === 'COMMIT') {
+                                events.push('commit');
+                                return {};
+                            }
+                            throw new Error(`Unexpected SQL: ${sql}`);
+                        },
+                        release: () => {},
+                    }),
+                },
+            },
+            passwordUtil: {
+                hashPassword: async () => '$argon2id$reset-hash',
+                verifyPassword: async () => true,
+            },
+            tokenUtil: {
+                generateToken: () => 'a'.repeat(64),
+                hashToken: () => 'b'.repeat(64),
+            },
+        });
+
+        const res = await service.resetPassword({
+            token: 'a'.repeat(64),
+            newPassword: 'NewStrongPassword1!',
+        });
+        assert.deepEqual(res, { reset: true });
+        assert.deepEqual(events, [
+            'lock_users',
+            'lock_account_tokens',
+            'check_clock_timestamp',
+            'update_users',
+            'revoke_sessions',
+            'invalidate_tokens',
+            'audit:USER_PASSWORD_RESET_COMPLETED',
+            'commit',
+        ]);
+    });
+
+    it('resetPassword menolak token malformed, email berubah, atau expired pasca lock tanpa hashing ulang yang tidak perlu', async () => {
+        let hashCalled = false;
+        const serviceMalformed = createAuthService({
+            authConfig,
+            db: { query: async () => { throw new Error('Should not query DB'); } },
+            passwordUtil: {
+                hashPassword: async () => {
+                    hashCalled = true;
+                    return '$argon2id$x';
+                },
+                verifyPassword: async () => true,
+            },
+        });
+        await assert.rejects(
+            () => serviceMalformed.resetPassword({ token: 'not-64-hex', newPassword: 'ValidPassword1!' }),
+            (err) => err.statusCode === 400
+        );
+        assert.equal(hashCalled, false);
+
+        const serviceMismatch = createAuthService({
+            authConfig,
+            db: {
+                query: async () => ({
+                    rows: [{
+                        id: '00000000-0000-0000-0000-000000000202',
+                        user_id: '00000000-0000-0000-0000-000000000022',
+                        purpose: 'PASSWORD_RESET',
+                        target_email: 'old@example.com',
+                        expires_at: new Date(Date.now() + 60_000),
+                        used_at: null,
+                        is_unexpired: true,
+                    }],
+                }),
+                pool: {
+                    connect: async () => ({
+                        query: async (sql) => {
+                            if (sql.startsWith('BEGIN') || sql === 'ROLLBACK') return {};
+                            if (sql.includes('FROM public.users') && sql.includes('FOR UPDATE')) {
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000022',
+                                        email: 'new@example.com',
+                                        is_active: true,
+                                        must_change_password: false,
+                                        version: 2,
+                                    }],
+                                };
+                            }
+                            if (sql.includes('FROM public.account_tokens') && sql.includes('FOR UPDATE')) {
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000202',
+                                        user_id: '00000000-0000-0000-0000-000000000022',
+                                        purpose: 'PASSWORD_RESET',
+                                        target_email: 'old@example.com',
+                                        used_at: null,
+                                    }],
+                                };
+                            }
+                            if (sql.includes('clock_timestamp()')) {
+                                return { rows: [{ is_unexpired: true }] };
+                            }
+                            throw new Error(`Unexpected SQL: ${sql}`);
+                        },
+                        release: () => {},
+                    }),
+                },
+            },
+            passwordUtil: { hashPassword: async () => '$argon2id$new', verifyPassword: async () => true },
+            tokenUtil: { generateToken: () => 'a'.repeat(64), hashToken: () => 'b'.repeat(64) },
+        });
+        await assert.rejects(
+            () => serviceMismatch.resetPassword({ token: 'a'.repeat(64), newPassword: 'ValidPassword1!' }),
+            (err) => err.statusCode === 400
+        );
+
+        let rolledBackOnPostLockExpiry = false;
+        const servicePostLockExpired = createAuthService({
+            authConfig,
+            db: {
+                query: async () => ({
+                    rows: [{
+                        id: '00000000-0000-0000-0000-000000000203',
+                        user_id: '00000000-0000-0000-0000-000000000023',
+                        purpose: 'PASSWORD_RESET',
+                        target_email: 'user@example.com',
+                        expires_at: new Date(Date.now() + 60_000),
+                        used_at: null,
+                        is_unexpired: true,
+                    }],
+                }),
+                pool: {
+                    connect: async () => ({
+                        query: async (sql) => {
+                            if (sql.startsWith('BEGIN')) return {};
+                            if (sql === 'ROLLBACK') {
+                                rolledBackOnPostLockExpiry = true;
+                                return {};
+                            }
+                            if (sql.includes('FROM public.users') && sql.includes('FOR UPDATE')) {
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000023',
+                                        email: 'user@example.com',
+                                        is_active: true,
+                                        must_change_password: false,
+                                        version: 1,
+                                    }],
+                                };
+                            }
+                            if (sql.includes('FROM public.account_tokens') && sql.includes('FOR UPDATE')) {
+                                return {
+                                    rows: [{
+                                        id: '00000000-0000-0000-0000-000000000203',
+                                        user_id: '00000000-0000-0000-0000-000000000023',
+                                        purpose: 'PASSWORD_RESET',
+                                        target_email: 'user@example.com',
+                                        used_at: null,
+                                    }],
+                                };
+                            }
+                            if (sql.includes('clock_timestamp()')) {
+                                return { rows: [{ is_unexpired: false }] };
+                            }
+                            throw new Error(`Unexpected SQL: ${sql}`);
+                        },
+                        release: () => {},
+                    }),
+                },
+            },
+            passwordUtil: { hashPassword: async () => '$argon2id$new', verifyPassword: async () => true },
+            tokenUtil: { generateToken: () => 'a'.repeat(64), hashToken: () => 'b'.repeat(64) },
+        });
+        await assert.rejects(
+            () => servicePostLockExpired.resetPassword({ token: 'a'.repeat(64), newPassword: 'ValidPassword1!' }),
+            (err) => err.statusCode === 400
+        );
+        assert.equal(rolledBackOnPostLockExpiry, true);
+
+        let preExpiredHashCalled = false;
+        const servicePreExpired = createAuthService({
+            authConfig,
+            db: {
+                query: async () => ({
+                    rows: [{
+                        id: '00000000-0000-0000-0000-000000000204',
+                        user_id: '00000000-0000-0000-0000-000000000024',
+                        purpose: 'PASSWORD_RESET',
+                        target_email: 'user@example.com',
+                        expires_at: new Date(Date.now() - 1000),
+                        used_at: null,
+                        is_unexpired: false,
+                    }],
+                }),
+            },
+            passwordUtil: {
+                hashPassword: async () => {
+                    preExpiredHashCalled = true;
+                    return '$argon2id$x';
+                },
+                verifyPassword: async () => true,
+            },
+            tokenUtil: { generateToken: () => 'a'.repeat(64), hashToken: () => 'b'.repeat(64) },
+        });
+        await assert.rejects(
+            () => servicePreExpired.resetPassword({ token: 'a'.repeat(64), newPassword: 'ValidPassword1!' }),
+            (err) => err.statusCode === 400
+        );
+        assert.equal(preExpiredHashCalled, false);
+    });
 });

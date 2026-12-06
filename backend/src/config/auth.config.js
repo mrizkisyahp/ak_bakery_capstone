@@ -15,6 +15,21 @@ function parsePositiveInt(raw, name) {
     return value;
 }
 
+function parseOptionalBoundedInt(raw, fallback, { name, min, max }) {
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+        return fallback;
+    }
+    const str = String(raw).trim();
+    if (!/^\d+$/.test(str)) {
+        throw new Error(`${name} harus berupa bilangan bulat ${min}-${max}.`);
+    }
+    const value = Number.parseInt(str, 10);
+    if (!Number.isInteger(value) || value < min || value > max) {
+        throw new Error(`${name} harus berada di antara ${min} dan ${max}.`);
+    }
+    return value;
+}
+
 function parseStrictBoolean(raw, name) {
     const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
     if (normalized === 'true') return true;
@@ -90,6 +105,26 @@ function loadAuthConfig(env = process.env) {
     );
     const rateLimitMax = parsePositiveInt(env.AUTH_RATE_LIMIT_MAX, 'AUTH_RATE_LIMIT_MAX');
     const rateLimitIpMax = parsePositiveInt(env.AUTH_RATE_LIMIT_IP_MAX, 'AUTH_RATE_LIMIT_IP_MAX');
+    const passwordResetTtlMinutes = parseOptionalBoundedInt(
+        env.PASSWORD_RESET_TTL_MINUTES,
+        30,
+        { name: 'PASSWORD_RESET_TTL_MINUTES', min: 1, max: 1440 }
+    );
+    const passwordResetRateLimitWindowMs = parseOptionalBoundedInt(
+        env.PASSWORD_RESET_RATE_LIMIT_WINDOW_MS,
+        rateLimitWindowMs,
+        { name: 'PASSWORD_RESET_RATE_LIMIT_WINDOW_MS', min: 1000, max: 86400000 }
+    );
+    const passwordResetRateLimitMax = parseOptionalBoundedInt(
+        env.PASSWORD_RESET_RATE_LIMIT_MAX,
+        5,
+        { name: 'PASSWORD_RESET_RATE_LIMIT_MAX', min: 1, max: 1000 }
+    );
+    const passwordResetRateLimitIpMax = parseOptionalBoundedInt(
+        env.PASSWORD_RESET_RATE_LIMIT_IP_MAX,
+        20,
+        { name: 'PASSWORD_RESET_RATE_LIMIT_IP_MAX', min: 1, max: 10000 }
+    );
 
     return {
         isProd,
@@ -103,6 +138,11 @@ function loadAuthConfig(env = process.env) {
         rateLimitWindowMs,
         rateLimitMax,
         rateLimitIpMax,
+        passwordResetTtlMinutes,
+        passwordResetTtlMs: passwordResetTtlMinutes * 60 * 1000,
+        passwordResetRateLimitWindowMs,
+        passwordResetRateLimitMax,
+        passwordResetRateLimitIpMax,
     };
 }
 

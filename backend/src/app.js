@@ -4,14 +4,18 @@ require('dotenv').config();
 
 const { loadAuthConfig } = require('./config/auth.config');
 const { loadAiConfig } = require('./config/ai.config');
+const { loadMailConfig } = require('./config/mail.config');
 const defaultDb = require('./config/db');
 const { createOriginCheck } = require('./middlewares/origin.middleware');
 const {
   createLoginRateLimiter,
   createChangePasswordRateLimiter,
+  createForgotPasswordRateLimiter,
+  createResetPasswordRateLimiter,
   createPublicChatRateLimiter,
   createPublicChatReadRateLimiter,
 } = require('./middlewares/rateLimit.middleware');
+const { createMailProvider } = require('./services/mailProvider.service');
 const { createAuthService } = require('./services/auth.service');
 const { createUserService } = require('./services/user.service');
 const { createAuditService } = require('./services/audit.service');
@@ -78,10 +82,12 @@ const AppError = require('./utils/appError');
 function createApp({
   authConfig = loadAuthConfig(),
   aiConfig = loadAiConfig(),
+  mailConfig = loadMailConfig(),
   db = defaultDb,
   passwordUtil,
   tokenUtil,
   mediaStorage,
+  mailProvider: customMailProvider,
   aiSyncClient: customAiSyncClient,
   aiChatClient: customAiChatClient,
   checkChannelReferencedInFinance,
@@ -89,6 +95,8 @@ function createApp({
   checkPeriodExternalDependencies,
   loginRateLimiter,
   changePasswordRateLimiter,
+  forgotPasswordRateLimiter,
+  resetPasswordRateLimiter,
   publicChatRateLimiter,
   publicChatReadRateLimiter,
   onConfigureRoutes,
@@ -118,6 +126,20 @@ function createApp({
       windowMs: authConfig.rateLimitWindowMs,
       maxPerKey: authConfig.rateLimitMax,
       maxPerIp: authConfig.rateLimitIpMax,
+    });
+  const fpLimiter =
+    forgotPasswordRateLimiter ||
+    createForgotPasswordRateLimiter({
+      windowMs: authConfig.passwordResetRateLimitWindowMs,
+      maxPerKey: authConfig.passwordResetRateLimitMax,
+      maxPerIp: authConfig.passwordResetRateLimitIpMax,
+    });
+  const rpLimiter =
+    resetPasswordRateLimiter ||
+    createResetPasswordRateLimiter({
+      windowMs: authConfig.passwordResetRateLimitWindowMs,
+      maxPerKey: authConfig.passwordResetRateLimitMax,
+      maxPerIp: authConfig.passwordResetRateLimitIpMax,
     });
   const chatLimiter =
     publicChatRateLimiter ||
@@ -208,12 +230,14 @@ function createApp({
   });
   const reportService = createReportService({ db });
 
+  const mailProvider = customMailProvider || createMailProvider({ mailConfig });
   const authService = createAuthService({
     authConfig,
     db,
     passwordUtil,
     tokenUtil,
     auditService,
+    mailProvider,
   });
   const userService = createUserService({
     db,
@@ -269,6 +293,8 @@ function createApp({
       originCheck,
       loginRateLimiter: limiter,
       changePasswordRateLimiter: cpLimiter,
+      forgotPasswordRateLimiter: fpLimiter,
+      resetPasswordRateLimiter: rpLimiter,
     })
   );
 
@@ -579,6 +605,9 @@ function createApp({
       faqService,
       chatService,
       reportService,
+      mailProvider,
+      forgotPasswordRateLimiter: fpLimiter,
+      resetPasswordRateLimiter: rpLimiter,
       publicChatRateLimiter: chatLimiter,
       publicChatReadRateLimiter: chatReadLimiter,
     });
@@ -591,8 +620,13 @@ function createApp({
   app.use(errorHandler);
   app.init = () => authService.init();
   app.locals.authMiddleware = authMiddleware;
+  app.locals.authService = authService;
+  app.locals.flushPendingMailTasks = () => authService.flushPendingMailTasks();
   app.locals.loginRateLimiter = limiter;
   app.locals.changePasswordRateLimiter = cpLimiter;
+  app.locals.forgotPasswordRateLimiter = fpLimiter;
+  app.locals.resetPasswordRateLimiter = rpLimiter;
+  app.locals.mailProvider = mailProvider;
   app.locals.publicChatRateLimiter = chatLimiter;
   app.locals.publicChatReadRateLimiter = chatReadLimiter;
   app.locals.auditService = auditService;
