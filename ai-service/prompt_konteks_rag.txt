@@ -1235,3 +1235,4 @@ PROGRESS PENGERJAAN RAG:
 66. Mengubah faq_id dari integer menjadi UUID pada schema API, endpoint penghapusan, FAQService, FAQVectorStore, payload Qdrant, dan FAQRetriever
 67. Menambahkan unit test untuk DomainChecker dan FAQService serta memperluas pengujian pipeline untuk klasifikasi domain dan fallback intent dengan confidence rendah
 68. Memperbarui API contract Express.js-FastAPI agar tipe ID FAQ, contoh request/response, dan validasi endpoint sinkronisasi serta penghapusan sesuai UUID
+69. Memperluas API contract Express.js-FastAPI menjadi draft versi 1.3 yang mencakup alur chat, desain hybrid try-now + retry melalui tabel sync_jobs, versioning untuk anti-stale synchronization, kebijakan timeout, status integrasi, dan checklist; implementasi retry Express.js serta version guard FastAPI masih berstatus pending

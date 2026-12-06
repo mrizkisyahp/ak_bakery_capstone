@@ -1,0 +1,314 @@
+# ROLE
+Kamu adalah seorang Data Scientist. 
+
+# TUGAS
+bangun pipeline yang berfungsi untuk memecah dataset yang sudah ada
+menjadi beberapa data tabular sesuai dengan data schema output dibawah.
+
+# TOOLS & LIBRARY
+- tools: jupyternotebook/google collab
+- library: pandas, numpy, matplotlib, seaborn
+
+# PATH
+// gunakan ini apabila agent ini dijalankan di google collab
+SRC_DIR = "/content/drive/MyDrive/CAPSTONE/AK DATASET/DATA SCIENCE/FINAL_ALL_DATASET/src"
+OUT_DIR = "/content/drive/MyDrive/CAPSTONE/AK DATASET/DATA SCIENCE/FINAL_ALL_DATASET/output"
+file name:
+transmart_transaction: clean_transmart_transaction.csv
+product: all_product.csv
+event_transaction:  clean_event_transaction.csv
+
+// gunakan ini apabila agent ini dijalankan secara local
+source_transmart_transaction_path: https://drive.google.com/uc?export=download&id=1HdR039JQZqUOtEvxHzB2gNcqcUXD34xG
+source_product_path: https://drive.google.com/uc?export=download&id=1wFkbuuRgwmMGpUt9SgfIcafXWp6lK-xC
+source_event_transaction_path: https://drive.google.com/uc?export=download&id=1IzOoFgrcr6NbuwFSbFa3G4r3KofWu-0s
+
+# Working Space:
+    1. data-science/notebooks: root dari scope project saat ini
+    2. data-science/notebooks/out: diisi oleh seluruh output dari pipeline yang sedang kita bangun
+    3. data-science/notebooks/src: berisi csv yang dibutuhkan untuk menjalankan pipeline sekaligus menjadi fallback apabila gagal mendapat csv dari drive.
+    4. data-science/notebooks/dataset_process.ipynb: file notebooks tempat kita membangun pipeline.
+
+# ALUR KERJA
+    1. Baca seluruh instruksi dan inspeksi data sumber (shape, dtypes, null, sampel).
+    2. Buat DOKUMEN PLAN (format di bagian "Struktur Dokumen Plan").
+    3. BERHENTI. Tampilkan plan dan pertanyaan terbuka, lalu tunggu persetujuan saya.
+    4. Setelah disetujui, implementasikan di notebook sesuai plan.
+    5. Jalankan validasi output dan laporkan hasilnya.
+    Jangan menulis kode implementasi sebelum langkah 3 disetujui.
+
+# RULES:
+    1. tulis code yang paling simple dan mudah untuk dipahami pemula, setelah kamu selesai menulis codenya, periksa kembali, apakah code ini bisa ditulis dengan lebih simple dan jelas.
+    2. simple code != code pendek dan sulit untuk dipahami manusia. simple code = code yang cukup untuk memenuhi kebutuhan dan mudah untuk dipahami oleh developer.
+    3. tambahkan cell markdown sebelum cell" code untuk menjelaskan suatu aksi (tambahkan sesuai keperluan) 
+    4. beri komentar di atas block code, dan jelaskan apa fungsi dari block code tersebut
+    5. gunakan prinsip cleancode
+    6. tanyakan hal - hal yang sifatnya ambigu, memiliki potensi collapse dengan perintah lain, dan hal - hal yang membuat anda sebagai agent susah untuk membuat keputusan.
+    7. buat plan sebelum implementasi, dengan struktur dibawah ini.
+    8. Pisahkan konfigurasi (path, nama file) dalam satu cell di awal notebook, dengan satu switch untuk Colab/lokal.
+    9. lakukan assesing data setelah action, pastikan data tidak berubah diluar aksi yang sedang kita lakukan.
+
+# STRUKTUR DOKUMEN PLAN
+Simpan sebagai file `PLAN.md`. Gunakan urutan dan judul bagian persis seperti
+berikut agar mudah diaudit. Panjang proporsional: padat, tanpa pengulangan.
+    1. **Ringkasan** (maks 5 baris): apa yang dibangun, jumlah tabel input dan
+        output, dan keputusan apa yang butuh persetujuan saya.
+    2. **Scope & Non-goals**: apa yang dikerjakan dan apa yang sengaja tidak.
+    3. **Diagram Alur Pipeline** (Mermaid `flowchart`): dari file sumber, cleaning,
+        pembentukan tiap tabel, validasi, sampai file output. Tunjukkan urutan
+        pembentukan tabel sesuai dependensi FK.
+    4. **Diagram Skema Output** (Mermaid `erDiagram`): 9 tabel output, PK, FK,
+        dan relasinya.
+    5. **Mapping Sumber ke Output** (tabel): kolom sumber, tabel dan kolom output,
+        aturan transformasi (rename, filter, agregasi, derivasi), dan catatan.
+        Kolom output yang tidak punya sumber harus ditandai eksplisit
+        (kosong / di-generate / butuh keputusan).
+    6. **Aturan Pembuatan ID & FK**: cara membuat id tiap tabel dan cara menjamin
+        FK valid (urutan pembuatan, lookup, deduplikasi).
+    7. **Pengecekan Kualitas Data Sumber**: null, duplikat, format tanggal, nilai
+        negatif/nol, inkonsistensi penulisan (kategori, nama produk, kota), dan
+        cara penanganan tiap temuan.
+    8. **Langkah Implementasi** (checklist `- [ ]`): urutan cell notebook, satu
+        baris per langkah, tiap langkah punya hasil yang bisa diperiksa.
+    9. **Rencana Validasi Output**: minimal PK unik, FK tidak yatim, tidak ada
+        null di kolom wajib, `sum(subtotal)` per sale = `total_amount`,
+        rekonsiliasi jumlah baris dan total nilai antara sumber dan output.
+        Sebutkan kriteria lulus tiap pengecekan.
+    10. **Asumsi & Risiko**: setiap asumsi ditulis eksplisit, disertai dampaknya
+        jika salah.
+    11. **Pertanyaan Terbuka**: nomor urut, tiap pertanyaan dengan opsi dan
+        rekomendasi agent.
+    12. **Struktur Notebook**: daftar judul cell markdown dan code yang akan dibuat.
+
+Catatan diagram: gunakan Mermaid (render di GitHub, VS Code, dan Claude).
+Karena Colab dan Jupyter bawaan tidak merender Mermaid, sertakan juga versi
+ASCII sederhana dari diagram alur di bawah blok Mermaid.
+
+input:
+    1. transmart_transaction:
+        a. order_number
+        b. supplier_invoice_number
+        c. transaction_date
+        d. invoice_date
+        e. qty
+        f. price
+        g. branch_code
+        h. document_name
+        i. product_id
+        j. category
+        k. hpp
+        l. product_name
+        m. transmart_id
+        n. consignment
+        o. city
+
+    2. product:
+        a. id
+        b. name
+        c. category
+        d. description
+        e. price
+        f. hpp
+        g. composition
+
+    3. event_transaction:
+        a. product_id
+        b. product_clean
+        c. transaction_date
+        d. event
+        e. qty
+        f. price
+        g. total_price
+        h. hpp
+
+output:
+
+    1. product_categories:
+        a. id -> PK (int, increment)
+        b. category_name
+        
+    2. products:
+        a. id -> PK (string, P001 - P066)
+        b. product_category_id -> FK (product_categories.id, nullable)
+        c. product_name
+        d. price
+        e. hpp
+        f. description (nullable)
+        g. composition (nullable)
+
+    3. sales_channels:
+        a. id -> PK (int)
+        b. sales_channel_name
+        c. channel_kind: EVENT, CONSIGNMENT, ONLINE, DIRECT
+
+    4. consignment_partners:
+        a. id -> PK (int)
+        b. consignment_partner_name
+
+    5. consignment_branches:
+        a. id -> PK (int, increment)
+        b. partner_id -> FK (consignment_partners.id)
+        c. consignment_branch_name
+        d. address (nullable)
+        e. city
+        f. branch_code
+
+    6. sales:
+        a. id -> PK (int, increment)
+        b. channel_id -> FK (sales_channels.id)
+        c. branch_id -> FK (consignment_branches.id)(nullable)
+        d. event_period_id (nullable)
+        e. transaction_date
+        f. total_amount
+
+    7. sale_items:
+        a. sale_id -> PK, FK (sales.id)
+        b. product_id -> PK, FK (products.id, string P001 - P066)
+        c. quantity
+        d. unit_price
+        e. unit_hpp
+        f. subtotal
+        g. hpp_total
+
+    8. events:
+        a. id -> PK (int)
+        b. event_name
+        c. description (nullable)
+
+    9. event_periods:
+        a. id -> PK (int)
+        b. event_id -> FK (events.id)
+        c. starts_at
+        d. ends_at
+        e. location
+
+
+# MAPPING INPUT => OUTPUT
+
+pra-pemrosesan data transaksi (sebelum membentuk tabel turunan transaksi):
+    a. validasi format tanggal transaction_date (YYYY-MM-DD) dan pastikan qty, price, serta hpp bernilai positif dan bulat.
+    b. lakukan deduplikasi pada kombinasi (order_number, product_id) dengan memprioritaskan baris yang memiliki document_name tidak kosong (menghapus 5 baris ganda pada order_number 107252022 yang memiliki document_name kosong).
+
+alur pembuatan table:
+1. product_categories:
+    a. ambil seluruh kategori unik dari source product (all_product.category), lalu urutkan secara alfabetis (11 kategori).
+    b. buat dataframe baru:
+        1) id: increment sesuai jumlah kategori (1..11)
+        2) category_name: ambil dari kategori unik source product (all_product.category)
+
+2. products:
+    a. buat dataframe baru:
+        1) id: pertahankan kode string asli dari product.id (P001 - P066)
+        2) product_category_id: ambil dari hasil lookup ke product_categories.id berdasarkan product.category
+        3) product_name: product.name (pertahankan penulisan asli dari katalog, termasuk P051)
+        4) price: product.price (harga katalog)
+        5) hpp: product.hpp
+        6) description: product.description (pertahankan NaN jika kosong)
+        7) composition: product.composition (pertahankan NaN jika kosong)
+    b. berikan fallback jika product_category_id tidak ditemukan: NaN (gunakan tipe integer nullable Int64)
+
+3. sales_channels:
+    a. buat dataframe baru:
+        1) id: 1
+        2) sales_channel_name: Mitra Bisnis
+        3) channel_kind: CONSIGNMENT
+    b. data ini dibuat hardcode, karena dataset yang kita gunakan saat ini adalah dataset Transmart, yang termasuk dalam jenis konsinyasi.
+
+4. consignment_partners:
+    a. buat dataframe baru:
+        1) id: 1
+        2) consignment_partner_name: Transmart
+    b. data ini dibuat hardcode, karena dataset yang kita gunakan saat ini adalah dataset Transmart, yang termasuk dalam jenis konsinyasi.
+
+5. consignment_branches:
+    a. ambil transmart_id, branch_code, dan city unik dari transmart_transaction, lalu urutkan berdasarkan transmart_id.
+    b. olah branch_code menjadi branch name dengan menghilangkan 3 karakter awal dan 2 karakter akhir, lalu menghilangkan strip dan spasi berlebih di tepi, contoh: "072 - Kota Kasablanka - ZC" menjadi "Kota Kasablanka" (biarkan hasil slicing murni apa adanya, termasuk cabang yang masih diawali kata "Transmart ").
+    c. buat dataframe baru:
+        1) id: increment sesuai urutan transmart_id (1..9)
+        2) partner_id: 1 -> FK dari consignment_partners.id (Transmart)
+        3) consignment_branch_name: isi dengan branch_name hasil olahan -> unique
+        4) address: isi dengan NaN / kosong (kolom address tidak tersedia di source transmart_transaction)
+        5) city: transmart_transaction.city -> unique per cabang
+        6) branch_code: transmart_transaction.branch_code -> unique
+
+6. sales:
+    a. gunakan data transmart_transaction yang sudah melalui pra-pemrosesan dan deduplikasi.
+    b. lakukan lookup branch_code ke consignment_branches.id untuk mendapatkan branch_id.
+    c. validasi sebelum agregasi bahwa pada setiap kombinasi (branch_id, transaction_date, product_id) hanya terdapat 1 nilai price dan 1 nilai hpp yang unik.
+    d. agregasikan transaksi per kombinasi unik (branch_id, transaction_date) sehingga 1 baris sales merepresentasikan total transaksi harian per cabang, lalu urutkan berdasarkan (transaction_date, branch_id).
+    e. buat dataframe baru:
+        1) id: increment sesuai jumlah kombinasi unik (branch_id, transaction_date) (1..226)
+        2) channel_id: 1 -> FK integer dari sales_channels.id (Mitra Bisnis / CONSIGNMENT)
+        3) branch_id: hasil lookup branch_code ke consignment_branches.id -> FK
+        4) event_period_id: NaN / kosong (nullable, karena transaksi konsinyasi bukan berasal dari event)
+        5) transaction_date: transmart_transaction.transaction_date (format YYYY-MM-DD)
+        6) total_amount: total sum(qty * price) per (branch_id, transaction_date) menggunakan harga aktual transaksi dari transmart_transaction.price
+
+7. sale_items:
+    a. gunakan data transmart_transaction bersih hasil deduplikasi yang sudah memiliki branch_id.
+    b. agregasikan item per kombinasi (branch_id, transaction_date, product_id) agar item produk yang tumpang tindih pada lebih dari 1 invoice di cabang dan tanggal yang sama digabungkan:
+        1) quantity: sum(qty)
+        2) unit_price: first(price) dari transmart_transaction.price (harga aktual konsinyasi, bukan harga katalog product.price)
+        3) unit_hpp: first(hpp) dari transmart_transaction.hpp
+    c. lakukan lookup kombinasi (branch_id, transaction_date) ke sales.id untuk mendapatkan sale_id.
+    d. urutkan berdasarkan (sale_id, product_id), lalu buat dataframe baru tanpa kolom id tambahan (composite PK pada sale_id dan product_id):
+        1) sale_id: hasil lookup ke sales.id -> PK, FK
+        2) product_id: pertahankan kode string transmart_transaction.product_id (P001 - P066) yang merujuk ke products.id -> PK, FK
+        3) quantity: total kuantitas hasil agregasi per (sale_id, product_id)
+        4) unit_price: harga satuan aktual dari transmart_transaction.price
+        5) unit_hpp: HPP satuan dari transmart_transaction.hpp
+        6) subtotal: hasil perhitungan quantity * unit_price
+        7) hpp_total: hasil perhitungan quantity * unit_hpp
+
+8. events:
+    a. ambil seluruh event unik dari event_transaction.event, lalu urutkan berdasarkan transaction_date paling awal per event (jika sama, urutkan alfabetis).
+    b. buat dataframe baru:
+        1) id: increment sesuai jumlah event unik (1..n)
+        2) event_name: event_transaction.event (pertahankan penulisan asli setelah strip spasi tepi)
+        3) description: NaN / kosong (nullable)
+9. event_periods:
+    a. kelompokkan event_transaction per event, lalu ambil min(transaction_date) dan max(transaction_date).
+    b. lookup event ke events.id untuk mendapatkan event_id.
+    c. buat dataframe baru:
+        1) id: increment sesuai urutan starts_at (1..n)
+        2) event_id: hasil lookup ke events.id -> FK
+        3) starts_at: min(transaction_date) per event (format YYYY-MM-DD)
+        4) ends_at: max(transaction_date) per event (format YYYY-MM-DD)
+        5) location: Jakarta
+    d. asumsi: 1 event = 1 periode. [KEPUTUSAN #1 jika satu nama event muncul di beberapa waktu terpisah]
+
+    REVISI pada tabel 3, 6, dan 7 agar event_transaction ikut masuk:
+
+3. sales_channels (tambahan):
+    a. tambah 1 baris hardcode: id=2, sales_channel_name="Event", channel_kind=EVENT.
+    b. id=1 (Mitra Bisnis / CONSIGNMENT) tidak berubah.
+
+6. sales (tambahan, dibentuk SETELAH tabel events dan event_periods):
+    a. gunakan event_transaction yang sudah melalui pra-pemrosesan event (lihat bawah).
+    b. lookup (event, transaction_date) ke event_periods.id untuk mendapatkan event_period_id.
+    c. agregasikan per kombinasi unik (event_period_id, transaction_date), urutkan berdasarkan (transaction_date, event_period_id).
+    d. tambahkan ke sales hasil konsinyasi dengan id melanjutkan increment (227..), kolom:
+        1) channel_id: 2 -> FK sales_channels.id (Event / EVENT)
+        2) branch_id: NaN / kosong (nullable Int64, event tidak punya cabang konsinyasi)
+        3) event_period_id: hasil lookup -> FK event_periods.id
+        4) transaction_date: event_transaction.transaction_date
+        5) total_amount: sum(qty * price) per (event_period_id, transaction_date)
+    e. tabel sales konsinyasi (baris 1..226) tidak boleh berubah dari hasil langkah sebelumnya.
+
+7. sale_items (tambahan):
+    a. agregasikan event_transaction per (event_period_id, transaction_date, product_id):
+        1) quantity: sum(qty)
+        2) unit_price: first(price) dari event_transaction.price
+        3) unit_hpp: lookup products.hpp berdasarkan product_id (event_transaction tidak punya kolom hpp)
+    b. lookup (event_period_id, transaction_date) ke sales.id untuk mendapatkan sale_id.
+    c. subtotal = quantity * unit_price, hpp_total = quantity * unit_hpp.
+    d. gabungkan dengan sale_items konsinyasi, lalu urutkan berdasarkan (sale_id, product_id).
+
+pra-pemrosesan event_transaction (sebelum membentuk tabel turunannya):
+    a. validasi format transaction_date (YYYY-MM-DD), pastikan qty dan price bernilai positif dan bulat.
+    b. pastikan product_id valid (ada di products.id) dan konsisten dengan product_clean terhadap products.product_name.
+    c. cek total_price == qty * price; laporkan baris yang selisih, jangan diubah diam-diam. [KEPUTUSAN #4]
+    d. cek duplikat (event, transaction_date, product_id). Jangan dihapus otomatis karena tidak ada order_number. [KEPUTUSAN #2]
+
+URUTAN PEMBENTUKAN TABEL (sesuai dependensi FK):
+    product_categories -> products -> sales_channels -> consignment_partners -> consignment_branches -> events -> event_periods -> sales -> sale_items

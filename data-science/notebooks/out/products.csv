@@ -1,0 +1,67 @@
+id,product_category_id,product_name,price,hpp,description,composition
+P001,8,Cranberry Cheese Sourdough,16800,5900,,"Tepung terigu, susu bubuk, gula pasir, telur ayam, susu UHT, butter, buah cranberry kering, keju oles"
+P002,8,Cranberry Choco Sourdough,16800,5400,,"Tepung terigu, susu bubuk, gula pasir, telur ayam, susu UHT, butter, buah cranberry kering, pasta black forest, cokelat"
+P003,8,Smoke Beef Sourdough,16800,5900,,"Tepung terigu, susu bubuk, gula pasir, telur ayam, susu UHT, butter, keju cheddar, saus tomat, mayonaise, daging smoke beef"
+P004,11,Black Cranberry White Bread,40000,16900,,"Tepung terigu, gula pasir, susu bubuk, ragi, susu UHT, butter, margarin, telur ayam, pasta black forest, cokelat bubuk, choco chip, buah cranberry kering, black liquid diamond"
+P005,11,Raisin Cheese White Bread,35000,14000,,"Tepung terigu, gula pasir, susu bubuk, ragi, susu UHT, butter, margarin, telur ayam, chia seeds, anggur kering, keju oles"
+P006,11,Milk Cheese White Bread,35000,13000,,"Tepung terigu, gula pasir, susu bubuk, ragi, susu UHT, butter, margarin, telur ayam, pasta black forest, cokelat bubuk, keju cheddar"
+P007,11,Smoke Beef White Bread,40000,16900,,"Tepung terigu, gula pasir, susu bubuk, ragi, susu UHT, butter, margarin, telur ayam, saus tomat, mayonaise, keju cheddar, daging smoke beef"
+P008,11,Tawar Jadul White Bread,24900,8900,,"Tepung terigu, gula pasir, susu bubuk, ragi, susu UHT, butter, margarin, telur ayam"
+P009,11,Whole Chocochips White Bread,35000,14000,,"Tepung terigu, gula pasir, susu bubuk, ragi, susu UHT, butter, margarin, telur ayam, pasta cokelat, cokelat bubuk, choco cips"
+P010,11,Tawar Gandum White Bread,30500,10900,,"Tepung terigu, gula pasir, susu bubuk, ragi, susu UHT, butter, margarin, telur ayam"
+P011,7,Double Choco Salt Bread,16000,5800,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, cokelat DCC, pasta black forest, black liquid diamond"
+P012,7,Smoke Beef Cheese Salt Bread,16000,5800,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, saus tomat, mayonaise, parsley kering, keju, daging smoke beef"
+P013,7,Garlic Cheese Salt Bread,16000,5000,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, bawang putih, parsley kering, keju mozarella"
+P014,7,Original Salt Bread,16000,4000,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter"
+P015,10,Choco Banana Sweet Bread,13800,4000,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, margarin, pisang, selai cokelat, meses cokelat, keju cheddar"
+P016,10,Double Choco Sweet Bread,13800,4000,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, choco powder, black powder, pasta black forest, cokelat, choco chip"
+P017,10,Sosis Sweet Bread,13800,4000,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, margarin, mayonaise, saus tomat, sosis, keju cheddar, parsley kering"
+P018,10,Abon Ayam Sweet Bread,13800,4000,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, margarin, mayonaise, abon ayam"
+P019,10,Choco Sweet Bread,12500,3800,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, margarin, pisang, selai cokelat, meses cokelat"
+P020,10,Choco Cheese Sweet Bread,12500,3800,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, margarin, selai sokelat, meses cokelat, keju cheddar"
+P021,10,Mesis Sweet Bread,13800,4000,,
+P022,10,Smoke Beef Personal Sweet Bread,12500,3800,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, mayonaise, saus tomat, keju cheddar, parsley kering, daging smoke beef"
+P023,10,Strawberry Cheese Sweet Bread,13800,4000,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, margarin, keju parmesan, keju oles"
+P024,10,Double Cheese Sweet Bread,13800,4000,,"Tepung terigu, susu bubuk, gula pasir, ragi, telur ayam, susu UHT, butter, keju oles, keju cheddar, vanilla butter"
+P025,5,Cinnamon Roll Loaf Bread,85000,33700,,
+P026,5,Gulung Loaf Bread,85000,33700,,
+P027,1,Marble Cake,24000,8900,,
+P028,1,Chiffon Cake Bogo,44338,17500,,
+P029,2,Chiffon Pandan,35000,14000,,
+P030,2,Chiffon,30000,16900,,
+P031,3,Nastar Classic Toples Tabung 250G,75000,19600,,
+P032,3,Chocochips Cookies Toples Tabung 250G,65000,14600,,
+P033,3,Matcha White Choco Toples Tabung 250G,65000,14600,,
+P034,3,Nastar Classic Cookies 350G,85000,26700,,
+P035,3,Nastar Premium Cookies 250G,80000,21400,,
+P036,3,Nastar Premium Cookies 500G,147700,46600,,
+P037,3,Cheese Button Cookies 350G,75000,17400,,
+P038,3,Cheese Button Cookies 250G,65000,14600,,
+P039,3,Cheese Button Cookies 500G,85900,31300,,
+P040,3,Matcha White Cookies 350G,89500,31300,,
+P041,3,Matcha Nut Cookies 250G,30000,11900,,
+P042,3,Almond Milk Cookies 350G,85000,29400,,
+P043,3,Almond Milk Cookies 250G,75000,19600,,
+P044,3,Almond Milk Cookies 500G,100000,35200,,
+P045,3,Kastengel Premium Cookies 350G,90000,31900,,
+P046,3,Kastengel Premium Cookies 250G,75000,25500,,
+P047,3,Putri Salju Lumer Cookies 350G,85000,30100,,
+P048,3,Putri Salju Lumer Cookies 250G,65000,18000,,
+P049,3,Putri Salju Lumer Cookies 500G,115500,42000,,
+P050,3,Chocochips Cookies 350G,81700,28900,,
+P051,3,Almond Chocochips cookies 250G,67500,21700,,
+P052,4,Hampers Satuan Isi Putri Salju,70000,20000,,
+P053,4,Hampers Kirani (Isi 2 Toples Tabung 2),180000,54000,,
+P054,4,Hampers Satuan Isi Kastengel 250G,80000,21400,,
+P055,4,Hampers Satuan Isi Almond Milk 250G,75000,17400,,
+P056,4,Hampers Satuan Isi Matcha White Choco,70000,15600,,
+P057,4,Hampers Satuan Isi Cheese Button,70000,15600,,
+P058,4,Hampers Satuan Isi Nastar Classic 250,80000,21400,,
+P059,4,Hampers Satuan Isi Chocochips Cookies,70000,15600,,
+P060,4,Hampers Aisah (Isi 3 Toples Persegi 3),315000,255000,,
+P061,4,Hampers Zivanna (Isi 2 Toples Tabung),225000,170000,,
+P062,8,Tawar Sourdough,34800,14000,,"Tepung terigu, susu bubuk, gula pasir, telur ayam, susu UHT, butter"
+P063,9,Bolu Banana Bogo,45869,21000,,
+P064,9,Bolu Banana Bogo Bbm,46946,21600,,
+P065,10,Cheese,12500,4000,,
+P066,6,Smoke Beef Cheese Roll Bread,60000,18400,,

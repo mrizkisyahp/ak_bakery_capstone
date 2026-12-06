@@ -1,0 +1,10 @@
+id,partner_id,consignment_branch_name,address,city,branch_code
+1,1,Bintaro Jakarta,,Tangerang Selatan,417 - Bintaro Jakarta - ZC
+2,1,Tangerang City,,Kota Tangerang,075 - Tangerang City - ZC
+3,1,Transmart Cibubur,,Depok,115 - Transmart Cibubur - ZC
+4,1,Mall Graha Cijantung,,Jakarta Timur,111 - Mall Graha Cijantung - ZC
+5,1,Kota Kasablanka,,Jakarta Selatan,072 - Kota Kasablanka - ZC
+6,1,Central Park,,Jakarta Barat,059 - Central Park - ZC
+7,1,Cilandak,,Jakarta Selatan,087 - Cilandak - ZC
+8,1,Transmart Bekasi Juanda,,Kota Bekasi,414 - Transmart Bekasi Juanda - ZC
+9,1,Cempaka Putih,,Jakarta Pusat,011 - Cempaka Putih - ZC

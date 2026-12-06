@@ -1,80 +1,96 @@
-# API Contract — FAQ Synchronization
+# API Contract — FAQ Synchronization & AI Service Integration
 
 **Project:** Adiskirani Bakery  
 **Service:** FastAPI AI Service  
 **Consumer:** Express.js Backend  
-**Version:** 1.2  
-**Status:** Draft — Internal Integration
+**Version:** 1.3
+**Status:** Draft — Menyesuaikan Keputusan Backend & Desain DB v1.2
+**Tanggal:** 4 Desember 2026
 
 ---
 
 ## 1. Overview
 
-Dokumentasi ini menjelaskan kontrak komunikasi antara Express.js Backend dan FastAPI AI Service untuk melakukan sinkronisasi data FAQ dari PostgreSQL ke Qdrant.
+Dokumen ini menjelaskan kontrak komunikasi antara Express.js Backend dan FastAPI AI Service untuk pemrosesan chatbot serta sinkronisasi data FAQ dari PostgreSQL ke Qdrant.
 
-Sinkronisasi dilakukan secara incremental. Setiap perubahan FAQ dikirimkan secara individual melalui Express.js ke FastAPI.
+PostgreSQL tetap menjadi **single source of truth** untuk data FAQ. Qdrant hanya digunakan untuk menyimpan embedding dan payload FAQ yang diperlukan oleh proses retrieval.
+
+Sinkronisasi FAQ dilakukan secara incremental menggunakan pola **hybrid synchronization (try-now + retry)**. Setelah perubahan FAQ berhasil di-commit ke PostgreSQL, Express.js langsung mencoba mengirim perubahan ke FastAPI satu kali. Jika terjadi kegagalan sementara, pekerjaan akan dilanjutkan melalui mekanisme retry menggunakan tabel `sync_jobs`.
 
 ### 1.1 Arsitektur
 
 ```text
-PostgreSQL
-    |
-    | FAQ Data + Synchronization Status
-    v
-Express.js Backend
-    |
-    | HTTP Request + X-API-Key
-    v
-FastAPI AI Service
-    |
-    v
-FAQService
-    |
-    +--> EmbeddingService (Gonka)
-    |
-    v
-Qdrant
+                    PostgreSQL
+                   /          \
+                  /            \
+             faqs table      sync_jobs
+                  |               |
+                  +-------+-------+
+                          |
+                          v
+                   Express.js Backend
+                          |
+                   HTTP Request
+                     X-API-Key
+                          |
+                          v
+                    FastAPI AI Service
+                          |
+                  +-------+-------+
+                  |               |
+             ChatService      FAQService
+                  |               |
+                  v               v
+             RAG Pipeline    EmbeddingService
+                  |               |
+                  v               v
+                Gonka          Qdrant
 ```
 
 ### 1.2 Pembagian Tanggung Jawab
 
 | Komponen | Tanggung Jawab |
 |---|---|
-| PostgreSQL | Menjadi sumber utama (source of truth) data FAQ dan menyimpan status sinkronisasi |
-| Express.js | Mengelola data FAQ, soft delete, mengirim perubahan ke FastAPI, dan menjalankan mekanisme retry |
-| FastAPI | Menerima request, membuat embedding, dan mengelola data FAQ di Qdrant |
-| Gonka | Menghasilkan embedding dari pertanyaan FAQ |
+| PostgreSQL | Menyimpan data FAQ sebagai sumber utama |
+| `faqs` | Menyimpan data FAQ dan versi perubahan |
+| `sync_jobs` | Menyimpan pekerjaan sinkronisasi, status, dan informasi retry |
+| Express.js | Mengelola CRUD FAQ, membuat dan memperbarui sync job, try-now, retry, serta konsistensi sinkronisasi |
+| FastAPI | Memproses request, membuat embedding, dan mengelola point FAQ di Qdrant |
+| Gonka | Menyediakan layanan embedding dan LLM |
 | Qdrant | Menyimpan vector dan payload FAQ untuk kebutuhan retrieval |
 
-**Penting:**
-- FastAPI tidak melakukan koneksi langsung ke PostgreSQL.
-- Express.js bertanggung jawab terhadap seluruh proses sinkronisasi dan retry.
-- Qdrant bukan sumber utama data FAQ.
-- Sinkronisasi menggunakan pendekatan incremental, bukan batch synchronization.
+**Ketentuan utama:**
+
+1. FastAPI tidak melakukan koneksi langsung ke PostgreSQL.
+2. Express.js bertanggung jawab atas seluruh proses sinkronisasi dan retry.
+3. Qdrant bukan sumber utama data FAQ.
+4. Sinkronisasi dilakukan secara incremental.
+5. Setiap FAQ menggunakan UUID yang sama sebagai identitas di PostgreSQL dan Qdrant.
+6. Sinkronisasi PostgreSQL dan Qdrant tidak dianggap sebagai satu transaksi atomik.
 
 ---
 
 ## 2. Base URL
 
-Base URL untuk development:
+Base URL development:
 
 ```text
 http://localhost:8000
 ```
 
-Base URL untuk production akan disesuaikan dengan alamat deployment AI Service.
+Base URL production menyesuaikan alamat deployment AI Service.
 
-Komunikasi antarlayanan di production harus menggunakan HTTPS atau jaringan internal yang aman.
+Komunikasi antarlayanan pada production harus menggunakan HTTPS atau jaringan internal yang aman.
 
 ---
 
-## 3. Database Structure — FAQ
+## 3. Database Structure
 
-PostgreSQL tetap menggunakan tabel `faq` sebagai sumber utama data.
+### 3.1 Tabel `faqs`
 
-Untuk mendukung soft delete dan mekanisme retry, tabel FAQ direkomendasikan memiliki struktur berikut.
+Tabel `faqs` merupakan sumber utama data FAQ.
 
-### 3.1 Existing Columns
+Struktur tabel tetap mengikuti baseline desain database v1.1, yaitu **7 kolom tanpa penambahan kolom sinkronisasi maupun `deleted_at`**.
 
 | Kolom | Type | Keterangan |
 |---|---|---|
@@ -82,51 +98,106 @@ Untuk mendukung soft delete dan mekanisme retry, tabel FAQ direkomendasikan memi
 | question | text | Pertanyaan FAQ |
 | answer | text | Jawaban FAQ |
 | is_active | boolean | Status aktif FAQ |
-| created_at | timestamp | Waktu pembuatan |
-| updated_at | timestamp | Waktu pembaruan |
+| version | integer | Versi perubahan FAQ |
+| created_at | timestamptz | Waktu pembuatan |
+| updated_at | timestamptz | Waktu pembaruan |
 
-### 3.2 Additional Columns
+`version` digunakan untuk mendeteksi perubahan FAQ dan mencegah pekerjaan sinkronisasi versi lama menimpa status sinkronisasi versi terbaru.
 
-Tambahkan empat kolom berikut:
+Setiap perubahan data FAQ harus meningkatkan nilai `version`.
 
-| Kolom | Type | Default | Keterangan |
-|---|---|---|---|
-| deleted_at | timestamp nullable | NULL | Waktu penghapusan secara logis |
-| sync_status | varchar | `pending` | Status sinkronisasi ke Qdrant |
-| sync_attempts | integer | 0 | Jumlah percobaan sinkronisasi |
-| next_retry_at | timestamp nullable | NULL | Waktu percobaan berikutnya |
+> Catatan: Nama dan struktur kolom mengikuti keputusan desain database backend. `version` merupakan bagian dari desain FAQ yang digunakan untuk anti-stale.
 
-### 3.3 Synchronization Status
+### 3.2 Tabel `sync_jobs`
 
-Kolom `sync_status` menggunakan nilai berikut:
+Seluruh state sinkronisasi disimpan terpisah dari tabel `faqs`.
+
+Tabel `sync_jobs` menggunakan pendekatan polimorfik agar dapat digunakan untuk berbagai entitas.
+
+Kolom dan aturan penting:
+
+| Kolom / Constraint | Keterangan |
+|---|---|
+| entity_type | Jenis entitas, untuk FAQ menggunakan nilai `FAQ` |
+| entity_id | Identitas entitas, untuk FAQ menggunakan UUID |
+| entity_version | Versi entitas yang sedang diproses, diisi dari `faqs.version` |
+| locked_until | Batas waktu lease untuk pemulihan pekerjaan yang tertinggal dalam status PROCESSING |
+| last_error | Informasi kesalahan terakhir untuk diagnosa pekerjaan FAILED |
+| UNIQUE (`entity_type`, `entity_id`) | Memastikan satu pekerjaan aktif per entitas |
+
+Tabel ini juga perlu mendukung informasi operasi sinkronisasi, status pekerjaan, jumlah percobaan, dan waktu retry sesuai implementasi backend.
+
+Detail nama kolom, tipe data, dan constraint tambahan mengikuti desain database yang dikelola tim backend.
+
+**Ketentuan:**
+
+- `entity_type` untuk FAQ harus bernilai `FAQ`.
+- `entity_id` menyimpan UUID FAQ.
+- `entity_version` menyimpan versi FAQ yang akan disinkronkan.
+- Pekerjaan untuk entitas yang sama diperbarui secara atomik melalui mekanisme upsert.
+- Record pekerjaan harus tetap tersedia meskipun record FAQ sudah dihapus secara fisik dari PostgreSQL.
+
+### 3.3 Status Sinkronisasi
+
+Secara konseptual, pekerjaan sinkronisasi memiliki status berikut:
 
 | Status | Keterangan |
 |---|---|
-| pending | Menunggu proses sinkronisasi atau retry |
-| processing | Sedang diproses oleh background worker |
-| synced | Berhasil disinkronisasi ke Qdrant |
-| failed | Gagal setelah mencapai batas percobaan otomatis |
+| PENDING | Menunggu pemrosesan atau retry |
+| PROCESSING | Sedang diproses |
+| SYNCED | Berhasil disinkronkan |
+| FAILED | Gagal setelah seluruh percobaan otomatis digunakan |
 
-### 3.4 Aturan Penggunaan Kolom
-
-- `deleted_at = NULL`: FAQ belum dihapus secara logis.
-- `deleted_at != NULL`: FAQ sudah dihapus secara logis.
-- `sync_status = pending`: FAQ perlu disinkronisasi.
-- `sync_status = processing`: FAQ sedang diproses.
-- `sync_status = synced`: Kondisi FAQ terakhir berhasil disinkronisasi.
-- `sync_status = failed`: Sinkronisasi gagal setelah seluruh percobaan otomatis digunakan.
-- `sync_attempts`: Direset menjadi 0 ketika terjadi perubahan FAQ baru yang membutuhkan sinkronisasi.
-- `next_retry_at`: Bernilai NULL ketika belum ada retry yang dijadwalkan atau pekerjaan sudah selesai.
-
-**Catatan:** Kolom `updated_at` perlu diperbarui setiap kali data FAQ berubah. Nilainya juga digunakan untuk membantu memastikan pekerjaan sinkronisasi tidak menimpa versi FAQ yang lebih baru.
+Status ini merupakan state pekerjaan pada `sync_jobs`, bukan kolom pada `faqs`.
 
 ---
 
-## 4. API Endpoints
+## 4. API Authentication
 
-### 4.1 Sinkronisasi FAQ
+Seluruh endpoint pada router `/api/v1` dilindungi menggunakan API key.
 
-Digunakan untuk menambahkan FAQ baru atau memperbarui FAQ yang sudah ada di Qdrant.
+Setiap request dari Express.js ke FastAPI wajib menyertakan:
+
+```http
+X-API-Key: <AI_SERVICE_API_KEY>
+```
+
+### 4.1 Environment Variables
+
+FastAPI:
+
+```env
+AI_SERVICE_API_KEY=your-secret-key
+```
+
+Express.js:
+
+```env
+AI_SERVICE_API_KEY=your-secret-key
+```
+
+Kedua service harus menggunakan nilai API key yang sama.
+
+### 4.2 Authentication Behavior
+
+| Kondisi | HTTP Status |
+|---|---|
+| API key tidak dikirim | 401 Unauthorized |
+| API key tidak valid | 401 Unauthorized |
+| API key valid | Request diteruskan |
+| API key FastAPI belum dikonfigurasi | 500 Internal Server Error |
+
+API key tidak boleh ditulis langsung di source code atau dikirim melalui Git.
+
+---
+
+## 5. FAQ API Endpoints
+
+### 5.1 POST `/api/v1/faq/sync`
+
+Digunakan untuk membuat atau memperbarui FAQ di Qdrant.
+
+Endpoint ini juga digunakan ketika FAQ diaktifkan kembali.
 
 **HTTP Method:** `POST`
 
@@ -150,18 +221,45 @@ X-API-Key: <AI_SERVICE_API_KEY>
   "faq_id": "550e8400-e29b-41d4-a716-446655440000",
   "question": "Apakah Adiskirani Bakery menerima pesanan snack box?",
   "answer": "Ya, kami menerima pesanan snack box untuk berbagai acara.",
-  "is_active": true
+  "version": 3
 }
 ```
 
 | Field | Type | Required | Keterangan |
 |---|---|---|---|
-| faq_id | UUID | Yes | UUID FAQ yang sama dengan ID record FAQ di PostgreSQL |
+| faq_id | UUID | Yes | Identitas FAQ yang sama dengan primary key PostgreSQL |
 | question | string | Yes | Pertanyaan FAQ, tidak boleh kosong |
 | answer | string | Yes | Jawaban FAQ, tidak boleh kosong |
-| is_active | boolean | Yes | Status aktif FAQ |
+| version | integer | Yes | Versi FAQ dari PostgreSQL |
 
-Endpoint ini hanya digunakan untuk FAQ yang belum dihapus secara logis.
+`version` disertakan agar FastAPI dapat mengidentifikasi versi FAQ yang sedang diproses dan menyimpan versi tersebut dalam payload Qdrant.
+
+#### Proses di FastAPI
+
+1. Memvalidasi request.
+2. Membuat embedding dari `question` menggunakan Gonka.
+3. Memeriksa versi FAQ yang sudah tersimpan di Qdrant apabila point telah tersedia.
+4. Memastikan request versi lama tidak menimpa versi yang lebih baru.
+5. Melakukan upsert point FAQ menggunakan UUID sebagai point ID.
+6. Menyimpan payload FAQ beserta `version`.
+
+Contoh payload Qdrant:
+
+```json
+{
+  "faq_id": "550e8400-e29b-41d4-a716-446655440000",
+  "question": "Apakah Adiskirani Bakery menerima pesanan snack box?",
+  "answer": "Ya, kami menerima pesanan snack box untuk berbagai acara.",
+  "version": 3
+}
+```
+
+**Ketentuan versi:**
+
+- Versi request yang lebih baru dapat memperbarui versi sebelumnya.
+- Request dengan versi yang lebih lama tidak boleh menimpa data dengan versi lebih baru.
+- Request dengan versi yang sama dapat diperlakukan sebagai pengulangan operasi yang idempotent.
+- Implementasi pemeriksaan versi harus mempertimbangkan kemungkinan request bersamaan agar pemeriksaan dan upsert tidak menimbulkan race condition.
 
 #### Success Response
 
@@ -171,39 +269,45 @@ Endpoint ini hanya digunakan untuk FAQ yang belum dihapus secara logis.
 {
   "success": true,
   "faq_id": "550e8400-e29b-41d4-a716-446655440000",
-  "sync_status": "synced",
+  "version": 3,
   "message": "FAQ berhasil disinkronisasi ke Qdrant."
 }
 ```
 
-Respons `200 OK` menandakan embedding berhasil dibuat dan data berhasil di-upsert ke Qdrant.
+HTTP 200 menandakan proses sinkronisasi berhasil diproses dan perubahan yang sesuai dengan versi request telah diterapkan atau sudah tersedia di Qdrant.
 
 #### Error Responses
 
-**HTTP 401 — Unauthorized**
+| HTTP Status | Kondisi |
+|---|---|
+| 400 Bad Request | Input tidak valid secara semantik atau gagal diproses sebagai request klien |
+| 401 Unauthorized | API key tidak valid atau tidak dikirim |
+| 422 Unprocessable Entity | Request body tidak sesuai schema |
+| 500 Internal Server Error | Kesalahan internal FastAPI |
+| 502 Bad Gateway | Gonka atau layanan upstream mengembalikan kegagalan |
+| 503 Service Unavailable | Layanan upstream tidak tersedia atau kuota layanan tidak mencukupi |
+| 504 Gateway Timeout | Layanan upstream melewati batas waktu |
 
-Diberikan apabila API key tidak dikirim atau tidak valid.
+Contoh kesalahan validasi:
 
-**HTTP 422 — Validation Error**
-
-Diberikan apabila request body tidak sesuai dengan schema.
-
-Contoh:
 - `faq_id` bukan UUID yang valid.
 - `question` kosong.
 - `answer` kosong.
+- `version` bukan integer yang valid.
 - Field wajib tidak dikirim.
-- Tipe data field tidak sesuai.
 
-**HTTP 500 — Internal Server Error**
-
-Diberikan apabila terjadi kegagalan saat proses embedding atau sinkronisasi ke Qdrant.
+Kesalahan input klien tidak boleh dikembalikan sebagai HTTP 500 hanya karena ditangkap oleh generic exception handler.
 
 ---
 
-### 4.2 Menghapus FAQ dari Qdrant
+### 5.2 DELETE `/api/v1/faq/{faq_id}`
 
-Digunakan untuk menghapus FAQ dari Qdrant ketika FAQ sudah dihapus secara logis di PostgreSQL.
+Digunakan untuk menghapus point FAQ dari Qdrant.
+
+Endpoint ini digunakan untuk dua kondisi:
+
+1. FAQ dinonaktifkan (`is_active = false`).
+2. FAQ dihapus secara fisik dari PostgreSQL.
 
 **HTTP Method:** `DELETE`
 
@@ -223,13 +327,21 @@ X-API-Key: <AI_SERVICE_API_KEY>
 
 | Parameter | Type | Required | Keterangan |
 |---|---|---|---|
-| faq_id | UUID | Yes | UUID FAQ yang akan dihapus dari Qdrant |
+| faq_id | UUID | Yes | Identitas FAQ yang akan dihapus dari Qdrant |
 
-Contoh request:
+Contoh:
 
 ```http
 DELETE /api/v1/faq/550e8400-e29b-41d4-a716-446655440000
 ```
+
+#### Proses di FastAPI
+
+1. Memvalidasi UUID.
+2. Menghapus point FAQ dari Qdrant menggunakan UUID.
+3. Mengembalikan respons sukses jika operasi berhasil.
+
+Penghapusan point yang tidak ditemukan di Qdrant tetap dianggap berhasil. Operasi DELETE bersifat idempotent.
 
 #### Success Response
 
@@ -245,240 +357,179 @@ DELETE /api/v1/faq/550e8400-e29b-41d4-a716-446655440000
 
 #### Error Responses
 
-**HTTP 401 — Unauthorized**
-
-Diberikan apabila API key tidak dikirim atau tidak valid.
-
-**HTTP 422 — Validation Error**
-
-Diberikan apabila format `faq_id` tidak sesuai dengan UUID.
-
-**HTTP 500 — Internal Server Error**
-
-Diberikan apabila terjadi kegagalan internal ketika menghapus FAQ dari Qdrant.
-
-**Catatan:** Penghapusan ID yang tidak ditemukan di Qdrant tidak dianggap sebagai error. Operasi delete bersifat idempotent.
+| HTTP Status | Kondisi |
+|---|---|
+| 400 Bad Request | Parameter atau input tidak valid |
+| 401 Unauthorized | API key tidak valid atau tidak dikirim |
+| 422 Unprocessable Entity | Format UUID tidak valid |
+| 500 Internal Server Error | Kesalahan internal FastAPI |
+| 502 Bad Gateway | Layanan upstream mengalami kegagalan |
+| 503 Service Unavailable | Layanan tidak tersedia |
+| 504 Gateway Timeout | Operasi melewati batas waktu |
 
 ---
 
-## 5. FAQ Synchronization Rules
+## 6. FAQ Synchronization Rules
 
-### 5.1 Create FAQ
+### 6.1 Create FAQ
 
-Ketika owner atau superadmin menambahkan FAQ baru:
+Ketika owner atau superadmin membuat FAQ baru:
 
-1. Express.js menyimpan FAQ ke PostgreSQL.
-2. `deleted_at` diatur menjadi NULL.
-3. `sync_status` diatur menjadi `pending`.
-4. `sync_attempts` diatur menjadi 0.
-5. Express.js melakukan commit transaksi.
-6. Background worker mengambil FAQ yang menunggu sinkronisasi.
-7. Express.js mengirim data FAQ ke endpoint `POST /api/v1/faq/sync`.
-8. FastAPI membuat embedding dari field `question`.
-9. FastAPI menyimpan vector dan payload ke Qdrant.
-10. Jika berhasil, Express.js mengubah `sync_status` menjadi `synced`.
+1. Express.js memvalidasi input.
+2. Express.js menyimpan FAQ ke PostgreSQL.
+3. `version` diinisialisasi sesuai aturan versi pada database.
+4. Express.js membuat atau memperbarui pekerjaan `sync_jobs` dengan operasi UPSERT.
+5. `entity_type` diisi `FAQ`.
+6. `entity_id` diisi UUID FAQ.
+7. `entity_version` diisi dengan `faqs.version`.
+8. Express.js melakukan commit transaksi.
+9. Setelah commit, Express.js langsung mencoba mengirim request POST ke FastAPI satu kali.
+10. Jika berhasil, pekerjaan ditandai SYNCED setelah validasi versi.
+11. Jika gagal sementara, pekerjaan dijadwalkan untuk retry.
 
-### 5.2 Update FAQ
+### 6.2 Update FAQ
 
 Ketika FAQ diperbarui:
 
 1. Express.js memperbarui data FAQ di PostgreSQL.
-2. `updated_at` diperbarui.
-3. `sync_status` diatur menjadi `pending`.
-4. `sync_attempts` direset menjadi 0.
-5. `next_retry_at` diatur menjadi NULL.
-6. Express.js melakukan commit transaksi.
-7. Background worker mengambil data FAQ terbaru.
-8. Express.js mengirim data ke endpoint `POST /api/v1/faq/sync`.
-9. FastAPI membuat embedding baru dan melakukan upsert ke Qdrant.
-10. Jika berhasil, Express.js mengubah `sync_status` menjadi `synced`.
+2. `version` dinaikkan.
+3. `updated_at` diperbarui.
+4. Express.js melakukan upsert pekerjaan `sync_jobs`.
+5. `entity_version` diperbarui sesuai versi FAQ terbaru.
+6. Perubahan FAQ dan pekerjaan sinkronisasi disimpan dalam transaksi PostgreSQL.
+7. Setelah commit, Express.js mencoba mengirim data FAQ terbaru ke FastAPI satu kali.
+8. FastAPI membuat embedding baru.
+9. FastAPI melakukan upsert point FAQ di Qdrant.
+10. Jika berhasil dan versi pekerjaan masih sesuai, pekerjaan ditandai SYNCED.
 
-**Upsert:** Jika `faq_id` sudah tersedia, data lama akan diperbarui. Jika belum tersedia, data baru akan dibuat.
+Penggunaan UUID yang sama sebagai point ID memastikan update tidak membuat point duplikat.
 
-Dengan demikian, satu FAQ tidak akan menghasilkan duplikasi point selama menggunakan ID yang sama.
-
-### 5.3 Deactivate FAQ
+### 6.3 Deactivate FAQ
 
 Ketika FAQ dinonaktifkan:
 
-1. Express.js mengubah `is_active` menjadi `false`.
-2. `sync_status` diatur menjadi `pending`.
-3. `sync_attempts` direset menjadi 0.
-4. Express.js melakukan commit transaksi.
-5. Background worker mengambil data FAQ terbaru.
-6. Express.js mengirim data ke endpoint `POST /api/v1/faq/sync`.
-7. FastAPI memperbarui payload FAQ di Qdrant dengan `is_active: false`.
-8. FAQ tetap tersimpan di Qdrant, tetapi tidak dapat ditemukan oleh FAQ Retriever.
+1. Express.js mengubah `is_active` menjadi `false` di PostgreSQL.
+2. `version` dinaikkan.
+3. `updated_at` diperbarui.
+4. Express.js membuat atau memperbarui pekerjaan `sync_jobs` dengan operasi DELETE.
+5. `entity_version` diisi dengan versi FAQ terbaru.
+6. Express.js melakukan commit transaksi.
+7. Express.js mencoba mengirim request DELETE ke FastAPI satu kali.
+8. FastAPI menghapus point FAQ dari Qdrant.
+9. Jika berhasil, pekerjaan ditandai SYNCED setelah validasi versi.
 
-### 5.4 Activate FAQ
+**Ketentuan:** FAQ tetap tersimpan di PostgreSQL dengan `is_active = false`, tetapi point-nya tidak lagi tersedia di Qdrant.
+
+Dengan demikian, FAQ nonaktif tidak dapat ditemukan oleh FAQ Retriever.
+
+Proses deactivate tidak memerlukan embedding baru.
+
+### 6.4 Activate FAQ
 
 Ketika FAQ diaktifkan kembali:
 
 1. Express.js mengubah `is_active` menjadi `true`.
-2. `sync_status` diatur menjadi `pending`.
-3. `sync_attempts` direset menjadi 0.
-4. Express.js melakukan commit transaksi.
-5. Background worker mengambil data FAQ terbaru.
-6. Express.js mengirim data ke endpoint `POST /api/v1/faq/sync`.
-7. FastAPI memperbarui payload dan vector FAQ di Qdrant.
-8. FAQ dapat ditemukan kembali oleh FAQ Retriever.
+2. `version` dinaikkan.
+3. `updated_at` diperbarui.
+4. Express.js membuat atau memperbarui pekerjaan `sync_jobs` dengan operasi UPSERT.
+5. `entity_version` diisi dengan versi FAQ terbaru.
+6. Express.js melakukan commit transaksi.
+7. Express.js mencoba mengirim request POST ke FastAPI satu kali.
+8. FastAPI membuat embedding baru.
+9. FastAPI melakukan upsert point FAQ ke Qdrant.
+10. Jika berhasil, pekerjaan ditandai SYNCED setelah validasi versi.
 
-### 5.5 Delete FAQ — Soft Delete
+FAQ dapat ditemukan kembali oleh FAQ Retriever setelah point berhasil disinkronkan.
+
+### 6.5 Delete FAQ — Hard Delete
 
 Ketika owner atau superadmin menghapus FAQ:
 
-1. Express.js mengisi `deleted_at` dengan waktu penghapusan.
-2. Express.js mengubah `is_active` menjadi `false`.
-3. `sync_status` diatur menjadi `pending`.
-4. `sync_attempts` direset menjadi 0.
-5. `next_retry_at` diatur menjadi NULL.
-6. Express.js melakukan commit transaksi.
-7. Background worker mendeteksi FAQ dengan `deleted_at != NULL` dan `sync_status = pending`.
-8. Express.js mengirim request `DELETE /api/v1/faq/{faq_id}` ke FastAPI.
-9. FastAPI menghapus point FAQ dari Qdrant.
-10. Jika berhasil, Express.js mengubah `sync_status` menjadi `synced`.
+1. Express.js menyiapkan pekerjaan sinkronisasi dengan operasi DELETE.
+2. Pekerjaan menyimpan `entity_type = FAQ`, `entity_id`, dan `entity_version` yang relevan.
+3. Express.js menghapus record FAQ secara fisik dari PostgreSQL.
+4. Perubahan FAQ dan pekerjaan sinkronisasi di-commit dalam transaksi PostgreSQL yang sama.
+5. Setelah commit, Express.js mencoba mengirim request DELETE ke FastAPI satu kali.
+6. FastAPI menghapus point FAQ dari Qdrant.
+7. Jika berhasil, pekerjaan ditandai SYNCED.
 
-**Penting:**
-- FAQ tidak dihapus secara fisik dari PostgreSQL.
-- FAQ yang sudah dihapus secara logis tidak boleh ditampilkan sebagai FAQ aktif.
-- FAQ yang sudah dihapus secara logis tidak boleh dikirim menggunakan endpoint POST sync.
-- `faq_id` harus tetap tersedia agar Express.js dapat menghapus point yang sesuai di Qdrant.
+**Ketentuan penting:**
 
-### 5.6 Restore FAQ
+- FAQ dihapus secara fisik dari PostgreSQL.
+- Tidak menggunakan `deleted_at`.
+- Identitas FAQ tetap disimpan di `sync_jobs` agar proses penghapusan Qdrant tetap dapat dilakukan.
+- Pekerjaan DELETE tidak boleh bergantung pada pembacaan ulang record FAQ yang sudah tidak ada.
+- Jika sinkronisasi gagal, pekerjaan tetap tersedia untuk retry.
 
-Jika diperlukan fitur pemulihan FAQ yang sudah dihapus secara logis:
+### 6.6 Anti-Stale Synchronization
 
-1. Express.js mengubah `deleted_at` menjadi NULL.
-2. Express.js memperbarui `is_active` sesuai keputusan owner.
-3. `sync_status` diatur menjadi `pending`.
-4. `sync_attempts` direset menjadi 0.
-5. Express.js melakukan commit transaksi.
-6. Background worker mengirim FAQ kembali menggunakan endpoint POST sync.
-7. Jika berhasil, `sync_status` diubah menjadi `synced`.
+Untuk mencegah request versi lama menimpa data terbaru, sistem menggunakan `faqs.version`.
 
-Fitur restore merupakan perilaku yang direkomendasikan apabila aplikasi menyediakan pemulihan data FAQ.
-
----
-
-## 6. Integration Rules for Express.js
-
-Beberapa aturan yang harus diperhatikan:
-
-1. PostgreSQL tetap menjadi sumber data utama FAQ.
-2. Express.js bertanggung jawab mengirim data FAQ ke FastAPI.
-3. FastAPI tidak melakukan koneksi langsung ke PostgreSQL.
-4. FAQ yang sudah dihapus secara logis tidak boleh dikirim menggunakan endpoint POST sync.
-5. Gunakan endpoint DELETE untuk menghapus FAQ dari Qdrant.
-6. Gunakan `faq_id` yang sama dengan primary key PostgreSQL.
-7. Kegagalan sinkronisasi tidak boleh membatalkan perubahan utama di PostgreSQL.
-8. Status sinkronisasi harus diperbarui berdasarkan hasil request FastAPI.
-9. Retry harus mengambil data FAQ terbaru dari PostgreSQL untuk operasi upsert.
-10. Retry untuk operasi delete harus menggunakan `faq_id` yang tersimpan pada tabel FAQ.
-11. Pekerjaan untuk FAQ dengan ID yang sama harus diproses secara berurutan.
-12. Jangan menandai pekerjaan sebagai `synced` jika perubahan terbaru belum berhasil dikirim ke Qdrant.
-
-### 6.1 Rekomendasi Urutan Operasi
-
-Untuk create, update, activate, dan deactivate:
+Contoh:
 
 ```text
-1. Mulai transaksi PostgreSQL.
-2. Simpan perubahan FAQ.
-3. Set sync_status = pending.
-4. Set sync_attempts = 0.
-5. Set next_retry_at = NULL.
-6. Commit transaksi.
-7. Background worker mengambil FAQ pending.
-8. Worker mengirim data terbaru ke FastAPI.
-9. Jika berhasil, tandai synced.
-10. Jika gagal sementara, jadwalkan retry.
+FAQ version 1
+     |
+     v
+Request UPSERT version 1
+     |
+     | Request mengalami timeout
+     |
+     v
+FAQ diperbarui menjadi version 2
+     |
+     v
+Request UPSERT version 2
+     |
+     v
+Qdrant menyimpan version 2
+     |
+     v
+Request version 1 terlambat selesai
+     |
+     v
+Version 1 tidak boleh menimpa version 2
 ```
 
-Untuk soft delete:
+Aturan:
 
-```text
-1. Mulai transaksi PostgreSQL.
-2. Set deleted_at = waktu sekarang.
-3. Set is_active = false.
-4. Set sync_status = pending.
-5. Set sync_attempts = 0.
-6. Set next_retry_at = NULL.
-7. Commit transaksi.
-8. Background worker mengambil FAQ pending.
-9. Worker mengirim request DELETE ke FastAPI.
-10. Jika berhasil, tandai synced.
-11. Jika gagal sementara, jadwalkan retry.
-```
+1. Setiap perubahan FAQ meningkatkan `version`.
+2. Express.js menyimpan versi yang akan diproses pada `sync_jobs.entity_version`.
+3. Request POST membawa nilai `version`.
+4. FastAPI menyimpan `version` pada payload Qdrant.
+5. FastAPI perlu menerapkan pemeriksaan versi agar request lama tidak menimpa data yang lebih baru.
+6. Express.js hanya boleh menandai pekerjaan SYNCED apabila versi pekerjaan masih sesuai dengan versi terbaru yang harus disinkronkan.
+7. Jika versi berubah selama proses request, pekerjaan harus tetap diproses menggunakan versi terbaru.
 
-Pembaruan data FAQ dan status sinkronisasi harus dilakukan dalam satu transaksi PostgreSQL.
+**Catatan implementasi:** Penyimpanan `version` pada payload saja belum cukup untuk menjamin anti-stale. FastAPI harus mengatur pemeriksaan versi dan penulisan point agar request bersamaan tidak menghasilkan race condition. Jaminan ini perlu diuji, terutama jika AI Service berjalan pada lebih dari satu instance.
 
 ---
 
-## 7. Authentication
+## 7. Hybrid Synchronization & Retry Policy
 
-**Status: Implemented and tested.**
+### 7.1 Pola Try-Now + Retry
 
-Seluruh endpoint pada router `/api/v1` dilindungi menggunakan API key.
+Express.js menggunakan pola hybrid:
 
-Setiap request dari Express.js ke FastAPI wajib menyertakan header:
+1. Perubahan FAQ disimpan ke PostgreSQL.
+2. Pekerjaan sinkronisasi dibuat atau diperbarui dalam transaksi yang sama.
+3. Transaksi di-commit.
+4. Express.js langsung mencoba request ke FastAPI satu kali dengan timeout pendek.
+5. Jika berhasil, pekerjaan ditandai SYNCED setelah pemeriksaan versi.
+6. Jika gagal sementara atau timeout, pekerjaan tetap tersedia di `sync_jobs` untuk retry.
+7. Retry dilakukan oleh mekanisme worker Express.js.
 
-```http
-X-API-Key: <AI_SERVICE_API_KEY>
-```
+Kegagalan FastAPI tidak boleh membatalkan perubahan FAQ yang sudah berhasil di-commit ke PostgreSQL.
 
-### 7.1 Environment Variables
-
-FastAPI:
-- `AI_SERVICE_API_KEY`
-
-Express.js:
-- `AI_SERVICE_API_KEY`
-
-Kedua service harus menggunakan nilai API key yang sama.
-
-### 7.2 Authentication Behavior
-
-| Kondisi | HTTP Status |
-|---|---|
-| API key tidak dikirim | 401 Unauthorized |
-| API key tidak valid | 401 Unauthorized |
-| API key valid | Request diteruskan ke endpoint |
-| API key FastAPI belum dikonfigurasi | 500 Internal Server Error |
-
-API key harus disimpan sebagai environment variable dan tidak boleh ditulis langsung di source code atau dikirim melalui Git.
-
-Komunikasi antarlayanan di production harus menggunakan koneksi yang aman dan akses jaringan yang dibatasi.
-
----
-
-## 8. Synchronization Failure and Retry Policy
-
-Mekanisme retry dijalankan oleh Express.js Backend.
-
-FastAPI hanya bertanggung jawab memproses request dan mengembalikan respons sesuai hasil pemrosesan.
-
-### 8.1 Retry Strategy
-
-Menggunakan exponential backoff dengan maksimal **5 percobaan total**, termasuk request pertama.
-
-| Percobaan | Waktu |
-|---|---|
-| Percobaan pertama | Langsung |
-| Percobaan kedua | 5 detik setelah kegagalan pertama |
-| Percobaan ketiga | 15 detik setelah kegagalan kedua |
-| Percobaan keempat | 45 detik setelah kegagalan ketiga |
-| Percobaan kelima | 2 menit setelah kegagalan keempat |
-
-Jika seluruh percobaan gagal, `sync_status` diubah menjadi `failed` dan memerlukan retry manual.
-
-### 8.2 Kondisi Retry
+### 7.2 Retry Conditions
 
 | Kondisi | Tindakan |
 |---|---|
-| HTTP 200 | Tandai synced |
+| HTTP 200 | Tandai SYNCED setelah pemeriksaan versi |
 | HTTP 400 | Tidak melakukan retry otomatis |
 | HTTP 401 | Tidak melakukan retry otomatis; periksa API key |
 | HTTP 422 | Tidak melakukan retry otomatis; perbaiki request |
+| HTTP 429 | Tangani sesuai kebijakan kuota layanan |
 | HTTP 500 | Retry otomatis |
 | HTTP 502 | Retry otomatis |
 | HTTP 503 | Retry otomatis |
@@ -486,129 +537,251 @@ Jika seluruh percobaan gagal, `sync_status` diubah menjadi `failed` dan memerluk
 | Network error | Retry otomatis |
 | Request timeout | Retry otomatis |
 
-Kesalahan autentikasi dan validasi tidak perlu diulang karena pengulangan request yang sama tidak akan menyelesaikan penyebab kegagalan.
+Error input dan autentikasi tidak perlu diulang menggunakan request yang sama.
 
-### 8.3 Pengelolaan Retry
+### 7.3 Retry Schedule
 
-1. Background worker mencari FAQ dengan `sync_status = pending`.
-2. Worker hanya mengambil pekerjaan yang `next_retry_at`-nya NULL atau sudah jatuh tempo.
-3. Worker mengubah status menjadi `processing` sebelum memulai request.
-4. Worker mengirim request ke FastAPI.
-5. Jika berhasil, status diubah menjadi `synced`.
-6. Jika gagal sementara, `sync_attempts` bertambah dan `next_retry_at` ditentukan berdasarkan jadwal exponential backoff.
-7. Jika jumlah percobaan mencapai 5, status diubah menjadi `failed`.
-8. Pekerjaan berstatus `failed` dapat dicoba kembali secara manual setelah penyebab kegagalan diperbaiki.
+Jadwal berikut merupakan rekomendasi awal yang dipertahankan dari draft sebelumnya dan masih perlu disepakati oleh tim backend.
 
-### 8.4 Retry Manual
+| Percobaan | Jadwal |
+|---|---|
+| Percobaan pertama | Langsung setelah commit |
+| Retry pertama | 5 detik setelah kegagalan |
+| Retry kedua | 15 detik setelah kegagalan |
+| Retry ketiga | 45 detik setelah kegagalan |
+| Retry keempat | 2 menit setelah kegagalan |
 
-Jika sinkronisasi berstatus `failed`, administrator dapat memicu retry manual.
+Maksimal terdapat 5 percobaan total termasuk percobaan pertama.
 
-Aturan:
-- `sync_status` diubah menjadi `pending`.
-- `sync_attempts` direset menjadi 0.
-- `next_retry_at` diatur menjadi NULL.
-- Worker mengambil pekerjaan kembali berdasarkan kondisi FAQ terbaru.
+Jika seluruh percobaan gagal, pekerjaan ditandai FAILED dan dapat dicoba kembali secara manual setelah penyebab kegagalan diperbaiki.
 
-Untuk FAQ yang sudah dihapus secara logis, retry manual tetap menggunakan endpoint DELETE.
+### 7.4 Pengelolaan Pekerjaan
 
-### 8.5 Konsistensi Data
+Express.js bertanggung jawab untuk:
 
-Untuk mencegah perubahan lama menimpa perubahan terbaru:
+1. Mengambil pekerjaan yang berstatus PENDING dan sudah waktunya diproses.
+2. Mengubah pekerjaan menjadi PROCESSING.
+3. Menggunakan `locked_until` sebagai lease untuk pekerjaan yang sedang diproses.
+4. Mengirim request sesuai operasi UPSERT atau DELETE.
+5. Memperbarui status berdasarkan hasil request.
+6. Menyimpan informasi kesalahan pada `last_error`.
+7. Menjadwalkan retry jika kegagalan bersifat sementara.
+8. Menandai FAILED setelah batas percobaan otomatis tercapai.
+9. Mendukung retry manual dari dashboard owner.
 
-1. Worker mengambil snapshot data FAQ beserta nilai `updated_at`.
-2. Worker mengirim data ke FastAPI.
-3. Setelah mendapat respons sukses, worker memeriksa kembali `updated_at` di PostgreSQL.
-4. Jika `updated_at` masih sama, status dapat diubah menjadi `synced`.
-5. Jika `updated_at` sudah berubah, pekerjaan harus tetap `pending` agar data terbaru dikirim kembali.
+### 7.5 Recovery dan Concurrency
 
-Untuk operasi delete, worker juga harus memastikan bahwa FAQ masih berstatus soft deleted sebelum menandai sinkronisasi selesai.
+- Pekerjaan FAQ dengan identitas yang sama tidak boleh diproses secara bersamaan tanpa mekanisme koordinasi.
+- `UNIQUE (entity_type, entity_id)` digunakan untuk memastikan satu pekerjaan aktif per entitas.
+- Upsert pekerjaan harus dilakukan secara atomik.
+- `locked_until` digunakan untuk memulihkan pekerjaan yang tertinggal dalam PROCESSING setelah Express.js mengalami crash.
+- Pekerjaan yang lease-nya kedaluwarsa dapat dikembalikan untuk diproses kembali.
+- Worker harus memeriksa versi pekerjaan sebelum memperbarui status akhir.
+- Retry UPSERT harus mengambil data FAQ terbaru dari PostgreSQL.
+- Retry DELETE menggunakan identitas dan informasi operasi yang sudah tersimpan di `sync_jobs`.
 
-Untuk MVP, direkomendasikan menggunakan satu background worker yang memproses pekerjaan secara berurutan. Jika nantinya menggunakan beberapa worker, diperlukan mekanisme locking agar pekerjaan FAQ yang sama tidak diproses bersamaan.
-
-**Catatan:** Jika Express.js berhenti ketika status masih `processing`, worker harus memiliki mekanisme pemulihan agar pekerjaan yang tertinggal dapat dikembalikan ke `pending`.
+Untuk MVP, satu worker sequential merupakan pendekatan awal yang sederhana. Jika menggunakan beberapa worker, diperlukan locking atau mekanisme koordinasi yang menjamin urutan operasi per FAQ.
 
 ---
 
-## 9. Integration Status
+## 8. Timeout Policy
 
-Status berikut menggambarkan progres implementasi berdasarkan pengujian yang sudah dilakukan.
+Timeout berikut merupakan usulan awal dan belum menjadi keputusan final:
+
+| Komunikasi | Usulan Timeout |
+|---|---|
+| Express.js → FastAPI | 10–15 detik |
+| FastAPI → Gonka | Sekitar 8 detik |
+| FastAPI → Qdrant | Sekitar 8 detik |
+
+Tujuannya agar FastAPI memiliki kesempatan mengembalikan error terstruktur sebelum timeout pada sisi Express.js terjadi.
+
+Nilai final harus disesuaikan dengan hasil pengujian latency dan karakteristik layanan Gonka serta Qdrant.
+
+---
+
+## 9. Chat API Contract
+
+### 9.1 POST `/api/v1/chat`
+
+Digunakan untuk menerima pesan pengguna dan mengembalikan jawaban chatbot Adiskirani Bakery.
+
+**HTTP Method:** `POST`
+
+**Endpoint:**
+
+```http
+/api/v1/chat
+```
+
+#### Request Headers
+
+```http
+Content-Type: application/json
+X-API-Key: <AI_SERVICE_API_KEY>
+```
+
+#### Request Body
+
+```json
+{
+  "message": "Apakah Adiskirani Bakery menerima pesanan snack box?"
+}
+```
+
+| Field | Type | Required | Keterangan |
+|---|---|---|---|
+| message | string | Yes | Pesan pengguna, panjang 1–2000 karakter setelah trimming |
+
+#### Success Response
+
+Bentuk response minimum:
+
+```json
+{
+  "success": true,
+  "answer": "Ya, Adiskirani Bakery menerima pesanan snack box."
+}
+```
+
+#### Response Fields yang Masih Perlu Disepakati
+
+| Field | Type | Status | Keterangan |
+|---|---|---|---|
+| success | boolean | Usulan | Status pemrosesan request |
+| answer | string | Minimum | Jawaban chatbot |
+| intent | string | Pending agreement | Hasil klasifikasi intent |
+| model_name | string | Pending agreement | Nama model yang digunakan untuk generation |
+
+Penambahan `intent` dan `model_name` perlu disepakati bersama backend sebelum integrasi final agar Express.js dapat menyimpan informasi yang dibutuhkan ke tabel `chat_messages`.
+
+### 9.2 Chat Error Responses
+
+| HTTP Status | Kondisi |
+|---|---|
+| 401 Unauthorized | API key tidak valid |
+| 422 Unprocessable Entity | Input tidak sesuai schema |
+| 429 Too Many Requests | Batas penggunaan API tercapai |
+| 500 Internal Server Error | Kesalahan internal FastAPI |
+| 502 Bad Gateway | Kegagalan layanan upstream |
+| 503 Service Unavailable | Layanan upstream tidak tersedia |
+| 504 Gateway Timeout | Layanan upstream timeout |
+
+Format `error_code` yang stabil dan pemetaan error untuk penyimpanan ke `chat_requests.error_code` masih perlu disepakati.
+
+---
+
+## 10. Integration Status
+
+Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfirmasi sebelum penyesuaian kontrak v1.3. Status ini bukan pernyataan bahwa seluruh perubahan v1.3 sudah selesai.
 
 | Item | Status |
 |---|---|
-| POST `/api/v1/faq/sync` | Implemented and tested |
+| POST `/api/v1/faq/sync` | Implemented and tested — perlu penyesuaian payload version |
 | DELETE `/api/v1/faq/{faq_id}` | Implemented and tested |
-| FAQ embedding | Implemented |
+| UUID pada schema dan path parameter | Implemented and tested |
+| FAQ embedding menggunakan Gonka | Implemented |
 | Qdrant upsert | Implemented and tested |
-| Qdrant delete | Implemented and tested |
-| FAQ active filtering | Implemented and tested |
-| API key authentication | Implemented and tested |
-| Soft delete design | Defined |
-| FAQ synchronization columns | Proposed |
+| Qdrant physical delete | Implemented and tested |
+| API key authentication | Implemented |
+| Qdrant payload version | Pending |
+| Anti-stale version guard | Pending |
+| HTTP error mapping | Pending review |
+| Timeout configuration | Pending agreement |
+| PostgreSQL `sync_jobs` | Keputusan desain backend |
+| Hybrid try-now + retry | Pending implementation |
 | Express.js integration | Pending |
-| Retry policy design | Defined |
-| Retry mechanism in Express.js | Pending |
+| Chat response contract | Pending agreement |
 | End-to-end synchronization test | Pending |
 
 ---
 
-## 10. Integration Checklist
+## 11. Integration Checklist
 
-### 10.1 PostgreSQL
+### 11.1 PostgreSQL & Backend
 
-- [ ] Menambahkan kolom `deleted_at`.
-- [ ] Menambahkan kolom `sync_status`.
-- [ ] Menambahkan kolom `sync_attempts`.
-- [ ] Menambahkan kolom `next_retry_at`.
-- [ ] Memastikan `updated_at` diperbarui ketika FAQ berubah.
-- [ ] Memastikan FAQ soft deleted tidak ditampilkan sebagai FAQ aktif.
+- [ ] Memastikan tabel `faqs` menggunakan UUID sebagai primary key.
+- [ ] Memastikan kolom `version` tersedia dan meningkat pada setiap perubahan FAQ.
+- [ ] Memastikan tabel `faqs` tetap mengikuti baseline 7 kolom.
+- [ ] Mengimplementasikan tabel `sync_jobs`.
+- [ ] Memastikan `UNIQUE (entity_type, entity_id)` diterapkan.
+- [ ] Menyimpan `entity_version` sesuai versi FAQ.
+- [ ] Mengimplementasikan `locked_until` untuk recovery.
+- [ ] Menyimpan `last_error` untuk diagnosa.
+- [ ] Memastikan perubahan FAQ dan pembuatan pekerjaan sinkronisasi berada dalam transaksi yang sama.
+- [ ] Mengimplementasikan hard delete FAQ.
 
-### 10.2 Express.js
+### 11.2 Express.js
 
 - [ ] Menggunakan base URL FastAPI yang sesuai.
 - [ ] Mengirim header `X-API-Key` pada setiap request.
-- [ ] Mengirim request body sesuai schema FastAPI.
-- [ ] Mengirim data FAQ setelah transaksi PostgreSQL berhasil.
-- [ ] Menggunakan soft delete untuk penghapusan FAQ.
-- [ ] Menjalankan background worker untuk pekerjaan pending.
-- [ ] Mengimplementasikan retry sesuai kebijakan.
-- [ ] Mengambil data FAQ terbaru untuk operasi upsert.
-- [ ] Menggunakan `faq_id` untuk operasi delete.
-- [ ] Menangani pekerjaan failed dan retry manual.
-- [ ] Memulihkan pekerjaan yang tertinggal dalam status processing.
+- [ ] Mengirim UUID pada `faq_id`.
+- [ ] Mengirim `version` pada request POST sync.
+- [ ] Menggunakan POST sync untuk create, update, dan activate.
+- [ ] Menggunakan DELETE untuk deactivate dan hard delete.
+- [ ] Mengimplementasikan try-now setelah commit.
+- [ ] Mengimplementasikan retry melalui `sync_jobs`.
+- [ ] Mengimplementasikan retry manual.
+- [ ] Mengimplementasikan recovery pekerjaan PROCESSING.
+- [ ] Memastikan pekerjaan dengan FAQ ID yang sama diproses secara berurutan.
+- [ ] Memastikan status SYNCED hanya diberikan untuk versi yang sesuai.
 
-### 10.3 FastAPI
+### 11.3 FastAPI
 
-- [x] Endpoint sinkronisasi FAQ tersedia.
-- [x] Endpoint penghapusan FAQ tersedia.
+- [x] Endpoint POST sync tersedia.
+- [x] Endpoint DELETE FAQ tersedia.
+- [x] Schema FAQ menggunakan UUID.
+- [x] FAQService menggunakan UUID.
 - [x] Embedding FAQ menggunakan Gonka.
-- [x] Qdrant upsert menggunakan `faq_id` sebagai point ID.
-- [x] Qdrant delete menggunakan `faq_id`.
-- [x] FAQ nonaktif tidak ditemukan oleh retriever.
-- [x] Autentikasi API key diterapkan.
+- [x] Qdrant upsert menggunakan UUID sebagai point ID.
+- [x] Qdrant delete menggunakan UUID.
+- [x] API key authentication diterapkan.
+- [ ] Menambahkan field `version` pada schema sync.
+- [ ] Menyimpan `version` pada payload Qdrant.
+- [ ] Mengimplementasikan anti-stale version guard.
+- [ ] Memastikan request bersamaan tidak menimbulkan race condition.
+- [ ] Memetakan error validasi menjadi 400/422.
+- [ ] Memetakan error upstream menjadi 502/503/504.
+- [ ] Menyepakati timeout Gonka dan Qdrant.
 
-### 10.4 End-to-End Testing
+### 11.4 Chat Integration
+
+- [ ] Menyepakati response `POST /api/v1/chat`.
+- [ ] Menentukan apakah response menyertakan `intent`.
+- [ ] Menentukan apakah response menyertakan `model_name`.
+- [ ] Menyepakati format `error_code`.
+- [ ] Menyepakati pemetaan error untuk `chat_requests`.
+
+### 11.5 End-to-End Testing
 
 - [ ] Create FAQ dari Express.js sampai Qdrant.
 - [ ] Update FAQ dan memastikan point diperbarui.
-- [ ] Deactivate FAQ dan memastikan retriever tidak menemukannya.
-- [ ] Activate FAQ dan memastikan retriever dapat menemukannya kembali.
-- [ ] Soft delete FAQ dan memastikan point dihapus dari Qdrant.
-- [ ] Restore FAQ jika fitur restore disediakan.
+- [ ] Deactivate FAQ dan memastikan point dihapus dari Qdrant.
+- [ ] Activate FAQ dan memastikan point dibuat kembali.
+- [ ] Hard delete FAQ dan memastikan point dihapus dari Qdrant.
 - [ ] Request tanpa API key ditolak.
+- [ ] Request dengan UUID tidak valid menghasilkan error validasi.
 - [ ] Kegagalan sementara memicu retry.
+- [ ] Retry manual dapat dijalankan.
 - [ ] Restart Express.js tidak menghilangkan pekerjaan yang belum selesai.
-- [ ] Retry tidak mengembalikan data FAQ versi lama.
+- [ ] Request versi lama tidak menimpa data versi terbaru.
+- [ ] Operasi sinkronisasi yang dilakukan bersamaan tetap konsisten.
 
 ---
 
-## 11. Final Notes
+## 12. Final Notes
 
 1. PostgreSQL merupakan satu-satunya sumber utama data FAQ.
-2. Qdrant hanya digunakan untuk penyimpanan vector dan payload yang diperlukan oleh RAG.
-3. FastAPI tidak memiliki tanggung jawab untuk mengambil data FAQ dari PostgreSQL.
-4. Express.js bertanggung jawab atas soft delete, status sinkronisasi, dan mekanisme retry.
-5. API key digunakan untuk membatasi akses antarlayanan.
-6. Soft delete mempertahankan identitas FAQ agar penghapusan dari Qdrant tetap dapat dilakukan meskipun FAQ tidak lagi ditampilkan di aplikasi.
-7. Sinkronisasi menggunakan prinsip eventual consistency: PostgreSQL dan Qdrant dapat berbeda sementara ketika terjadi kegagalan, tetapi mekanisme retry bertujuan menyelaraskan keduanya kembali.
+2. Tabel `faqs` tetap mengikuti baseline desain database dan tidak menyimpan state sinkronisasi.
+3. `sync_jobs` digunakan untuk mengelola pekerjaan sinkronisasi FAQ.
+4. UUID digunakan sebagai identitas FAQ di PostgreSQL dan Qdrant.
+5. `faqs.version` menjadi dasar anti-stale synchronization.
+6. FAQ yang dinonaktifkan tetap tersimpan di PostgreSQL, tetapi point-nya dihapus dari Qdrant.
+7. FAQ yang dihapus menggunakan hard delete di PostgreSQL dan penghapusan point di Qdrant.
+8. Express.js bertanggung jawab atas try-now, retry, recovery, dan konsistensi sinkronisasi.
+9. FastAPI tidak memiliki tanggung jawab untuk mengambil data FAQ dari PostgreSQL.
+10. API key digunakan untuk membatasi akses antarlayanan.
+11. Sinkronisasi menggunakan prinsip eventual consistency. PostgreSQL dan Qdrant dapat berbeda sementara ketika terjadi kegagalan, tetapi mekanisme retry bertujuan menyelaraskan keduanya kembali.
+12. Timeout, detail response chat, dan beberapa detail implementasi anti-stale masih memerlukan kesepakatan teknis sebelum integrasi final.
 
-**End of API Contract**
+**End of API Contract — Version 1.3**
