@@ -284,26 +284,27 @@ alur pembuatan table:
     b. id=1 (Mitra Bisnis / CONSIGNMENT) tidak berubah.
 
 6. sales (tambahan, dibentuk SETELAH tabel events dan event_periods):
-    a. gunakan event_transaction yang sudah melalui pra-pemrosesan event (lihat bawah).
-    b. lookup (event, transaction_date) ke event_periods.id berdasarkan rentang starts_at <= transaction_date <= ends_at untuk mendapatkan event_period_id.
-    c. agregasikan per kombinasi unik (event_period_id, transaction_date), urutkan berdasarkan (transaction_date, event_period_id).
-    d. tambahkan ke sales hasil konsinyasi dengan id melanjutkan increment (227..243), kolom:
+    a. gunakan event_transaction yang sudah melalui pra-pemrosesan event (387 baris).
+    b. lookup (event, transaction_date) ke event_periods.id untuk mendapatkan event_period_id.
+    c. TANPA AGREGASI: 1 baris event_transaction bersih = 1 baris sales.
+       Urutkan berdasarkan (transaction_date, event_period_id, urutan baris asli di CSV).
+    d. tambahkan ke sales hasil konsinyasi dengan id melanjutkan increment (227..613), kolom:
         1) channel_id: 2 -> FK sales_channels.id (Event / EVENT)
-        2) branch_id: NaN / kosong (nullable Int64, event tidak punya cabang konsinyasi)
+        2) branch_id: NaN / kosong (nullable Int64)
         3) event_period_id: hasil lookup -> FK event_periods.id
         4) transaction_date: event_transaction.transaction_date
-        5) total_amount: sum(qty * price) per (event_period_id, transaction_date)
-    e. tabel sales konsinyasi (baris 1..226) tidak boleh berubah dari hasil langkah sebelumnya.
+        5) total_amount: qty * price dari baris tersebut
+    e. 1 hari di 1 periode event boleh punya banyak sales. Kombinasi
+       (event_period_id, transaction_date) TIDAK boleh di-unique-kan.
+    f. tabel sales konsinyasi (baris 1..226) tidak boleh berubah.
 
 7. sale_items (tambahan):
-    a. agregasikan event_transaction bersih (tanpa dedup baris berulang) per (event_period_id, transaction_date, product_id):
-        1) quantity: sum(qty)
-        2) subtotal: sum(qty * price) aktual pasca pembersihan outlier harga
-        3) unit_price: round(subtotal / quantity) bertipe int64 (rata-rata tertimbang bulat)
-        4) unit_hpp: first(hpp) dari event_transaction.hpp (dengan validasi silang 0 mismatch terhadap products.hpp)
-        5) hpp_total: quantity * unit_hpp
-    b. lookup (event_period_id, transaction_date) ke sales.id untuk mendapatkan sale_id.
-    c. gabungkan dengan sale_items konsinyasi, lalu urutkan berdasarkan (sale_id, product_id).
+    a. TANPA AGREGASI: 1 baris event_transaction bersih = 1 baris sale_items,
+       sale_id = id sales dari baris yang sama (pakai kolom kunci sementara
+       dari urutan baris asli, jangan ikut ke output).
+    b. kolom: quantity = qty, unit_price = price, unit_hpp = hpp (dari event_transaction),
+       subtotal = quantity * unit_price, hpp_total = quantity * unit_hpp.
+    c. gabungkan dengan sale_items konsinyasi, urutkan berdasarkan (sale_id, product_id).
 
 pra-pemrosesan event_transaction (sebelum membentuk tabel turunannya):
     a. rapikan spasi tepi pada kolom teks dan normalisasi nama event (ICE_BSD -> ICE BSD).
