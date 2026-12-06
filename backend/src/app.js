@@ -36,6 +36,7 @@ const { createAiChatClient } = require('./services/aiChatClient.service');
 const { createSyncJobService } = require('./services/syncJob.service');
 const { createFaqService } = require('./services/faq.service');
 const { createChatService } = require('./services/chat.service');
+const { createReportService } = require('./services/report.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createEventAssignmentMiddleware } = require('./middlewares/eventAssignment.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
@@ -68,6 +69,7 @@ const {
   createChatRequestsRouter,
 } = require('./routes/chatAdmin.routes');
 const { createInternalChatRouter } = require('./routes/internalChat.routes');
+const { createReportsRouter } = require('./routes/report.routes');
 const { createSpgRouter } = require('./routes/spg.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
@@ -204,6 +206,7 @@ function createApp({
     aiConfig,
     tokenUtil,
   });
+  const reportService = createReportService({ db });
 
   const authService = createAuthService({
     authConfig,
@@ -248,6 +251,7 @@ function createApp({
   app.use('/api/v1/public/chat', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/chat-sessions', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/chat-requests', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/reports', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/spg', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
@@ -517,6 +521,15 @@ function createApp({
   );
 
   app.use(
+    '/api/v1/reports',
+    createReportsRouter({
+      reportService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
     '/api/v1/spg',
     createSpgRouter({
       eventAssignmentService,
@@ -565,6 +578,7 @@ function createApp({
       syncJobService,
       faqService,
       chatService,
+      reportService,
       publicChatRateLimiter: chatLimiter,
       publicChatReadRateLimiter: chatReadLimiter,
     });
@@ -604,6 +618,7 @@ function createApp({
   app.locals.syncJobService = syncJobService;
   app.locals.faqService = faqService;
   app.locals.chatService = chatService;
+  app.locals.reportService = reportService;
 
   return app;
 }

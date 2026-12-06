@@ -68,6 +68,19 @@ function centsToMoney(cents) {
     return `${intPart}.${decPart}`;
 }
 
+function signedCentsToMoney(cents) {
+    if (typeof cents !== 'bigint') {
+        throw new AppError('Nilai moneter tidak valid.', 400);
+    }
+    if (cents < 0n) {
+        const abs = -cents;
+        const intPart = abs / 100n;
+        const decPart = (abs % 100n).toString().padStart(2, '0');
+        return `-${intPart}.${decPart}`;
+    }
+    return centsToMoney(cents);
+}
+
 module.exports = {
     MONEY_PATTERN,
     MAX_MONEY_INTEGER_DIGITS,
@@ -76,4 +89,5 @@ module.exports = {
     parseNonNegativeMoney,
     moneyToCents,
     centsToMoney,
+    signedCentsToMoney,
 };
