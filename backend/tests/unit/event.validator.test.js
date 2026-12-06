@@ -39,6 +39,32 @@ describe('event.validator', () => {
 
         const queryRes = listEventsQuerySchema.validate({ is_active: 'false', sort_by: 'name' });
         assert.equal(queryRes.error, undefined);
+
+        const validImageUrl = createEventSchema.validate({
+            name: 'Bazaar Ramadan',
+            image_url: '  https://res.cloudinary.com/demo/image/upload/event.jpg  ',
+        });
+        assert.equal(validImageUrl.error, undefined);
+        assert.equal(
+            validImageUrl.value.image_url,
+            'https://res.cloudinary.com/demo/image/upload/event.jpg'
+        );
+
+        const blankImageUrl = createEventSchema.validate({
+            name: 'Bazaar Blank',
+            image_url: '   ',
+        });
+        assert.equal(blankImageUrl.error, undefined);
+        assert.equal(blankImageUrl.value.image_url, null);
+
+        const clearImageUrl = updateEventSchema.validate({ image_url: null, version: 1 });
+        assert.equal(clearImageUrl.error, undefined);
+        assert.equal(clearImageUrl.value.image_url, null);
+
+        for (const badUrl of ['javascript:alert(1)', 'ftp://example.com/a.jpg', 'not a url']) {
+            const badRes = createEventSchema.validate({ name: 'Bazaar', image_url: badUrl });
+            assert.ok(badRes.error, `Expected image_url error for ${badUrl}`);
+        }
     });
 
     it('eventPeriod schemas menerima YYYY-MM-DD dan ISO TZ eksplisit, serta menolak format invalid / tanpa TZ', () => {

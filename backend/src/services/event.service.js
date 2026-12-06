@@ -12,7 +12,7 @@ const {
 } = require('../utils/query.util');
 
 const EVENT_COLUMNS =
-    'version, id, name, description, is_active, created_at, updated_at';
+    'version, id, name, description, image_url, is_active, created_at, updated_at';
 
 const PERIOD_COLUMNS =
     'version, id, event_id, starts_at, ends_at, location, created_at, updated_at';
@@ -35,6 +35,7 @@ function formatEvent(row) {
         id: row.id,
         name: row.name,
         description: row.description ?? null,
+        image_url: row.image_url ?? null,
         is_active: row.is_active,
         version: Number(row.version),
         created_at: row.created_at,
@@ -79,10 +80,40 @@ function normalizeNullableText(rawValue, label) {
     return trimmed.length === 0 ? null : trimmed;
 }
 
+function normalizeNullableHttpUrl(rawValue, label, maxLen = 2048) {
+    if (rawValue === null || rawValue === undefined) {
+        return null;
+    }
+    if (typeof rawValue !== 'string') {
+        throw new AppError(`${label} wajib berupa teks URL atau null.`, 400);
+    }
+    const trimmed = rawValue.trim();
+    if (trimmed.length === 0) {
+        return null;
+    }
+    if (trimmed.length > maxLen) {
+        throw new AppError(`${label} maksimal ${maxLen} karakter.`, 400);
+    }
+    if (trimmed.includes('\u0000')) {
+        throw new AppError(`${label} mengandung karakter yang tidak diizinkan.`, 400);
+    }
+    let parsed;
+    try {
+        parsed = new URL(trimmed);
+    } catch {
+        throw new AppError(`${label} harus berupa URL http:// atau https:// yang valid.`, 400);
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new AppError(`${label} harus berupa URL http:// atau https:// yang valid.`, 400);
+    }
+    return trimmed;
+}
+
 function buildEventAuditSnapshot(row) {
     return {
         name: row.name,
         description: row.description ?? null,
+        image_url: row.image_url ?? null,
         is_active: row.is_active,
         version: Number(row.version),
     };
@@ -309,6 +340,7 @@ function createEventService({
 
         const eventName = normalizeRequiredText(data.name, 'Nama event');
         const eventDescription = normalizeNullableText(data.description, 'Deskripsi event');
+        const eventImageUrl = normalizeNullableHttpUrl(data.image_url, 'URL gambar event');
         if (data.is_active !== undefined && typeof data.is_active !== 'boolean') {
             throw new AppError('Status is_active wajib berupa boolean.', 400);
         }
@@ -330,10 +362,10 @@ function createEventService({
             });
 
             const { rows: [inserted] } = await client.query(
-                `INSERT INTO public.events (name, description, is_active)
-                 VALUES ($1, $2, $3)
+                `INSERT INTO public.events (name, description, image_url, is_active)
+                 VALUES ($1, $2, $3, $4)
                  RETURNING ${EVENT_COLUMNS}`,
-                [eventName, eventDescription, isActive]
+                [eventName, eventDescription, eventImageUrl, isActive]
             );
 
             await auditService.recordAuditLog(client, {
@@ -379,6 +411,12 @@ function createEventService({
         const requestedDescription = hasDescField
             ? normalizeNullableText(data.description, 'Deskripsi event')
             : undefined;
+        const hasImageUrlField =
+            Object.prototype.hasOwnProperty.call(data, 'image_url') &&
+            data.image_url !== undefined;
+        const requestedImageUrl = hasImageUrlField
+            ? normalizeNullableHttpUrl(data.image_url, 'URL gambar event')
+            : undefined;
         if (data.is_active !== undefined && typeof data.is_active !== 'boolean') {
             throw new AppError('Status is_active wajib berupa boolean.', 400);
         }
@@ -421,18 +459,20 @@ function createEventService({
 
             const nextName = requestedName !== undefined ? requestedName : target.name;
             const nextDescription = hasDescField ? requestedDescription : target.description;
+            const nextImageUrl = hasImageUrlField ? requestedImageUrl : target.image_url;
             const nextIsActive = data.is_active !== undefined ? data.is_active : target.is_active;
 
             const { rows: [updated] } = await client.query(
                 `UPDATE public.events
                  SET name = $1,
                      description = $2,
-                     is_active = $3,
+                     image_url = $3,
+                     is_active = $4,
                      version = version + 1,
                      updated_at = now()
-                 WHERE id = $4
+                 WHERE id = $5
                  RETURNING ${EVENT_COLUMNS}`,
-                [nextName, nextDescription, nextIsActive, normalizedEventId]
+                [nextName, nextDescription, nextImageUrl, nextIsActive, normalizedEventId]
             );
 
             await auditService.recordAuditLog(client, {

@@ -66,6 +66,39 @@ const nullableTextField = (label, maxLen = 2000) =>
             'nullableText.nul': `${label} mengandung karakter yang tidak diizinkan.`,
         });
 
+const nullableHttpUrlField = (label, maxLen = 2048) =>
+    Joi.any()
+        .custom((value, helpers) => {
+            if (value === null) return null;
+            if (typeof value !== 'string') {
+                return helpers.error('httpUrl.type');
+            }
+            const trimmed = value.trim();
+            if (trimmed.length === 0) return null;
+            if (trimmed.length > maxLen) {
+                return helpers.error('httpUrl.max');
+            }
+            if (!NO_NUL_BYTE_REGEX.test(trimmed)) {
+                return helpers.error('httpUrl.nul');
+            }
+            let parsed;
+            try {
+                parsed = new URL(trimmed);
+            } catch {
+                return helpers.error('httpUrl.invalid');
+            }
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+                return helpers.error('httpUrl.invalid');
+            }
+            return trimmed;
+        })
+        .messages({
+            'httpUrl.type': `${label} wajib berupa teks URL atau null.`,
+            'httpUrl.max': `${label} maksimal ${maxLen} karakter.`,
+            'httpUrl.nul': `${label} mengandung karakter yang tidak diizinkan.`,
+            'httpUrl.invalid': `${label} harus berupa URL http:// atau https:// yang valid.`,
+        });
+
 const eventBoundaryField = (label) =>
     Joi.any()
         .custom((value, helpers) => {
@@ -143,6 +176,7 @@ const sortOrderQueryField = (defaultOrder = 'desc') =>
 const createEventSchema = Joi.object({
     name: nameField('Nama event', 150).required(),
     description: nullableTextField('Deskripsi event', 2000).optional().default(null),
+    image_url: nullableHttpUrlField('URL gambar event', 2048).optional().default(null),
     is_active: strictBoolField('Status is_active').optional().default(true),
 })
     .unknown(false)
@@ -151,14 +185,16 @@ const createEventSchema = Joi.object({
 const updateEventSchema = Joi.object({
     name: nameField('Nama event', 150).optional(),
     description: nullableTextField('Deskripsi event', 2000).optional(),
+    image_url: nullableHttpUrlField('URL gambar event', 2048).optional(),
     is_active: strictBoolField('Status is_active').optional(),
     version: versionField.required(),
 })
-    .or('name', 'description', 'is_active')
+    .or('name', 'description', 'image_url', 'is_active')
     .unknown(false)
     .required()
     .messages({
-        'object.missing': 'Minimal satu field (name, description, atau is_active) wajib diisi.',
+        'object.missing':
+            'Minimal satu field (name, description, image_url, atau is_active) wajib diisi.',
     });
 
 const listEventsQuerySchema = Joi.object({
