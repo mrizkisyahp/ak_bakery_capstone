@@ -3,7 +3,6 @@ const Joi = require('joi');
 const NO_NUL_BYTE_REGEX = /^[^\u0000]+$/;
 const USERNAME_REGEX = /^[A-Za-z0-9._-]+$/;
 const PHONE_REGEX = /^[0-9+\-() ]+$/;
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLES = ['SUPERADMIN', 'ADMIN', 'SPG'];
 
 const fullNameField = Joi.string().trim().min(1).max(150).pattern(NO_NUL_BYTE_REGEX).messages({
@@ -39,7 +38,7 @@ const emailField = Joi.string()
         'any.required': 'Email wajib diisi.',
     });
 
-const phoneField = Joi.string().trim().min(6).max(30).pattern(PHONE_REGEX).pattern(NO_NUL_BYTE_REGEX).messages({
+const phoneField = Joi.string().trim().min(6).max(30).pattern(PHONE_REGEX).messages({
     'string.base': 'Nomor telepon wajib berupa teks.',
     'string.empty': 'Nomor telepon wajib diisi.',
     'string.min': 'Nomor telepon minimal 6 karakter.',
@@ -155,16 +154,9 @@ const listUsersQuerySchema = Joi.object({
     }),
 }).unknown(false);
 
-const uuidParamSchema = Joi.string().pattern(UUID_REGEX).lowercase().required().messages({
-    'string.base': 'ID pengguna tidak valid.',
-    'string.pattern.base': 'Format ID pengguna harus berupa UUID yang valid.',
-    'any.required': 'ID pengguna wajib diisi.',
-});
-
 module.exports = {
     createUserSchema,
     updateUserByOwnerSchema,
     updateSelfProfileSchema,
     listUsersQuerySchema,
-    uuidParamSchema,
 };

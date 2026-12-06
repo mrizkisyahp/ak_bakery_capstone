@@ -12,7 +12,7 @@ const {
 
 const PARTNER_COLUMNS = 'version, id, name, is_active, created_at, updated_at';
 const BRANCH_COLUMNS =
-    'version, id, partner_id, name, address, is_active, created_at, updated_at';
+    'version, id, partner_id, name, address, city, branch_code, is_active, created_at, updated_at';
 
 const PARTNER_SORT_COLUMNS = Object.freeze({
     name: 'name',
@@ -46,6 +46,8 @@ function formatBranch(row) {
             row.partner_is_active !== undefined ? row.partner_is_active : undefined,
         name: row.name,
         address: row.address ?? null,
+        city: row.city ?? null,
+        branch_code: row.branch_code ?? null,
         is_active: row.is_active,
         version: Number(row.version),
         created_at: row.created_at,
@@ -64,14 +66,14 @@ function normalizeRequiredName(rawName, label) {
     return trimmed;
 }
 
-function normalizeNullableAddress(rawAddress) {
-    if (rawAddress === null || rawAddress === undefined) {
+function normalizeNullableText(rawValue, label) {
+    if (rawValue === null || rawValue === undefined) {
         return null;
     }
-    if (typeof rawAddress !== 'string') {
-        throw new AppError('Alamat cabang wajib berupa teks atau null.', 400);
+    if (typeof rawValue !== 'string') {
+        throw new AppError(`${label} wajib berupa teks atau null.`, 400);
     }
-    const trimmed = rawAddress.trim();
+    const trimmed = rawValue.trim();
     return trimmed.length === 0 ? null : trimmed;
 }
 
@@ -88,6 +90,8 @@ function buildBranchAuditSnapshot(row) {
         partner_id: row.partner_id,
         name: row.name,
         address: row.address ?? null,
+        city: row.city ?? null,
+        branch_code: row.branch_code ?? null,
         is_active: row.is_active,
         version: Number(row.version),
     };
@@ -103,6 +107,12 @@ function mapPgConsignmentError(error) {
         if (error.constraint === 'uq_consignment_branches_partner_name_ci') {
             return new AppError(
                 'Nama cabang konsinyasi sudah digunakan pada mitra tersebut.',
+                409
+            );
+        }
+        if (error.constraint === 'uq_consignment_branches_partner_branch_code_ci') {
+            return new AppError(
+                'Kode cabang konsinyasi sudah digunakan pada mitra tersebut.',
                 409
             );
         }
@@ -456,7 +466,7 @@ function createConsignmentService({
         if (typeof search === 'string' && search.trim().length > 0) {
             params.push(`%${escapeLikePattern(search.trim())}%`);
             conditions.push(
-                `(b.name ILIKE $${params.length} ESCAPE '\\' OR COALESCE(b.address, '') ILIKE $${params.length} ESCAPE '\\')`
+                `(b.name ILIKE $${params.length} ESCAPE '\\' OR COALESCE(b.address, '') ILIKE $${params.length} ESCAPE '\\' OR COALESCE(b.city, '') ILIKE $${params.length} ESCAPE '\\' OR COALESCE(b.branch_code, '') ILIKE $${params.length} ESCAPE '\\')`
             );
         }
 
@@ -472,7 +482,7 @@ function createConsignmentService({
         const offset = (page - 1) * limit;
         const dataParams = [...params, limit, offset];
         const listSql = `
-            SELECT b.version, b.id, b.partner_id, b.name, b.address, b.is_active,
+            SELECT b.version, b.id, b.partner_id, b.name, b.address, b.city, b.branch_code, b.is_active,
                    b.created_at, b.updated_at,
                    p.name AS partner_name,
                    p.is_active AS partner_is_active
@@ -498,7 +508,7 @@ function createConsignmentService({
 
         const normalizedBranchId = normalizeUuid(branchId);
         const { rows } = await db.query(
-            `SELECT b.version, b.id, b.partner_id, b.name, b.address, b.is_active,
+            `SELECT b.version, b.id, b.partner_id, b.name, b.address, b.city, b.branch_code, b.is_active,
                     b.created_at, b.updated_at,
                     p.name AS partner_name,
                     p.is_active AS partner_is_active
@@ -526,7 +536,9 @@ function createConsignmentService({
 
         const partnerId = normalizeUuid(data.partner_id);
         const branchName = normalizeRequiredName(data.name, 'Nama cabang konsinyasi');
-        const branchAddress = normalizeNullableAddress(data.address);
+        const branchAddress = normalizeNullableText(data.address, 'Alamat cabang');
+        const branchCity = normalizeNullableText(data.city, 'Kota cabang');
+        const branchCode = normalizeNullableText(data.branch_code, 'Kode cabang');
         if (data.is_active !== undefined && typeof data.is_active !== 'boolean') {
             throw new AppError('Status is_active wajib berupa boolean.', 400);
         }
@@ -564,10 +576,10 @@ function createConsignmentService({
             }
 
             const { rows: [inserted] } = await client.query(
-                `INSERT INTO public.consignment_branches (partner_id, name, address, is_active)
-                 VALUES ($1, $2, $3, $4)
+                `INSERT INTO public.consignment_branches (partner_id, name, address, city, branch_code, is_active)
+                 VALUES ($1, $2, $3, $4, $5, $6)
                  RETURNING ${BRANCH_COLUMNS}`,
-                [partnerId, branchName, branchAddress, isActive]
+                [partnerId, branchName, branchAddress, branchCity, branchCode, isActive]
             );
 
             await auditService.recordAuditLog(client, {
@@ -628,7 +640,20 @@ function createConsignmentService({
         const hasAddressField =
             Object.prototype.hasOwnProperty.call(data, 'address') && data.address !== undefined;
         const requestedAddress = hasAddressField
-            ? normalizeNullableAddress(data.address)
+            ? normalizeNullableText(data.address, 'Alamat cabang')
+            : undefined;
+
+        const hasCityField =
+            Object.prototype.hasOwnProperty.call(data, 'city') && data.city !== undefined;
+        const requestedCity = hasCityField
+            ? normalizeNullableText(data.city, 'Kota cabang')
+            : undefined;
+
+        const hasBranchCodeField =
+            Object.prototype.hasOwnProperty.call(data, 'branch_code') &&
+            data.branch_code !== undefined;
+        const requestedBranchCode = hasBranchCodeField
+            ? normalizeNullableText(data.branch_code, 'Kode cabang')
             : undefined;
 
         if (data.is_active !== undefined && typeof data.is_active !== 'boolean') {
@@ -675,6 +700,8 @@ function createConsignmentService({
                 requestedPartnerId !== undefined ? requestedPartnerId : target.partner_id;
             const nextName = requestedName !== undefined ? requestedName : target.name;
             const nextAddress = hasAddressField ? requestedAddress : target.address;
+            const nextCity = hasCityField ? requestedCity : target.city;
+            const nextBranchCode = hasBranchCodeField ? requestedBranchCode : target.branch_code;
             const nextIsActive = data.is_active !== undefined ? data.is_active : target.is_active;
             const isReparenting = nextPartnerId !== target.partner_id;
 
@@ -712,12 +739,22 @@ function createConsignmentService({
                  SET partner_id = $1,
                      name = $2,
                      address = $3,
-                     is_active = $4,
+                     city = $4,
+                     branch_code = $5,
+                     is_active = $6,
                      version = version + 1,
                      updated_at = now()
-                 WHERE id = $5
+                 WHERE id = $7
                  RETURNING ${BRANCH_COLUMNS}`,
-                [nextPartnerId, nextName, nextAddress, nextIsActive, normalizedBranchId]
+                [
+                    nextPartnerId,
+                    nextName,
+                    nextAddress,
+                    nextCity,
+                    nextBranchCode,
+                    nextIsActive,
+                    normalizedBranchId,
+                ]
             );
 
             await auditService.recordAuditLog(client, {

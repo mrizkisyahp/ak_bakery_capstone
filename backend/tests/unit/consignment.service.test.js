@@ -136,7 +136,9 @@ describe('consignment.service', () => {
                             partner_id: params[0],
                             name: params[1],
                             address: params[2],
-                            is_active: params[3],
+                            city: params[3],
+                            branch_code: params[4],
+                            is_active: params[5],
                             version: '1',
                             created_at: new Date(),
                             updated_at: new Date(),
@@ -154,12 +156,22 @@ describe('consignment.service', () => {
         const branch = await service.createBranch({
             actorId: OWNER_ID,
             actorSessionId: SESSION_ID,
-            data: { partner_id: PARTNER_A, name: 'Cabang 1', address: '  Jl. Raya Bogor  ' },
+            data: {
+                partner_id: PARTNER_A,
+                name: 'Cabang 1',
+                address: '  Jl. Raya Bogor  ',
+                city: '  Bogor  ',
+                branch_code: '  TM-01  ',
+            },
         });
         assert.equal(branch.address, 'Jl. Raya Bogor');
+        assert.equal(branch.city, 'Bogor');
+        assert.equal(branch.branch_code, 'TM-01');
         assert.equal(branch.partner_name, 'Mitra A');
         assert.equal(auditCalls[0].action, 'CONSIGNMENT_BRANCH_CREATED');
         assert.equal(auditCalls[0].afterData.address, 'Jl. Raya Bogor');
+        assert.equal(auditCalls[0].afterData.city, 'Bogor');
+        assert.equal(auditCalls[0].afterData.branch_code, 'TM-01');
     });
 
     it('updateBranch menolak reparent saat sudah direferensikan (409), mengizinkan clear address/rename/deactivate, dan menolak reaktivasi saat mitra nonaktif', async () => {
@@ -168,6 +180,8 @@ describe('consignment.service', () => {
             partner_id: PARTNER_A,
             name: 'Cabang Lama',
             address: 'Jl. Melati',
+            city: 'Jakarta Pusat',
+            branch_code: 'TM-1024',
             is_active: true,
             version: '1',
             created_at: new Date(),
@@ -189,7 +203,9 @@ describe('consignment.service', () => {
                             partner_id: params[0],
                             name: params[1],
                             address: params[2],
-                            is_active: params[3],
+                            city: params[3],
+                            branch_code: params[4],
+                            is_active: params[5],
                             version: '2',
                         }],
                     };
@@ -223,12 +239,16 @@ describe('consignment.service', () => {
                 partner_id: PARTNER_A,
                 name: 'Cabang Baru',
                 address: null,
+                city: null,
+                branch_code: null,
                 is_active: false,
                 version: 1,
             },
         });
         assert.equal(cleared.name, 'Cabang Baru');
         assert.equal(cleared.address, null);
+        assert.equal(cleared.city, null);
+        assert.equal(cleared.branch_code, null);
         assert.equal(cleared.is_active, false);
 
         // Reaktivasi cabang yang nonaktif ketika partner nonaktif wajib ditolak 400

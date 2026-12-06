@@ -188,6 +188,8 @@ const createConsignmentBranchSchema = Joi.object({
     partner_id: uuidField('ID mitra konsinyasi').required(),
     name: nameField('Nama cabang konsinyasi').required(),
     address: nullableTextField('Alamat cabang', 500).optional().default(null),
+    city: nullableTextField('Kota cabang', 100).optional().default(null),
+    branch_code: nullableTextField('Kode cabang', 50).optional().default(null),
     is_active: strictBoolField('Status is_active').optional().default(true),
 })
     .unknown(false)
@@ -197,15 +199,17 @@ const updateConsignmentBranchSchema = Joi.object({
     partner_id: uuidField('ID mitra konsinyasi').optional(),
     name: nameField('Nama cabang konsinyasi').optional(),
     address: nullableTextField('Alamat cabang', 500).optional(),
+    city: nullableTextField('Kota cabang', 100).optional(),
+    branch_code: nullableTextField('Kode cabang', 50).optional(),
     is_active: strictBoolField('Status is_active').optional(),
     version: versionField.required(),
 })
-    .or('partner_id', 'name', 'address', 'is_active')
+    .or('partner_id', 'name', 'address', 'city', 'branch_code', 'is_active')
     .unknown(false)
     .required()
     .messages({
         'object.missing':
-            'Minimal satu field (partner_id, name, address, atau is_active) wajib diisi.',
+            'Minimal satu field (partner_id, name, address, city, branch_code, atau is_active) wajib diisi.',
     });
 
 const listConsignmentBranchesQuerySchema = Joi.object({

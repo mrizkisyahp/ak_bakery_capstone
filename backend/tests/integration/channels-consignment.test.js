@@ -1003,4 +1003,178 @@ describe('Integration: Slice 9 (Sales Channels, Consignment Partners & Branches)
             body2: { name: `${TEST_PREFIX} Race Branch B`, version: 1 },
         });
     });
+
+    it('consignment_branches city & branch_code: simpan/audit, partial unique index (partner_id, lower(branch_code)), filter search, dan clear ke null', async () => {
+        const owner = await createTestUser({ suffix: 'city_owner', role: 'SUPERADMIN' });
+        const ownerSession = await insertActiveSession(owner.id);
+
+        const p1Res = await fetch(`${baseUrl}/api/v1/consignment-partners`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ name: `${TEST_PREFIX} Partner City 1` }),
+        });
+        assert.equal(p1Res.status, 201);
+        const p1 = (await p1Res.json()).data.partner;
+        createdPartnerIds.add(p1.id);
+
+        const p2Res = await fetch(`${baseUrl}/api/v1/consignment-partners`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ name: `${TEST_PREFIX} Partner City 2` }),
+        });
+        assert.equal(p2Res.status, 201);
+        const p2 = (await p2Res.json()).data.partner;
+        createdPartnerIds.add(p2.id);
+
+        const b1Res = await fetch(`${baseUrl}/api/v1/consignment-branches`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                partner_id: p1.id,
+                name: `${TEST_PREFIX} Transmart Depok`,
+                address: 'Jl. Dewi Sartika',
+                city: '  Depok  ',
+                branch_code: '  TM-DPK-01  ',
+            }),
+        });
+        assert.equal(b1Res.status, 201);
+        const b1 = (await b1Res.json()).data.branch;
+        createdBranchIds.add(b1.id);
+        assert.equal(b1.city, 'Depok');
+        assert.equal(b1.branch_code, 'TM-DPK-01');
+
+        // Audit snapshot menyimpan city & branch_code
+        const { rows: auditRows } = await pool.query(
+            `SELECT after_data
+             FROM public.audit_logs
+             WHERE entity_type = 'CONSIGNMENT_BRANCH' AND entity_id = $1
+             ORDER BY created_at ASC`,
+            [b1.id]
+        );
+        assert.equal(auditRows.length, 1);
+        assert.equal(auditRows[0].after_data.city, 'Depok');
+        assert.equal(auditRows[0].after_data.branch_code, 'TM-DPK-01');
+
+        // Duplikat branch_code case-insensitive pada mitra sama -> 409
+        const dupCodeSamePartner = await fetch(`${baseUrl}/api/v1/consignment-branches`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                partner_id: p1.id,
+                name: `${TEST_PREFIX} Transmart Cinere`,
+                city: 'Depok',
+                branch_code: 'tm-dpk-01',
+            }),
+        });
+        assert.equal(dupCodeSamePartner.status, 409);
+
+        // Kode cabang sama pada mitra berbeda -> 201
+        const sameCodeDiffPartner = await fetch(`${baseUrl}/api/v1/consignment-branches`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                partner_id: p2.id,
+                name: `${TEST_PREFIX} Cabang Mitra 2`,
+                city: 'Bekasi',
+                branch_code: 'tm-dpk-01',
+            }),
+        });
+        assert.equal(sameCodeDiffPartner.status, 201);
+        const bDiff = (await sameCodeDiffPartner.json()).data.branch;
+        createdBranchIds.add(bDiff.id);
+
+        // Partial unique index: banyak cabang dengan branch_code null pada mitra sama tetap 201
+        const nullCode1 = await fetch(`${baseUrl}/api/v1/consignment-branches`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                partner_id: p1.id,
+                name: `${TEST_PREFIX} Cabang Tanpa Kode 1`,
+                city: 'Bogor',
+                branch_code: null,
+            }),
+        });
+        assert.equal(nullCode1.status, 201);
+        createdBranchIds.add((await nullCode1.json()).data.branch.id);
+
+        const nullCode2 = await fetch(`${baseUrl}/api/v1/consignment-branches`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                partner_id: p1.id,
+                name: `${TEST_PREFIX} Cabang Tanpa Kode 2`,
+                branch_code: '   ',
+            }),
+        });
+        assert.equal(nullCode2.status, 201);
+        const bNull2 = (await nullCode2.json()).data.branch;
+        createdBranchIds.add(bNull2.id);
+        assert.equal(bNull2.city, null);
+        assert.equal(bNull2.branch_code, null);
+
+        // Search mencocokkan city & branch_code
+        const searchByCity = await fetch(
+            `${baseUrl}/api/v1/consignment-branches?partner_id=${p1.id}&search=${encodeURIComponent('Bogor')}`,
+            { headers: { Cookie: ownerSession.cookieHeader } }
+        );
+        assert.equal(searchByCity.status, 200);
+        assert.equal((await searchByCity.json()).data.branches.length, 1);
+
+        const searchByCode = await fetch(
+            `${baseUrl}/api/v1/consignment-branches?partner_id=${p1.id}&search=${encodeURIComponent('tm-dpk-01')}`,
+            { headers: { Cookie: ownerSession.cookieHeader } }
+        );
+        assert.equal(searchByCode.status, 200);
+        const codeMatches = (await searchByCode.json()).data.branches;
+        assert.equal(codeMatches.length, 1);
+        assert.equal(codeMatches[0].id, b1.id);
+
+        // Update lalu clear city & branch_code kembali ke null
+        const patchClear = await fetch(`${baseUrl}/api/v1/consignment-branches/${b1.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                city: '   ',
+                branch_code: null,
+                version: 1,
+            }),
+        });
+        assert.equal(patchClear.status, 200);
+        const cleared = (await patchClear.json()).data.branch;
+        assert.equal(cleared.city, null);
+        assert.equal(cleared.branch_code, null);
+        assert.equal(cleared.version, 2);
+    });
 });

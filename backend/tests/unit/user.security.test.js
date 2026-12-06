@@ -2,12 +2,12 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadAuthConfig } = require('../../src/config/auth.config');
 const { createAuthMiddleware } = require('../../src/middlewares/auth.middleware');
+const { validateUuidParam } = require('../../src/middlewares/validate.middleware');
 const {
     createUserSchema,
     updateUserByOwnerSchema,
     updateSelfProfileSchema,
     listUsersQuerySchema,
-    uuidParamSchema,
 } = require('../../src/validators/user.validator');
 
 const authConfig = loadAuthConfig({
@@ -179,7 +179,7 @@ describe('user.validator', () => {
         assert.equal(ok.value.email, 'baru@example.com');
     });
 
-    it('listUsersQuerySchema & uuidParamSchema memvalidasi batas pagination, is_active, dan format UUID', () => {
+    it('listUsersQuerySchema & validateUuidParam memvalidasi batas pagination, is_active, dan format UUID', () => {
         const def = listUsersQuerySchema.validate({}, { abortEarly: false, stripUnknown: false });
         assert.equal(def.error, undefined);
         assert.equal(def.value.page, 1);
@@ -198,9 +198,21 @@ describe('user.validator', () => {
         assert.ok(listUsersQuerySchema.validate({ is_active: 'yes' }).error);
         assert.ok(listUsersQuerySchema.validate({ extra: '1' }, { stripUnknown: false }).error);
 
-        const validUpper = uuidParamSchema.validate('00000000-0000-4000-8000-0000000000AA');
-        assert.equal(validUpper.error, undefined);
-        assert.equal(validUpper.value, '00000000-0000-4000-8000-0000000000aa');
-        assert.ok(uuidParamSchema.validate('bukan-uuid').error);
+        const mw = validateUuidParam('id', 'pengguna');
+        const validReq = { params: { id: '00000000-0000-4000-8000-0000000000AA' } };
+        let validErr;
+        mw(validReq, {}, (err) => {
+            validErr = err;
+        });
+        assert.equal(validErr, undefined);
+        assert.equal(validReq.params.id, '00000000-0000-4000-8000-0000000000aa');
+
+        const invalidReq = { params: { id: 'bukan-uuid' } };
+        let invalidErr;
+        mw(invalidReq, {}, (err) => {
+            invalidErr = err;
+        });
+        assert.ok(invalidErr);
+        assert.equal(invalidErr.isJoi, true);
     });
 });

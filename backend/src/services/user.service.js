@@ -2,6 +2,11 @@ const defaultDb = require('../config/db');
 const defaultPasswordUtil = require('../utils/password.util');
 const { createAuditService } = require('./audit.service');
 const AppError = require('../utils/appError');
+const {
+    escapeLikePattern,
+    normalizeUuid,
+    buildPaginationMeta,
+} = require('../utils/query.util');
 
 const USER_PUBLIC_COLUMNS = `
   id, full_name, username, email, phone_number, address,
@@ -23,14 +28,6 @@ function formatUserProfile(row) {
         created_at: row.created_at,
         updated_at: row.updated_at,
     };
-}
-
-function escapeLikePattern(input) {
-    return input.replace(/[\\%_]/g, '\\$&');
-}
-
-function normalizeUuid(id) {
-    return typeof id === 'string' ? id.toLowerCase() : id;
 }
 
 function mapPgUserError(error) {
@@ -126,12 +123,7 @@ function createUserService({
 
         return {
             users: rows.map(formatUserProfile),
-            pagination: {
-                page,
-                limit,
-                total,
-                total_pages: total === 0 ? 0 : Math.ceil(total / limit),
-            },
+            pagination: buildPaginationMeta({ page, limit, total }),
         };
     }
 

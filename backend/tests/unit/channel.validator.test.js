@@ -172,6 +172,92 @@ describe('channel.validator', () => {
         const emptyBranchPatch = updateConsignmentBranchSchema.validate({ version: 1 });
         assert.ok(emptyBranchPatch.error);
 
+        const cityCreated = createConsignmentBranchSchema.validate({
+            partner_id: VALID_UUID,
+            name: 'Cabang Transmart',
+            city: '  Depok  ',
+            branch_code: '  TM-01  ',
+        });
+        assert.equal(cityCreated.error, undefined);
+        assert.equal(cityCreated.value.city, 'Depok');
+        assert.equal(cityCreated.value.branch_code, 'TM-01');
+
+        const blankCityCode = createConsignmentBranchSchema.validate({
+            partner_id: VALID_UUID,
+            name: 'Cabang Null',
+            city: '   ',
+            branch_code: null,
+        });
+        assert.equal(blankCityCode.error, undefined);
+        assert.equal(blankCityCode.value.city, null);
+        assert.equal(blankCityCode.value.branch_code, null);
+
+        assert.ok(
+            createConsignmentBranchSchema.validate({
+                partner_id: VALID_UUID,
+                name: 'Cabang',
+                city: 123,
+            }).error
+        );
+        assert.ok(
+            createConsignmentBranchSchema.validate({
+                partner_id: VALID_UUID,
+                name: 'Cabang',
+                city: 'Depok\u00001',
+            }).error
+        );
+        assert.ok(
+            createConsignmentBranchSchema.validate({
+                partner_id: VALID_UUID,
+                name: 'Cabang',
+                city: 'x'.repeat(101),
+            }).error
+        );
+        assert.ok(
+            createConsignmentBranchSchema.validate({
+                partner_id: VALID_UUID,
+                name: 'Cabang',
+                branch_code: 456,
+            }).error
+        );
+        assert.ok(
+            createConsignmentBranchSchema.validate({
+                partner_id: VALID_UUID,
+                name: 'Cabang',
+                branch_code: 'TM\u000001',
+            }).error
+        );
+        assert.ok(
+            createConsignmentBranchSchema.validate({
+                partner_id: VALID_UUID,
+                name: 'Cabang',
+                branch_code: 'x'.repeat(51),
+            }).error
+        );
+
+        const patchOnlyCity = updateConsignmentBranchSchema.validate({
+            city: '  Bogor  ',
+            version: 1,
+        });
+        assert.equal(patchOnlyCity.error, undefined);
+        assert.equal(patchOnlyCity.value.city, 'Bogor');
+
+        const patchOnlyBranchCode = updateConsignmentBranchSchema.validate({
+            branch_code: '  TM-02  ',
+            version: 1,
+        });
+        assert.equal(patchOnlyBranchCode.error, undefined);
+        assert.equal(patchOnlyBranchCode.value.branch_code, 'TM-02');
+
+        const clearCityCode = updateConsignmentBranchSchema.validate({
+            city: null,
+            branch_code: '   ',
+            version: 2,
+        });
+        assert.equal(clearCityCode.error, undefined);
+        assert.equal(clearCityCode.value.city, null);
+        assert.equal(clearCityCode.value.branch_code, null);
+
         const badPartnerUuid = listConsignmentBranchesQuerySchema.validate({
             partner_id: 'bukan-uuid',
         });
