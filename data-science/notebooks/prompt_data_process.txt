@@ -261,21 +261,21 @@ alur pembuatan table:
         7) hpp_total: hasil perhitungan quantity * unit_hpp
 
 8. events:
-    a. ambil seluruh event unik dari event_transaction.event, lalu urutkan berdasarkan transaction_date paling awal per event (jika sama, urutkan alfabetis).
+    a. ambil seluruh event unik dari event_transaction.event (setelah normalisasi ICE_BSD -> ICE BSD), lalu urutkan berdasarkan transaction_date paling awal per event (jika sama, urutkan alfabetis).
     b. buat dataframe baru:
-        1) id: increment sesuai jumlah event unik (1..n)
-        2) event_name: event_transaction.event (pertahankan penulisan asli setelah strip spasi tepi)
+        1) id: increment sesuai jumlah event unik (1..8)
+        2) event_name: event_transaction.event hasil normalisasi
         3) description: NaN / kosong (nullable)
+
 9. event_periods:
-    a. kelompokkan event_transaction per event, lalu ambil min(transaction_date) dan max(transaction_date).
-    b. lookup event ke events.id untuk mendapatkan event_id.
+    a. kelompokkan event_transaction per event dan pecah menjadi periode baru jika jeda antar tanggal transaksi > 7 hari (SMESCO terpecah menjadi 3 periode; 7 event lain 1 periode -> total 10 periode).
+    b. lookup event ke events.id untuk mendapatkan event_id, lalu urutkan berdasarkan (starts_at, event_id).
     c. buat dataframe baru:
-        1) id: increment sesuai urutan starts_at (1..n)
+        1) id: increment sesuai urutan periode (1..10)
         2) event_id: hasil lookup ke events.id -> FK
-        3) starts_at: min(transaction_date) per event (format YYYY-MM-DD)
-        4) ends_at: max(transaction_date) per event (format YYYY-MM-DD)
-        5) location: Jakarta
-    d. asumsi: 1 event = 1 periode. [KEPUTUSAN #1 jika satu nama event muncul di beberapa waktu terpisah]
+        3) starts_at: min(transaction_date) per periode (format YYYY-MM-DD)
+        4) ends_at: max(transaction_date) per periode (format YYYY-MM-DD)
+        5) location: DETOS -> Depok, ICE BSD -> Tangerang, event lainnya -> Jakarta
 
     REVISI pada tabel 3, 6, dan 7 agar event_transaction ikut masuk:
 
@@ -285,9 +285,9 @@ alur pembuatan table:
 
 6. sales (tambahan, dibentuk SETELAH tabel events dan event_periods):
     a. gunakan event_transaction yang sudah melalui pra-pemrosesan event (lihat bawah).
-    b. lookup (event, transaction_date) ke event_periods.id untuk mendapatkan event_period_id.
+    b. lookup (event, transaction_date) ke event_periods.id berdasarkan rentang starts_at <= transaction_date <= ends_at untuk mendapatkan event_period_id.
     c. agregasikan per kombinasi unik (event_period_id, transaction_date), urutkan berdasarkan (transaction_date, event_period_id).
-    d. tambahkan ke sales hasil konsinyasi dengan id melanjutkan increment (227..), kolom:
+    d. tambahkan ke sales hasil konsinyasi dengan id melanjutkan increment (227..243), kolom:
         1) channel_id: 2 -> FK sales_channels.id (Event / EVENT)
         2) branch_id: NaN / kosong (nullable Int64, event tidak punya cabang konsinyasi)
         3) event_period_id: hasil lookup -> FK event_periods.id
@@ -296,18 +296,22 @@ alur pembuatan table:
     e. tabel sales konsinyasi (baris 1..226) tidak boleh berubah dari hasil langkah sebelumnya.
 
 7. sale_items (tambahan):
-    a. agregasikan event_transaction per (event_period_id, transaction_date, product_id):
+    a. agregasikan event_transaction bersih (tanpa dedup baris berulang) per (event_period_id, transaction_date, product_id):
         1) quantity: sum(qty)
-        2) unit_price: first(price) dari event_transaction.price
-        3) unit_hpp: lookup products.hpp berdasarkan product_id (event_transaction tidak punya kolom hpp)
+        2) subtotal: sum(qty * price) aktual pasca pembersihan outlier harga
+        3) unit_price: round(subtotal / quantity) bertipe int64 (rata-rata tertimbang bulat)
+        4) unit_hpp: first(hpp) dari event_transaction.hpp (dengan validasi silang 0 mismatch terhadap products.hpp)
+        5) hpp_total: quantity * unit_hpp
     b. lookup (event_period_id, transaction_date) ke sales.id untuk mendapatkan sale_id.
-    c. subtotal = quantity * unit_price, hpp_total = quantity * unit_hpp.
-    d. gabungkan dengan sale_items konsinyasi, lalu urutkan berdasarkan (sale_id, product_id).
+    c. gabungkan dengan sale_items konsinyasi, lalu urutkan berdasarkan (sale_id, product_id).
 
 pra-pemrosesan event_transaction (sebelum membentuk tabel turunannya):
-    a. validasi format transaction_date (YYYY-MM-DD), pastikan qty dan price bernilai positif dan bulat.
-    b. pastikan product_id valid (ada di products.id) dan konsisten dengan product_clean terhadap products.product_name.
-    c. cek total_price == qty * price; laporkan baris yang selisih, jangan diubah diam-diam. [KEPUTUSAN #4]
+    a. rapikan spasi tepi pada kolom teks dan normalisasi nama event (ICE_BSD -> ICE BSD).
+    b. validasi format transaction_date (YYYY-MM-DD), pastikan qty, price, total_price, dan hpp bernilai bulat, serta qty dan hpp bernilai positif.
+    c. pastikan product_id valid (ada di products.id) dan konsisten dengan product_clean terhadap products.product_name serta hpp terhadap products.hpp.
+    d. cek total_price == qty * price dan laporkan jika ada baris selisih.
+    e. hapus baris dengan price <= 0 (6 baris pada BRILIAN, 393 -> 387 baris) sambil mencatat detail baris yang dibuang untuk audit.
+    f. bersihkan outlier harga event (price > 1.5x harga katalog products.price, ditemukan 6 baris) dengan mengimputasi price menggunakan harga median non-outlier produk yang sama di data event (fallback ke harga katalog jika tidak ada transaksi non-outlier), lalu hitung ulang total_price = qty * price dan cetak log perbandingan sebelum vs sesudah.
     d. cek duplikat (event, transaction_date, product_id). Jangan dihapus otomatis karena tidak ada order_number. [KEPUTUSAN #2]
 
 URUTAN PEMBENTUKAN TABEL (sesuai dependensi FK):
