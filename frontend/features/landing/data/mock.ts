@@ -13,7 +13,7 @@ export const PRODUCT_CATEGORIES: ProductCategory[] = [
   { slug: "roti-manis", label: "Roti manis" },
   { slug: "sourdough", label: "Sourdough" },
   { slug: "salt-bread", label: "Salt bread" },
-  { slug: "roti-tawar", label: "Roti Tawar" },
+  { slug: "roti-tawar", label: "Roti tawar" },
 ];
 
 export const PRODUCTS: Product[] = [
@@ -23,8 +23,9 @@ export const PRODUCTS: Product[] = [
     category: "roti-manis",
     composition: "tepung terigu, telur, cokelat, pisang",
     description:
-      "Roti lembut berisikan cokelat lumer dengan pisang. Dibaluri dengan mentega serta potongan keju di atasnya",
+      "Roti lembut berisikan cokelat lumer dengan pisang. Dibaluri dengan mentega serta potongan keju di atasnya.",
     price: 9000,
+    isAvailable: true,
     imageUrl: "/images/products/choco-banana.webp",
   },
   {
@@ -35,6 +36,7 @@ export const PRODUCTS: Product[] = [
     description:
       "Roti cokelat dengan baluran cokelat. Penuh cokelat luar dalam.",
     price: 12000,
+    isAvailable: true,
     imageUrl: "/images/products/double-choco.webp",
   },
   {
@@ -45,6 +47,7 @@ export const PRODUCTS: Product[] = [
     description:
       "Roti sourdough dengan isian cranberry dan keju. Cocok untuk sarapan atau camilan.",
     price: 15000,
+    isAvailable: true,
     imageUrl: "/images/products/crenberie-cheese.webp",
   },
   {
@@ -53,8 +56,9 @@ export const PRODUCTS: Product[] = [
     category: "salt-bread",
     composition: "tepung terigu, telur, bawang putih, mentega",
     description:
-      "Roti gandum dengan isian bawang putih dan mentega. Cocok untuk sarapan atau camilan.",
+      "Roti lembut dengan isian bawang putih dan mentega. Cocok untuk sarapan atau camilan.",
     price: 12000,
+    isAvailable: true,
     imageUrl: "/images/products/garlic-bread.webp",
   },
   {
@@ -65,6 +69,7 @@ export const PRODUCTS: Product[] = [
     description:
       "Roti manis dengan isian cokelat. Cocok untuk sarapan atau camilan.",
     price: 8000,
+    isAvailable: true,
     imageUrl: "/images/products/roti-coklat.webp",
   },
   {
@@ -73,10 +78,11 @@ export const PRODUCTS: Product[] = [
     category: "roti-tawar",
     composition: "tepung terigu, telur, sosis",
     description:
-      "Roti tawar dengan isian sosis. Cocok untuk sarapan atau camilan.",
+      "Roti lembut dengan isian sosis. Cocok untuk sarapan atau camilan.",
     price: 10000,
+    isAvailable: true,
     imageUrl: "/images/products/roti-sosis.webp",
-  }
+  },
 ];
 
 export const BEST_SELLERS: BestSeller[] = [
@@ -91,7 +97,7 @@ export const BEST_SELLERS: BestSeller[] = [
     id: "choco-banana",
     name: "Choco Banana Roti Manis",
     description:
-      "Roti lembut berisikan cokelat lumer dengan pisang. Dibaluri dengan mentega serta potongan keju di atasnya",
+      "Roti lembut berisikan cokelat lumer dengan pisang. Dibaluri dengan mentega serta potongan keju di atasnya.",
     imageUrl: "/images/best/choco-banana.webp",
   },
 ];
@@ -101,7 +107,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     id: "poster-1",
     imageUrl: "/images/hero/double-choco.webp",
     alt: "Poster promo snack box AK Bakery",
-  }, // TODO poster asli
+  },
   {
     id: "poster-2",
     imageUrl: "/images/hero/garlic-cheese.webp",
@@ -117,7 +123,7 @@ export const EVENTS: EventItem[] = [
     endDate: "2026-02-12T00:00:00+07:00",
     location:
       "Aula Masyarakat 12, Jalan Bungur, Kebayoran Lama Utara, Jakarta (12240)",
-    imageUrl: "/images/events/hut-jakarta-70.webp",
+    imageUrl: null, // TODO: isi setelah foto dokumentasi event di public/images/events/ tersedia
     imageAlt: "Booth AK Bakery dengan snack box di acara HUT Jakarta",
   },
   {
@@ -127,9 +133,9 @@ export const EVENTS: EventItem[] = [
     endDate: "2027-02-12T00:00:00+07:00",
     location:
       "Aula Masyarakat 12, Jalan Bungur, Kebayoran Lama Utara, Jakarta (12240)",
-    imageUrl: "/images/events/hut-jakarta-71.webp",
+    imageUrl: null,
     imageAlt: "Booth AK Bakery dengan snack box di acara HUT Jakarta",
-  }
+  },
 ];
 
 export const TESTIMONIALS: Testimonial[] = [
@@ -137,20 +143,23 @@ export const TESTIMONIALS: Testimonial[] = [
     id: "t1",
     author: "Dian Puspitasari",
     quote:
-      "Udah berkali-kali pesan snack box d sni. Slalu cocok karena rasany enak dan beda sama yang lain",
+      "Sudah berkali-kali pesan snack box di sini. Selalu cocok karena rasanya enak dan beda dari yang lain.",
+    rating: 5,
   },
   {
     id: "t2",
     author: "Madiana Kartika Simanjuntak",
     quote:
-      "Sourdoughnya enak, roti manisnya juga. Harga sesuai sama kualitas..",
+      "Sourdoughnya enak, roti manisnya juga. Harga sesuai dengan kualitas.",
+    rating: 5,
   },
   {
     id: "t3",
     author: "Sarah Oktaviana",
     quote:
-      "Pelayanannya ramah, dan kualitas produknya consistently baik. Recomended!",
-  }
+      "Pelayanannya ramah, dan kualitas produknya konsisten baik. Sangat direkomendasikan.",
+    rating: 5,
+  },
 ];
 
 export const SNACK_PACKAGES: SnackPackage[] = [
@@ -159,29 +168,29 @@ export const SNACK_PACKAGES: SnackPackage[] = [
     name: "Paket 1",
     pricePerPiece: 18000,
     contents: ["Bolu slice", "Roti manis", "Lemper", "Risol"],
-    imageUrl: "/images/snackbox/paket-1.webp",
+    imageUrl: null, // TODO: isi setelah foto di public/images/snackbox/ tersedia
   },
   {
     id: "paket-2",
     name: "Paket 2",
     pricePerPiece: 20000,
     contents: ["Pastel", "Onde-onde", "Sosis solo", "Muffin", "Lemper"],
-    imageUrl: "/images/snackbox/paket-2.webp",
+    imageUrl: null,
   },
   {
     id: "paket-3",
     name: "Paket 3",
     pricePerPiece: 25000,
     contents: ["Bolu slice", "Roti manis", "Lemper", "Risol"],
-    imageUrl: "/images/snackbox/paket-3.webp",
-  }, 
+    imageUrl: null,
+  },
   {
     id: "paket-4",
     name: "Paket 4",
     pricePerPiece: 33000,
     contents: ["Pastel", "Onde-onde", "Sosis solo", "Muffin", "Lemper"],
-    imageUrl: "/images/snackbox/paket-4.webp",
-  }, 
+    imageUrl: null,
+  },
 ];
 
 export const SNACK_ITEMS: SnackItem[] = [
@@ -196,5 +205,5 @@ export const SNACK_ITEMS: SnackItem[] = [
 ].map((name) => ({
   id: name.toLowerCase().replace(/\s+/g, "-"),
   name,
-  imageUrl: `/images/snack-items/${name.toLowerCase().replace(/\s+/g, "-")}.webp`,
+  imageUrl: null, // TODO: isi setelah foto di public/images/snack-items/ tersedia
 }));

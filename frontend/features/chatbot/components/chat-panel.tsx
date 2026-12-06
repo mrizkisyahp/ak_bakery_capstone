@@ -4,7 +4,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/cn";
 import { askChatbot, getFaqItems } from "../api";
-import { canRetry, toChatError, type ChatErrorCode } from "../lib/chat-errors";
+import {
+  canRetry,
+  toChatError,
+  type ChatErrorCode,
+} from "../lib/chat-errors";
 import { createRequestKey } from "../lib/request-key";
 import type { FaqItem } from "../types";
 
@@ -28,7 +32,7 @@ type FaqStatus = "loading" | "ready" | "error";
 const GREETING: ChatMessage = {
   id: 0,
   role: "bot",
-  text: "Halo! Saya AKIRA, asisten AK Bakery. Saya bisa membantu soal produk, snack box, dan cara memesan. Pilih pertanyaan yang tersedia atau tulis sendiri.",
+  text: "Halo, saya AKIRA, asisten AK Bakery. Saya dapat membantu pertanyaan Anda seputar produk, snack box, dan cara memesan. Pilih pertanyaan di bawah atau tulis sendiri.",
 };
 
 export function ChatPanel() {
@@ -122,7 +126,7 @@ export function ChatPanel() {
               "max-w-[85%] rounded-2xl px-3 py-2",
               message.role === "user"
                 ? "ml-auto bg-secondary text-cream"
-                : "bg-mist",
+                : "bg-surface-subtle text-ink",
             )}
           >
             {message.text}
@@ -130,42 +134,51 @@ export function ChatPanel() {
         ))}
 
         {status === "sending" && (
-          <p className="type-secondary">AKIRA sedang menjawab…</p>
+          <p aria-busy="true" className="type-secondary text-muted">
+            AKIRA sedang menjawab…
+          </p>
         )}
         {status === "error" && failed && (
-          <div role="alert" className="type-secondary space-y-2">
+          <div role="alert" className="type-secondary space-y-2 text-danger">
             <p>{failed.message}</p>
-            {canRetry(failed.code) && (
-              <button
-                type="button"
-                onClick={handleRetry}
-                className="hit-target rounded-full border border-primary px-4 text-primary"
+            <div className="flex flex-wrap items-center gap-3">
+              {canRetry(failed.code) && (
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="hit-target rounded-full border border-primary px-4 text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
+                >
+                  Coba lagi
+                </button>
+              )}
+              <a
+                className="text-ink underline underline-offset-4"
+                href={`https://wa.me/${siteConfig.whatsappNumber}`}
+                target="_blank"
+                rel="noopener noreferrer"
               >
-                Coba lagi
-              </button>
-            )}{" "}
-            <a
-              className="underline"
-              href={`https://wa.me/${siteConfig.whatsappNumber}`}
-            >
-              Tanya lewat WhatsApp
-            </a>
+                Tanya lewat WhatsApp
+                <span className="sr-only"> (buka di tab baru)</span>
+              </a>
+            </div>
           </div>
         )}
       </div>
 
-      <div className="border-t border-ink/10 p-4">
-        <p className="type-meta">
-          Percakapan disimpan untuk evaluasi pemilik usaha.
+      <div className="border-t border-ink/12 p-4">
+        <p className="type-meta text-muted">
+          Percakapan disimpan selama 30 hari untuk evaluasi pemilik usaha.
         </p>
-        <p className="type-secondary mt-2">Pertanyaan yang sering diajukan</p>
+        <p className="mt-2 type-secondary font-bold">
+          Pertanyaan yang sering diajukan
+        </p>
 
         {faqStatus === "loading" && (
-          <p className="type-secondary mt-2">Memuat pertanyaan…</p>
+          <p className="mt-2 type-secondary text-muted">Memuat pertanyaan…</p>
         )}
         {faqStatus === "error" && (
-          <p className="type-secondary mt-2">
-            Daftar pertanyaan belum bisa dimuat. Kamu tetap bisa menulis
+          <p className="mt-2 type-secondary text-muted">
+            Daftar pertanyaan belum bisa dimuat. Anda tetap bisa menulis
             pertanyaan sendiri.
           </p>
         )}
@@ -176,7 +189,7 @@ export function ChatPanel() {
                 <button
                   type="button"
                   onClick={() => handleFaqClick(faq)}
-                  className="hit-target type-secondary rounded-full border border-primary px-4 text-left text-primary"
+                  className="hit-target rounded-full border border-primary px-4 text-left type-secondary text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
                 >
                   {faq.question}
                 </button>
@@ -186,7 +199,7 @@ export function ChatPanel() {
         )}
 
         <form onSubmit={handleSubmit} className="mt-4 flex items-end gap-2">
-          <label className="type-secondary flex-1">
+          <label className="flex-1 type-secondary">
             Tulis pertanyaan
             <input
               id="chat-input"
@@ -194,14 +207,15 @@ export function ChatPanel() {
               autoFocus
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              className="hit-target type-body mt-1 w-full rounded-control border border-ink/60 bg-surface px-3"
+              className="hit-target mt-1 w-full rounded-control border border-ink/60 bg-surface px-3 type-body"
             />
           </label>
 
           <button
             type="submit"
             disabled={status === "sending"}
-            className="hit-target type-label rounded-control bg-primary px-4 text-cream disabled:bg-mist disabled:text-ink/60"
+            aria-busy={status === "sending"}
+            className="hit-target rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
           >
             Kirim pertanyaan
           </button>

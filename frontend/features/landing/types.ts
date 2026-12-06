@@ -1,13 +1,14 @@
-// features/landing/types.ts (ganti yang lama)
 export interface Paginated<T> {
   items: T[];
   page: number;
   totalPages: number;
 }
+
 export interface ProductCategory {
   slug: string;
   label: string;
 }
+
 export interface Product {
   id: string;
   name: string;
@@ -15,19 +16,23 @@ export interface Product {
   composition: string | null;
   description: string | null;
   price: number;
+  isAvailable?: boolean;
   imageUrl: string | null;
 }
+
 export interface BestSeller {
   id: string;
   name: string;
   description: string | null;
   imageUrl: string | null;
 }
+
 export interface HeroSlide {
   id: string;
   imageUrl: string;
   alt: string;
 }
+
 export interface EventItem {
   id: string;
   title: string;
@@ -37,16 +42,20 @@ export interface EventItem {
   imageUrl: string | null;
   imageAlt: string;
 }
+
 export interface Testimonial {
   id: string;
   author: string;
   quote: string;
+  rating?: number;
 }
+
 export interface SnackItem {
   id: string;
   name: string;
   imageUrl: string | null;
 }
+
 export interface SnackPackage {
   id: string;
   name: string;

@@ -10,3 +10,11 @@ __pycache__/
 env/
 .DS_Store
 docs/
+
+# Local reference documents
+frontend/sot.txt
+frontend/desain_database_adis_kirani_bakery_v1_2.md
+frontend/DATA_DICTIONARY.md
+frontend/expressjs-fastapi-contract.md
+frontend/DesignSystem.txt
+frontend/Software Requirement Specification.md

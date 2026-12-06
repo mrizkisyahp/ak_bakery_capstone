@@ -1,16 +1,16 @@
-import Image from "next/image";
 import { Section } from "@/components/shared/section";
 import { SnapCarousel } from "@/components/shared/snap-carousel";
 import { ButtonLink } from "@/components/ui/button-link";
+import { SafeImage } from "@/components/ui/safe-image";
 import { siteConfig } from "@/config/site";
 
-const KITCHEN_PHOTOS = [
+const KITCHEN_PHOTOS: ReadonlyArray<{ src: string | null; alt: string }> = [
   {
-    src: "/images/kitchen/kitchen-1.webp",
+    src: null, // TODO: isi setelah foto di public/images/kitchen/kitchen-1.webp tersedia
     alt: "Pilihan isi snack box dari AK Kitchen",
   },
   {
-    src: "/images/kitchen/kitchen-2.webp",
+    src: null, // TODO: isi setelah foto di public/images/kitchen/kitchen-2.webp tersedia
     alt: "Snack box AK Bakery dalam kemasan",
   },
 ];
@@ -27,14 +27,14 @@ export function KitchenLocation() {
 
   return (
     <Section id="lokasi" title={name}>
-      <div className="md:grid md:grid-cols-2 md:gap-8">
-        <div>
+      <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center md:gap-8">
+        <div className="min-w-0">
           <address className="max-w-prose not-italic">
             {street}, {district}, {city}, {province} {postalCode}
           </address>
 
-          <p className="mt-4 font-script text-lg">
-            Bisa datang langsung biar lebih nyambung!
+          <p className="mt-4 type-script">
+            Bisa datang langsung ke central kitchen untuk konsultasi pesanan
           </p>
 
           <div className="mt-4">
@@ -42,25 +42,25 @@ export function KitchenLocation() {
               Lihat di Google Maps
             </ButtonLink>
           </div>
+        </div>
 
-          <div className="mt-6 md:mt-0">
-            <SnapCarousel
-              label="Foto AK Kitchen"
-              slideClassName="w-[88%] md:w-full"
-            >
-              {KITCHEN_PHOTOS.map((photo) => (
-                <Image
-                  key={photo.src}
-                  src={photo.src}
-                  alt={photo.alt}
-                  width={800}
-                  height={600}
-                  sizes="(min-width: 48rem) 40vw, 88vw"
-                  className="aspect-4/3 w-full rounded-2xl object-cover"
-                />
-              ))}
-            </SnapCarousel>
-          </div>
+        <div className="mt-6 min-w-0 md:mt-0">
+          <SnapCarousel
+            label="Foto AK Kitchen"
+            slideClassName="w-[88%] md:w-full"
+          >
+            {KITCHEN_PHOTOS.map((photo, index) => (
+              <SafeImage
+                key={photo.src ?? `kitchen-placeholder-${index}`}
+                src={photo.src}
+                alt={photo.alt}
+                width={800}
+                height={600}
+                sizes="(min-width: 48rem) 45vw, 88vw"
+                className="aspect-4/3 w-full rounded-2xl object-cover"
+              />
+            ))}
+          </SnapCarousel>
         </div>
       </div>
     </Section>
