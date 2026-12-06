@@ -1,0 +1,125 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const {
+    createEventSchema,
+    updateEventSchema,
+    listEventsQuerySchema,
+    createEventPeriodSchema,
+    updateEventPeriodSchema,
+    listEventPeriodsQuerySchema,
+    createEventAssignmentSchema,
+    updateEventAssignmentSchema,
+    revokeEventAssignmentSchema,
+    listEventAssignmentsQuerySchema,
+} = require('../../src/validators/event.validator');
+
+const VALID_UUID = '00000000-0000-4000-8000-000000000010';
+const VALID_UUID_2 = '00000000-0000-4000-8000-000000000020';
+
+describe('event.validator', () => {
+    it('event schemas menormalisasi description null/blank dan menolak field asing', () => {
+        const created = createEventSchema.validate({
+            name: '  Bazaar Kampus  ',
+            description: '   ',
+        });
+        assert.equal(created.error, undefined);
+        assert.equal(created.value.name, 'Bazaar Kampus');
+        assert.equal(created.value.description, null);
+        assert.equal(created.value.is_active, true);
+
+        const emptyPatch = updateEventSchema.validate({ version: 1 });
+        assert.ok(emptyPatch.error);
+
+        const clearDesc = updateEventSchema.validate({ description: null, version: 1 });
+        assert.equal(clearDesc.error, undefined);
+        assert.equal(clearDesc.value.description, null);
+
+        const badBool = createEventSchema.validate({ name: 'Bazaar', is_active: 'true' });
+        assert.ok(badBool.error);
+
+        const queryRes = listEventsQuerySchema.validate({ is_active: 'false', sort_by: 'name' });
+        assert.equal(queryRes.error, undefined);
+    });
+
+    it('eventPeriod schemas menerima YYYY-MM-DD dan ISO TZ eksplisit, serta menolak format invalid / tanpa TZ', () => {
+        const dateOnly = createEventPeriodSchema.validate({
+            event_id: VALID_UUID,
+            starts_at: '2026-06-01',
+            ends_at: '2026-06-03',
+            location: '  Lobby Utama  ',
+        });
+        assert.equal(dateOnly.error, undefined);
+        assert.equal(dateOnly.value.starts_at, '2026-06-01');
+        assert.equal(dateOnly.value.ends_at, '2026-06-03');
+        assert.equal(dateOnly.value.location, 'Lobby Utama');
+
+        const isoTz = createEventPeriodSchema.validate({
+            event_id: VALID_UUID,
+            starts_at: '2026-06-01T08:00:00+07:00',
+            ends_at: '2026-06-01T18:00:00Z',
+            location: 'Hall A',
+        });
+        assert.equal(isoTz.error, undefined);
+
+        const noTz = createEventPeriodSchema.validate({
+            event_id: VALID_UUID,
+            starts_at: '2026-06-01T08:00:00',
+            ends_at: '2026-06-02',
+            location: 'Hall A',
+        });
+        assert.ok(noTz.error);
+
+        const invalidCalDate = createEventPeriodSchema.validate({
+            event_id: VALID_UUID,
+            starts_at: '2026-02-30',
+            ends_at: '2026-03-01',
+            location: 'Hall A',
+        });
+        assert.ok(invalidCalDate.error);
+
+        const emptyPeriodPatch = updateEventPeriodSchema.validate({ version: 1 });
+        assert.ok(emptyPeriodPatch.error);
+
+        const validPeriodQuery = listEventPeriodsQuerySchema.validate({
+            event_id: VALID_UUID,
+            active_only: 'true',
+            sort_by: 'ends_at',
+        });
+        assert.equal(validPeriodQuery.error, undefined);
+    });
+
+    it('eventAssignment schemas menolak assigned_by/revoked_at asing, empty patch, dan memvalidasi revoke/list', () => {
+        const defaultRange = createEventAssignmentSchema.validate({
+            period_id: VALID_UUID,
+            user_id: VALID_UUID_2,
+        });
+        assert.equal(defaultRange.error, undefined);
+
+        const injectAssignedBy = createEventAssignmentSchema.validate({
+            period_id: VALID_UUID,
+            user_id: VALID_UUID_2,
+            assigned_by: VALID_UUID,
+        });
+        assert.ok(injectAssignedBy.error);
+
+        const injectRevokedAt = createEventAssignmentSchema.validate({
+            period_id: VALID_UUID,
+            user_id: VALID_UUID_2,
+            revoked_at: null,
+        });
+        assert.ok(injectRevokedAt.error);
+
+        const emptyAssignPatch = updateEventAssignmentSchema.validate({ version: 1 });
+        assert.ok(emptyAssignPatch.error);
+
+        const revokeValid = revokeEventAssignmentSchema.validate({ version: 2 });
+        assert.equal(revokeValid.error, undefined);
+
+        const queryRes = listEventAssignmentsQuerySchema.validate({
+            period_id: VALID_UUID,
+            include_revoked: 'true',
+            active_only: 'false',
+        });
+        assert.equal(queryRes.error, undefined);
+    });
+});

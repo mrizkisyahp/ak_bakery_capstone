@@ -22,7 +22,10 @@ const { createMediaService } = require('./services/media.service');
 const { createPublicCatalogService } = require('./services/publicCatalog.service');
 const { createSalesChannelService } = require('./services/salesChannel.service');
 const { createConsignmentService } = require('./services/consignment.service');
+const { createEventService } = require('./services/event.service');
+const { createEventAssignmentService } = require('./services/eventAssignment.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
+const { createEventAssignmentMiddleware } = require('./middlewares/eventAssignment.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
 const { createUsersRouter } = require('./routes/user.routes');
 const { createAuditRouter } = require('./routes/audit.routes');
@@ -33,6 +36,10 @@ const { createPublicCatalogRouter } = require('./routes/publicCatalog.routes');
 const { createSalesChannelsRouter } = require('./routes/salesChannel.routes');
 const { createConsignmentPartnersRouter } = require('./routes/consignmentPartner.routes');
 const { createConsignmentBranchesRouter } = require('./routes/consignmentBranch.routes');
+const { createEventsRouter } = require('./routes/event.routes');
+const { createEventPeriodsRouter } = require('./routes/eventPeriod.routes');
+const { createEventAssignmentsRouter } = require('./routes/eventAssignment.routes');
+const { createSpgRouter } = require('./routes/spg.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
 const AppError = require('./utils/appError');
@@ -45,6 +52,7 @@ function createApp({
   mediaStorage,
   checkChannelReferencedInFinance,
   checkBranchReferencedInFinance,
+  checkPeriodExternalDependencies,
   loginRateLimiter,
   changePasswordRateLimiter,
   onConfigureRoutes,
@@ -88,6 +96,15 @@ function createApp({
     auditService,
     checkBranchReferencedInFinance,
   });
+  const eventService = createEventService({
+    db,
+    auditService,
+    checkPeriodExternalDependencies,
+  });
+  const eventAssignmentService = createEventAssignmentService({
+    db,
+    auditService,
+  });
 
   const authService = createAuthService({
     authConfig,
@@ -102,6 +119,9 @@ function createApp({
     auditService,
   });
   const authMiddleware = createAuthMiddleware({ authService, authConfig });
+  const eventAssignmentMiddleware = createEventAssignmentMiddleware({
+    eventAssignmentService,
+  });
 
   app.use('/api/v1/auth', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/users', authMiddleware.noStoreAuthHeaders);
@@ -112,6 +132,10 @@ function createApp({
   app.use('/api/v1/sales-channels', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/consignment-partners', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/consignment-branches', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/events', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/event-periods', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/event-assignments', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/spg', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
       origin: authConfig.corsOrigins,
@@ -212,6 +236,42 @@ function createApp({
     })
   );
 
+  app.use(
+    '/api/v1/events',
+    createEventsRouter({
+      eventService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/event-periods',
+    createEventPeriodsRouter({
+      eventService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/event-assignments',
+    createEventAssignmentsRouter({
+      eventAssignmentService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/spg',
+    createSpgRouter({
+      eventAssignmentService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
@@ -240,6 +300,9 @@ function createApp({
       mediaStorageService,
       salesChannelService,
       consignmentService,
+      eventService,
+      eventAssignmentService,
+      eventAssignmentMiddleware,
     });
   }
 
@@ -263,6 +326,9 @@ function createApp({
   app.locals.mediaStorageService = mediaStorageService;
   app.locals.salesChannelService = salesChannelService;
   app.locals.consignmentService = consignmentService;
+  app.locals.eventService = eventService;
+  app.locals.eventAssignmentService = eventAssignmentService;
+  app.locals.eventAssignmentMiddleware = eventAssignmentMiddleware;
 
   return app;
 }

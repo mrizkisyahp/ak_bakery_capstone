@@ -1,0 +1,124 @@
+const express = require('express');
+const validate = require('../middlewares/validate.middleware');
+const { validateQuery, validateUuidParam } = validate;
+const {
+    createEventPeriodSchema,
+    updateEventPeriodSchema,
+    listEventPeriodsQuerySchema,
+} = require('../validators/event.validator');
+const { successResponse } = require('../utils/response');
+
+function createEventPeriodsRouter({
+    eventService,
+    authMiddleware,
+    originCheck,
+}) {
+    const router = express.Router();
+    const { requireAuth, requireRole } = authMiddleware;
+
+    router.use(originCheck);
+
+    router.get(
+        '/',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateQuery(listEventPeriodsQuerySchema),
+        async (req, res, next) => {
+            try {
+                const {
+                    page,
+                    limit,
+                    event_id: eventId,
+                    active_only: rawActiveOnly,
+                    search,
+                    sort_by,
+                    sort_order,
+                } = req.validatedQuery;
+
+                const activeOnly =
+                    rawActiveOnly === 'true'
+                        ? true
+                        : rawActiveOnly === 'false'
+                          ? false
+                          : undefined;
+
+                const data = await eventService.listPeriods({
+                    page,
+                    limit,
+                    eventId,
+                    activeOnly,
+                    search,
+                    sortBy: sort_by,
+                    sortOrder: sort_order.toUpperCase(),
+                });
+
+                return successResponse(res, 200, 'Daftar periode event.', data);
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.get(
+        '/:id',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateUuidParam('id', 'periode event'),
+        async (req, res, next) => {
+            try {
+                const period = await eventService.getPeriodById(req.params.id);
+                return successResponse(res, 200, 'Detail periode event.', { period });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.post(
+        '/',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        express.json({ limit: '16kb' }),
+        validate(createEventPeriodSchema, { stripUnknown: false }),
+        async (req, res, next) => {
+            try {
+                const period = await eventService.createPeriod({
+                    actorId: req.auth.user.id,
+                    actorSessionId: req.auth.sessionId,
+                    data: req.body,
+                });
+
+                return successResponse(res, 201, 'Periode event berhasil dibuat.', { period });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.patch(
+        '/:id',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateUuidParam('id', 'periode event'),
+        express.json({ limit: '16kb' }),
+        validate(updateEventPeriodSchema, { stripUnknown: false }),
+        async (req, res, next) => {
+            try {
+                const period = await eventService.updatePeriod({
+                    actorId: req.auth.user.id,
+                    actorSessionId: req.auth.sessionId,
+                    periodId: req.params.id,
+                    data: req.body,
+                });
+
+                return successResponse(res, 200, 'Periode event berhasil diperbarui.', { period });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    return router;
+}
+
+module.exports = { createEventPeriodsRouter };

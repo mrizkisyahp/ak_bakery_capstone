@@ -10,7 +10,7 @@ async function verifyActorInTx(client, { actorId, actorSessionId, allowedRoles }
     const normalizedSessionId = normalizeUuid(actorSessionId);
 
     const { rows: actorRows } = await client.query(
-        `SELECT id, role, is_active
+        `SELECT id, role, is_active, username
          FROM public.users
          WHERE id = $1
          FOR SHARE`,
@@ -56,6 +56,7 @@ async function verifyActorInTx(client, { actorId, actorSessionId, allowedRoles }
     return {
         id: actor.id,
         role: actor.role,
+        username: actor.username,
     };
 }
 

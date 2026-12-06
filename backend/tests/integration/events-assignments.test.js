@@ -1,0 +1,1455 @@
+const { describe, it, before, after, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { randomUUID } = require('node:crypto');
+const { Pool } = require('pg');
+
+const app = require('../../src/app');
+const { loadAuthConfig } = require('../../src/config/auth.config');
+const { createEventService } = require('../../src/services/event.service');
+const { hashPassword } = require('../../src/utils/password.util');
+const { generateToken, hashToken } = require('../../src/utils/token.util');
+const { startTestServer, pool } = require('../helpers/testServer');
+
+const ORIGIN = 'http://localhost:3000';
+const TEST_PREFIX = `test_evt_${Date.now()}`;
+
+function createDeferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise, resolve, reject };
+}
+
+function waitWithTimeout(promise, timeoutMs, label) {
+    let timer;
+    const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+            reject(new Error(`Timeout (${timeoutMs}ms) menunggu ${label}`));
+        }, timeoutMs);
+    });
+    return Promise.race([promise, timeoutPromise]).finally(() => {
+        clearTimeout(timer);
+    });
+}
+
+async function closeServer(server) {
+    if (!server) return;
+    const closePromise = new Promise((resolve) => server.close(resolve));
+    server.closeAllConnections?.();
+    await waitWithTimeout(closePromise, 5000, 'penutupan HTTP server');
+}
+
+function raceSignal(abortController, timeoutMs = 5000) {
+    return AbortSignal.any([abortController.signal, AbortSignal.timeout(timeoutMs)]);
+}
+
+function createRacePool(applicationName) {
+    const racePool = new Pool({
+        host: process.env.DB_HOST,
+        port: Number(process.env.DB_PORT || 5432),
+        database: process.env.DB_DATABASE,
+        user: process.env.DB_USERNAME,
+        password: process.env.DB_PASSWORD,
+        ssl: process.env.DB_SSL === 'true',
+        connectionTimeoutMillis: 5000,
+        query_timeout: 5000,
+        statement_timeout: 5000,
+        idle_in_transaction_session_timeout: 5000,
+        application_name: applicationName,
+    });
+    racePool.on('error', () => {});
+    return racePool;
+}
+
+async function confirmTerminateRaceBackends(applicationName) {
+    const { rows } = await waitWithTimeout(
+        pool.query(
+            `SELECT pid, pg_terminate_backend(pid, 3000) AS terminated
+             FROM pg_stat_activity
+             WHERE application_name = $1
+               AND pid <> pg_backend_pid()`,
+            [applicationName]
+        ),
+        5000,
+        'pg_terminate_backend race'
+    );
+
+    const unconfirmed = rows.filter((row) => row.terminated !== true).map((row) => row.pid);
+    if (unconfirmed.length > 0) {
+        throw new Error(
+            `Terminasi backend PostgreSQL belum terkonfirmasi untuk PID: ${unconfirmed.join(', ')}`
+        );
+    }
+
+    const { rows: [remainingRow] } = await waitWithTimeout(
+        pool.query(
+            `SELECT count(*)::int AS remaining
+             FROM pg_stat_activity
+             WHERE application_name = $1
+               AND pid <> pg_backend_pid()`,
+            [applicationName]
+        ),
+        2000,
+        'verifikasi sisa backend race'
+    );
+
+    if (remainingRow.remaining > 0) {
+        throw new Error(
+            `Masih ada ${remainingRow.remaining} backend race (${applicationName}) aktif di PostgreSQL`
+        );
+    }
+}
+
+async function waitForBlockedBackend(applicationName, timeoutMs = 4000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const { rows: [row] } = await pool.query(
+            `SELECT count(*)::int AS blocked
+             FROM pg_stat_activity
+             WHERE application_name = $1
+               AND pid <> pg_backend_pid()
+               AND cardinality(pg_blocking_pids(pid)) > 0`,
+            [applicationName]
+        );
+        if (row && row.blocked > 0) {
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(`Timeout (${timeoutMs}ms) menunggu backend race terblokir di PostgreSQL`);
+}
+
+describe('Integration: Slice 10 (Events, Event Periods, SPG Assignments & EXCLUDE USING gist)', () => {
+    let baseUrl;
+    let closeServerFn;
+    let dummyHash;
+    const createdUserIds = new Set();
+    const createdEventIds = new Set();
+    const createdPeriodIds = new Set();
+    const createdAssignmentIds = new Set();
+    const unconfirmedRaceUsers = new Map();
+    const unconfirmedRaceEvents = new Set();
+    const unconfirmedRacePeriods = new Set();
+    const unconfirmedRaceAssignments = new Set();
+
+    async function createTestUser({
+        suffix,
+        role = 'SUPERADMIN',
+        isActive = true,
+        mustChangePassword = false,
+    }) {
+        const id = randomUUID();
+        const username = `${TEST_PREFIX}_${suffix}`;
+        const email = `${username}@example.test`;
+
+        await pool.query(
+            `INSERT INTO public.users (
+                id, full_name, username, email, password, phone_number, address,
+                role, is_active, must_change_password
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [
+                id,
+                `User ${suffix}`,
+                username,
+                email,
+                dummyHash,
+                '08123456789',
+                'Jl. Kenanga No. 1',
+                role,
+                isActive,
+                mustChangePassword,
+            ]
+        );
+        createdUserIds.add(id);
+        return { id, username, email, role };
+    }
+
+    async function insertActiveSession(userId, targetPool = pool) {
+        const rawToken = generateToken();
+        const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+        const cookieName = loadAuthConfig().sessionCookieName;
+
+        const { rows: [session] } = await targetPool.query(
+            `INSERT INTO public.user_sessions (user_id, token, expires_at)
+             VALUES ($1, $2, $3)
+             RETURNING id`,
+            [userId, hashToken(rawToken), expiresAt]
+        );
+
+        return {
+            sessionId: session.id,
+            cookieHeader: `${cookieName}=${rawToken}`,
+        };
+    }
+
+    async function cleanupFixtures(userIds, eventIds, periodIds, assignmentIds) {
+        if (assignmentIds.length > 0 || periodIds.length > 0 || userIds.length > 0) {
+            await pool.query(
+                `DELETE FROM public.event_assignments
+                 WHERE id = ANY($1::uuid[])
+                    OR period_id = ANY($2::uuid[])
+                    OR user_id = ANY($3::uuid[])
+                    OR assigned_by = ANY($3::uuid[])`,
+                [assignmentIds, periodIds, userIds]
+            );
+        }
+
+        if (periodIds.length > 0 || eventIds.length > 0) {
+            await pool.query(
+                `DELETE FROM public.event_periods
+                 WHERE id = ANY($1::uuid[])
+                    OR event_id = ANY($2::uuid[])`,
+                [periodIds, eventIds]
+            );
+        }
+
+        if (eventIds.length > 0) {
+            await pool.query('DELETE FROM public.events WHERE id = ANY($1::uuid[])', [eventIds]);
+        }
+
+        if (userIds.length > 0) {
+            await pool.query('DELETE FROM public.audit_logs WHERE actor_id = ANY($1::uuid[])', [
+                userIds,
+            ]);
+            await pool.query('DELETE FROM public.user_sessions WHERE user_id = ANY($1::uuid[])', [
+                userIds,
+            ]);
+            await pool.query('DELETE FROM public.users WHERE id = ANY($1::uuid[])', [userIds]);
+        }
+    }
+
+    before(async () => {
+        const started = await startTestServer(app);
+        baseUrl = started.baseUrl;
+        closeServerFn = started.close;
+        dummyHash = await hashPassword('EventTest123!');
+    });
+
+    afterEach(async () => {
+        const userIds = [...createdUserIds].filter((id) => !unconfirmedRaceUsers.has(id));
+        const eventIds = [...createdEventIds].filter((id) => !unconfirmedRaceEvents.has(id));
+        const periodIds = [...createdPeriodIds].filter((id) => !unconfirmedRacePeriods.has(id));
+        const assignmentIds = [...createdAssignmentIds].filter(
+            (id) => !unconfirmedRaceAssignments.has(id)
+        );
+
+        await cleanupFixtures(userIds, eventIds, periodIds, assignmentIds);
+
+        for (const id of userIds) createdUserIds.delete(id);
+        for (const id of eventIds) createdEventIds.delete(id);
+        for (const id of periodIds) createdPeriodIds.delete(id);
+        for (const id of assignmentIds) createdAssignmentIds.delete(id);
+    });
+
+    after(async () => {
+        if (unconfirmedRaceUsers.size > 0) {
+            const firstErr = [...unconfirmedRaceUsers.values()][0];
+            await closeServerFn?.();
+            throw firstErr;
+        }
+        await closeServerFn?.();
+    });
+
+    it('RBAC, no-store, CSRF Origin, & ketiadaan DELETE pada /events, /event-periods, /event-assignments, serta /spg/active-assignment', async () => {
+        const owner = await createTestUser({ suffix: 'rbac_owner', role: 'SUPERADMIN' });
+        const admin = await createTestUser({ suffix: 'rbac_admin', role: 'ADMIN' });
+        const spg = await createTestUser({ suffix: 'rbac_spg', role: 'SPG' });
+
+        const ownerSession = await insertActiveSession(owner.id);
+        const adminSession = await insertActiveSession(admin.id);
+        const spgSession = await insertActiveSession(spg.id);
+
+        const fakeId = randomUUID();
+        const ownerPrefixes = ['/api/v1/events', '/api/v1/event-periods', '/api/v1/event-assignments'];
+
+        for (const prefix of ownerPrefixes) {
+            const unauthRes = await fetch(`${baseUrl}${prefix}`);
+            assert.equal(unauthRes.status, 401);
+            assert.equal(unauthRes.headers.get('cache-control'), 'no-store');
+
+            const csrfRes = await fetch(`${baseUrl}${prefix}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: 'https://evil.example',
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({}),
+            });
+            assert.equal(csrfRes.status, 403);
+
+            for (const session of [adminSession, spgSession]) {
+                assert.equal(
+                    (await fetch(`${baseUrl}${prefix}`, { headers: { Cookie: session.cookieHeader } }))
+                        .status,
+                    403
+                );
+                assert.equal(
+                    (
+                        await fetch(`${baseUrl}${prefix}/${fakeId}`, {
+                            headers: { Cookie: session.cookieHeader },
+                        })
+                    ).status,
+                    403
+                );
+                assert.equal(
+                    (
+                        await fetch(`${baseUrl}${prefix}`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Origin: ORIGIN,
+                                Cookie: session.cookieHeader,
+                            },
+                            body: JSON.stringify({}),
+                        })
+                    ).status,
+                    403
+                );
+                assert.equal(
+                    (
+                        await fetch(`${baseUrl}${prefix}/${fakeId}`, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Origin: ORIGIN,
+                                Cookie: session.cookieHeader,
+                            },
+                            body: JSON.stringify({ version: 1 }),
+                        })
+                    ).status,
+                    403
+                );
+            }
+
+            assert.equal(
+                (
+                    await fetch(`${baseUrl}${prefix}/${fakeId}`, {
+                        method: 'DELETE',
+                        headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader },
+                    })
+                ).status,
+                404
+            );
+        }
+
+        // /spg/active-assignment: hanya SPG (SUPERADMIN & ADMIN -> 403, unauth -> 401)
+        const unauthSpg = await fetch(`${baseUrl}/api/v1/spg/active-assignment`);
+        assert.equal(unauthSpg.status, 401);
+        assert.equal(unauthSpg.headers.get('cache-control'), 'no-store');
+
+        for (const nonSpgSession of [ownerSession, adminSession]) {
+            const forbiddenRes = await fetch(`${baseUrl}/api/v1/spg/active-assignment`, {
+                headers: { Cookie: nonSpgSession.cookieHeader },
+            });
+            assert.equal(forbiddenRes.status, 403);
+        }
+
+        const spgEmptyRes = await fetch(`${baseUrl}/api/v1/spg/active-assignment`, {
+            headers: { Cookie: spgSession.cookieHeader },
+        });
+        assert.equal(spgEmptyRes.status, 200);
+        const spgEmptyBody = await spgEmptyRes.json();
+        assert.equal(spgEmptyBody.data.has_active_assignment, false);
+        assert.equal(spgEmptyBody.data.assignment, null);
+    });
+
+    it('Events & Event Periods: date-only ends_at 00:00 WIB next day, inactive event guard, Range Mutation Guard, audit, & rollback', async () => {
+        const owner = await createTestUser({ suffix: 'evt_owner', role: 'SUPERADMIN' });
+        const spg = await createTestUser({ suffix: 'evt_spg', role: 'SPG' });
+        const ownerSession = await insertActiveSession(owner.id);
+
+        const evRes = await fetch(`${baseUrl}/api/v1/events`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                name: `${TEST_PREFIX} Bazaar Ramadhan`,
+                description: 'Booth roti manis',
+            }),
+        });
+        assert.equal(evRes.status, 201);
+        const ev = (await evRes.json()).data.event;
+        createdEventIds.add(ev.id);
+
+        // Date-only range 2026-06-01 .. 2026-06-03 -> ends_at = 2026-06-04T00:00:00+07:00 (2026-06-03T17:00:00.000Z)
+        const periodRes = await fetch(`${baseUrl}/api/v1/event-periods`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                event_id: ev.id,
+                starts_at: '2026-06-01',
+                ends_at: '2026-06-03',
+                location: 'Mall Margocity',
+            }),
+        });
+        assert.equal(periodRes.status, 201);
+        const period = (await periodRes.json()).data.period;
+        createdPeriodIds.add(period.id);
+        assert.equal(new Date(period.starts_at).toISOString(), '2026-05-31T17:00:00.000Z');
+        assert.equal(new Date(period.ends_at).toISOString(), '2026-06-03T17:00:00.000Z');
+
+        // Buat penugasan penuh untuk periode tersebut
+        const assignRes = await fetch(`${baseUrl}/api/v1/event-assignments`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                period_id: period.id,
+                user_id: spg.id,
+            }),
+        });
+        assert.equal(assignRes.status, 201);
+        const assignment = (await assignRes.json()).data.assignment;
+        createdAssignmentIds.add(assignment.id);
+
+        // Range Mutation Guard: perkecil periode saat assignment aktif masih butuh full range -> 409
+        const shrinkFail = await fetch(`${baseUrl}/api/v1/event-periods/${period.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                ends_at: '2026-06-02',
+                version: 1,
+            }),
+        });
+        assert.equal(shrinkFail.status, 409);
+
+        // Revoke assignment, lalu perkecil periode -> 200
+        const revRes = await fetch(`${baseUrl}/api/v1/event-assignments/${assignment.id}/revoke`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ version: 1 }),
+        });
+        assert.equal(revRes.status, 200);
+
+        const shrinkOk = await fetch(`${baseUrl}/api/v1/event-periods/${period.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                ends_at: '2026-06-02',
+                location: 'Mall Margocity Atrium',
+                version: 1,
+            }),
+        });
+        assert.equal(shrinkOk.status, 200);
+        const updatedPeriod = (await shrinkOk.json()).data.period;
+        assert.equal(new Date(updatedPeriod.ends_at).toISOString(), '2026-06-02T17:00:00.000Z');
+        assert.equal(updatedPeriod.version, 2);
+
+        // Dependensi eksternal menolak shrink periode -> 409
+        const depApp = app.createApp({
+            checkPeriodExternalDependencies: async () => ({
+                ok: false,
+                reason: 'Terdapat alokasi stok harian event di luar rentang periode baru.',
+            }),
+        });
+        await depApp.init();
+        const depServer = await startTestServer(depApp);
+        try {
+            const depFail = await fetch(`${depServer.baseUrl}/api/v1/event-periods/${period.id}`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    ends_at: '2026-06-01',
+                    version: 2,
+                }),
+            });
+            assert.equal(depFail.status, 409);
+        } finally {
+            await depServer.close();
+        }
+
+        // Nonaktifkan event -> buat periode baru di event tersebut ditolak 400
+        const deactEv = await fetch(`${baseUrl}/api/v1/events/${ev.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ is_active: false, version: 1 }),
+        });
+        assert.equal(deactEv.status, 200);
+
+        const failCreatePeriod = await fetch(`${baseUrl}/api/v1/event-periods`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                event_id: ev.id,
+                starts_at: '2026-07-01',
+                ends_at: '2026-07-02',
+                location: 'Hall B',
+            }),
+        });
+        assert.equal(failCreatePeriod.status, 400);
+
+        // Rollback atomik saat recordAuditLog gagal
+        const failingEventService = createEventService({
+            db: { query: (t, p) => pool.query(t, p), pool },
+            auditService: {
+                recordAuditLog: async () => {
+                    throw new Error('Simulasi gagal audit event');
+                },
+            },
+        });
+        await assert.rejects(
+            () =>
+                failingEventService.createEvent({
+                    actorId: owner.id,
+                    actorSessionId: ownerSession.sessionId,
+                    data: { name: `${TEST_PREFIX} Rollback Event` },
+                }),
+            /Simulasi gagal audit event/
+        );
+        const { rows: rbEv } = await pool.query('SELECT id FROM public.events WHERE name = $1', [
+            `${TEST_PREFIX} Rollback Event`,
+        ]);
+        assert.equal(rbEv.length, 0);
+    });
+
+    it('PostgreSQL EXCLUDE USING gist (23P01): tolak overlap same-period & cross-period, izinkan adjacent [t1,t2)+[t2,t3), & izinkan ulang setelah revoke', async () => {
+        const owner = await createTestUser({ suffix: 'excl_owner', role: 'SUPERADMIN' });
+        const spg = await createTestUser({ suffix: 'excl_spg', role: 'SPG' });
+        const admin = await createTestUser({ suffix: 'excl_admin', role: 'ADMIN' });
+        const inactiveSpg = await createTestUser({
+            suffix: 'excl_inact_spg',
+            role: 'SPG',
+            isActive: false,
+        });
+        const ownerSession = await insertActiveSession(owner.id);
+
+        const evRes = await fetch(`${baseUrl}/api/v1/events`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ name: `${TEST_PREFIX} Exclusion Event` }),
+        });
+        const ev = (await evRes.json()).data.event;
+        createdEventIds.add(ev.id);
+
+        const p1Res = await fetch(`${baseUrl}/api/v1/event-periods`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                event_id: ev.id,
+                starts_at: '2026-08-01T08:00:00+07:00',
+                ends_at: '2026-08-10T20:00:00+07:00',
+                location: 'Lokasi 1',
+            }),
+        });
+        const p1 = (await p1Res.json()).data.period;
+        createdPeriodIds.add(p1.id);
+
+        const p2Res = await fetch(`${baseUrl}/api/v1/event-periods`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                event_id: ev.id,
+                starts_at: '2026-08-03T08:00:00+07:00',
+                ends_at: '2026-08-08T20:00:00+07:00',
+                location: 'Lokasi 2',
+            }),
+        });
+        const p2 = (await p2Res.json()).data.period;
+        createdPeriodIds.add(p2.id);
+
+        // Non-SPG, inactive SPG, & out-of-period ditolak 400
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/event-assignments`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({ period_id: p1.id, user_id: admin.id }),
+                })
+            ).status,
+            400
+        );
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/event-assignments`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({ period_id: p1.id, user_id: inactiveSpg.id }),
+                })
+            ).status,
+            400
+        );
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/event-assignments`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        period_id: p1.id,
+                        user_id: spg.id,
+                        starts_at: '2026-08-01T07:00:00+07:00',
+                        ends_at: '2026-08-02T17:00:00+07:00',
+                    }),
+                })
+            ).status,
+            400
+        );
+
+        // Slot A: [Aug 2 09:00, Aug 4 17:00)
+        const a1Res = await fetch(`${baseUrl}/api/v1/event-assignments`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                period_id: p1.id,
+                user_id: spg.id,
+                starts_at: '2026-08-02T09:00:00+07:00',
+                ends_at: '2026-08-04T17:00:00+07:00',
+            }),
+        });
+        assert.equal(a1Res.status, 201);
+        const a1 = (await a1Res.json()).data.assignment;
+        createdAssignmentIds.add(a1.id);
+        assert.equal(a1.assigned_by, owner.id);
+        assert.equal(a1.assigned_by_username, owner.username);
+        assert.equal(a1.spg.username, spg.username);
+        assert.equal(a1.period.event_name, `${TEST_PREFIX} Exclusion Event`);
+
+        // Adjacent half-open Slot B di p2: [Aug 4 17:00, Aug 6 17:00) -> SUKSES (201)
+        const a2Res = await fetch(`${baseUrl}/api/v1/event-assignments`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                period_id: p2.id,
+                user_id: spg.id,
+                starts_at: '2026-08-04T17:00:00+07:00',
+                ends_at: '2026-08-06T17:00:00+07:00',
+            }),
+        });
+        assert.equal(a2Res.status, 201);
+        const a2 = (await a2Res.json()).data.assignment;
+        createdAssignmentIds.add(a2.id);
+
+        // Overlap di p2 dengan Slot A: [Aug 3 10:00, Aug 4 12:00) -> 409 (PG 23P01)
+        const overlapRes = await fetch(`${baseUrl}/api/v1/event-assignments`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                period_id: p2.id,
+                user_id: spg.id,
+                starts_at: '2026-08-03T10:00:00+07:00',
+                ends_at: '2026-08-04T12:00:00+07:00',
+            }),
+        });
+        assert.equal(overlapRes.status, 409);
+
+        // Patch Slot B memperlebar ke kiri sehingga menabrak Slot A -> 409
+        const patchOverlap = await fetch(`${baseUrl}/api/v1/event-assignments/${a2.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                starts_at: '2026-08-04T16:00:00+07:00',
+                version: 1,
+            }),
+        });
+        assert.equal(patchOverlap.status, 409);
+
+        // Revoke Slot A -> re-revoke 409, patch revoked 409, tetapi buat penugasan baru di rentang Slot A -> 201!
+        const revA1 = await fetch(`${baseUrl}/api/v1/event-assignments/${a1.id}/revoke`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ version: 1 }),
+        });
+        assert.equal(revA1.status, 200);
+        const revA1Body = (await revA1.json()).data.assignment;
+        assert.equal(revA1Body.assigned_by_username, owner.username);
+        assert.equal(revA1Body.spg.username, spg.username);
+        assert.equal(revA1Body.period.id, p1.id);
+
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/event-assignments/${a1.id}/revoke`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({ version: 2 }),
+                })
+            ).status,
+            409
+        );
+
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/event-assignments/${a1.id}`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        ends_at: '2026-08-04T12:00:00+07:00',
+                        version: 2,
+                    }),
+                })
+            ).status,
+            409
+        );
+
+        const recreateOverlap = await fetch(`${baseUrl}/api/v1/event-assignments`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                period_id: p2.id,
+                user_id: spg.id,
+                starts_at: '2026-08-03T10:00:00+07:00',
+                ends_at: '2026-08-04T12:00:00+07:00',
+            }),
+        });
+        assert.equal(recreateOverlap.status, 201);
+        createdAssignmentIds.add((await recreateOverlap.json()).data.assignment.id);
+    });
+
+    it('Live GET /spg/active-assignment & requireActiveEventAssignment middleware: aktif, future, expired, revoked, parent nonaktif, & allowSuperadminBypass', async () => {
+        const owner = await createTestUser({ suffix: 'live_owner', role: 'SUPERADMIN' });
+        const admin = await createTestUser({ suffix: 'live_admin', role: 'ADMIN' });
+        const spg = await createTestUser({ suffix: 'live_spg', role: 'SPG' });
+
+        const ownerSession = await insertActiveSession(owner.id);
+        const adminSession = await insertActiveSession(admin.id);
+        const spgSession = await insertActiveSession(spg.id);
+
+        const probeApp = app.createApp({
+            onConfigureRoutes: (expressApp, deps) => {
+                expressApp.get(
+                    '/api/v1/_test/spg-guard',
+                    deps.authMiddleware.requireAuth(),
+                    deps.eventAssignmentMiddleware.requireActiveEventAssignment(),
+                    (req, res) =>
+                        res.status(200).json({ status: 'success', data: req.activeAssignment })
+                );
+                expressApp.get(
+                    '/api/v1/_test/pos-or-owner',
+                    deps.authMiddleware.requireAuth(),
+                    deps.eventAssignmentMiddleware.requireActiveEventAssignment({
+                        allowSuperadminBypass: true,
+                    }),
+                    (req, res) =>
+                        res.status(200).json({ status: 'success', data: req.activeAssignment })
+                );
+            },
+        });
+        await probeApp.init();
+        const probeServer = await startTestServer(probeApp);
+
+        try {
+            const evRes = await fetch(`${probeServer.baseUrl}/api/v1/events`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({ name: `${TEST_PREFIX} Live Event` }),
+            });
+            const ev = (await evRes.json()).data.event;
+            createdEventIds.add(ev.id);
+
+            const now = Date.now();
+            const periodRes = await fetch(`${probeServer.baseUrl}/api/v1/event-periods`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    event_id: ev.id,
+                    starts_at: new Date(now - 3600_000).toISOString(),
+                    ends_at: new Date(now + 7200_000).toISOString(),
+                    location: 'Atrium Live',
+                }),
+            });
+            const period = (await periodRes.json()).data.period;
+            createdPeriodIds.add(period.id);
+
+            // 1) Future assignment -> belum aktif
+            const futureRes = await fetch(`${probeServer.baseUrl}/api/v1/event-assignments`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    period_id: period.id,
+                    user_id: spg.id,
+                    starts_at: new Date(now + 1800_000).toISOString(),
+                    ends_at: new Date(now + 5400_000).toISOString(),
+                }),
+            });
+            const futureAssign = (await futureRes.json()).data.assignment;
+            createdAssignmentIds.add(futureAssign.id);
+
+            assert.equal(
+                (
+                    await fetch(`${probeServer.baseUrl}/api/v1/_test/spg-guard`, {
+                        headers: { Cookie: spgSession.cookieHeader },
+                    })
+                ).status,
+                403
+            );
+
+            // 2) Ubah menjadi jendela aktif saat ini
+            const makeActiveRes = await fetch(
+                `${probeServer.baseUrl}/api/v1/event-assignments/${futureAssign.id}`,
+                {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        starts_at: new Date(now - 600_000).toISOString(),
+                        version: 1,
+                    }),
+                }
+            );
+            assert.equal(makeActiveRes.status, 200);
+            const activeUpdated = (await makeActiveRes.json()).data.assignment;
+            assert.equal(activeUpdated.assigned_by_username, owner.username);
+            assert.equal(activeUpdated.spg.username, spg.username);
+            assert.equal(activeUpdated.period.location, 'Atrium Live');
+
+            const spgActiveRes = await fetch(`${probeServer.baseUrl}/api/v1/spg/active-assignment`, {
+                headers: { Cookie: spgSession.cookieHeader },
+            });
+            assert.equal(spgActiveRes.status, 200);
+            const spgActiveBody = await spgActiveRes.json();
+            assert.equal(spgActiveBody.data.has_active_assignment, true);
+            assert.equal(spgActiveBody.data.assignment.id, futureAssign.id);
+            assert.equal(spgActiveBody.data.assignment.period.location, 'Atrium Live');
+
+            const guardOk = await fetch(`${probeServer.baseUrl}/api/v1/_test/spg-guard`, {
+                headers: { Cookie: spgSession.cookieHeader },
+            });
+            assert.equal(guardOk.status, 200);
+            assert.equal((await guardOk.json()).data.id, futureAssign.id);
+
+            // Verifikasi verifyActiveEventAssignmentInTx pada PostgreSQL TX nyata (cocok vs periodId salah)
+            const txClient = await pool.connect();
+            try {
+                await txClient.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+                const verifiedTx = await app.locals.eventAssignmentService.verifyActiveEventAssignmentInTx(
+                    txClient,
+                    { userId: spg.id, periodId: period.id }
+                );
+                assert.equal(verifiedTx.id, futureAssign.id);
+
+                await assert.rejects(
+                    () =>
+                        app.locals.eventAssignmentService.verifyActiveEventAssignmentInTx(txClient, {
+                            userId: spg.id,
+                            periodId: randomUUID(),
+                        }),
+                    (err) => err.statusCode === 403
+                );
+                await txClient.query('COMMIT');
+            } catch (err) {
+                await txClient.query('ROLLBACK').catch(() => {});
+                throw err;
+            } finally {
+                txClient.release();
+            }
+
+            // allowSuperadminBypass: SUPERADMIN 200 (null), ADMIN tetap 403
+            const ownerBypass = await fetch(`${probeServer.baseUrl}/api/v1/_test/pos-or-owner`, {
+                headers: { Cookie: ownerSession.cookieHeader },
+            });
+            assert.equal(ownerBypass.status, 200);
+            assert.equal((await ownerBypass.json()).data, null);
+
+            assert.equal(
+                (
+                    await fetch(`${probeServer.baseUrl}/api/v1/_test/pos-or-owner`, {
+                        headers: { Cookie: adminSession.cookieHeader },
+                    })
+                ).status,
+                403
+            );
+
+            // 3) Parent event dinonaktifkan -> SPG kehilangan akses aktif & updateAssignment ditolak 400
+            const evOffRes = await fetch(`${probeServer.baseUrl}/api/v1/events/${ev.id}`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({ is_active: false, version: 1 }),
+            });
+            assert.equal(evOffRes.status, 200);
+
+            const updateDuringInactiveEv = await fetch(
+                `${probeServer.baseUrl}/api/v1/event-assignments/${futureAssign.id}`,
+                {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        ends_at: new Date(now + 4800_000).toISOString(),
+                        version: 2,
+                    }),
+                }
+            );
+            assert.equal(updateDuringInactiveEv.status, 400);
+
+            const afterEvOff = await fetch(`${probeServer.baseUrl}/api/v1/spg/active-assignment`, {
+                headers: { Cookie: spgSession.cookieHeader },
+            });
+            assert.equal(afterEvOff.status, 200);
+            assert.equal((await afterEvOff.json()).data.has_active_assignment, false);
+            assert.equal(
+                (
+                    await fetch(`${probeServer.baseUrl}/api/v1/_test/spg-guard`, {
+                        headers: { Cookie: spgSession.cookieHeader },
+                    })
+                ).status,
+                403
+            );
+
+            // Re-enable event -> aktif kembali (200)
+            const evOnRes = await fetch(`${probeServer.baseUrl}/api/v1/events/${ev.id}`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({ is_active: true, version: 2 }),
+            });
+            assert.equal(evOnRes.status, 200);
+            assert.equal(
+                (
+                    await fetch(`${probeServer.baseUrl}/api/v1/_test/spg-guard`, {
+                        headers: { Cookie: spgSession.cookieHeader },
+                    })
+                ).status,
+                200
+            );
+
+            // 4) Expired assignment -> 403
+            const expireRes = await fetch(
+                `${probeServer.baseUrl}/api/v1/event-assignments/${futureAssign.id}`,
+                {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        starts_at: new Date(now - 3600_000).toISOString(),
+                        ends_at: new Date(now - 1000).toISOString(),
+                        version: 2,
+                    }),
+                }
+            );
+            assert.equal(expireRes.status, 200);
+            assert.equal(
+                (
+                    await fetch(`${probeServer.baseUrl}/api/v1/_test/spg-guard`, {
+                        headers: { Cookie: spgSession.cookieHeader },
+                    })
+                ).status,
+                403
+            );
+
+            // 5) Assignment baru lalu dicabut (POST /revoke) -> /spg/active-assignment false & _test/spg-guard 403 + TX check 403
+            const revTargetRes = await fetch(`${probeServer.baseUrl}/api/v1/event-assignments`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    period_id: period.id,
+                    user_id: spg.id,
+                    starts_at: new Date(now - 1000).toISOString(),
+                    ends_at: new Date(now + 3600_000).toISOString(),
+                }),
+            });
+            assert.equal(revTargetRes.status, 201);
+            const revTarget = (await revTargetRes.json()).data.assignment;
+            createdAssignmentIds.add(revTarget.id);
+
+            assert.equal(
+                (
+                    await fetch(`${probeServer.baseUrl}/api/v1/_test/spg-guard`, {
+                        headers: { Cookie: spgSession.cookieHeader },
+                    })
+                ).status,
+                200
+            );
+
+            const doRevoke = await fetch(
+                `${probeServer.baseUrl}/api/v1/event-assignments/${revTarget.id}/revoke`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({ version: 1 }),
+                }
+            );
+            assert.equal(doRevoke.status, 200);
+
+            const afterRevokeLive = await fetch(
+                `${probeServer.baseUrl}/api/v1/spg/active-assignment`,
+                { headers: { Cookie: spgSession.cookieHeader } }
+            );
+            assert.equal(afterRevokeLive.status, 200);
+            const afterRevokeBody = await afterRevokeLive.json();
+            assert.equal(afterRevokeBody.data.has_active_assignment, false);
+            assert.equal(afterRevokeBody.data.assignment, null);
+
+            assert.equal(
+                (
+                    await fetch(`${probeServer.baseUrl}/api/v1/_test/spg-guard`, {
+                        headers: { Cookie: spgSession.cookieHeader },
+                    })
+                ).status,
+                403
+            );
+
+            const txClientRevoked = await pool.connect();
+            try {
+                await txClientRevoked.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+                await assert.rejects(
+                    () =>
+                        app.locals.eventAssignmentService.verifyActiveEventAssignmentInTx(
+                            txClientRevoked,
+                            { userId: spg.id }
+                        ),
+                    (err) => err.statusCode === 403
+                );
+                await txClientRevoked.query('COMMIT');
+            } catch (err) {
+                await txClientRevoked.query('ROLLBACK').catch(() => {});
+                throw err;
+            } finally {
+                txClientRevoked.release();
+            }
+        } finally {
+            await probeServer.close();
+        }
+    });
+
+    it('Concurrency Race Tests: (1) parallel POST EXCLUDE USING gist (201 vs 409), (2) PATCH shrink period vs POST assignment (200 vs 400), (2b) POST assignment vs PATCH shrink period (201 vs 409), & (3) parallel revoke (200 vs 409)', async () => {
+        const owner = await createTestUser({ suffix: 'race_owner', role: 'SUPERADMIN' });
+        const spg = await createTestUser({ suffix: 'race_spg', role: 'SPG' });
+        const ownerSession = await insertActiveSession(owner.id);
+
+        const evId = randomUUID();
+        await pool.query('INSERT INTO public.events (id, name) VALUES ($1, $2)', [
+            evId,
+            `${TEST_PREFIX} Race Event`,
+        ]);
+        createdEventIds.add(evId);
+
+        const periodId = randomUUID();
+        await pool.query(
+            `INSERT INTO public.event_periods (id, event_id, starts_at, ends_at, location)
+             VALUES ($1, $2, '2026-09-01T00:00:00Z', '2026-09-10T00:00:00Z', 'Race Hall')`,
+            [periodId, evId]
+        );
+        createdPeriodIds.add(periodId);
+
+        async function runTwoWayRace({ triggerMatcher, runPair, assertPair }) {
+            const raceAppName = `ak_bakery_evt_race_${Date.now()}_${randomUUID().slice(0, 6)}`;
+            const racePool = createRacePool(raceAppName);
+            const abortController = new AbortController();
+            const requests = [];
+            let raceServer;
+
+            const firstHeld = createDeferred();
+            const releaseFirst = createDeferred();
+            let holdUsed = false;
+
+            const racePoolWrapper = {
+                query: (text, params) => racePool.query(text, params),
+                pool: {
+                    connect: async () => {
+                        const realClient = await racePool.connect();
+                        let heldThisClient = false;
+                        return {
+                            query: async (sql, params) => {
+                                const result = await realClient.query(sql, params);
+                                if (!holdUsed && typeof sql === 'string' && triggerMatcher(sql)) {
+                                    holdUsed = true;
+                                    heldThisClient = true;
+                                    firstHeld.resolve();
+                                    await waitWithTimeout(releaseFirst.promise, 4000, 'releaseFirst');
+                                }
+                                return result;
+                            },
+                            release: (err) => {
+                                if (heldThisClient) {
+                                    releaseFirst.resolve();
+                                }
+                                realClient.release(err);
+                            },
+                        };
+                    },
+                },
+            };
+
+            const raceApp = app.createApp({ db: racePoolWrapper });
+            await raceApp.init();
+
+            try {
+                raceServer = http.createServer(raceApp);
+                await new Promise((resolve) => raceServer.listen(0, '127.0.0.1', resolve));
+                const raceBaseUrl = `http://127.0.0.1:${raceServer.address().port}`;
+                unconfirmedRaceUsers.set(owner.id, new Error(`Race ${raceAppName} belum selesai`));
+                unconfirmedRaceUsers.set(spg.id, new Error(`Race ${raceAppName} belum selesai`));
+                unconfirmedRaceEvents.add(evId);
+                unconfirmedRacePeriods.add(periodId);
+                for (const aId of createdAssignmentIds) {
+                    unconfirmedRaceAssignments.add(aId);
+                }
+
+                const [res1, res2] = await runPair({
+                    raceBaseUrl,
+                    abortController,
+                    requests,
+                    firstHeld,
+                    releaseFirst,
+                    raceAppName,
+                });
+                await assertPair(res1, res2);
+            } finally {
+                releaseFirst.resolve();
+                await Promise.allSettled(requests);
+                await closeServer(raceServer);
+
+                let dbConfirmed = false;
+                const endPromise = racePool.end();
+                endPromise.catch(() => {});
+                try {
+                    await waitWithTimeout(endPromise, 3000, 'racePool.end()');
+                    dbConfirmed = true;
+                } catch {
+                    abortController.abort();
+                    await confirmTerminateRaceBackends(raceAppName);
+                    await waitWithTimeout(endPromise, 3000, 'racePool.end() setelah terminasi');
+                    dbConfirmed = true;
+                } finally {
+                    if (dbConfirmed) {
+                        unconfirmedRaceUsers.delete(owner.id);
+                        unconfirmedRaceUsers.delete(spg.id);
+                        unconfirmedRaceEvents.delete(evId);
+                        unconfirmedRacePeriods.delete(periodId);
+                        unconfirmedRaceAssignments.clear();
+                    }
+                }
+            }
+        }
+
+        // Race 1: 2 parallel POST /api/v1/event-assignments dengan rentang bertumpuk -> PG GiST block + 23P01
+        await runTwoWayRace({
+            triggerMatcher: (sql) => sql.includes('INSERT INTO public.event_assignments'),
+            runPair: async ({ raceBaseUrl, abortController, requests, firstHeld, releaseFirst, raceAppName }) => {
+                const req1 = fetch(`${raceBaseUrl}/api/v1/event-assignments`, {
+                    method: 'POST',
+                    signal: raceSignal(abortController, 5000),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        period_id: periodId,
+                        user_id: spg.id,
+                        starts_at: '2026-09-02T00:00:00Z',
+                        ends_at: '2026-09-05T00:00:00Z',
+                    }),
+                });
+                requests.push(req1);
+
+                await waitWithTimeout(firstHeld.promise, 4000, 'req1 INSERT event_assignments');
+
+                const req2 = fetch(`${raceBaseUrl}/api/v1/event-assignments`, {
+                    method: 'POST',
+                    signal: raceSignal(abortController, 5000),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        period_id: periodId,
+                        user_id: spg.id,
+                        starts_at: '2026-09-04T00:00:00Z',
+                        ends_at: '2026-09-06T00:00:00Z',
+                    }),
+                });
+                requests.push(req2);
+
+                await waitForBlockedBackend(raceAppName, 4000);
+                releaseFirst.resolve();
+
+                return Promise.all([req1, req2]);
+            },
+            assertPair: async (res1, res2) => {
+                assert.deepEqual([res1.status, res2.status].sort(), [201, 409]);
+                const { rows } = await pool.query(
+                    'SELECT id FROM public.event_assignments WHERE period_id = $1 AND revoked_at IS NULL',
+                    [periodId]
+                );
+                assert.equal(rows.length, 1);
+                createdAssignmentIds.add(rows[0].id);
+            },
+        });
+
+        // Race 2: PATCH shrink event_periods (FOR UPDATE) vs POST assignment di slot terbuang (FOR SHARE on event_periods)
+        await runTwoWayRace({
+            triggerMatcher: (sql) =>
+                sql.includes('FROM public.event_periods') && sql.includes('FOR UPDATE'),
+            runPair: async ({ raceBaseUrl, abortController, requests, firstHeld, releaseFirst, raceAppName }) => {
+                // Shrink period from [Sep 1, Sep 10) to [Sep 1, Sep 6) (masih mencakup existing [Sep 2, Sep 5))
+                const reqPatch = fetch(`${raceBaseUrl}/api/v1/event-periods/${periodId}`, {
+                    method: 'PATCH',
+                    signal: raceSignal(abortController, 5000),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        ends_at: '2026-09-06T00:00:00Z',
+                        version: 1,
+                    }),
+                });
+                requests.push(reqPatch);
+
+                await waitWithTimeout(firstHeld.promise, 4000, 'reqPatch FOR UPDATE event_periods');
+
+                // POST mencoba membuat penugasan baru di [Sep 7, Sep 9) yang baru saja dipotong
+                const reqPost = fetch(`${raceBaseUrl}/api/v1/event-assignments`, {
+                    method: 'POST',
+                    signal: raceSignal(abortController, 5000),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        period_id: periodId,
+                        user_id: spg.id,
+                        starts_at: '2026-09-07T00:00:00Z',
+                        ends_at: '2026-09-09T00:00:00Z',
+                    }),
+                });
+                requests.push(reqPost);
+
+                await waitForBlockedBackend(raceAppName, 4000);
+                releaseFirst.resolve();
+
+                return Promise.all([reqPatch, reqPost]);
+            },
+            assertPair: async (resPatch, resPost) => {
+                assert.equal(resPatch.status, 200);
+                assert.equal(resPost.status, 400);
+                const { rows } = await pool.query(
+                    'SELECT id FROM public.event_assignments WHERE period_id = $1 AND ends_at > $2',
+                    [periodId, '2026-09-06T00:00:00Z']
+                );
+                assert.equal(rows.length, 0);
+            },
+        });
+
+        // Race 2b: POST assignment (FOR SHARE on event_periods) vs PATCH shrink event_periods (FOR UPDATE) -> 201 vs 409
+        await runTwoWayRace({
+            triggerMatcher: (sql) =>
+                sql.includes('FROM public.event_periods') &&
+                sql.includes('FOR SHARE') &&
+                sql.includes('starts_at'),
+            runPair: async ({ raceBaseUrl, abortController, requests, firstHeld, releaseFirst, raceAppName }) => {
+                const reqPost = fetch(`${raceBaseUrl}/api/v1/event-assignments`, {
+                    method: 'POST',
+                    signal: raceSignal(abortController, 5000),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        period_id: periodId,
+                        user_id: spg.id,
+                        starts_at: '2026-09-05T12:00:00Z',
+                        ends_at: '2026-09-06T00:00:00Z',
+                    }),
+                });
+                requests.push(reqPost);
+
+                await waitWithTimeout(firstHeld.promise, 4000, 'reqPost FOR SHARE event_periods');
+
+                // PATCH mencoba menyusutkan periode menjadi berakhir 2026-09-05T06:00:00Z (memotong slot baru reqPost)
+                const reqPatch = fetch(`${raceBaseUrl}/api/v1/event-periods/${periodId}`, {
+                    method: 'PATCH',
+                    signal: raceSignal(abortController, 5000),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({
+                        ends_at: '2026-09-05T06:00:00Z',
+                        version: 2,
+                    }),
+                });
+                requests.push(reqPatch);
+
+                await waitForBlockedBackend(raceAppName, 4000);
+                releaseFirst.resolve();
+
+                return Promise.all([reqPost, reqPatch]);
+            },
+            assertPair: async (resPost, resPatch) => {
+                assert.equal(resPost.status, 201);
+                assert.equal(resPatch.status, 409);
+                const created = (await resPost.json()).data.assignment;
+                createdAssignmentIds.add(created.id);
+            },
+        });
+
+        // Race 3: 2 parallel POST /event-assignments/:id/revoke dengan version: 1 -> 1x 200, 1x 409
+        const [activeAssignId] = [...createdAssignmentIds];
+        await runTwoWayRace({
+            triggerMatcher: (sql) =>
+                sql.includes('FROM public.event_assignments') && sql.includes('FOR UPDATE'),
+            runPair: async ({ raceBaseUrl, abortController, requests, firstHeld, releaseFirst, raceAppName }) => {
+                const req1 = fetch(`${raceBaseUrl}/api/v1/event-assignments/${activeAssignId}/revoke`, {
+                    method: 'POST',
+                    signal: raceSignal(abortController, 5000),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({ version: 1 }),
+                });
+                requests.push(req1);
+
+                await waitWithTimeout(firstHeld.promise, 4000, 'req1 FOR UPDATE event_assignments');
+
+                const req2 = fetch(`${raceBaseUrl}/api/v1/event-assignments/${activeAssignId}/revoke`, {
+                    method: 'POST',
+                    signal: raceSignal(abortController, 5000),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        Cookie: ownerSession.cookieHeader,
+                    },
+                    body: JSON.stringify({ version: 1 }),
+                });
+                requests.push(req2);
+
+                await waitForBlockedBackend(raceAppName, 4000);
+                releaseFirst.resolve();
+
+                return Promise.all([req1, req2]);
+            },
+            assertPair: async (res1, res2) => {
+                assert.deepEqual([res1.status, res2.status].sort(), [200, 409]);
+            },
+        });
+    });
+});
