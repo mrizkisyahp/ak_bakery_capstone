@@ -1,6 +1,11 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { parseNonNegativeMoney, moneyToCents, centsToMoney } = require('../../src/utils/money.util');
+const {
+    MAX_TOTAL_MONEY_INTEGER_DIGITS,
+    parseNonNegativeMoney,
+    moneyToCents,
+    centsToMoney,
+} = require('../../src/utils/money.util');
 
 describe('money.util', () => {
     it('mengonversi angka dan string desimal valid menjadi string 2 desimal kanonis', () => {
@@ -69,5 +74,26 @@ describe('money.util', () => {
                 (err) => err && err.statusCode === 400
             );
         }
+
+        // Batas NUMERIC(18, 2) (16 digit integer) untuk total penjualan/HPP
+        assert.equal(
+            parseNonNegativeMoney('10000000000000.00', 'Total penjualan', {
+                maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+            }),
+            '10000000000000.00'
+        );
+        assert.equal(
+            moneyToCents('9999999999999999.99', 'Total penjualan', {
+                maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+            }),
+            999999999999999999n
+        );
+        assert.throws(
+            () =>
+                moneyToCents('10000000000000000.00', 'Total penjualan', {
+                    maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+                }),
+            (err) => err && err.statusCode === 400
+        );
     });
 });

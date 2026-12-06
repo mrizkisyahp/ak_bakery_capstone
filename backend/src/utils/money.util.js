@@ -2,8 +2,17 @@ const AppError = require('./appError');
 
 const MONEY_PATTERN = /^\d+(?:\.\d{1,2})?$/;
 const MAX_MONEY_INTEGER_DIGITS = 13;
+const MAX_TOTAL_MONEY_INTEGER_DIGITS = 16;
 
-function parseNonNegativeMoney(value, fieldLabel = 'Nominal') {
+function parseNonNegativeMoney(
+    value,
+    fieldLabel = 'Nominal',
+    { maxIntegerDigits = MAX_MONEY_INTEGER_DIGITS } = {}
+) {
+    if (!Number.isInteger(maxIntegerDigits) || maxIntegerDigits < 1) {
+        throw new AppError('Konfigurasi batas digit nominal tidak valid.', 400);
+    }
+
     if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'object') {
         throw new AppError(`${fieldLabel} wajib berupa angka atau teks desimal non-negatif.`, 400);
     }
@@ -33,16 +42,17 @@ function parseNonNegativeMoney(value, fieldLabel = 'Nominal') {
     const [rawInt, rawDec = ''] = raw.split('.');
     const intPart = rawInt.replace(/^0+(?=\d)/, '');
 
-    if (intPart.length > MAX_MONEY_INTEGER_DIGITS) {
-        throw new AppError(`${fieldLabel} melebihi batas maksimum 9999999999999.99.`, 400);
+    if (intPart.length > maxIntegerDigits) {
+        const maxDisplay = `${'9'.repeat(maxIntegerDigits)}.99`;
+        throw new AppError(`${fieldLabel} melebihi batas maksimum ${maxDisplay}.`, 400);
     }
 
     const decPart = rawDec.padEnd(2, '0');
     return `${intPart}.${decPart}`;
 }
 
-function moneyToCents(value, fieldLabel = 'Nominal') {
-    const normalized = parseNonNegativeMoney(value, fieldLabel);
+function moneyToCents(value, fieldLabel = 'Nominal', options) {
+    const normalized = parseNonNegativeMoney(value, fieldLabel, options);
     const [intPart, decPart] = normalized.split('.');
     return BigInt(intPart) * 100n + BigInt(decPart);
 }
@@ -60,6 +70,7 @@ function centsToMoney(cents) {
 module.exports = {
     MONEY_PATTERN,
     MAX_MONEY_INTEGER_DIGITS,
+    MAX_TOTAL_MONEY_INTEGER_DIGITS,
     parseNonNegativeMoney,
     moneyToCents,
     centsToMoney,

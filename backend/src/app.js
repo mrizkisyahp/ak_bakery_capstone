@@ -25,6 +25,7 @@ const { createConsignmentService } = require('./services/consignment.service');
 const { createEventService } = require('./services/event.service');
 const { createEventAssignmentService } = require('./services/eventAssignment.service');
 const { createEventStockService } = require('./services/eventStock.service');
+const { createSaleService } = require('./services/sale.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createEventAssignmentMiddleware } = require('./middlewares/eventAssignment.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
@@ -43,6 +44,7 @@ const { createEventAssignmentsRouter } = require('./routes/eventAssignment.route
 const { createEventDailyStocksRouter } = require('./routes/eventDailyStock.routes');
 const { createStockDeliveriesRouter } = require('./routes/stockDelivery.routes');
 const { createStockDeliveryItemsRouter } = require('./routes/stockDeliveryItem.routes');
+const { createSalesRouter } = require('./routes/sale.routes');
 const { createSpgRouter } = require('./routes/spg.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
@@ -115,6 +117,13 @@ function createApp({
     idempotencyService,
     eventAssignmentService,
   });
+  const saleService = createSaleService({
+    db,
+    auditService,
+    idempotencyService,
+    eventAssignmentService,
+    priceHistoryService,
+  });
 
   const authService = createAuthService({
     authConfig,
@@ -148,6 +157,7 @@ function createApp({
   app.use('/api/v1/event-daily-stocks', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/stock-deliveries', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/stock-delivery-items', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/sales', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/spg', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
@@ -307,6 +317,16 @@ function createApp({
   );
 
   app.use(
+    '/api/v1/sales',
+    createSalesRouter({
+      saleService,
+      authMiddleware,
+      eventAssignmentMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
     '/api/v1/spg',
     createSpgRouter({
       eventAssignmentService,
@@ -347,6 +367,7 @@ function createApp({
       eventAssignmentService,
       eventAssignmentMiddleware,
       eventStockService,
+      saleService,
     });
   }
 
@@ -374,6 +395,7 @@ function createApp({
   app.locals.eventAssignmentService = eventAssignmentService;
   app.locals.eventAssignmentMiddleware = eventAssignmentMiddleware;
   app.locals.eventStockService = eventStockService;
+  app.locals.saleService = saleService;
 
   return app;
 }
