@@ -165,6 +165,10 @@ async function defaultCheckPeriodExternalDependencies(client, { periodId, starts
                   AND (
                     i.received_on < ($2::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
                     OR i.received_on > (($3::timestamptz - interval '1 microsecond') AT TIME ZONE 'Asia/Jakarta')::date
+                    OR (
+                      i.received_at IS NOT NULL
+                      AND (i.received_at < $2::timestamptz OR i.received_at >= $3::timestamptz)
+                    )
                   )
              ) AS has_out_of_range`,
             [periodId, startsIso, endsIso]

@@ -24,6 +24,7 @@ const { createSalesChannelService } = require('./services/salesChannel.service')
 const { createConsignmentService } = require('./services/consignment.service');
 const { createEventService } = require('./services/event.service');
 const { createEventAssignmentService } = require('./services/eventAssignment.service');
+const { createEventStockService } = require('./services/eventStock.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createEventAssignmentMiddleware } = require('./middlewares/eventAssignment.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
@@ -39,6 +40,9 @@ const { createConsignmentBranchesRouter } = require('./routes/consignmentBranch.
 const { createEventsRouter } = require('./routes/event.routes');
 const { createEventPeriodsRouter } = require('./routes/eventPeriod.routes');
 const { createEventAssignmentsRouter } = require('./routes/eventAssignment.routes');
+const { createEventDailyStocksRouter } = require('./routes/eventDailyStock.routes');
+const { createStockDeliveriesRouter } = require('./routes/stockDelivery.routes');
+const { createStockDeliveryItemsRouter } = require('./routes/stockDeliveryItem.routes');
 const { createSpgRouter } = require('./routes/spg.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
@@ -105,6 +109,12 @@ function createApp({
     db,
     auditService,
   });
+  const eventStockService = createEventStockService({
+    db,
+    auditService,
+    idempotencyService,
+    eventAssignmentService,
+  });
 
   const authService = createAuthService({
     authConfig,
@@ -135,6 +145,9 @@ function createApp({
   app.use('/api/v1/events', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/event-periods', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/event-assignments', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/event-daily-stocks', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/stock-deliveries', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/stock-delivery-items', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/spg', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
@@ -264,6 +277,36 @@ function createApp({
   );
 
   app.use(
+    '/api/v1/event-daily-stocks',
+    createEventDailyStocksRouter({
+      eventStockService,
+      authMiddleware,
+      eventAssignmentMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/stock-deliveries',
+    createStockDeliveriesRouter({
+      eventStockService,
+      authMiddleware,
+      eventAssignmentMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/stock-delivery-items',
+    createStockDeliveryItemsRouter({
+      eventStockService,
+      authMiddleware,
+      eventAssignmentMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
     '/api/v1/spg',
     createSpgRouter({
       eventAssignmentService,
@@ -303,6 +346,7 @@ function createApp({
       eventService,
       eventAssignmentService,
       eventAssignmentMiddleware,
+      eventStockService,
     });
   }
 
@@ -329,6 +373,7 @@ function createApp({
   app.locals.eventService = eventService;
   app.locals.eventAssignmentService = eventAssignmentService;
   app.locals.eventAssignmentMiddleware = eventAssignmentMiddleware;
+  app.locals.eventStockService = eventStockService;
 
   return app;
 }
