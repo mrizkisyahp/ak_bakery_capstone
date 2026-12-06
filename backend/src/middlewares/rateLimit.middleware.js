@@ -4,6 +4,7 @@ const { parseCookie } = require('../utils/cookie.util');
 const { hashToken } = require('../utils/token.util');
 
 const VALID_CHAT_COOKIE_TOKEN_REGEX = /^[0-9a-f]{64}$/;
+const SERVICE_TOKEN_REGEX = /^ak_ds_[0-9a-f]{64}$/;
 
 function createDualRateLimiter({
     windowMs,
@@ -233,6 +234,44 @@ function createPublicFeedbackLinkReadRateLimiter(options) {
     });
 }
 
+function extractRawServiceTokenForRateLimit(req) {
+    const authHeader = req.headers?.authorization;
+    if (typeof authHeader === 'string') {
+        const match = /^Bearer\s+(\S+)$/i.exec(authHeader.trim());
+        if (match) {
+            return match[1];
+        }
+    }
+    const headerToken = req.headers?.['x-service-token'];
+    if (typeof headerToken === 'string') {
+        const trimmed = headerToken.trim();
+        if (trimmed && !/\s/.test(trimmed)) {
+            return trimmed;
+        }
+    }
+    return '';
+}
+
+function createDsReadRateLimiter(options) {
+    return createDualRateLimiter({
+        onBlocked: (info) => {
+            console.warn(
+                `[DS_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`
+            );
+        },
+        ...options,
+        getAccountKey: (req, ip) => {
+            const rawToken = extractRawServiceTokenForRateLimit(req);
+            if (SERVICE_TOKEN_REGEX.test(rawToken)) {
+                return `ds_cred:${createHash('sha256').update(rawToken, 'utf8').digest('hex')}`;
+            }
+            return `ds_anon:${ip}`;
+        },
+        accountBucketLabel: 'ds_credential',
+        errorMessage: 'Terlalu banyak permintaan dataset Data Science. Coba lagi nanti.',
+    });
+}
+
 module.exports = {
     createLoginRateLimiter,
     createChangePasswordRateLimiter,
@@ -243,5 +282,6 @@ module.exports = {
     createPublicFeedbackRateLimiter,
     createPublicFeedbackReadRateLimiter,
     createPublicFeedbackLinkReadRateLimiter,
+    createDsReadRateLimiter,
 };
 
