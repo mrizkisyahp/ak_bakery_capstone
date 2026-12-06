@@ -1,3 +1,4 @@
+const { isProductionEnv } = require('../utils/env.util');
 const DEFAULT_BREVO_API_BASE_URL = 'https://api.brevo.com/v3';
 const DEFAULT_MAIL_FROM_ADDRESS = 'no-reply@adiskiranibakery.local';
 const DEFAULT_MAIL_FROM_NAME = 'Adis Kirani Bakery';
@@ -100,7 +101,7 @@ function normalizeResetPath(raw) {
 }
 
 function loadMailConfig(env = process.env) {
-    const isProd = env.APP_ENV === 'production' || env.NODE_ENV === 'production';
+    const isProd = isProductionEnv(env);
     const rawProvider = env.MAIL_PROVIDER === undefined || env.MAIL_PROVIDER === null
         ? ''
         : String(env.MAIL_PROVIDER).trim().toLowerCase();

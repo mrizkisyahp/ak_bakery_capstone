@@ -2,7 +2,7 @@ const { describe, it, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { randomUUID } = require('node:crypto');
-const { Pool } = require('pg');
+const { startTestServer, pool, createTestPool } = require('../helpers/testServer');
 
 const app = require('../../src/app');
 const { loadAuthConfig } = require('../../src/config/auth.config');
@@ -10,7 +10,6 @@ const { createSalesChannelService } = require('../../src/services/salesChannel.s
 const { createConsignmentService } = require('../../src/services/consignment.service');
 const { hashPassword } = require('../../src/utils/password.util');
 const { generateToken, hashToken } = require('../../src/utils/token.util');
-const { startTestServer, pool } = require('../helpers/testServer');
 
 const ORIGIN = 'http://localhost:3000';
 const TEST_PREFIX = `test_chan_${Date.now()}`;
@@ -49,21 +48,7 @@ function raceSignal(abortController, timeoutMs = 5000) {
 }
 
 function createRacePool(applicationName) {
-    const racePool = new Pool({
-        host: process.env.DB_HOST,
-        port: Number(process.env.DB_PORT || 5432),
-        database: process.env.DB_DATABASE,
-        user: process.env.DB_USERNAME,
-        password: process.env.DB_PASSWORD,
-        ssl: process.env.DB_SSL === 'true',
-        connectionTimeoutMillis: 5000,
-        query_timeout: 5000,
-        statement_timeout: 5000,
-        idle_in_transaction_session_timeout: 5000,
-        application_name: applicationName,
-    });
-    racePool.on('error', () => {});
-    return racePool;
+    return createTestPool({ applicationName });
 }
 
 async function confirmTerminateRaceBackends(applicationName) {

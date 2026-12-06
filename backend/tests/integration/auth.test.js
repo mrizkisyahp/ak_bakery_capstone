@@ -3,11 +3,12 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { randomUUID } = require('node:crypto');
 
+const { startTestServer, pool } = require('../helpers/testServer');
+
 const app = require('../../src/app');
 const { loadAuthConfig } = require('../../src/config/auth.config');
 const { hashPassword, verifyPassword } = require('../../src/utils/password.util');
 const { hashToken } = require('../../src/utils/token.util');
-const { startTestServer, pool } = require('../helpers/testServer');
 
 const ORIGIN = 'http://localhost:3000';
 const TEST_PREFIX = `test_auth_${Date.now()}`;

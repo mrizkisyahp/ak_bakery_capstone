@@ -1,13 +1,18 @@
 const express = require('express');
 const cors = require('cors');
-require('dotenv').config();
+const helmet = require('helmet');
+if (process.env.AK_TEST_DB_MODE !== '1') {
+  require('dotenv').config();
+}
 
 const { loadAuthConfig } = require('./config/auth.config');
 const { loadAiConfig } = require('./config/ai.config');
 const { loadMailConfig } = require('./config/mail.config');
 const { loadFeedbackConfig } = require('./config/feedback.config');
 const { loadDsConfig } = require('./config/ds.config');
+const { loadRedisConfig } = require('./config/redis.config');
 const defaultDb = require('./config/db');
+const { createRateLimitStore } = require('./services/rateLimitStore.service');
 const { createOriginCheck } = require('./middlewares/origin.middleware');
 const {
   createLoginRateLimiter,
@@ -104,7 +109,9 @@ function createApp({
   mailConfig = loadMailConfig(),
   feedbackConfig = loadFeedbackConfig(),
   dsConfig = loadDsConfig(),
+  redisConfig = loadRedisConfig(),
   db = defaultDb,
+  rateLimitStore,
   passwordUtil,
   tokenUtil,
   mediaStorage,
@@ -138,12 +145,37 @@ function createApp({
 
   const app = express();
 
+  app.disable('x-powered-by');
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'none'"],
+          baseUri: ["'none'"],
+          frameAncestors: ["'none'"],
+          formAction: ["'none'"],
+        },
+      },
+      frameguard: { action: 'deny' },
+      noSniff: true,
+      referrerPolicy: { policy: 'no-referrer' },
+      crossOriginOpenerPolicy: { policy: 'same-origin' },
+      crossOriginResourcePolicy: { policy: 'same-origin' },
+      xPermittedCrossDomainPolicies: { permittedPolicies: 'none' },
+      hsts: authConfig.isProd
+        ? { maxAge: 31536000, includeSubDomains: true, preload: false }
+        : false,
+    })
+  );
+
   app.set('trust proxy', authConfig.trustProxy);
 
+  const sharedRateLimitStore = rateLimitStore || createRateLimitStore({ redisConfig });
   const originCheck = createOriginCheck(authConfig.corsOrigins);
   const limiter =
     loginRateLimiter ||
     createLoginRateLimiter({
+      store: sharedRateLimitStore,
       windowMs: authConfig.rateLimitWindowMs,
       maxPerKey: authConfig.rateLimitMax,
       maxPerIp: authConfig.rateLimitIpMax,
@@ -151,6 +183,7 @@ function createApp({
   const cpLimiter =
     changePasswordRateLimiter ||
     createChangePasswordRateLimiter({
+      store: sharedRateLimitStore,
       windowMs: authConfig.rateLimitWindowMs,
       maxPerKey: authConfig.rateLimitMax,
       maxPerIp: authConfig.rateLimitIpMax,
@@ -158,6 +191,7 @@ function createApp({
   const fpLimiter =
     forgotPasswordRateLimiter ||
     createForgotPasswordRateLimiter({
+      store: sharedRateLimitStore,
       windowMs: authConfig.passwordResetRateLimitWindowMs,
       maxPerKey: authConfig.passwordResetRateLimitMax,
       maxPerIp: authConfig.passwordResetRateLimitIpMax,
@@ -165,6 +199,7 @@ function createApp({
   const rpLimiter =
     resetPasswordRateLimiter ||
     createResetPasswordRateLimiter({
+      store: sharedRateLimitStore,
       windowMs: authConfig.passwordResetRateLimitWindowMs,
       maxPerKey: authConfig.passwordResetRateLimitMax,
       maxPerIp: authConfig.passwordResetRateLimitIpMax,
@@ -172,6 +207,7 @@ function createApp({
   const chatLimiter =
     publicChatRateLimiter ||
     createPublicChatRateLimiter({
+      store: sharedRateLimitStore,
       cookieName: aiConfig.chatCookieName,
       windowMs: aiConfig.chatRateLimitWindowMs,
       maxPerKey: aiConfig.chatRateLimitMax,
@@ -180,6 +216,7 @@ function createApp({
   const chatReadLimiter =
     publicChatReadRateLimiter ||
     createPublicChatReadRateLimiter({
+      store: sharedRateLimitStore,
       cookieName: aiConfig.chatCookieName,
       windowMs: aiConfig.chatRateLimitWindowMs,
       maxPerKey: aiConfig.chatReadRateLimitMax,
@@ -188,6 +225,7 @@ function createApp({
   const feedbackSubmitLimiter =
     publicFeedbackRateLimiter ||
     createPublicFeedbackRateLimiter({
+      store: sharedRateLimitStore,
       windowMs: feedbackConfig.submitRateLimitWindowMs,
       maxPerKey: feedbackConfig.submitRateLimitMax,
       maxPerIp: feedbackConfig.submitRateLimitIpMax,
@@ -195,6 +233,7 @@ function createApp({
   const feedbackReadLimiter =
     publicFeedbackReadRateLimiter ||
     createPublicFeedbackReadRateLimiter({
+      store: sharedRateLimitStore,
       windowMs: feedbackConfig.readRateLimitWindowMs,
       maxPerKey: feedbackConfig.readRateLimitMax,
       maxPerIp: feedbackConfig.readRateLimitIpMax,
@@ -202,6 +241,7 @@ function createApp({
   const feedbackLinkReadLimiter =
     publicFeedbackLinkReadRateLimiter ||
     createPublicFeedbackLinkReadRateLimiter({
+      store: sharedRateLimitStore,
       windowMs: feedbackConfig.readRateLimitWindowMs,
       maxPerKey: feedbackConfig.readRateLimitMax,
       maxPerIp: feedbackConfig.readRateLimitIpMax,
@@ -209,6 +249,7 @@ function createApp({
   const dsLimiter =
     dsReadRateLimiter ||
     createDsReadRateLimiter({
+      store: sharedRateLimitStore,
       windowMs: dsConfig.rateLimitWindowMs,
       maxPerKey: dsConfig.rateLimitMax,
       maxPerIp: dsConfig.rateLimitIpMax,
@@ -768,6 +809,8 @@ function createApp({
       publicFeedbackReadRateLimiter: feedbackReadLimiter,
       publicFeedbackLinkReadRateLimiter: feedbackLinkReadLimiter,
       dsReadRateLimiter: dsLimiter,
+      rateLimitStore: sharedRateLimitStore,
+      redisConfig,
     });
   }
 
@@ -777,9 +820,15 @@ function createApp({
 
   app.use(errorHandler);
   app.init = () => authService.init();
+  app.shutdown = async () => {
+    await authService.flushPendingMailTasks();
+    await sharedRateLimitStore.close();
+  };
   app.locals.authMiddleware = authMiddleware;
   app.locals.authService = authService;
   app.locals.flushPendingMailTasks = () => authService.flushPendingMailTasks();
+  app.locals.rateLimitStore = sharedRateLimitStore;
+  app.locals.redisConfig = redisConfig;
   app.locals.loginRateLimiter = limiter;
   app.locals.changePasswordRateLimiter = cpLimiter;
   app.locals.forgotPasswordRateLimiter = fpLimiter;

@@ -1,38 +1,242 @@
 const { Pool } = require('pg');
-require('dotenv').config();
+if (process.env.AK_TEST_DB_MODE !== '1') {
+  require('dotenv').config();
+}
 
-function validateDatabaseConfig() {
-  if (process.env.DB_CONNECTION !== 'pgsql') {
-    throw new Error('DB_CONNECTION harus diisi pgsql');
+const { loadTestDatabaseConfig } = require('./testDb.config');
+
+function parseBoundedPoolInt(raw, fallback, { name, min, max }) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return fallback;
+  }
+  const str = String(raw).trim();
+  if (!/^\d+$/.test(str)) {
+    throw new Error(`${name} harus berupa bilangan bulat ${min}-${max}.`);
+  }
+  const value = Number.parseInt(str, 10);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${name} harus berada di antara ${min} dan ${max}.`);
+  }
+  return value;
+}
+
+function parseSslRejectUnauthorized(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return true;
+  }
+  const normalized = String(raw).trim().toLowerCase();
+  if (normalized === 'true') return true;
+  if (normalized === 'false') return false;
+  throw new Error('DB_SSL_REJECT_UNAUTHORIZED harus bernilai "true" atau "false".');
+}
+
+function parseAppSslOption({ sslRaw, sslParam, rejectUnauthorizedRaw }) {
+  const rejectUnauthorized = parseSslRejectUnauthorized(rejectUnauthorizedRaw);
+
+  const normalizedRaw = typeof sslRaw === 'string' ? sslRaw.trim().toLowerCase() : '';
+  if (normalizedRaw === 'true') {
+    return { rejectUnauthorized };
+  }
+  if (normalizedRaw === 'false') {
+    return false;
+  }
+  if (normalizedRaw) {
+    throw new Error('DB_SSL harus bernilai "true" atau "false".');
+  }
+
+  const mode = typeof sslParam === 'string' ? sslParam.trim().toLowerCase() : '';
+  if (mode === 'require' || mode === 'verify-ca' || mode === 'verify-full') {
+    return { rejectUnauthorized };
+  }
+  if (mode === 'disable') {
+    return false;
+  }
+  return false;
+}
+
+function parseAppDatabaseUrl(rawUrl, env) {
+  const trimmed = String(rawUrl || '').trim();
+  if (/[\u0000\r\n]/.test(trimmed)) {
+    throw new Error('DATABASE_URL tidak boleh mengandung karakter kontrol.');
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('Format DATABASE_URL tidak valid.');
+  }
+
+  if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+    throw new Error('DATABASE_URL wajib menggunakan protokol postgres:// atau postgresql://.');
+  }
+  if (!parsed.hostname) {
+    throw new Error('DATABASE_URL wajib mencantumkan hostname.');
+  }
+
+  const port = parsed.port
+    ? parseBoundedPoolInt(parsed.port, 5432, { name: 'DATABASE_URL port', min: 1, max: 65535 })
+    : 5432;
+
+  const database = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
+  if (!database || database.includes('/')) {
+    throw new Error('DATABASE_URL wajib mencantumkan nama database yang valid.');
+  }
+
+  const user = decodeURIComponent(parsed.username || '');
+  if (!user) {
+    throw new Error('DATABASE_URL wajib mencantumkan username.');
+  }
+  const password = decodeURIComponent(parsed.password || '');
+
+  const ssl = parseAppSslOption({
+    sslRaw: env.DB_SSL,
+    sslParam: parsed.searchParams.get('sslmode'),
+    rejectUnauthorizedRaw: env.DB_SSL_REJECT_UNAUTHORIZED,
+  });
+
+  return {
+    source: 'DATABASE_URL',
+    host: parsed.hostname.replace(/^\[|\]$/g, ''),
+    port,
+    database,
+    user,
+    password,
+    ssl,
+  };
+}
+
+function parseDatabaseConfig(env = process.env) {
+  const max = parseBoundedPoolInt(env.DB_POOL_MAX, 10, {
+    name: 'DB_POOL_MAX',
+    min: 1,
+    max: 100,
+  });
+  const idleTimeoutMillis = 30000;
+  const connectionTimeoutMillis = 10000;
+
+  if (env.AK_TEST_DB_MODE === '1') {
+    const testConfig = loadTestDatabaseConfig(env);
+    return {
+      ...testConfig,
+      max,
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis,
+      allowExitOnIdle: true,
+    };
+  }
+
+  if (typeof env.DATABASE_URL === 'string' && env.DATABASE_URL.trim()) {
+    const parsedUrl = parseAppDatabaseUrl(env.DATABASE_URL, env);
+    return {
+      ...parsedUrl,
+      max,
+      idleTimeoutMillis,
+      connectionTimeoutMillis,
+    };
+  }
+
+  if (env.DB_CONNECTION !== 'pgsql') {
+    throw new Error('DB_CONNECTION harus diisi pgsql (atau gunakan DATABASE_URL).');
   }
 
   for (const name of ['DB_HOST', 'DB_DATABASE', 'DB_USERNAME']) {
-    if (!process.env[name]?.trim()) {
+    if (!env[name]?.trim()) {
       throw new Error(`${name} belum diisi.`);
     }
   }
+
+  const port = parseBoundedPoolInt(env.DB_PORT, 5432, {
+    name: 'DB_PORT',
+    min: 1,
+    max: 65535,
+  });
+  const ssl = parseAppSslOption({
+    sslRaw: env.DB_SSL,
+    sslParam: '',
+    rejectUnauthorizedRaw: env.DB_SSL_REJECT_UNAUTHORIZED,
+  });
+
+  return {
+    source: 'DB_ENV',
+    host: env.DB_HOST.trim().replace(/^\[|\]$/g, ''),
+    port,
+    database: env.DB_DATABASE.trim(),
+    user: env.DB_USERNAME.trim(),
+    password: env.DB_PASSWORD ?? '',
+    ssl,
+    max,
+    idleTimeoutMillis,
+    connectionTimeoutMillis,
+  };
 }
 
-const pool = new Pool({
-  host: process.env.DB_HOST,
-  port: Number(process.env.DB_PORT || 5432),
-  database: process.env.DB_DATABASE,
-  user: process.env.DB_USERNAME,
-  password: process.env.DB_PASSWORD,
-  ssl: process.env.DB_SSL === 'true',
-});
+function validateDatabaseConfig(env = process.env) {
+  return parseDatabaseConfig(env);
+}
 
-pool.on('connect', () => {
-  console.log(' Connected to PostgreSQL Database');
-});
+function createDbPool(env = process.env, overrides = {}) {
+  let poolOptions;
+  if (env.AK_TEST_DB_MODE === '1') {
+    poolOptions = parseDatabaseConfig(env);
+  } else if (
+    (typeof env.DATABASE_URL === 'string' && env.DATABASE_URL.trim()) ||
+    env.DB_CONNECTION === 'pgsql'
+  ) {
+    try {
+      poolOptions = parseDatabaseConfig(env);
+    } catch {
+      poolOptions = {
+        host: env.DB_HOST,
+        port: Number(env.DB_PORT || 5432),
+        database: env.DB_DATABASE,
+        user: env.DB_USERNAME,
+        password: env.DB_PASSWORD,
+        ssl: env.DB_SSL === 'true' ? { rejectUnauthorized: env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' } : false,
+        max: 10,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 10000,
+      };
+    }
+  } else {
+    poolOptions = {
+      host: env.DB_HOST,
+      port: Number(env.DB_PORT || 5432),
+      database: env.DB_DATABASE,
+      user: env.DB_USERNAME,
+      password: env.DB_PASSWORD,
+      ssl: env.DB_SSL === 'true' ? { rejectUnauthorized: env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' } : false,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+    };
+  }
+
+  return new Pool({
+    host: poolOptions.host,
+    port: poolOptions.port,
+    database: poolOptions.database,
+    user: poolOptions.user,
+    password: poolOptions.password,
+    ssl: poolOptions.ssl,
+    max: poolOptions.max,
+    idleTimeoutMillis: poolOptions.idleTimeoutMillis,
+    connectionTimeoutMillis: poolOptions.connectionTimeoutMillis,
+    ...(poolOptions.allowExitOnIdle ? { allowExitOnIdle: true } : {}),
+    ...overrides,
+  });
+}
+
+const pool = createDbPool(process.env);
 
 pool.on('error', (err) => {
-  console.error(' Unexpected error on idle PostgreSQL client:', err);
+  console.error(' Unexpected error on idle PostgreSQL client:', err.name, err.message);
 });
 
 module.exports = {
   query: (text, params) => pool.query(text, params),
   pool,
   validateDatabaseConfig,
+  parseDatabaseConfig,
+  createDbPool,
 };
-

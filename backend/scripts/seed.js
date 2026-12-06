@@ -1,5 +1,6 @@
 const { pool, validateDatabaseConfig } = require('../src/config/db');
 const { hashPassword } = require('../src/utils/password.util');
+const { isDevelopmentEnv } = require('../src/utils/env.util');
 
 async function seedUsers(client) {
     const { rows: [result] } = await client.query(`
@@ -73,7 +74,7 @@ async function seedExpenseCategories(client) {
 }
 
 async function seed() {
-    if (process.env.APP_ENV !== 'dev' || process.env.NODE_ENV === 'production') {
+    if (!isDevelopmentEnv(process.env)) {
         throw new Error('Seed bawaan hanya boleh dijalankan pada environment dev lokal.');
     }
 

@@ -40,7 +40,11 @@ function createAuthRouter({
         async (req, res, next) => {
             try {
                 const result = await authService.login(req.body);
-                loginRateLimiter.clearAccountBucket(req);
+                try {
+                    await loginRateLimiter.clearAccountBucket(req);
+                } catch {
+                    console.warn('[AUTH_RATE_LIMIT] Failed to clear account bucket after commit');
+                }
 
                 res.cookie(
                     authConfig.sessionCookieName,
@@ -91,7 +95,11 @@ function createAuthRouter({
                     currentPassword: req.body.current_password,
                     newPassword: req.body.new_password,
                 });
-                changePasswordRateLimiter.clearAccountBucket(req);
+                try {
+                    await changePasswordRateLimiter.clearAccountBucket(req);
+                } catch {
+                    console.warn('[AUTH_RATE_LIMIT] Failed to clear account bucket after commit');
+                }
 
                 res.cookie(
                     authConfig.sessionCookieName,

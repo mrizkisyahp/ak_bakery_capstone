@@ -2,6 +2,8 @@ const { createHash } = require('node:crypto');
 const AppError = require('../utils/appError');
 const { parseCookie } = require('../utils/cookie.util');
 const { hashToken } = require('../utils/token.util');
+const { extractClientIp } = require('../utils/ip.util');
+const { createMemoryRateLimitStore } = require('../services/rateLimitStore.service');
 
 const VALID_CHAT_COOKIE_TOKEN_REGEX = /^[0-9a-f]{64}$/;
 const SERVICE_TOKEN_REGEX = /^ak_ds_[0-9a-f]{64}$/;
@@ -13,92 +15,73 @@ function createDualRateLimiter({
     getAccountKey,
     accountBucketLabel,
     errorMessage,
+    namespace = 'default',
+    store,
     maxEntries = 10000,
     now = () => Date.now(),
     onBlocked = (info) => {
         console.warn(`[AUTH_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`);
     },
 }) {
-    const ipBuckets = new Map();
-    const accountBuckets = new Map();
+    const activeStore = store || createMemoryRateLimitStore({ maxEntries, now });
 
     function buildKeys(req) {
-        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+        const ip = extractClientIp(req);
         return { ip, accountKey: getAccountKey(req, ip) };
     }
 
-    function pruneIfNeeded(map, currentTime) {
-        if (map.size < maxEntries) return;
-        for (const [key, entry] of map) {
-            if (entry.resetAt <= currentTime) {
-                map.delete(key);
-            }
+    function applyResult(result, res, next) {
+        if (!result.allowed) {
+            const retryAfterSec = Math.max(
+                1,
+                Math.ceil((result.retryAfterMs || windowMs) / 1000)
+            );
+            res.set('Retry-After', String(retryAfterSec));
+            const bucket = result.blockedBucket === 'ip' ? 'ip' : accountBucketLabel;
+            onBlocked({ bucket, retryAfterSec });
+            return next(new AppError(errorMessage, 429));
         }
-        while (map.size >= maxEntries) {
-            const oldestKey = map.keys().next().value;
-            map.delete(oldestKey);
-        }
-    }
-
-    function checkBucket(map, key, limit, currentTime) {
-        const existing = map.get(key);
-        if (!existing || existing.resetAt <= currentTime) {
-            return { allowed: true, entry: null };
-        }
-        if (existing.count >= limit) {
-            const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - currentTime) / 1000));
-            return { allowed: false, retryAfterSec };
-        }
-        return { allowed: true, entry: existing };
-    }
-
-    function recordHit(map, key, existingEntry, currentTime) {
-        if (existingEntry) {
-            existingEntry.count += 1;
-            return;
-        }
-        pruneIfNeeded(map, currentTime);
-        map.set(key, { count: 1, resetAt: currentTime + windowMs });
+        return next();
     }
 
     function middleware(req, res, next) {
-        const currentTime = now();
-        const { ip, accountKey } = buildKeys(req);
+        try {
+            const { ip, accountKey } = buildKeys(req);
+            const result = activeStore.consume({
+                namespace,
+                ipKey: ip,
+                accountKey,
+                maxPerIp,
+                maxPerKey,
+                windowMs,
+            });
 
-        const ipCheck = checkBucket(ipBuckets, ip, maxPerIp, currentTime);
-        if (!ipCheck.allowed) {
-            res.set('Retry-After', String(ipCheck.retryAfterSec));
-            onBlocked({ bucket: 'ip', retryAfterSec: ipCheck.retryAfterSec });
-            return next(new AppError(errorMessage, 429));
+            if (result && typeof result.then === 'function') {
+                return result.then(
+                    (resolved) => applyResult(resolved, res, next),
+                    (err) => next(err)
+                );
+            }
+
+            return applyResult(result, res, next);
+        } catch (err) {
+            return next(err);
         }
-
-        const accountCheck = checkBucket(accountBuckets, accountKey, maxPerKey, currentTime);
-        if (!accountCheck.allowed) {
-            res.set('Retry-After', String(accountCheck.retryAfterSec));
-            onBlocked({ bucket: accountBucketLabel, retryAfterSec: accountCheck.retryAfterSec });
-            return next(new AppError(errorMessage, 429));
-        }
-
-        recordHit(ipBuckets, ip, ipCheck.entry, currentTime);
-        recordHit(accountBuckets, accountKey, accountCheck.entry, currentTime);
-        return next();
     }
 
     middleware.clearAccountBucket = (req) => {
         const { accountKey } = buildKeys(req);
-        accountBuckets.delete(accountKey);
+        return activeStore.clearAccount(namespace, accountKey);
     };
 
-    middleware.reset = () => {
-        ipBuckets.clear();
-        accountBuckets.clear();
-    };
+    middleware.reset = () => activeStore.reset(namespace);
 
     return middleware;
 }
 
 function createLoginRateLimiter(options) {
     return createDualRateLimiter({
+        namespace: 'login',
         ...options,
         getAccountKey: (req, ip) => {
             const rawIdentifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
@@ -112,6 +95,7 @@ function createLoginRateLimiter(options) {
 
 function createChangePasswordRateLimiter(options) {
     return createDualRateLimiter({
+        namespace: 'change_password',
         ...options,
         getAccountKey: (req) => `user:${req.auth?.user?.id || 'unknown'}`,
         accountBucketLabel: 'user',
@@ -129,6 +113,7 @@ function getChatRateLimitKey(req, ip, cookieName) {
 
 function createPublicChatRateLimiter({ cookieName = 'ak_chat_session', ...options }) {
     return createDualRateLimiter({
+        namespace: 'public_chat',
         onBlocked: (info) => {
             console.warn(`[CHAT_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`);
         },
@@ -141,6 +126,7 @@ function createPublicChatRateLimiter({ cookieName = 'ak_chat_session', ...option
 
 function createPublicChatReadRateLimiter({ cookieName = 'ak_chat_session', ...options }) {
     return createDualRateLimiter({
+        namespace: 'public_chat_read',
         onBlocked: (info) => {
             console.warn(`[CHAT_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`);
         },
@@ -153,6 +139,7 @@ function createPublicChatReadRateLimiter({ cookieName = 'ak_chat_session', ...op
 
 function createForgotPasswordRateLimiter(options) {
     return createDualRateLimiter({
+        namespace: 'forgot_password',
         ...options,
         getAccountKey: (req) => {
             const rawEmail = typeof req.body?.email === 'string' ? req.body.email : '';
@@ -165,6 +152,7 @@ function createForgotPasswordRateLimiter(options) {
 
 function createResetPasswordRateLimiter(options) {
     return createDualRateLimiter({
+        namespace: 'reset_password',
         ...options,
         getAccountKey: (req, ip) => {
             const raw = typeof req.body?.token === 'string' ? req.body.token : '';
@@ -180,6 +168,7 @@ function createResetPasswordRateLimiter(options) {
 
 function createPublicFeedbackRateLimiter(options) {
     return createDualRateLimiter({
+        namespace: 'public_feedback',
         onBlocked: (info) => {
             console.warn(
                 `[FEEDBACK_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`
@@ -201,6 +190,7 @@ function createPublicFeedbackRateLimiter(options) {
 
 function createPublicFeedbackReadRateLimiter(options) {
     return createDualRateLimiter({
+        namespace: 'public_feedback_read',
         onBlocked: (info) => {
             console.warn(
                 `[FEEDBACK_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`
@@ -215,6 +205,7 @@ function createPublicFeedbackReadRateLimiter(options) {
 
 function createPublicFeedbackLinkReadRateLimiter(options) {
     return createDualRateLimiter({
+        namespace: 'public_feedback_link_read',
         onBlocked: (info) => {
             console.warn(
                 `[FEEDBACK_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`
@@ -254,6 +245,7 @@ function extractRawServiceTokenForRateLimit(req) {
 
 function createDsReadRateLimiter(options) {
     return createDualRateLimiter({
+        namespace: 'ds_read',
         onBlocked: (info) => {
             console.warn(
                 `[DS_RATE_LIMIT] Blocked (${info.bucket}) retryAfter=${info.retryAfterSec}s`
@@ -273,6 +265,7 @@ function createDsReadRateLimiter(options) {
 }
 
 module.exports = {
+    createDualRateLimiter,
     createLoginRateLimiter,
     createChangePasswordRateLimiter,
     createForgotPasswordRateLimiter,

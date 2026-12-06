@@ -1,3 +1,4 @@
+const { isProductionEnv } = require('../utils/env.util');
 const COOKIE_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 function parseNonNegativeInt(raw, name) {
@@ -67,7 +68,7 @@ function parseAllowedOrigins(raw) {
 }
 
 function loadAuthConfig(env = process.env) {
-    const isProd = env.APP_ENV === 'production' || env.NODE_ENV === 'production';
+    const isProd = isProductionEnv(env);
     const corsOrigins = parseAllowedOrigins(env.CORS_ORIGIN);
     const trustProxy = parseNonNegativeInt(env.TRUST_PROXY, 'TRUST_PROXY');
 

@@ -1,3 +1,13 @@
+const isTestDbMode = process.argv.includes('--test-db');
+let testDbConfig = null;
+const { loadTestEnvFile, loadTestDatabaseConfig, verifyTestDatabaseConnection } = require('../src/config/testDb.config');
+
+if (isTestDbMode) {
+    loadTestEnvFile();
+    process.env.AK_TEST_DB_MODE = '1';
+    testDbConfig = loadTestDatabaseConfig(process.env);
+}
+
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
@@ -118,6 +128,9 @@ async function rollbackLatest(client, appliedNames, migrations) {
 async function migrate() {
     const isDown = process.argv.includes('--down');
     validateDatabaseConfig();
+    if (isTestDbMode) {
+        await verifyTestDatabaseConnection(pool, testDbConfig);
+    }
 
     const migrations = await readMigrations();
     const newlyApplied = [];

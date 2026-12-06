@@ -1,9 +1,22 @@
+const isTestDbMode = process.argv.includes('--test-db');
+let testDbConfig = null;
+const { loadTestEnvFile, loadTestDatabaseConfig, verifyTestDatabaseConnection } = require('../src/config/testDb.config');
+
+if (isTestDbMode) {
+    loadTestEnvFile();
+    process.env.AK_TEST_DB_MODE = '1';
+    testDbConfig = loadTestDatabaseConfig(process.env);
+}
+
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pool, validateDatabaseConfig } = require('../src/config/db');
 
 async function showStatus() {
     validateDatabaseConfig();
+    if (isTestDbMode) {
+        await verifyTestDatabaseConnection(pool, testDbConfig);
+    }
 
     const directory = path.join(__dirname, '../migrations');
     const files = (await fs.readdir(directory)).filter((file) => /^\d{3}_.+\.sql$/.test(file) && !file.endsWith('.down.sql')).sort();

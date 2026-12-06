@@ -1,4 +1,8 @@
+const { isProductionEnv, isDevelopmentEnv } = require('../utils/env.util');
+
 const errorHandler = (err, req, res, next) => {
+  const isProd = isProductionEnv(process.env);
+  const isDev = isDevelopmentEnv(process.env);
   let statusCode = err.statusCode || (typeof err.status === 'number' ? err.status : 500);
   let message = err.message || 'Terjadi kesalahan internal pada server';
 
@@ -16,7 +20,11 @@ const errorHandler = (err, req, res, next) => {
     message = 'Tipe konten atau encoding tidak didukung.';
   } else if (!err.isOperational && statusCode >= 400 && statusCode < 500) {
     message = 'Request tidak valid.';
-  } else if (statusCode >= 500 && process.env.APP_ENV !== 'dev') {
+  } else if (
+    statusCode >= 500 &&
+    (isProd || !isDev) &&
+    (!err.isOperational || statusCode === 500)
+  ) {
     message = 'Terjadi kesalahan internal pada server';
   }
 
@@ -24,10 +32,10 @@ const errorHandler = (err, req, res, next) => {
 
   const response = {
     status,
-    message
+    message,
   };
 
-  if (process.env.APP_ENV === 'dev' && process.env.APP_DEBUG === 'true') {
+  if (isDev && String(process.env.APP_DEBUG || '').trim().toLowerCase() === 'true') {
     response.stack = err.stack;
   }
 
@@ -35,4 +43,3 @@ const errorHandler = (err, req, res, next) => {
 };
 
 module.exports = errorHandler;
-
