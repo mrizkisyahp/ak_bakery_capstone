@@ -3,6 +3,7 @@ const cors = require('cors');
 require('dotenv').config();
 
 const { loadAuthConfig } = require('./config/auth.config');
+const { loadAiConfig } = require('./config/ai.config');
 const defaultDb = require('./config/db');
 const { createOriginCheck } = require('./middlewares/origin.middleware');
 const {
@@ -28,6 +29,9 @@ const { createEventStockService } = require('./services/eventStock.service');
 const { createSaleService } = require('./services/sale.service');
 const { createFinanceCategoryService } = require('./services/financeCategory.service');
 const { createFinanceService } = require('./services/finance.service');
+const { createAiSyncClient } = require('./services/aiSyncClient.service');
+const { createSyncJobService } = require('./services/syncJob.service');
+const { createFaqService } = require('./services/faq.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createEventAssignmentMiddleware } = require('./middlewares/eventAssignment.middleware');
 const { createAuthRouter } = require('./routes/auth.routes');
@@ -51,6 +55,9 @@ const { createIncomeCategoriesRouter } = require('./routes/incomeCategory.routes
 const { createExpenseCategoriesRouter } = require('./routes/expenseCategory.routes');
 const { createIncomesRouter } = require('./routes/income.routes');
 const { createExpensesRouter } = require('./routes/expense.routes');
+const { createFaqsRouter } = require('./routes/faq.routes');
+const { createSyncJobsRouter } = require('./routes/syncJob.routes');
+const { createInternalSyncJobsRouter } = require('./routes/internalSyncJob.routes');
 const { createSpgRouter } = require('./routes/spg.routes');
 const createApiRouter = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
@@ -58,10 +65,12 @@ const AppError = require('./utils/appError');
 
 function createApp({
   authConfig = loadAuthConfig(),
+  aiConfig = loadAiConfig(),
   db = defaultDb,
   passwordUtil,
   tokenUtil,
   mediaStorage,
+  aiSyncClient: customAiSyncClient,
   checkChannelReferencedInFinance,
   checkBranchReferencedInFinance,
   checkPeriodExternalDependencies,
@@ -140,6 +149,18 @@ function createApp({
     auditService,
     idempotencyService,
   });
+  const aiSyncClient = customAiSyncClient || createAiSyncClient({ aiConfig });
+  const syncJobService = createSyncJobService({
+    db,
+    auditService,
+    aiSyncClient,
+    aiConfig,
+  });
+  const faqService = createFaqService({
+    db,
+    auditService,
+    syncJobService,
+  });
 
   const authService = createAuthService({
     authConfig,
@@ -178,6 +199,9 @@ function createApp({
   app.use('/api/v1/expense-categories', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/incomes', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/expenses', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/faqs', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/sync-jobs', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/internal', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/spg', authMiddleware.noStoreAuthHeaders);
   app.use(
     cors({
@@ -383,6 +407,32 @@ function createApp({
   );
 
   app.use(
+    '/api/v1/faqs',
+    createFaqsRouter({
+      faqService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/sync-jobs',
+    createSyncJobsRouter({
+      syncJobService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
+  app.use(
+    '/api/v1/internal/sync-jobs',
+    createInternalSyncJobsRouter({
+      syncJobService,
+      aiConfig,
+    })
+  );
+
+  app.use(
     '/api/v1/spg',
     createSpgRouter({
       eventAssignmentService,
@@ -426,6 +476,9 @@ function createApp({
       saleService,
       financeCategoryService,
       financeService,
+      aiSyncClient,
+      syncJobService,
+      faqService,
     });
   }
 
@@ -456,6 +509,9 @@ function createApp({
   app.locals.saleService = saleService;
   app.locals.financeCategoryService = financeCategoryService;
   app.locals.financeService = financeService;
+  app.locals.aiSyncClient = aiSyncClient;
+  app.locals.syncJobService = syncJobService;
+  app.locals.faqService = faqService;
 
   return app;
 }
