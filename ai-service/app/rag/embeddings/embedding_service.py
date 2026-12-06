@@ -1,4 +1,8 @@
 from app.core.config import get_settings
+from app.core.exceptions import (
+  InvalidInputError,
+  InvalidExternalResponseError
+)
 from app.integrations.gonka.embedding_client import GonkaEmbeddingClient
 
 class EmbeddingService:
@@ -14,12 +18,12 @@ class EmbeddingService:
     
   def embed(self, text: str) -> list[float]:
     if not text or not text.strip():
-      raise ValueError("Text cannot be empty")
+      raise InvalidInputError("Text cannot be empty")
     
     vector = self.client.create_embedding(text)
     
     if len(vector) != self.expected_dimension:
-      raise ValueError(
+      raise InvalidExternalResponseError(
         "Invalid embedding dimension:"
         f"expected {self.expected_dimension},"
         f"got {len(vector)}"

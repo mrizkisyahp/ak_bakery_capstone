@@ -1,9 +1,11 @@
 from qdrant_client.models import PointStruct, PointIdsList
+from qdrant_client.http.exceptions import ApiException
 from uuid import UUID
 
 from app.integrations.qdrant.client import get_qdrant_connection
 from app.rag.embeddings.embedding_service import EmbeddingService
 from app.schemas.faq import FAQSyncRequest
+from app.integrations.qdrant.error_handler import raise_qdrant_error
 
 class FAQService:
   
@@ -22,30 +24,38 @@ class FAQService:
     self.collection_name = self.qdrant_connection.get_collection_name("production")
     
   def sync_faq(self, faq: FAQSyncRequest) -> None:
-    vector = self.embedding_service.embed(faq.question)
-    
-    point = PointStruct(
-      id=str(faq.faq_id),
-      vector=vector,
-      payload={
-        "faq_id":str(faq.faq_id),
-        "question":faq.question,
-        "answer":faq.answer,
-        "is_active":faq.is_active,
-      }
-    )
-    
-    self.client.upsert(
-      collection_name=self.collection_name,
-      points=[point],
-      wait=True
-    )
+    try:
+      vector = self.embedding_service.embed(faq.question)
+
+      point = PointStruct(
+        id=str(faq.faq_id),
+        vector=vector,
+        payload={
+          "faq_id":str(faq.faq_id),
+          "question":faq.question,
+          "answer":faq.answer,
+          "is_active":faq.is_active,
+        }
+      )
+
+      self.client.upsert(
+        collection_name=self.collection_name,
+        points=[point],
+        wait=True
+      )
+
+    except ApiException as error:
+      raise_qdrant_error(error)
   
   def delete_faq(self, faq_id: UUID) -> None:
-    self.client.delete(
-      collection_name=self.collection_name,
-      points_selector=PointIdsList(
-        points=[str(faq_id)]
-      ),
-      wait=True
-    )
+    try:
+      self.client.delete(
+        collection_name=self.collection_name,
+        points_selector=PointIdsList(
+          points=[str(faq_id)]
+        ),
+        wait=True
+      )
+
+    except ApiException as error:
+      raise_qdrant_error(error)

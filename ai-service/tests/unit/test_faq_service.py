@@ -3,6 +3,11 @@ import unittest
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+from qdrant_client.http.exceptions import UnexpectedResponse
+from app.core.exceptions import (
+  ExternalServiceUnavailableError,
+  InvalidInputError
+)
 from app.schemas.faq import FAQSyncRequest
 from app.services.faq_service import FAQService
 
@@ -82,6 +87,52 @@ class TestFAQService(unittest.TestCase):
         "adiskirani_faq"
     )
     self.assertTrue(call_kwargs["wait"])
+
+  def test_sync_faq_qdrant_error(self):
+    faq = FAQSyncRequest(
+      faq_id=self.faq_id,
+      question="Bagaimana cara memesan?",
+      answer="Hubungi Adiskirani melalui WhatsApp.",
+      is_active=True
+    )
+
+    self.mock_client.upsert.side_effect = UnexpectedResponse(
+      status_code=503,
+      reason_phrase="Service Unavailable",
+      content=b"service unavailable",
+      headers={}
+    )
+
+    with self.assertRaises(ExternalServiceUnavailableError):
+      self.service.sync_faq(faq)
+
+  def test_delete_faq_qdrant_error(self):
+    self.mock_client.delete.side_effect = UnexpectedResponse(
+      status_code=503,
+      reason_phrase="Service Unavailable",
+      content=b"service unavailable",
+      headers={}
+    )
+
+    with self.assertRaises(ExternalServiceUnavailableError):
+      self.service.delete_faq(self.faq_id)
+
+  def test_sync_faq_embedding_error(self):
+    self.mock_embedding_service.embed.side_effect = InvalidInputError(
+      "Text cannot be empty."
+    )
+
+    faq = FAQSyncRequest(
+      faq_id=self.faq_id,
+      question="Bagaimana cara memesan?",
+      answer="Hubungi Adiskirani melalui WhatsApp.",
+      is_active=True
+    )
+
+    with self.assertRaises(InvalidInputError):
+      self.service.sync_faq(faq)
+
+    self.mock_client.upsert.assert_not_called()
 
 
 if __name__ == "__main__":
