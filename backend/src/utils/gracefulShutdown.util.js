@@ -1,5 +1,14 @@
+const { extractSafeErrorCode } = require('./logger.util');
+
+function formatShutdownError(err) {
+    const name = err?.name || 'Error';
+    const safeCode = extractSafeErrorCode(err);
+    return safeCode ? `${name}/${safeCode}` : name;
+}
+
 function createGracefulShutdown({
     server,
+    onShutdownStart,
     flushPendingTasks,
     closeRateLimitStore,
     closeDatabase,
@@ -25,6 +34,15 @@ function createGracefulShutdown({
             forceTimer.unref?.();
 
             try {
+                if (typeof onShutdownStart === 'function') {
+                    try {
+                        onShutdownStart({ signal, exitCode: requestedExitCode });
+                    } catch (err) {
+                        hadError = true;
+                        logger.error?.('[SHUTDOWN] Gagal menandai status draining:', formatShutdownError(err));
+                    }
+                }
+
                 if (server && typeof server.close === 'function') {
                     const isListening = server.listening !== false;
                     if (isListening) {
@@ -35,7 +53,7 @@ function createGracefulShutdown({
                             });
                         } catch (err) {
                             hadError = true;
-                            logger.error?.('[SHUTDOWN] Gagal menutup HTTP server:', err.name, err.message);
+                            logger.error?.('[SHUTDOWN] Gagal menutup HTTP server:', formatShutdownError(err));
                         }
                     }
                 }
@@ -45,7 +63,7 @@ function createGracefulShutdown({
                         await flushPendingTasks();
                     } catch (err) {
                         hadError = true;
-                        logger.error?.('[SHUTDOWN] Gagal menyelesaikan task tertunda:', err.name, err.message);
+                        logger.error?.('[SHUTDOWN] Gagal menyelesaikan task tertunda:', formatShutdownError(err));
                     }
                 }
 
@@ -54,7 +72,7 @@ function createGracefulShutdown({
                         await closeRateLimitStore();
                     } catch (err) {
                         hadError = true;
-                        logger.error?.('[SHUTDOWN] Gagal menutup store rate limiter:', err.name, err.message);
+                        logger.error?.('[SHUTDOWN] Gagal menutup store rate limiter:', formatShutdownError(err));
                     }
                 }
 
@@ -63,7 +81,7 @@ function createGracefulShutdown({
                         await closeDatabase();
                     } catch (err) {
                         hadError = true;
-                        logger.error?.('[SHUTDOWN] Gagal menutup pool database:', err.name, err.message);
+                        logger.error?.('[SHUTDOWN] Gagal menutup pool database:', formatShutdownError(err));
                     }
                 }
             } finally {

@@ -6,7 +6,7 @@ services:
     rootDir: backend
     buildCommand: npm ci
     startCommand: npm start
-    healthCheckPath: /api/v1/health
+    healthCheckPath: /api/v1/health/ready
     envVars:
       - key: APP_NAME
         value: AK_Bakery
@@ -16,6 +16,8 @@ services:
         value: production
       - key: APP_DEBUG
         value: "false"
+      - key: LOG_LEVEL
+        value: info
       - key: HOST
         value: 0.0.0.0
       - key: SHUTDOWN_TIMEOUT_MS

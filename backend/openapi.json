@@ -956,6 +956,325 @@
         }
       }
     },
+    "/api/v1/health/live": {
+      "get": {
+        "operationId": "getHealthLive",
+        "tags": [
+          "System"
+        ],
+        "summary": "Liveness probe proses backend (tanpa dependency eksternal)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Proses backend hidup.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ],
+                      "example": "success"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Berhasil."
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "service",
+                        "version",
+                        "status",
+                        "uptime_seconds",
+                        "timestamp"
+                      ],
+                      "properties": {
+                        "service": {
+                          "type": "string",
+                          "example": "ak_bakery_backend"
+                        },
+                        "version": {
+                          "type": "string",
+                          "example": "1.0.0"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ok"
+                          ]
+                        },
+                        "uptime_seconds": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "example": 120
+                        },
+                        "timestamp": {
+                          "type": "string",
+                          "format": "date-time",
+                          "example": "2026-10-15T10:30:00.000Z"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/health/ready": {
+      "get": {
+        "operationId": "getHealthReady",
+        "tags": [
+          "System"
+        ],
+        "summary": "Readiness probe backend (DB + rate limit store + status draining)",
+        "description": "Mengembalikan 200 (ready/degraded) jika PostgreSQL siap, atau 503 (not_ready/draining) saat DB bermasalah, store fail_closed gagal, atau server sedang shutdown.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Backend siap (atau siap dalam mode degradasi rate limiter fallback_memory).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ],
+                      "example": "success"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Berhasil."
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "service",
+                        "version",
+                        "status",
+                        "checks",
+                        "timestamp"
+                      ],
+                      "properties": {
+                        "service": {
+                          "type": "string",
+                          "example": "ak_bakery_backend"
+                        },
+                        "version": {
+                          "type": "string",
+                          "example": "1.0.0"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ready",
+                            "degraded"
+                          ]
+                        },
+                        "checks": {
+                          "type": "object",
+                          "required": [
+                            "database",
+                            "rate_limit_store"
+                          ],
+                          "properties": {
+                            "database": {
+                              "type": "object",
+                              "required": [
+                                "status"
+                              ],
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ok"
+                                  ]
+                                },
+                                "latency_ms": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            },
+                            "rate_limit_store": {
+                              "type": "object",
+                              "required": [
+                                "status",
+                                "store"
+                              ],
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ok",
+                                    "degraded",
+                                    "skipped"
+                                  ]
+                                },
+                                "store": {
+                                  "type": "string",
+                                  "example": "upstash_rest"
+                                },
+                                "latency_ms": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "timestamp": {
+                          "type": "string",
+                          "format": "date-time",
+                          "example": "2026-10-15T10:30:00.000Z"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "description": "Backend belum siap atau sedang draining (503 Service Unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Backend belum siap melayani permintaan."
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "service",
+                        "version",
+                        "status",
+                        "checks",
+                        "timestamp"
+                      ],
+                      "properties": {
+                        "service": {
+                          "type": "string",
+                          "example": "ak_bakery_backend"
+                        },
+                        "version": {
+                          "type": "string",
+                          "example": "1.0.0"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "not_ready",
+                            "draining"
+                          ]
+                        },
+                        "checks": {
+                          "type": "object",
+                          "required": [
+                            "database",
+                            "rate_limit_store"
+                          ],
+                          "properties": {
+                            "database": {
+                              "type": "object",
+                              "required": [
+                                "status"
+                              ],
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ok",
+                                    "error",
+                                    "skipped"
+                                  ]
+                                },
+                                "latency_ms": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            },
+                            "rate_limit_store": {
+                              "type": "object",
+                              "required": [
+                                "status"
+                              ],
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ok",
+                                    "error",
+                                    "degraded",
+                                    "skipped"
+                                  ]
+                                },
+                                "store": {
+                                  "type": "string"
+                                },
+                                "latency_ms": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "timestamp": {
+                          "type": "string",
+                          "format": "date-time",
+                          "example": "2026-10-15T10:30:00.000Z"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "authLogin",

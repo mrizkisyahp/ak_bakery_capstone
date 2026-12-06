@@ -125,8 +125,28 @@ async function rollbackLatest(client, appliedNames, migrations) {
     return name;
 }
 
+function parseTargetMigrationNumber(argv) {
+    const rawArg = argv.find((arg) => arg === '--to' || arg.startsWith('--to='));
+    if (!rawArg) {
+        return null;
+    }
+    const match = /^--to=(\d{1,3})$/.exec(rawArg);
+    if (!match) {
+        throw new Error(`Argumen "${rawArg}" tidak valid. Gunakan format --to=NNN.`);
+    }
+    const num = Number.parseInt(match[1], 10);
+    if (!Number.isInteger(num) || num < 0) {
+        throw new Error(`Nomor target migration tidak valid: "${rawArg}".`);
+    }
+    return num;
+}
+
 async function migrate() {
     const isDown = process.argv.includes('--down');
+    const targetNumber = parseTargetMigrationNumber(process.argv);
+    if (isDown && targetNumber !== null) {
+        throw new Error('Opsi --down dan --to=NNN tidak boleh digabung.');
+    }
     validateDatabaseConfig();
     if (isTestDbMode) {
         await verifyTestDatabaseConnection(pool, testDbConfig);
@@ -181,8 +201,22 @@ async function migrate() {
             return;
         }
 
+        const targetNumberExists =
+            targetNumber === null ||
+            [...migrations.values()].some(({ number }) => number === targetNumber);
+        if (!targetNumberExists) {
+            throw new Error(`Target migration --to=${targetNumber} tidak ditemukan.`);
+        }
+
+        if (targetNumber !== null && targetNumber < lastAppliedNumber) {
+            throw new Error(
+                `Target migration --to=${targetNumber} lebih kecil dari migration terakhir yang sudah diterapkan (${lastAppliedNumber}).`
+            );
+        }
+
         const pending = [...migrations].filter(
-            ([filename]) => !appliedNames.has(filename)
+            ([filename, { number }]) =>
+                !appliedNames.has(filename) && (targetNumber === null || number <= targetNumber)
         );
 
         for (const [filename, { number }] of pending) {

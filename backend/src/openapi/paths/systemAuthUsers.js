@@ -60,6 +60,121 @@ const paths = {
             },
         }),
     },
+    '/api/v1/health/live': {
+        get: op({
+            operationId: 'getHealthLive',
+            tags: ['System'],
+            summary: 'Liveness probe proses backend (tanpa dependency eksternal)',
+            security: [],
+            errorCodes: [500],
+            responses: {
+                200: okRes('Proses backend hidup.', {
+                    type: 'object',
+                    required: ['service', 'version', 'status', 'uptime_seconds', 'timestamp'],
+                    properties: {
+                        service: { type: 'string', example: 'ak_bakery_backend' },
+                        version: { type: 'string', example: '1.0.0' },
+                        status: { type: 'string', enum: ['ok'] },
+                        uptime_seconds: { type: 'integer', minimum: 0, example: 120 },
+                        timestamp: timestampSchema(),
+                    },
+                }),
+            },
+        }),
+    },
+    '/api/v1/health/ready': {
+        get: op({
+            operationId: 'getHealthReady',
+            tags: ['System'],
+            summary: 'Readiness probe backend (DB + rate limit store + status draining)',
+            description: 'Mengembalikan 200 (ready/degraded) jika PostgreSQL siap, atau 503 (not_ready/draining) saat DB bermasalah, store fail_closed gagal, atau server sedang shutdown.',
+            security: [],
+            errorCodes: [500],
+            responses: {
+                200: okRes('Backend siap (atau siap dalam mode degradasi rate limiter fallback_memory).', {
+                    type: 'object',
+                    required: ['service', 'version', 'status', 'checks', 'timestamp'],
+                    properties: {
+                        service: { type: 'string', example: 'ak_bakery_backend' },
+                        version: { type: 'string', example: '1.0.0' },
+                        status: { type: 'string', enum: ['ready', 'degraded'] },
+                        checks: {
+                            type: 'object',
+                            required: ['database', 'rate_limit_store'],
+                            properties: {
+                                database: {
+                                    type: 'object',
+                                    required: ['status'],
+                                    properties: {
+                                        status: { type: 'string', enum: ['ok'] },
+                                        latency_ms: { type: 'integer', minimum: 0 },
+                                    },
+                                },
+                                rate_limit_store: {
+                                    type: 'object',
+                                    required: ['status', 'store'],
+                                    properties: {
+                                        status: { type: 'string', enum: ['ok', 'degraded', 'skipped'] },
+                                        store: { type: 'string', example: 'upstash_rest' },
+                                        latency_ms: { type: 'integer', minimum: 0 },
+                                    },
+                                },
+                            },
+                        },
+                        timestamp: timestampSchema(),
+                    },
+                }),
+                503: {
+                    description: 'Backend belum siap atau sedang draining (503 Service Unavailable).',
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['status', 'message', 'data'],
+                                properties: {
+                                    status: { type: 'string', enum: ['error'] },
+                                    message: { type: 'string', example: 'Backend belum siap melayani permintaan.' },
+                                    data: {
+                                        type: 'object',
+                                        required: ['service', 'version', 'status', 'checks', 'timestamp'],
+                                        properties: {
+                                            service: { type: 'string', example: 'ak_bakery_backend' },
+                                            version: { type: 'string', example: '1.0.0' },
+                                            status: { type: 'string', enum: ['not_ready', 'draining'] },
+                                            checks: {
+                                                type: 'object',
+                                                required: ['database', 'rate_limit_store'],
+                                                properties: {
+                                                    database: {
+                                                        type: 'object',
+                                                        required: ['status'],
+                                                        properties: {
+                                                            status: { type: 'string', enum: ['ok', 'error', 'skipped'] },
+                                                            latency_ms: { type: 'integer', minimum: 0 },
+                                                        },
+                                                    },
+                                                    rate_limit_store: {
+                                                        type: 'object',
+                                                        required: ['status'],
+                                                        properties: {
+                                                            status: { type: 'string', enum: ['ok', 'error', 'degraded', 'skipped'] },
+                                                            store: { type: 'string' },
+                                                            latency_ms: { type: 'integer', minimum: 0 },
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                            timestamp: timestampSchema(),
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }),
+    },
     '/api/v1/auth/login': {
         post: op({
             operationId: 'authLogin',

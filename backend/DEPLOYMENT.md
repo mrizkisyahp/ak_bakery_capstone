@@ -27,6 +27,8 @@ npm run dev
 
 Uji cepat:
 - `GET http://localhost:5000/api/v1/health` → `200 OK`
+- `GET http://localhost:5000/api/v1/health/live` → `200 OK` (liveness tanpa DB)
+- `GET http://localhost:5000/api/v1/health/ready` → `200 OK` (`ready`/`degraded`) atau `503 Service Unavailable` (`not_ready`/`draining`)
 
 ### 1.2 Database Uji Terisolasi (`TEST_DATABASE_URL` Non-Superuser)
 Integration test menolak jatuh kembali (*fallback*) ke `.env` aplikasi maupun database sistem (`postgres`, `template0`, `template1`), dan mewajibkan role PostgreSQL **non-superuser**.
@@ -128,7 +130,7 @@ Anda dapat memakai Blueprint (`backend/render.yaml`) atau konfigurasi Web Servic
    - **Instance Type:** `Free`
    - **Build Command:** `npm ci`
    - **Start Command:** `npm start`
-   - **Health Check Path:** `/api/v1/health`
+   - **Health Check Path:** `/api/v1/health/ready`
 3. Tambahkan seluruh Environment Variables dari `backend/render.yaml` / `backend/.env.production.example`, khususnya variabel rahasia berikut:
    - `DATABASE_URL` (dari Langkah 1)
    - `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` (dari Langkah 2)
@@ -137,8 +139,9 @@ Anda dapat memakai Blueprint (`backend/render.yaml`) atau konfigurasi Web Servic
    - `SYNC_JOB_CRON_SECRET` (dari Langkah 4)
    - `CORS_ORIGIN` & `FRONTEND_BASE_URL` (isi URL Vercel frontend Anda, mis. `https://ak-bakery.vercel.app`)
    - Opsional jika service AI/DS sudah online: `AI_SERVICE_BASE_URL` (`https://...`), `AI_SERVICE_API_KEY`, `DS_SERVICE_BASE_URL` (`https://...`), `DS_SERVICE_API_KEY`.
-4. Klik **Deploy** dan pantau log hingga muncul:
-   `Backend AK Bakery berjalan pada 0.0.0.0:<PORT>` dan `Health check siap di /api/v1/health`.
+4. Klik **Deploy** dan pantau log JSON terstruktur hingga muncul event `server.started` pada host/port target (`LOG_LEVEL=info`).
+
+> Lihat [RUNBOOK.md](./RUNBOOK.md) untuk korelasi `X-Request-Id` & `operation_id`, ambang batas alert, prosedur rollback, pemulihan `sync_jobs`, backup/restore drill, serta [RELEASE_GATE.md](./RELEASE_GATE.md) untuk checklist Go/No-Go produksi.
 
 ### Langkah 6 — Hubungkan Vercel Frontend via Next.js Rewrites (Same-Origin Cookie)
 Agar cookie `__Host-ak_session` dan `__Host-ak_chat_session` bersifat *first-party / same-origin* (bebas blokir third-party cookie browser modern):
@@ -168,9 +171,10 @@ Karena Render Free menidurkan container saat idle dan kuota Neon CU-hours terbat
 Jalankan dari PowerShell setelah deploy sukses (ganti `<BACKEND_URL>` dan `<SECRET>`):
 
 ```powershell
-# 1. Cek health & security headers (helmet + HSTS aktif, x-powered-by hilang)
-$resp = Invoke-WebRequest -Uri "https://<BACKEND_URL>/api/v1/health" -Method GET
+# 1. Cek health, readiness & security headers (helmet + HSTS aktif, x-powered-by hilang)
+$resp = Invoke-WebRequest -Uri "https://<BACKEND_URL>/api/v1/health/ready" -Method GET
 $resp.StatusCode
+$resp.Headers["X-Request-Id"]
 $resp.Headers["Strict-Transport-Security"]
 $resp.Headers["X-Content-Type-Options"]
 $resp.Headers["Content-Security-Policy"]

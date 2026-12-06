@@ -17,7 +17,10 @@
     "db:rollback": "node scripts/migrate.js --down",
     "db:rollback:test": "node scripts/migrate.js --test-db --down",
     "db:audit:perf": "node scripts/audit-performance.js",
-    "openapi:generate": "node scripts/generate-openapi.js"
+    "openapi:generate": "node scripts/generate-openapi.js",
+    "security:scan": "node scripts/check-secret-hygiene.js",
+    "db:backup": "node scripts/db-backup.js",
+    "db:restore-drill": "node scripts/db-restore-drill.js"
   },
   "keywords": [],
   "type": "commonjs",

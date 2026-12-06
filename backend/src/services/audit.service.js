@@ -2,6 +2,7 @@ const { randomUUID } = require('node:crypto');
 const defaultDb = require('../config/db');
 const AppError = require('../utils/appError');
 const { isValidDateString, getWibDayStart, getNextWibMidnight } = require('../utils/wibDate.util');
+const { recordRequestOperationId } = require('../utils/requestContext.util');
 const {
     normalizeUuid,
     isValidUuid,
@@ -228,6 +229,8 @@ function createAuditService({ db = defaultDb } = {}) {
                 normalizedOperationId,
             ]
         );
+
+        recordRequestOperationId(normalizedOperationId);
 
         return formatAuditLogRow(inserted);
     }

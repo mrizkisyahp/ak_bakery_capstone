@@ -25,3 +25,7 @@ __pycache__/
 
 # Jupyter Notebook Checkpoints
 .ipynb_checkpoints/
+
+# Backend database backup artifacts
+backend/backups/
+*.dump

@@ -100,7 +100,12 @@ const { createServiceCredentialsRouter } = require('./routes/serviceCredential.r
 const { createDsRouter } = require('./routes/ds.routes');
 const { createForecastsRouter } = require('./routes/forecast.routes');
 const createApiRouter = require('./routes');
-const errorHandler = require('./middlewares/error.middleware');
+const { createErrorHandler } = require('./middlewares/error.middleware');
+const {
+  createRequestLoggerMiddleware,
+  resolveSafeRequestPath,
+} = require('./middlewares/requestLogger.middleware');
+const { createLogger } = require('./utils/logger.util');
 const AppError = require('./utils/appError');
 
 function createApp({
@@ -115,6 +120,8 @@ function createApp({
   passwordUtil,
   tokenUtil,
   mediaStorage,
+  logger,
+  healthCheckTimeoutMs = 3000,
   mailProvider: customMailProvider,
   aiSyncClient: customAiSyncClient,
   aiChatClient: customAiChatClient,
@@ -170,7 +177,28 @@ function createApp({
 
   app.set('trust proxy', authConfig.trustProxy);
 
-  const sharedRateLimitStore = rateLimitStore || createRateLimitStore({ redisConfig });
+  const appLogger = logger || createLogger();
+  let shuttingDown = false;
+  let lastRateLimitLogAt = 0;
+
+  app.use(createRequestLoggerMiddleware({ logger: appLogger }));
+
+  const sharedRateLimitStore =
+    rateLimitStore ||
+    createRateLimitStore({
+      redisConfig,
+      onStoreError: ({ store, errorName, errorCode }) => {
+        const nowMs = Date.now();
+        if (nowMs - lastRateLimitLogAt >= 30000) {
+          lastRateLimitLogAt = nowMs;
+          appLogger.warn('ratelimit.store_error', {
+            store,
+            error_name: errorName,
+            ...(errorCode ? { error_code: errorCode } : {}),
+          });
+        }
+      },
+    });
   const originCheck = createOriginCheck(authConfig.corsOrigins);
   const limiter =
     loginRateLimiter ||
@@ -761,7 +789,16 @@ function createApp({
     });
   });
 
-  app.use('/api/v1', createApiRouter());
+  app.use(
+    '/api/v1',
+    createApiRouter({
+      db,
+      rateLimitStore: sharedRateLimitStore,
+      redisConfig,
+      isShuttingDown: () => shuttingDown,
+      healthCheckTimeoutMs,
+    })
+  );
 
   if (typeof onConfigureRoutes === 'function') {
     onConfigureRoutes(app, {
@@ -815,15 +852,21 @@ function createApp({
   }
 
   app.use((req, res, next) => {
-    next(new AppError(`Endpoint ${req.originalUrl} tidak ditemukan pada server ini.`, 404));
+    next(new AppError(`Endpoint ${resolveSafeRequestPath(req)} tidak ditemukan pada server ini.`, 404));
   });
 
-  app.use(errorHandler);
+  app.use(createErrorHandler({ logger: appLogger }));
   app.init = () => authService.init();
+  app.setShuttingDown = (value = true) => {
+    shuttingDown = Boolean(value);
+  };
+  app.isShuttingDown = () => shuttingDown;
   app.shutdown = async () => {
+    shuttingDown = true;
     await authService.flushPendingMailTasks();
     await sharedRateLimitStore.close();
   };
+  app.locals.logger = appLogger;
   app.locals.authMiddleware = authMiddleware;
   app.locals.authService = authService;
   app.locals.flushPendingMailTasks = () => authService.flushPendingMailTasks();

@@ -6,6 +6,7 @@ const { loadFeedbackConfig } = require('./feedback.config');
 const { loadDsConfig } = require('./ds.config');
 const { loadRedisConfig } = require('./redis.config');
 const { normalizeEnvValue, isProductionEnv } = require('../utils/env.util');
+const { parseLogLevel, resolveDefaultLogLevel } = require('../utils/logger.util');
 
 function parseBoundedInt(raw, fallback, { name, min, max }) {
     if (raw === undefined || raw === null || String(raw).trim() === '') {
@@ -66,6 +67,10 @@ function loadRuntimeConfig(env = process.env) {
     });
 
     const appDebug = parseStrictOptionalBoolean(env.APP_DEBUG, false, 'APP_DEBUG');
+    const logLevel =
+        env.LOG_LEVEL !== undefined && env.LOG_LEVEL !== null && String(env.LOG_LEVEL).trim() !== ''
+            ? parseLogLevel(env.LOG_LEVEL)
+            : resolveDefaultLogLevel(env);
 
     return {
         appEnv,
@@ -75,6 +80,7 @@ function loadRuntimeConfig(env = process.env) {
         host,
         shutdownTimeoutMs,
         appDebug,
+        logLevel,
     };
 }
 

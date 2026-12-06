@@ -201,6 +201,14 @@ function createMemoryRateLimitStore({ maxEntries = 10000, now = () => Date.now()
         }
     }
 
+    async function ping() {
+        return {
+            status: 'ok',
+            store: 'memory',
+            latency_ms: 0,
+        };
+    }
+
     async function close() {
         namespaces.clear();
     }
@@ -210,6 +218,7 @@ function createMemoryRateLimitStore({ maxEntries = 10000, now = () => Date.now()
         consume,
         clearAccount,
         reset,
+        ping,
         close,
     };
 }
@@ -330,6 +339,19 @@ function createUpstashRedisRateLimitStore({
         memoryFallback.reset(namespace);
     }
 
+    async function ping() {
+        const startedAt = Date.now();
+        const result = await executeCommand(['PING']);
+        if (String(result).toUpperCase() !== 'PONG' && result !== true) {
+            throw new Error('Unexpected Upstash PING response');
+        }
+        return {
+            status: 'ok',
+            store: 'upstash_rest',
+            latency_ms: Math.max(0, Date.now() - startedAt),
+        };
+    }
+
     async function close() {
         await memoryFallback.close();
     }
@@ -339,6 +361,7 @@ function createUpstashRedisRateLimitStore({
         consume,
         clearAccount,
         reset,
+        ping,
         close,
     };
 }
@@ -455,6 +478,20 @@ function createRedisRateLimitStore({
         memoryFallback.reset(namespace);
     }
 
+    async function ping() {
+        const startedAt = Date.now();
+        await ensureConnected();
+        const result = await client.ping();
+        if (String(result).toUpperCase() !== 'PONG' && result !== true) {
+            throw new Error('Unexpected Redis PING response');
+        }
+        return {
+            status: 'ok',
+            store: 'redis',
+            latency_ms: Math.max(0, Date.now() - startedAt),
+        };
+    }
+
     async function close() {
         await memoryFallback.close();
         if (!client) return;
@@ -484,6 +521,7 @@ function createRedisRateLimitStore({
         consume,
         clearAccount,
         reset,
+        ping,
         close,
     };
 }
