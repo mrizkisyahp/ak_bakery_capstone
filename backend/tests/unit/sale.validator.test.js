@@ -14,6 +14,8 @@ const {
     emptyQuerySchema,
     createManualSaleSchema,
     listSalesQuerySchema,
+    voidSaleSchema,
+    updateSaleSchema,
 } = require('../../src/validators/sale.validator');
 
 const UUID_1 = '00000000-0000-4000-8000-000000000010';
@@ -472,5 +474,148 @@ describe('sale.validator', () => {
         assert.ok(listSalesQuerySchema.validate({ channel_kind: 'MARKETPLACE' }).error);
         assert.ok(listSalesQuerySchema.validate({ sort_by: 'unit_hpp' }).error);
         assert.ok(listSalesQuerySchema.validate({ extra_param: '1' }).error);
+    });
+
+    it('voidSaleSchema memvalidasi version bulat >= 1 dan void_reason non-kosong serta menolak field asing', () => {
+        const ok = voidSaleSchema.validate({
+            version: 1,
+            void_reason: '  Salah input qty oleh kasir  ',
+        });
+        assert.equal(ok.error, undefined);
+        assert.equal(ok.value.version, 1);
+        assert.equal(ok.value.void_reason, 'Salah input qty oleh kasir');
+
+        for (const badPayload of [
+            {},
+            { version: 1 },
+            { void_reason: 'Alasan sah' },
+            { version: '1', void_reason: 'String version' },
+            { version: 0, void_reason: 'Nol' },
+            { version: 1.5, void_reason: 'Desimal' },
+            { version: 1, void_reason: '' },
+            { version: 1, void_reason: '   ' },
+            { version: 1, void_reason: null },
+            { version: 1, void_reason: 'a'.repeat(501) },
+            { version: 1, void_reason: 'ada\u0000nul' },
+            { version: 1, void_reason: 'OK', status: 'VOID' },
+        ]) {
+            const res = voidSaleSchema.validate(badPayload);
+            assert.ok(res.error, `Harus menolak payload VOID invalid: ${JSON.stringify(badPayload)}`);
+        }
+    });
+
+    it('updateSaleSchema mendukung koreksi header/item/nullable, menolak field imutabel/no-mutable/duplikat, dan aman pada abortEarly: false', () => {
+        const headerOk = updateSaleSchema.validate({
+            version: 2,
+            reason: '  Perbarui metode & bersihkan WA  ',
+            payment_method: 'QRIS',
+            customer_name: '   ',
+            customer_whatsapp: null,
+        });
+        assert.equal(headerOk.error, undefined);
+        assert.equal(headerOk.value.reason, 'Perbarui metode & bersihkan WA');
+        assert.equal(headerOk.value.customer_name, null);
+        assert.equal(headerOk.value.customer_whatsapp, null);
+        assert.equal(headerOk.value.branch_id, undefined);
+        assert.equal(headerOk.value.items, undefined);
+
+        const itemsOk = updateSaleSchema.validate({
+            version: 3,
+            reason: 'Koreksi qty & komposisi snackbox',
+            branch_id: UUID_1.toUpperCase(),
+            transaction_date: '2026-12-05',
+            timing_basis: 'EXACT',
+            transaction_at: '2026-12-05T10:15:00.123456+07:00',
+            items: [
+                { id: UUID_2.toUpperCase(), product_id: UUID_1.toUpperCase(), quantity: 4, unit_price: '12500.50' },
+                {
+                    snackbox_id: UUID_3,
+                    quantity: 2,
+                    unit_price: 25000,
+                    components: [{ product_id: UUID_1, quantity_per_package: 3 }],
+                },
+            ],
+        });
+        assert.equal(itemsOk.error, undefined);
+        assert.equal(itemsOk.value.branch_id, UUID_1);
+        assert.equal(itemsOk.value.items[0].id, UUID_2);
+        assert.equal(itemsOk.value.items[0].product_id, UUID_1);
+        assert.equal(itemsOk.value.items[0].unit_price, '12500.50');
+        assert.equal(itemsOk.value.items[1].unit_price, '25000.00');
+
+        for (const badPayload of [
+            { version: 1, reason: 'Tidak ada field ubah' },
+            { version: 1, reason: 'Field ubah bernilai undefined', payment_method: undefined },
+            { version: 1, reason: '   ', payment_method: 'QRIS' },
+            { version: '1', reason: 'Version string', payment_method: 'QRIS' },
+            { version: 1, reason: 'Field imutabel', entry_mode: 'OWNER_MANUAL', payment_method: 'QRIS' },
+            { version: 1, reason: 'Kanal imutabel', channel_id: UUID_1 },
+            { version: 1, reason: 'Periode imutabel', period_id: UUID_1 },
+            { version: 1, reason: 'Status imutabel', status: 'VOID' },
+            { version: 1, reason: 'DATE_ONLY dengan timestamp', timing_basis: 'DATE_ONLY', transaction_at: '2026-12-05T10:00:00+07:00' },
+            { version: 1, reason: 'EXACT null timestamp', timing_basis: 'EXACT', transaction_at: null },
+            {
+                version: 1,
+                reason: 'Duplikat ID item',
+                items: [
+                    { id: UUID_1, product_id: UUID_2, quantity: 1 },
+                    { id: UUID_1.toUpperCase(), product_id: UUID_3, quantity: 2 },
+                ],
+            },
+            {
+                version: 1,
+                reason: 'Duplikat produk satuan',
+                items: [
+                    { product_id: UUID_1, quantity: 1 },
+                    { product_id: UUID_1.toUpperCase(), quantity: 2 },
+                ],
+            },
+            {
+                version: 1,
+                reason: 'Product XOR Snackbox',
+                items: [{ product_id: UUID_1, snackbox_id: UUID_2, quantity: 1 }],
+            },
+            {
+                version: 1,
+                reason: 'Components pada produk',
+                items: [{ product_id: UUID_1, quantity: 1, components: [{ product_id: UUID_2, quantity_per_package: 1 }] }],
+            },
+            {
+                version: 1,
+                reason: 'Duplikat komponen snackbox',
+                items: [
+                    {
+                        snackbox_id: UUID_1,
+                        quantity: 1,
+                        components: [
+                            { product_id: UUID_2, quantity_per_package: 1 },
+                            { product_id: UUID_2.toUpperCase(), quantity_per_package: 2 },
+                        ],
+                    },
+                ],
+            },
+        ]) {
+            const res = updateSaleSchema.validate(badPayload);
+            assert.ok(res.error, `Harus menolak payload update invalid: ${JSON.stringify(badPayload)}`);
+        }
+
+        for (const badItems of [
+            [{}],
+            [null],
+            [{ id: 123, product_id: 456, quantity: 0 }],
+            [{ snackbox_id: UUID_2, quantity: 1, components: [null, {}] }],
+        ]) {
+            const malformed = updateSaleSchema.validate(
+                {
+                    version: 1,
+                    reason: 'Uji abortEarly false',
+                    items: badItems,
+                },
+                { abortEarly: false }
+            );
+            assert.ok(malformed.error);
+            assert.doesNotMatch(malformed.error.message, /Cannot read properties/i);
+            assert.doesNotMatch(malformed.error.message, /does not contain 1 required value/i);
+        }
     });
 });

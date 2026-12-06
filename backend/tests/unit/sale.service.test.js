@@ -1573,4 +1573,901 @@ describe('sale.service', () => {
             false
         );
     });
+
+    it('voidSale (event) mengikuti urutan lock asiklik, mengembalikan real_time_stock + SALE_VOID, mencatat audit tanpa PII, dan menolak double-VOID / stale version / drift', async () => {
+        const lockOrder = [];
+        const stockHistoryCalls = [];
+        let capturedAudit;
+
+        const buildVoidMockDb = ({
+            preVersion = 1,
+            lockedStatus = 'POSTED',
+            lockedVersion = 1,
+            periodId = PERIOD_ID,
+        } = {}) =>
+            createMockDb({
+                actorRow: { id: OWNER_ID, role: 'SUPERADMIN', is_active: true, username: 'owner1' },
+                handlers: async (sql, params) => {
+                    if (/FROM public\.sales s[\s\S]*LEFT JOIN public\.event_periods ep/.test(sql) && !/created_by_username/.test(sql)) {
+                        lockOrder.push('pre_sale');
+                        return {
+                            rows: [{
+                                id: SALE_ID,
+                                entry_mode: periodId ? 'POS' : 'OWNER_MANUAL',
+                                channel_id: CHANNEL_ID,
+                                branch_id: null,
+                                period_id: periodId,
+                                event_id: periodId ? EVENT_ID : null,
+                                transaction_date: '2026-12-06',
+                                status: lockedStatus,
+                                version: preVersion,
+                            }],
+                        };
+                    }
+                    if (/SELECT DISTINCT product_id[\s\S]*FROM public\.sale_items/.test(sql)) {
+                        return { rows: [{ product_id: PRODUCT_A }, { product_id: PRODUCT_B }] };
+                    }
+                    if (/FROM public\.events[\s\S]*FOR SHARE/.test(sql)) {
+                        lockOrder.push('events');
+                        return { rows: [{ id: EVENT_ID }] };
+                    }
+                    if (/FROM public\.event_periods[\s\S]*FOR SHARE/.test(sql)) {
+                        lockOrder.push('event_periods');
+                        return { rows: [{ id: PERIOD_ID }] };
+                    }
+                    if (/FROM public\.event_daily_stocks[\s\S]*FOR UPDATE/.test(sql)) {
+                        lockOrder.push('event_daily_stocks');
+                        return {
+                            rows: [
+                                {
+                                    id: STOCK_A_ID,
+                                    period_id: PERIOD_ID,
+                                    stock_date: '2026-12-06',
+                                    product_id: PRODUCT_A,
+                                    initial_stock: 10,
+                                    real_time_stock: 4,
+                                    version: 2,
+                                },
+                                {
+                                    id: STOCK_B_ID,
+                                    period_id: PERIOD_ID,
+                                    stock_date: '2026-12-06',
+                                    product_id: PRODUCT_B,
+                                    initial_stock: 8,
+                                    real_time_stock: 5,
+                                    version: 2,
+                                },
+                            ],
+                        };
+                    }
+                    if (/FROM public\.sales[\s\S]*WHERE id = \$1[\s\S]*FOR UPDATE/.test(sql)) {
+                        lockOrder.push('sales_for_update');
+                        return {
+                            rows: [{
+                                id: SALE_ID,
+                                entry_mode: periodId ? 'POS' : 'OWNER_MANUAL',
+                                entry_reason: null,
+                                channel_id: CHANNEL_ID,
+                                branch_id: null,
+                                period_id: periodId,
+                                transaction_date: '2026-12-06',
+                                transaction_at: new Date('2026-12-06T07:00:00Z'),
+                                transaction_at_iso: '2026-12-06T07:00:00.000000Z',
+                                timing_basis: 'EXACT',
+                                payment_method: 'TUNAI',
+                                customer_name: 'Rahasia Pembeli',
+                                customer_whatsapp: '081234567890',
+                                total_amount: '40000.00',
+                                status: lockedStatus,
+                                version: lockedVersion,
+                                created_by: SPG_ID,
+                                voided_by: null,
+                                voided_at: null,
+                                voided_at_iso: null,
+                                void_reason: null,
+                            }],
+                        };
+                    }
+                    if (/FROM public\.sale_items si/.test(sql)) {
+                        return {
+                            rows: [
+                                {
+                                    id: SALE_ITEM_B_ID,
+                                    sale_id: SALE_ID,
+                                    product_id: PRODUCT_B,
+                                    product_name: 'Roti B',
+                                    snackbox_id: null,
+                                    snackbox_name: null,
+                                    quantity: 3,
+                                    unit_price: '5000.00',
+                                    unit_hpp: '2500.00',
+                                    packaging_cost_per_package: '0.00',
+                                    subtotal: '15000.00',
+                                    hpp_total: '7500.00',
+                                    product_price_history_id: PH_B_ID,
+                                    snackbox_version_id: null,
+                                    composition_basis: null,
+                                    hpp_basis: 'HISTORY_EXACT',
+                                },
+                                {
+                                    id: SALE_ITEM_A_ID,
+                                    sale_id: SALE_ID,
+                                    product_id: PRODUCT_A,
+                                    product_name: 'Roti A',
+                                    snackbox_id: null,
+                                    snackbox_name: null,
+                                    quantity: 2,
+                                    unit_price: '12500.00',
+                                    unit_hpp: '6000.00',
+                                    packaging_cost_per_package: '0.00',
+                                    subtotal: '25000.00',
+                                    hpp_total: '12000.00',
+                                    product_price_history_id: PH_A_ID,
+                                    snackbox_version_id: null,
+                                    composition_basis: null,
+                                    hpp_basis: 'HISTORY_EXACT',
+                                },
+                            ],
+                        };
+                    }
+                    if (/UPDATE public\.event_daily_stocks/.test(sql)) {
+                        return { rows: [] };
+                    }
+                    if (/INSERT INTO public\.stock_history/.test(sql)) {
+                        stockHistoryCalls.push({ sql, params });
+                        return { rows: [] };
+                    }
+                    if (/UPDATE public\.sales[\s\S]*SET status = 'VOID'/.test(sql)) {
+                        return {
+                            rows: [{
+                                id: SALE_ID,
+                                status: 'VOID',
+                                version: 2,
+                                voided_by: OWNER_ID,
+                                voided_at_iso: '2026-12-06T09:10:00.123456Z',
+                                void_reason: params[2],
+                            }],
+                        };
+                    }
+                    if (/created_by_username[\s\S]*FROM public\.sales s[\s\S]*JOIN public\.sales_channels sc/.test(sql)) {
+                        return {
+                            rows: [{
+                                id: SALE_ID,
+                                entry_mode: periodId ? 'POS' : 'OWNER_MANUAL',
+                                entry_reason: null,
+                                channel_id: CHANNEL_ID,
+                                channel_name: 'Event',
+                                channel_kind: periodId ? 'EVENT' : 'ONLINE',
+                                branch_id: null,
+                                branch_name: null,
+                                branch_code: null,
+                                partner_id: null,
+                                partner_name: null,
+                                period_id: periodId,
+                                event_id: periodId ? EVENT_ID : null,
+                                event_name: periodId ? 'Expo' : null,
+                                period_location: periodId ? 'Mall' : null,
+                                transaction_date: '2026-12-06',
+                                transaction_at: new Date('2026-12-06T07:00:00Z'),
+                                timing_basis: 'EXACT',
+                                payment_method: 'TUNAI',
+                                customer_name: 'Rahasia Pembeli',
+                                customer_whatsapp: '081234567890',
+                                total_amount: '40000.00',
+                                status: 'VOID',
+                                version: 2,
+                                created_by: SPG_ID,
+                                created_by_username: 'spg1',
+                                voided_by: OWNER_ID,
+                                voided_by_username: 'owner1',
+                                voided_at: new Date('2026-12-06T09:10:00.123Z'),
+                                void_reason: 'Salah input',
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            }],
+                        };
+                    }
+                    return { rows: [] };
+                },
+            });
+
+        const service = createSaleService({
+            db: buildVoidMockDb(),
+            auditService: {
+                recordAuditLog: async (_client, payload) => {
+                    capturedAudit = payload;
+                },
+            },
+            idempotencyService: { executeIdempotent: async () => ({}) },
+            eventAssignmentService: {
+                getActiveAssignmentForSpg: async () => ({}),
+                verifyActiveEventAssignmentInTx: async () => ({}),
+            },
+            priceHistoryService: { resolveProductsPriceBatch: async () => new Map() },
+            snackboxService: { resolveSnackboxVersionForDate: async () => ({}) },
+        });
+
+        const voided = await service.voidSale({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            saleId: SALE_ID,
+            data: { version: 1, void_reason: 'Salah input' },
+        });
+
+        assert.equal(voided.status, 'VOID');
+        assert.equal(voided.version, 2);
+        assert.deepEqual(lockOrder, ['pre_sale', 'events', 'event_periods', 'event_daily_stocks', 'sales_for_update']);
+        assert.equal(stockHistoryCalls.length, 2);
+        assert.equal(stockHistoryCalls[0].params[0], STOCK_A_ID);
+        assert.equal(stockHistoryCalls[0].params[4], 4);
+        assert.equal(stockHistoryCalls[0].params[5], 6);
+        assert.equal(stockHistoryCalls[0].params[7], 'Salah input');
+        assert.equal(stockHistoryCalls[0].params[8], `SALE_VOID:${SALE_ID}`);
+        assert.equal(stockHistoryCalls[1].params[0], STOCK_B_ID);
+        assert.equal(stockHistoryCalls[1].params[4], 5);
+        assert.equal(stockHistoryCalls[1].params[5], 8);
+        assert.equal(capturedAudit.action, 'SALE_VOID');
+        assert.equal(capturedAudit.reason, 'Salah input');
+        assert.equal(JSON.stringify(capturedAudit).includes('Rahasia Pembeli'), false);
+        assert.equal(JSON.stringify(capturedAudit).includes('081234567890'), false);
+        assert.equal(capturedAudit.beforeData.has_customer_name, true);
+        assert.equal(capturedAudit.afterData.stock_adjustments.length, 2);
+
+        // Manual non-event VOID: zero stock_history calls
+        let manualStockQueries = 0;
+        const origConnect = buildVoidMockDb({ periodId: null });
+        origConnect.pool.connect = async () => {
+            const inner = await buildVoidMockDb({ periodId: null }).pool.connect();
+            return {
+                query: async (sql, params) => {
+                    if (/stock_history|event_daily_stocks/.test(sql)) manualStockQueries += 1;
+                    return inner.query(sql, params);
+                },
+                release: inner.release,
+            };
+        };
+        const manualServiceChecked = createSaleService({
+            db: origConnect,
+            auditService: { recordAuditLog: async () => {} },
+            idempotencyService: { executeIdempotent: async () => ({}) },
+            eventAssignmentService: {
+                getActiveAssignmentForSpg: async () => ({}),
+                verifyActiveEventAssignmentInTx: async () => ({}),
+            },
+            priceHistoryService: { resolveProductsPriceBatch: async () => new Map() },
+            snackboxService: { resolveSnackboxVersionForDate: async () => ({}) },
+        });
+        await manualServiceChecked.voidSale({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            saleId: SALE_ID,
+            data: { version: 1, void_reason: 'Batal manual' },
+        });
+        assert.equal(manualStockQueries, 0);
+
+        // Double VOID 409, stale version 409, pre-lookup drift 409 (both expected=locked!=pre and stale)
+        for (const scenario of [
+            { cfg: { lockedStatus: 'VOID', preVersion: 2, lockedVersion: 2 }, version: 2, msg: /sudah berstatus VOID/i },
+            { cfg: { preVersion: 2, lockedVersion: 2 }, version: 1, msg: /berubah oleh proses lain/i },
+            { cfg: { preVersion: 1, lockedVersion: 2 }, version: 1, msg: /berubah oleh proses lain/i },
+            { cfg: { preVersion: 1, lockedVersion: 2 }, version: 2, msg: /berubah oleh proses lain/i },
+        ]) {
+            const errService = createSaleService({
+                db: buildVoidMockDb(scenario.cfg),
+                auditService: { recordAuditLog: async () => {} },
+                idempotencyService: { executeIdempotent: async () => ({}) },
+                eventAssignmentService: {
+                    getActiveAssignmentForSpg: async () => ({}),
+                    verifyActiveEventAssignmentInTx: async () => ({}),
+                },
+                priceHistoryService: { resolveProductsPriceBatch: async () => new Map() },
+                snackboxService: { resolveSnackboxVersionForDate: async () => ({}) },
+            });
+            await assert.rejects(
+                () =>
+                    errService.voidSale({
+                        actorId: OWNER_ID,
+                        actorSessionId: SESSION_ID,
+                        saleId: SALE_ID,
+                        data: { version: scenario.version, void_reason: 'Coba lagi' },
+                    }),
+                (err) => err instanceof AppError && err.statusCode === 409 && scenario.msg.test(err.message)
+            );
+        }
+    });
+
+    it('updateSale mempertahankan snapshot lama pada koreksi qty saja, menolak ubah waktu POS, melakukan re-lookup saat ubah tanggal backfill & rekonsiliasi stok lintas hari', async () => {
+        // 1) POS qty-only: preserves old unit_price/unit_hpp/history ID, never calls priceHistoryService
+        let priceLookupCalled = false;
+        let capturedStockUpdate;
+        let capturedStockHistory;
+        let capturedSaleItemUpdate;
+        let capturedAudit;
+
+        const posMockDb = createMockDb({
+            actorRow: { id: OWNER_ID, role: 'SUPERADMIN', is_active: true, username: 'owner1' },
+            handlers: async (sql, params) => {
+                if (/FROM public\.sales s[\s\S]*JOIN public\.sales_channels sc[\s\S]*WHERE s\.id = \$1/.test(sql) && !/created_by_username/.test(sql)) {
+                    return {
+                        rows: [{
+                            id: SALE_ID,
+                            entry_mode: 'POS',
+                            entry_reason: null,
+                            channel_id: CHANNEL_ID,
+                            channel_kind: 'EVENT',
+                            branch_id: null,
+                            period_id: PERIOD_ID,
+                            event_id: EVENT_ID,
+                            transaction_date: '2026-12-06',
+                            transaction_at_iso: '2026-12-06T07:00:00.123456Z',
+                            timing_basis: 'EXACT',
+                            status: 'POSTED',
+                            version: 1,
+                        }],
+                    };
+                }
+                if (/FROM public\.events[\s\S]*FOR SHARE/.test(sql)) {
+                    return { rows: [{ id: EVENT_ID }] };
+                }
+                if (/FROM public\.event_periods[\s\S]*FOR SHARE/.test(sql)) {
+                    return {
+                        rows: [{
+                            id: PERIOD_ID,
+                            event_id: EVENT_ID,
+                            starts_at: new Date('2026-12-06T01:00:00Z'),
+                            ends_at: new Date('2026-12-06T12:00:00Z'),
+                            period_start_wib_date: '2026-12-06',
+                            period_end_wib_date: '2026-12-06',
+                            not_started_yet: false,
+                            has_ended: false,
+                            today_wib_date: '2026-12-06',
+                            instant_not_future: true,
+                            instant_inside_period: true,
+                            instant_wib_date: '2026-12-06',
+                            instant_changed: false,
+                        }],
+                    };
+                }
+                if (/FROM public\.sales_channels[\s\S]*FOR SHARE/.test(sql)) {
+                    return { rows: [{ id: CHANNEL_ID, name: 'Event', channel_kind: 'EVENT', is_active: true }] };
+                }
+                if (/FROM public\.products[\s\S]*FOR SHARE/.test(sql)) {
+                    return {
+                        rows: [{ id: PRODUCT_A, name: 'Roti A', is_active: false, can_sell_individually: true }],
+                    };
+                }
+                if (/FROM public\.event_daily_stocks[\s\S]*FOR UPDATE/.test(sql)) {
+                    return {
+                        rows: [{
+                            id: STOCK_A_ID,
+                            period_id: PERIOD_ID,
+                            stock_date: '2026-12-06',
+                            product_id: PRODUCT_A,
+                            initial_stock: 10,
+                            real_time_stock: 5,
+                            version: 2,
+                        }],
+                    };
+                }
+                if (/FROM public\.sales[\s\S]*WHERE id = \$1[\s\S]*FOR UPDATE/.test(sql)) {
+                    return {
+                        rows: [{
+                            id: SALE_ID,
+                            entry_mode: 'POS',
+                            entry_reason: null,
+                            channel_id: CHANNEL_ID,
+                            branch_id: null,
+                            period_id: PERIOD_ID,
+                            transaction_date: '2026-12-06',
+                            transaction_at: new Date('2026-12-06T07:00:00.123Z'),
+                            transaction_at_iso: '2026-12-06T07:00:00.123456Z',
+                            timing_basis: 'EXACT',
+                            payment_method: 'TUNAI',
+                            customer_name: 'Siti PII',
+                            customer_whatsapp: '+628123456789',
+                            total_amount: '20000.00',
+                            status: 'POSTED',
+                            version: 1,
+                            created_by: SPG_ID,
+                            voided_by: null,
+                            voided_at: null,
+                            voided_at_iso: null,
+                            void_reason: null,
+                        }],
+                    };
+                }
+                if (/FROM public\.sale_items si/.test(sql)) {
+                    return {
+                        rows: [{
+                            id: SALE_ITEM_A_ID,
+                            sale_id: SALE_ID,
+                            product_id: PRODUCT_A,
+                            product_name: 'Roti A',
+                            snackbox_id: null,
+                            snackbox_name: null,
+                            quantity: 2,
+                            unit_price: '10000.00',
+                            unit_hpp: '5000.00',
+                            packaging_cost_per_package: '0.00',
+                            subtotal: '20000.00',
+                            hpp_total: '10000.00',
+                            product_price_history_id: PH_A_ID,
+                            snackbox_version_id: null,
+                            composition_basis: null,
+                            hpp_basis: 'HISTORY_EXACT',
+                        }],
+                    };
+                }
+                if (/UPDATE public\.event_daily_stocks/.test(sql)) {
+                    capturedStockUpdate = params;
+                    return { rows: [] };
+                }
+                if (/INSERT INTO public\.stock_history/.test(sql)) {
+                    capturedStockHistory = params;
+                    return { rows: [] };
+                }
+                if (/UPDATE public\.sales[\s\S]*SET entry_reason/.test(sql)) {
+                    return {
+                        rows: [{
+                            id: SALE_ID,
+                            entry_mode: 'POS',
+                            entry_reason: null,
+                            channel_id: CHANNEL_ID,
+                            branch_id: null,
+                            period_id: PERIOD_ID,
+                            transaction_date: '2026-12-06',
+                            transaction_at_iso: '2026-12-06T07:00:00.123456Z',
+                            timing_basis: 'EXACT',
+                            payment_method: 'TUNAI',
+                            customer_name: 'Siti PII',
+                            customer_whatsapp: '+628123456789',
+                            total_amount: '40000.00',
+                            status: 'POSTED',
+                            version: 2,
+                            voided_by: null,
+                            voided_at: null,
+                            void_reason: null,
+                        }],
+                    };
+                }
+                if (/UPDATE public\.sale_items/.test(sql)) {
+                    capturedSaleItemUpdate = params;
+                    return { rows: [] };
+                }
+                if (/created_by_username[\s\S]*FROM public\.sales s/.test(sql)) {
+                    return {
+                        rows: [{
+                            id: SALE_ID,
+                            entry_mode: 'POS',
+                            entry_reason: null,
+                            channel_id: CHANNEL_ID,
+                            channel_name: 'Event',
+                            channel_kind: 'EVENT',
+                            branch_id: null,
+                            branch_name: null,
+                            branch_code: null,
+                            partner_id: null,
+                            partner_name: null,
+                            period_id: PERIOD_ID,
+                            event_id: EVENT_ID,
+                            event_name: 'Expo',
+                            period_location: 'Mall',
+                            transaction_date: '2026-12-06',
+                            transaction_at: new Date('2026-12-06T07:00:00Z'),
+                            timing_basis: 'EXACT',
+                            payment_method: 'TUNAI',
+                            customer_name: 'Siti PII',
+                            customer_whatsapp: '+628123456789',
+                            total_amount: '40000.00',
+                            status: 'POSTED',
+                            version: 2,
+                            created_by: SPG_ID,
+                            created_by_username: 'spg1',
+                            voided_by: null,
+                            voided_by_username: null,
+                            voided_at: null,
+                            void_reason: null,
+                            created_at: new Date(),
+                            updated_at: new Date(),
+                        }],
+                    };
+                }
+                return { rows: [] };
+            },
+        });
+
+        const posService = createSaleService({
+            db: posMockDb,
+            auditService: {
+                recordAuditLog: async (_client, payload) => {
+                    capturedAudit = payload;
+                },
+            },
+            idempotencyService: { executeIdempotent: async () => ({}) },
+            eventAssignmentService: {
+                getActiveAssignmentForSpg: async () => ({}),
+                verifyActiveEventAssignmentInTx: async () => ({}),
+            },
+            priceHistoryService: {
+                resolveProductsPriceBatch: async () => {
+                    priceLookupCalled = true;
+                    return new Map();
+                },
+            },
+            snackboxService: { resolveSnackboxVersionForDate: async () => ({}) },
+        });
+
+        const updatedPos = await posService.updateSale({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            saleId: SALE_ID,
+            data: {
+                version: 1,
+                reason: 'Tambah qty POS setelah verifikasi',
+                items: [{ id: SALE_ITEM_A_ID, product_id: PRODUCT_A, quantity: 4 }],
+            },
+        });
+
+        assert.equal(updatedPos.version, 2);
+        assert.equal(priceLookupCalled, false);
+        assert.equal(capturedSaleItemUpdate[0], SALE_ITEM_A_ID);
+        assert.equal(capturedSaleItemUpdate[3], 4);
+        assert.equal(capturedSaleItemUpdate[4], '10000.00');
+        assert.equal(capturedSaleItemUpdate[5], '5000.00');
+        assert.equal(capturedSaleItemUpdate[9], PH_A_ID);
+        assert.equal(capturedStockUpdate[0], 3); // availableAfter: 5 + (2 - 4) = 3
+        assert.equal(capturedStockHistory[8], `SALE_CORRECTION:${SALE_ID}:v2`);
+        assert.equal(JSON.stringify(capturedAudit).includes('Siti PII'), false);
+        assert.equal(JSON.stringify(capturedAudit).includes('08123456789'), false);
+
+        // Reject changing POS date
+        await assert.rejects(
+            () =>
+                posService.updateSale({
+                    actorId: OWNER_ID,
+                    actorSessionId: SESSION_ID,
+                    saleId: SALE_ID,
+                    data: { version: 1, reason: 'Ubah tanggal POS', transaction_date: '2026-12-05' },
+                }),
+            (err) => err instanceof AppError && err.statusCode === 400 && /POS tidak dapat diubah/i.test(err.message)
+        );
+
+        // 2) No-op detection (400)
+        await assert.rejects(
+            () =>
+                posService.updateSale({
+                    actorId: OWNER_ID,
+                    actorSessionId: SESSION_ID,
+                    saleId: SALE_ID,
+                    data: { version: 1, reason: 'Kirim nilai identik', payment_method: 'TUNAI' },
+                }),
+            (err) => err instanceof AppError && err.statusCode === 400 && /Tidak ada perubahan/i.test(err.message)
+        );
+    });
+
+    it('updateSale backfill lintas hari merekonsiliasi stok 2 tanggal, menjaga batas BigInt 18,2, dan menolak koreksi pada penjualan VOID / version konflik', async () => {
+        const stockHistoryParams = [];
+        const stockUpdates = [];
+        let priceLookupParams = null;
+
+        const buildBackfillMockDb = ({
+            lockedStatus = 'POSTED',
+            preVersion = 1,
+            lockedVersion = 1,
+        } = {}) =>
+            createMockDb({
+                actorRow: { id: OWNER_ID, role: 'SUPERADMIN', is_active: true, username: 'owner1' },
+                handlers: async (sql, params) => {
+                    if (/FROM public\.sales s[\s\S]*JOIN public\.sales_channels sc[\s\S]*WHERE s\.id = \$1/.test(sql) && !/created_by_username/.test(sql)) {
+                        return {
+                            rows: [{
+                                id: SALE_ID,
+                                entry_mode: 'OWNER_EVENT_BACKFILL',
+                                entry_reason: 'Terlewat hari 1',
+                                channel_id: CHANNEL_ID,
+                                channel_kind: 'EVENT',
+                                branch_id: null,
+                                period_id: PERIOD_ID,
+                                event_id: EVENT_ID,
+                                transaction_date: '2026-12-04',
+                                transaction_at_iso: null,
+                                timing_basis: 'DATE_ONLY',
+                                status: lockedStatus,
+                                version: preVersion,
+                            }],
+                        };
+                    }
+                    if (/FROM public\.events[\s\S]*FOR SHARE/.test(sql)) {
+                        return { rows: [{ id: EVENT_ID }] };
+                    }
+                    if (/FROM public\.event_periods[\s\S]*FOR SHARE/.test(sql)) {
+                        return {
+                            rows: [{
+                                id: PERIOD_ID,
+                                event_id: EVENT_ID,
+                                starts_at: new Date('2026-12-04T01:00:00Z'),
+                                ends_at: new Date('2026-12-05T12:00:00Z'),
+                                period_start_wib_date: '2026-12-04',
+                                period_end_wib_date: '2026-12-05',
+                                not_started_yet: false,
+                                has_ended: true,
+                                today_wib_date: '2026-12-06',
+                                instant_not_future: null,
+                                instant_inside_period: null,
+                                instant_wib_date: null,
+                                instant_changed: false,
+                            }],
+                        };
+                    }
+                    if (/FROM public\.sales_channels[\s\S]*FOR SHARE/.test(sql)) {
+                        return { rows: [{ id: CHANNEL_ID, name: 'Event', channel_kind: 'EVENT', is_active: true }] };
+                    }
+                    if (/FROM public\.products[\s\S]*FOR SHARE/.test(sql)) {
+                        return {
+                            rows: [{ id: PRODUCT_A, name: 'Roti A', is_active: true, can_sell_individually: true }],
+                        };
+                    }
+                    if (/FROM public\.event_daily_stocks[\s\S]*FOR UPDATE/.test(sql)) {
+                        return {
+                            rows: [
+                                {
+                                    id: STOCK_A_ID,
+                                    period_id: PERIOD_ID,
+                                    stock_date: '2026-12-04',
+                                    product_id: PRODUCT_A,
+                                    initial_stock: 10,
+                                    real_time_stock: 4,
+                                    version: 2,
+                                },
+                                {
+                                    id: STOCK_B_ID,
+                                    period_id: PERIOD_ID,
+                                    stock_date: '2026-12-05',
+                                    product_id: PRODUCT_A,
+                                    initial_stock: 10,
+                                    real_time_stock: 9,
+                                    version: 1,
+                                },
+                            ],
+                        };
+                    }
+                    if (/FROM public\.sales[\s\S]*WHERE id = \$1[\s\S]*FOR UPDATE/.test(sql)) {
+                        return {
+                            rows: [{
+                                id: SALE_ID,
+                                entry_mode: 'OWNER_EVENT_BACKFILL',
+                                entry_reason: 'Terlewat hari 1',
+                                channel_id: CHANNEL_ID,
+                                branch_id: null,
+                                period_id: PERIOD_ID,
+                                transaction_date: '2026-12-04',
+                                transaction_at: null,
+                                transaction_at_iso: null,
+                                timing_basis: 'DATE_ONLY',
+                                payment_method: 'TUNAI',
+                                customer_name: null,
+                                customer_whatsapp: null,
+                                total_amount: '20000.00',
+                                status: lockedStatus,
+                                version: lockedVersion,
+                                created_by: OWNER_ID,
+                                voided_by: null,
+                                voided_at: null,
+                                voided_at_iso: null,
+                                void_reason: null,
+                            }],
+                        };
+                    }
+                    if (/FROM public\.sale_items si/.test(sql)) {
+                        return {
+                            rows: [{
+                                id: SALE_ITEM_A_ID,
+                                sale_id: SALE_ID,
+                                product_id: PRODUCT_A,
+                                product_name: 'Roti A',
+                                snackbox_id: null,
+                                snackbox_name: null,
+                                quantity: 2,
+                                unit_price: '10000.00',
+                                unit_hpp: '5000.00',
+                                packaging_cost_per_package: '0.00',
+                                subtotal: '20000.00',
+                                hpp_total: '10000.00',
+                                product_price_history_id: PH_A_ID,
+                                snackbox_version_id: null,
+                                composition_basis: null,
+                                hpp_basis: 'HISTORY_DATE',
+                            }],
+                        };
+                    }
+                    if (/UPDATE public\.event_daily_stocks/.test(sql)) {
+                        stockUpdates.push(params);
+                        return { rows: [] };
+                    }
+                    if (/INSERT INTO public\.stock_history/.test(sql)) {
+                        stockHistoryParams.push(params);
+                        return { rows: [] };
+                    }
+                    if (/UPDATE public\.sales[\s\S]*SET entry_reason/.test(sql)) {
+                        return {
+                            rows: [{
+                                id: SALE_ID,
+                                entry_mode: 'OWNER_EVENT_BACKFILL',
+                                entry_reason: 'Terlewat hari 1',
+                                channel_id: CHANNEL_ID,
+                                branch_id: null,
+                                period_id: PERIOD_ID,
+                                transaction_date: '2026-12-05',
+                                transaction_at_iso: null,
+                                timing_basis: 'DATE_ONLY',
+                                payment_method: 'TUNAI',
+                                customer_name: null,
+                                customer_whatsapp: null,
+                                total_amount: '30000.00',
+                                status: 'POSTED',
+                                version: 2,
+                                voided_by: null,
+                                voided_at: null,
+                                void_reason: null,
+                            }],
+                        };
+                    }
+                    if (/created_by_username[\s\S]*FROM public\.sales s/.test(sql)) {
+                        return {
+                            rows: [{
+                                id: SALE_ID,
+                                entry_mode: 'OWNER_EVENT_BACKFILL',
+                                entry_reason: 'Terlewat hari 1',
+                                channel_id: CHANNEL_ID,
+                                channel_name: 'Event',
+                                channel_kind: 'EVENT',
+                                branch_id: null,
+                                branch_name: null,
+                                branch_code: null,
+                                partner_id: null,
+                                partner_name: null,
+                                period_id: PERIOD_ID,
+                                event_id: EVENT_ID,
+                                event_name: 'Expo',
+                                period_location: 'Mall',
+                                transaction_date: '2026-12-05',
+                                transaction_at: null,
+                                timing_basis: 'DATE_ONLY',
+                                payment_method: 'TUNAI',
+                                customer_name: null,
+                                customer_whatsapp: null,
+                                total_amount: '30000.00',
+                                status: 'POSTED',
+                                version: 2,
+                                created_by: OWNER_ID,
+                                created_by_username: 'owner1',
+                                voided_by: null,
+                                voided_by_username: null,
+                                voided_at: null,
+                                void_reason: null,
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            }],
+                        };
+                    }
+                    return { rows: [] };
+                },
+            });
+
+        const service = createSaleService({
+            db: buildBackfillMockDb(),
+            auditService: { recordAuditLog: async () => {} },
+            idempotencyService: { executeIdempotent: async () => ({}) },
+            eventAssignmentService: {
+                getActiveAssignmentForSpg: async () => ({}),
+                verifyActiveEventAssignmentInTx: async () => ({}),
+            },
+            priceHistoryService: {
+                resolveProductsPriceBatch: async (_client, opts) => {
+                    priceLookupParams = opts;
+                    return new Map([
+                        [
+                            PRODUCT_A,
+                            {
+                                retail_price: '15000.00',
+                                hpp: '7000.00',
+                                price_history_id: PH_B_ID,
+                                hpp_basis: 'HISTORY_DATE',
+                            },
+                        ],
+                    ]);
+                },
+            },
+            snackboxService: { resolveSnackboxVersionForDate: async () => ({}) },
+        });
+
+        const updated = await service.updateSale({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            saleId: SALE_ID,
+            data: {
+                version: 1,
+                reason: 'Pindah tanggal backfill ke hari 2',
+                transaction_date: '2026-12-05',
+            },
+        });
+
+        assert.equal(updated.transaction_date, '2026-12-05');
+        assert.equal(priceLookupParams.businessDate, '2026-12-05');
+        assert.equal(stockUpdates.length, 2);
+        assert.deepEqual(stockUpdates[0], [6, STOCK_A_ID]); // 4 + 2 = 6 restored on 2026-12-04
+        assert.deepEqual(stockUpdates[1], [7, STOCK_B_ID]); // 9 - 2 = 7 deducted on 2026-12-05
+        assert.equal(stockHistoryParams[0][8], `SALE_CORRECTION:${SALE_ID}:v2`);
+        assert.equal(stockHistoryParams[1][8], `SALE_CORRECTION:${SALE_ID}:v2`);
+
+        // Overflow check (15,2 * qty > 18,2)
+        const overflowService = createSaleService({
+            db: buildBackfillMockDb(),
+            auditService: { recordAuditLog: async () => {} },
+            idempotencyService: { executeIdempotent: async () => ({}) },
+            eventAssignmentService: {
+                getActiveAssignmentForSpg: async () => ({}),
+                verifyActiveEventAssignmentInTx: async () => ({}),
+            },
+            priceHistoryService: {
+                resolveProductsPriceBatch: async () =>
+                    new Map([
+                        [
+                            PRODUCT_A,
+                            {
+                                retail_price: '9999999999999.99',
+                                hpp: '1.00',
+                                price_history_id: PH_B_ID,
+                                hpp_basis: 'HISTORY_DATE',
+                            },
+                        ],
+                    ]),
+            },
+            snackboxService: { resolveSnackboxVersionForDate: async () => ({}) },
+        });
+        await assert.rejects(
+            () =>
+                overflowService.updateSale({
+                    actorId: OWNER_ID,
+                    actorSessionId: SESSION_ID,
+                    saleId: SALE_ID,
+                    data: {
+                        version: 1,
+                        reason: 'Tes overflow',
+                        transaction_date: '2026-12-05',
+                        items: [{ id: SALE_ITEM_A_ID, product_id: PRODUCT_A, quantity: 2000 }],
+                    },
+                }),
+            (err) => err instanceof AppError && err.statusCode === 400 && /melebihi batas maksimum/i.test(err.message)
+        );
+
+        // Reject VOID sale edit & version drift (including expectedVersion === lockedVersion !== preVersion)
+        for (const scenario of [
+            { cfg: { lockedStatus: 'VOID', preVersion: 2, lockedVersion: 2 }, version: 2, msg: /sudah berstatus VOID/i },
+            { cfg: { preVersion: 1, lockedVersion: 2 }, version: 1, msg: /berubah oleh proses lain/i },
+            { cfg: { preVersion: 1, lockedVersion: 2 }, version: 2, msg: /berubah oleh proses lain/i },
+        ]) {
+            const errService = createSaleService({
+                db: buildBackfillMockDb(scenario.cfg),
+                auditService: { recordAuditLog: async () => {} },
+                idempotencyService: { executeIdempotent: async () => ({}) },
+                eventAssignmentService: {
+                    getActiveAssignmentForSpg: async () => ({}),
+                    verifyActiveEventAssignmentInTx: async () => ({}),
+                },
+                priceHistoryService: { resolveProductsPriceBatch: async () => new Map() },
+                snackboxService: { resolveSnackboxVersionForDate: async () => ({}) },
+            });
+            await assert.rejects(
+                () =>
+                    errService.updateSale({
+                        actorId: OWNER_ID,
+                        actorSessionId: SESSION_ID,
+                        saleId: SALE_ID,
+                        data: { version: scenario.version, reason: 'Koreksi', payment_method: 'QRIS' },
+                    }),
+                (err) => err instanceof AppError && err.statusCode === 409 && scenario.msg.test(err.message)
+            );
+        }
+    });
 });

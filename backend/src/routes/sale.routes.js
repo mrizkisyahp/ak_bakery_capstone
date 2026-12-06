@@ -8,6 +8,8 @@ const {
     emptyQuerySchema,
     createManualSaleSchema,
     listSalesQuerySchema,
+    updateSaleSchema,
+    voidSaleSchema,
 } = require('../validators/sale.validator');
 const { successResponse } = require('../utils/response');
 
@@ -208,6 +210,52 @@ function createSalesRouter({
                 });
 
                 return successResponse(res, 200, 'Detail penjualan.', { sale });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.patch(
+        '/:id',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateUuidParam('id', 'penjualan'),
+        express.json({ limit: '128kb' }),
+        validate(updateSaleSchema, { stripUnknown: false }),
+        async (req, res, next) => {
+            try {
+                const sale = await saleService.updateSale({
+                    actorId: req.auth.user.id,
+                    actorSessionId: req.auth.sessionId,
+                    saleId: req.params.id,
+                    data: req.body,
+                });
+
+                return successResponse(res, 200, 'Penjualan berhasil dikoreksi.', { sale });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.post(
+        '/:id/void',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateUuidParam('id', 'penjualan'),
+        express.json({ limit: '16kb' }),
+        validate(voidSaleSchema, { stripUnknown: false }),
+        async (req, res, next) => {
+            try {
+                const sale = await saleService.voidSale({
+                    actorId: req.auth.user.id,
+                    actorSessionId: req.auth.sessionId,
+                    saleId: req.params.id,
+                    data: req.body,
+                });
+
+                return successResponse(res, 200, 'Penjualan berhasil di-VOID.', { sale });
             } catch (error) {
                 return next(error);
             }

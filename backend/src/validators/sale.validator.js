@@ -482,6 +482,205 @@ const listSalesQuerySchema = Joi.object({
         return value;
     });
 
+const versionField = Joi.number()
+    .integer()
+    .min(1)
+    .max(Number.MAX_SAFE_INTEGER)
+    .strict()
+    .required()
+    .messages({
+        'number.base': 'Version wajib berupa angka bulat.',
+        'number.integer': 'Version wajib berupa angka bulat.',
+        'number.min': 'Version minimal 1.',
+        'number.max': 'Nilai version melebihi batas maksimum.',
+        'any.required': 'Version wajib diisi.',
+    });
+
+const requiredReasonField = (label, maxLen = 500) =>
+    Joi.string()
+        .trim()
+        .min(1)
+        .max(maxLen)
+        .pattern(NO_NUL_BYTE_REGEX)
+        .required()
+        .messages({
+            'string.base': `${label} wajib berupa teks.`,
+            'string.empty': `${label} wajib diisi dan tidak boleh kosong.`,
+            'string.min': `${label} wajib diisi dan tidak boleh kosong.`,
+            'string.max': `${label} maksimal ${maxLen} karakter.`,
+            'string.pattern.base': `${label} mengandung karakter yang tidak diizinkan.`,
+            'any.required': `${label} wajib diisi.`,
+        });
+
+const voidSaleSchema = Joi.object({
+    version: versionField,
+    void_reason: requiredReasonField('Alasan VOID (void_reason)', 500),
+})
+    .unknown(false)
+    .required();
+
+const updateSaleItemInputSchema = Joi.object({
+    id: uuidField('ID item penjualan (id)').optional(),
+    product_id: uuidField('ID produk (product_id)').optional(),
+    snackbox_id: uuidField('ID snackbox (snackbox_id)').optional(),
+    quantity: positiveIntField('Jumlah item (quantity)', 100000).required(),
+    unit_price: nonNegativeMoneyField('Harga jual satuan (unit_price)').optional(),
+    components: Joi.array()
+        .items(manualSaleComponentInputSchema)
+        .min(1)
+        .max(50)
+        .optional()
+        .custom((components, helpers) => {
+            const seen = new Set();
+            for (const comp of components) {
+                if (!comp || typeof comp !== 'object' || typeof comp.product_id !== 'string') {
+                    continue;
+                }
+                const key = comp.product_id.toLowerCase();
+                if (seen.has(key)) {
+                    return helpers.error('components.duplicateProduct');
+                }
+                seen.add(key);
+            }
+            return components;
+        })
+        .messages({
+            'array.base': 'Daftar komponen snackbox (components) wajib berupa array.',
+            'array.min': 'Daftar komponen snackbox minimal berisi 1 produk.',
+            'array.max': 'Daftar komponen snackbox maksimal 50 produk per item.',
+            'components.duplicateProduct': 'Tidak boleh ada product_id duplikat pada komponen snackbox.',
+        }),
+})
+    .unknown(false)
+    .custom((item, helpers) => {
+        if (!item || typeof item !== 'object') {
+            return item;
+        }
+        const hasProduct = item.product_id !== undefined;
+        const hasSnackbox = item.snackbox_id !== undefined;
+
+        if (hasProduct && hasSnackbox) {
+            return helpers.message(
+                'Setiap item hanya boleh berisi product_id atau snackbox_id, tidak keduanya.'
+            );
+        }
+        if (!hasProduct && !hasSnackbox) {
+            return helpers.message('Setiap item wajib berisi product_id atau snackbox_id.');
+        }
+        if (hasProduct && item.components !== undefined) {
+            return helpers.message('Field components hanya diizinkan untuk item snackbox.');
+        }
+        return item;
+    });
+
+const UPDATE_SALE_MUTABLE_FIELDS = Object.freeze([
+    'payment_method',
+    'customer_name',
+    'customer_whatsapp',
+    'branch_id',
+    'entry_reason',
+    'transaction_date',
+    'timing_basis',
+    'transaction_at',
+    'items',
+]);
+
+const updateSaleSchema = Joi.object({
+    version: versionField,
+    reason: requiredReasonField('Alasan koreksi (reason)', 500),
+    payment_method: Joi.string()
+        .valid(...PAYMENT_METHODS)
+        .optional()
+        .messages({
+            'string.base': 'Metode pembayaran wajib berupa teks.',
+            'any.only': `Metode pembayaran harus salah satu dari ${PAYMENT_METHODS.join(', ')}.`,
+        }),
+    customer_name: nullableTextField('Nama pembeli', 120).optional(),
+    customer_whatsapp: nullableWhatsappField('Nomor WhatsApp pembeli').optional(),
+    branch_id: nullableUuidField('ID cabang konsinyasi (branch_id)').optional(),
+    entry_reason: nullableTextField('Alasan pencatatan (entry_reason)', 500).optional(),
+    transaction_date: wibDateField('tanggal transaksi (transaction_date)').optional(),
+    timing_basis: Joi.string()
+        .valid(...TIMING_BASES)
+        .optional()
+        .messages({
+            'string.base': 'timing_basis wajib berupa teks.',
+            'any.only': `timing_basis harus salah satu dari ${TIMING_BASES.join(', ')}.`,
+        }),
+    transaction_at: nullableIsoTimestampField('waktu transaksi (transaction_at)').optional(),
+    items: Joi.array()
+        .items(updateSaleItemInputSchema)
+        .min(1)
+        .max(100)
+        .optional()
+        .messages({
+            'array.base': 'Daftar item penjualan (items) wajib berupa array.',
+            'array.min': 'Minimal 1 item wajib diisi dalam penjualan.',
+            'array.max': 'Maksimal 100 item dalam satu transaksi penjualan.',
+        }),
+})
+    .unknown(false)
+    .required()
+    .custom((value, helpers) => {
+        if (!value || typeof value !== 'object') {
+            return value;
+        }
+
+        const hasMutableField = UPDATE_SALE_MUTABLE_FIELDS.some(
+            (field) => Object.prototype.hasOwnProperty.call(value, field) && value[field] !== undefined
+        );
+        if (!hasMutableField) {
+            return helpers.message('Minimal satu field penjualan yang ingin dikoreksi wajib diisi.');
+        }
+
+        if (
+            value.timing_basis === 'DATE_ONLY' &&
+            value.transaction_at !== undefined &&
+            value.transaction_at !== null
+        ) {
+            return helpers.message(
+                'transaction_at tidak boleh diisi saat timing_basis adalah DATE_ONLY.'
+            );
+        }
+
+        if (value.timing_basis === 'EXACT' && value.transaction_at === null) {
+            return helpers.message(
+                'transaction_at wajib diisi saat timing_basis adalah EXACT.'
+            );
+        }
+
+        if (Array.isArray(value.items)) {
+            const seenItemIds = new Set();
+            const seenStandaloneProducts = new Set();
+
+            for (const item of value.items) {
+                if (!item || typeof item !== 'object') {
+                    continue;
+                }
+                if (typeof item.id === 'string') {
+                    const idKey = item.id.toLowerCase();
+                    if (seenItemIds.has(idKey)) {
+                        return helpers.message(
+                            'Tidak boleh ada id item penjualan yang duplikat dalam satu koreksi.'
+                        );
+                    }
+                    seenItemIds.add(idKey);
+                }
+                if (typeof item.product_id === 'string') {
+                    const prodKey = item.product_id.toLowerCase();
+                    if (seenStandaloneProducts.has(prodKey)) {
+                        return helpers.message(
+                            'Tidak boleh ada product_id produk satuan duplikat dalam satu transaksi penjualan.'
+                        );
+                    }
+                    seenStandaloneProducts.add(prodKey);
+                }
+            }
+        }
+
+        return value;
+    });
+
 module.exports = {
     PAYMENT_METHODS,
     FINANCIAL_STATUSES,
@@ -496,4 +695,6 @@ module.exports = {
     emptyQuerySchema,
     createManualSaleSchema,
     listSalesQuerySchema,
+    voidSaleSchema,
+    updateSaleSchema,
 };
