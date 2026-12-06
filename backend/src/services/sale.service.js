@@ -1,12 +1,18 @@
 const defaultDb = require('../config/db');
 const { createAuditService } = require('./audit.service');
+const { createSnackboxService } = require('./snackbox.service');
+const { HPP_BASIS } = require('./priceHistory.service');
 const AppError = require('../utils/appError');
 const { verifyActorInTx } = require('../utils/actorTx.util');
 const {
+    parseNonNegativeMoney,
     moneyToCents,
     centsToMoney,
+    MAX_MONEY_INTEGER_DIGITS,
     MAX_TOTAL_MONEY_INTEGER_DIGITS,
+    MAX_AGGREGATE_MONEY_INTEGER_DIGITS,
 } = require('../utils/money.util');
+const { isValidDateString, normalizeInstantForSql } = require('../utils/wibDate.util');
 const {
     normalizeUuid,
     isValidUuid,
@@ -20,11 +26,30 @@ const ENTRY_MODES = Object.freeze({
     OWNER_EVENT_BACKFILL: 'OWNER_EVENT_BACKFILL',
 });
 
+const MANUAL_ENTRY_MODES = Object.freeze([
+    ENTRY_MODES.OWNER_MANUAL,
+    ENTRY_MODES.OWNER_EVENT_BACKFILL,
+]);
+
+const CHANNEL_KINDS = Object.freeze(['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT']);
 const PAYMENT_METHODS = Object.freeze(['TUNAI', 'QRIS', 'TRANSFER']);
 const FINANCIAL_STATUSES = Object.freeze(['POSTED', 'VOID']);
 const TIMING_BASES = Object.freeze({
     EXACT: 'EXACT',
     DATE_ONLY: 'DATE_ONLY',
+});
+
+const COMPOSITION_BASES = Object.freeze({
+    HISTORY_DATE: 'HISTORY_DATE',
+    INITIAL_FALLBACK: 'INITIAL_FALLBACK',
+    OWNER_OVERRIDE: 'OWNER_OVERRIDE',
+});
+
+const PACKAGE_HPP_BASIS = Object.freeze({
+    COMPONENTS_HISTORY_EXACT: 'COMPONENTS_HISTORY_EXACT',
+    COMPONENTS_HISTORY_DATE: 'COMPONENTS_HISTORY_DATE',
+    COMPONENTS_INITIAL_FALLBACK: 'COMPONENTS_INITIAL_FALLBACK',
+    COMPONENTS_MIXED_FALLBACK: 'COMPONENTS_MIXED_FALLBACK',
 });
 
 const POS_HISTORY_SORT_COLUMNS = Object.freeze({
@@ -33,6 +58,14 @@ const POS_HISTORY_SORT_COLUMNS = Object.freeze({
     created_at: 's.created_at',
 });
 
+const OWNER_SALES_SORT_COLUMNS = Object.freeze({
+    transaction_date: 's.transaction_date',
+    transaction_at: 'COALESCE(s.transaction_at, s.created_at)',
+    total_amount: 's.total_amount',
+    created_at: 's.created_at',
+});
+
+const MAX_NUMERIC_15_2_CENTS = 999999999999999n;
 const MAX_NUMERIC_18_2_CENTS = 999999999999999999n;
 
 function formatSignedCentsToMoney(cents) {
@@ -110,6 +143,123 @@ function formatPosSale(row, items = [], { includeFinancials = false } = {}) {
     return sale;
 }
 
+function derivePackageHppBasis(components, timingBasis) {
+    let hasFallback = false;
+    let hasNonFallback = false;
+
+    for (const comp of components) {
+        if (comp.hpp_basis === HPP_BASIS.INITIAL_FALLBACK) {
+            hasFallback = true;
+        } else {
+            hasNonFallback = true;
+        }
+    }
+
+    if (hasFallback && hasNonFallback) {
+        return PACKAGE_HPP_BASIS.COMPONENTS_MIXED_FALLBACK;
+    }
+    if (hasFallback) {
+        return PACKAGE_HPP_BASIS.COMPONENTS_INITIAL_FALLBACK;
+    }
+    if (timingBasis === TIMING_BASES.EXACT) {
+        return PACKAGE_HPP_BASIS.COMPONENTS_HISTORY_EXACT;
+    }
+    return PACKAGE_HPP_BASIS.COMPONENTS_HISTORY_DATE;
+}
+
+function formatOwnerSaleItem(row, components = []) {
+    const subtotalCents = moneyToCents(row.subtotal, 'Subtotal item penjualan', {
+        maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+    });
+    const hppTotalCents = moneyToCents(row.hpp_total, 'HPP total item penjualan', {
+        maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+    });
+
+    return {
+        id: row.id,
+        item_type: row.product_id !== null && row.product_id !== undefined ? 'PRODUCT' : 'SNACKBOX',
+        product_id: row.product_id ?? null,
+        product_name: row.product_name ?? null,
+        snackbox_id: row.snackbox_id ?? null,
+        snackbox_name: row.snackbox_name ?? null,
+        quantity: Number(row.quantity),
+        unit_price: String(row.unit_price),
+        unit_hpp: String(row.unit_hpp),
+        packaging_cost_per_package: String(row.packaging_cost_per_package ?? '0.00'),
+        subtotal: String(row.subtotal),
+        hpp_total: String(row.hpp_total),
+        gross_margin: formatSignedCentsToMoney(subtotalCents - hppTotalCents),
+        product_price_history_id: row.product_price_history_id ?? null,
+        snackbox_version_id: row.snackbox_version_id ?? null,
+        composition_basis: row.composition_basis ?? null,
+        hpp_basis: row.hpp_basis,
+        components: components.map((comp) => ({
+            id: comp.id,
+            product_id: comp.product_id,
+            product_name: comp.product_name ?? null,
+            quantity_per_package: Number(comp.quantity_per_package),
+            total_units_sold: Number(row.quantity) * Number(comp.quantity_per_package),
+            unit_hpp: String(comp.unit_hpp),
+            price_history_id: comp.price_history_id ?? null,
+            hpp_basis: comp.hpp_basis,
+        })),
+    };
+}
+
+function formatOwnerSale(row, items = [], componentsByItemId = new Map()) {
+    const formattedItems = items.map((item) =>
+        formatOwnerSaleItem(item, componentsByItemId.get(item.id) || [])
+    );
+
+    const totalAmountCents = moneyToCents(row.total_amount, 'Total penjualan', {
+        maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+    });
+    let totalHppCents = 0n;
+    for (const item of items) {
+        totalHppCents += moneyToCents(item.hpp_total, 'HPP total item', {
+            maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+        });
+    }
+
+    return {
+        id: row.id,
+        entry_mode: row.entry_mode,
+        entry_reason: row.entry_reason ?? null,
+        channel_id: row.channel_id,
+        channel_name: row.channel_name ?? null,
+        channel_kind: row.channel_kind ?? null,
+        branch_id: row.branch_id ?? null,
+        branch_name: row.branch_name ?? null,
+        branch_code: row.branch_code ?? null,
+        partner_id: row.partner_id ?? null,
+        partner_name: row.partner_name ?? null,
+        period_id: row.period_id ?? null,
+        event_id: row.event_id ?? null,
+        event_name: row.event_name ?? null,
+        period_location: row.period_location ?? null,
+        transaction_date: row.transaction_date,
+        transaction_at: row.transaction_at ?? null,
+        timing_basis: row.timing_basis,
+        payment_method: row.payment_method,
+        customer_name: row.customer_name ?? null,
+        customer_whatsapp: row.customer_whatsapp ?? null,
+        total_amount: String(row.total_amount),
+        total_hpp: centsToMoney(totalHppCents),
+        gross_margin: formatSignedCentsToMoney(totalAmountCents - totalHppCents),
+        status: row.status,
+        version: Number(row.version),
+        created_by: row.created_by,
+        created_by_username: row.created_by_username ?? null,
+        voided_by: row.voided_by ?? null,
+        voided_by_username: row.voided_by_username ?? null,
+        voided_at: row.voided_at ?? null,
+        void_reason: row.void_reason ?? null,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        items: formattedItems,
+    };
+}
+
 function mapPgSaleError(error) {
     if (!error) return error;
 
@@ -140,6 +290,7 @@ function createSaleService({
     idempotencyService,
     eventAssignmentService,
     priceHistoryService,
+    snackboxService = createSnackboxService({ db, auditService }),
 } = {}) {
     if (!idempotencyService || typeof idempotencyService.executeIdempotent !== 'function') {
         throw new Error('idempotencyService dengan executeIdempotent wajib disediakan.');
@@ -161,6 +312,14 @@ function createSaleService({
             'priceHistoryService dengan resolveProductsPriceBatch wajib disediakan.'
         );
     }
+    if (
+        !snackboxService ||
+        typeof snackboxService.resolveSnackboxVersionForDate !== 'function'
+    ) {
+        throw new Error(
+            'snackboxService dengan resolveSnackboxVersionForDate wajib disediakan.'
+        );
+    }
 
     async function loadSaleItemsBySaleIds(executor, saleIds) {
         if (!Array.isArray(saleIds) || saleIds.length === 0) {
@@ -169,12 +328,14 @@ function createSaleService({
 
         const { rows } = await executor.query(
             `SELECT si.id, si.sale_id, si.product_id, pr.name AS product_name,
-                    si.snackbox_id, si.quantity, si.unit_price, si.unit_hpp,
+                    si.snackbox_id, sb.name AS snackbox_name,
+                    si.quantity, si.unit_price, si.unit_hpp,
                     si.packaging_cost_per_package, si.subtotal, si.hpp_total,
                     si.product_price_history_id, si.snackbox_version_id,
                     si.composition_basis, si.hpp_basis
              FROM public.sale_items si
              LEFT JOIN public.products pr ON pr.id = si.product_id
+             LEFT JOIN public.snackboxes sb ON sb.id = si.snackbox_id
              WHERE si.sale_id = ANY($1::uuid[])
              ORDER BY si.sale_id ASC, si.id ASC`,
             [saleIds]
@@ -188,6 +349,86 @@ function createSaleService({
             map.get(row.sale_id).push(row);
         }
         return map;
+    }
+
+    async function loadSaleItemComponentsByItemIds(executor, saleItemIds) {
+        if (!Array.isArray(saleItemIds) || saleItemIds.length === 0) {
+            return new Map();
+        }
+
+        const { rows } = await executor.query(
+            `SELECT sic.id, sic.sale_item_id, sic.product_id, pr.name AS product_name,
+                    sic.quantity_per_package, sic.unit_hpp, sic.price_history_id, sic.hpp_basis
+             FROM public.sale_item_components sic
+             JOIN public.products pr ON pr.id = sic.product_id
+             WHERE sic.sale_item_id = ANY($1::uuid[])
+             ORDER BY sic.sale_item_id ASC, sic.product_id ASC`,
+            [saleItemIds]
+        );
+
+        const map = new Map();
+        for (const row of rows) {
+            if (!map.has(row.sale_item_id)) {
+                map.set(row.sale_item_id, []);
+            }
+            map.get(row.sale_item_id).push(row);
+        }
+        return map;
+    }
+
+    async function fetchOwnerSaleRecord(executor, saleId) {
+        const normalizedSaleId = normalizeUuid(saleId);
+        const { rows } = await executor.query(
+            `SELECT s.id, s.entry_mode, s.entry_reason, s.channel_id,
+                    sc.name AS channel_name, sc.channel_kind,
+                    s.branch_id, br.name AS branch_name, br.branch_code,
+                    br.partner_id, cp.name AS partner_name,
+                    s.period_id, ep.event_id, ev.name AS event_name, ep.location AS period_location,
+                    to_char(s.transaction_date, 'YYYY-MM-DD') AS transaction_date,
+                    s.transaction_at, s.timing_basis, s.payment_method,
+                    s.customer_name, s.customer_whatsapp,
+                    s.total_amount, s.status, s.version,
+                    s.created_by, cb.username AS created_by_username,
+                    s.voided_by, vb.username AS voided_by_username,
+                    s.voided_at, s.void_reason,
+                    s.created_at, s.updated_at
+             FROM public.sales s
+             JOIN public.sales_channels sc ON sc.id = s.channel_id
+             LEFT JOIN public.consignment_branches br ON br.id = s.branch_id
+             LEFT JOIN public.consignment_partners cp ON cp.id = br.partner_id
+             LEFT JOIN public.event_periods ep ON ep.id = s.period_id
+             LEFT JOIN public.events ev ON ev.id = ep.event_id
+             JOIN public.users cb ON cb.id = s.created_by
+             LEFT JOIN public.users vb ON vb.id = s.voided_by
+             WHERE s.id = $1`,
+            [normalizedSaleId]
+        );
+
+        const row = rows[0];
+        if (!row) {
+            return null;
+        }
+
+        const itemsMap = await loadSaleItemsBySaleIds(executor, [row.id]);
+        const items = itemsMap.get(row.id) || [];
+        const snackboxItemIds = items
+            .filter((item) => item.snackbox_id !== null && item.snackbox_id !== undefined)
+            .map((item) => item.id);
+        const componentsByItemId = await loadSaleItemComponentsByItemIds(executor, snackboxItemIds);
+
+        return {
+            row,
+            items,
+            componentsByItemId,
+        };
+    }
+
+    async function loadOwnerSaleById(executor, saleId) {
+        const record = await fetchOwnerSaleRecord(executor, saleId);
+        if (!record) {
+            return null;
+        }
+        return formatOwnerSale(record.row, record.items, record.componentsByItemId);
     }
 
     async function fetchSaleRecord(executor, saleId) {
@@ -1003,18 +1244,1357 @@ function createSaleService({
         return formatPosSale(record.row, record.items, { includeFinancials: false });
     }
 
+    async function authorizeSuperadminForManualSale({ txClient, actorId, actorSessionId }) {
+        if (txClient) {
+            return verifyActorInTx(txClient, {
+                actorId,
+                actorSessionId,
+                allowedRoles: ['SUPERADMIN'],
+            });
+        }
+
+        if (!isValidUuid(actorId) || !isValidUuid(actorSessionId)) {
+            throw new AppError('Sesi tidak valid.', 401);
+        }
+
+        const { rows } = await db.query(
+            `SELECT u.id, u.role, u.is_active, u.username, s.revoked_at,
+                    (s.expires_at > clock_timestamp()) AS is_unexpired
+             FROM public.users u
+             JOIN public.user_sessions s ON s.user_id = u.id
+             WHERE u.id = $1
+               AND s.id = $2`,
+            [normalizeUuid(actorId), normalizeUuid(actorSessionId)]
+        );
+        const row = rows[0];
+        if (!row || !row.is_active || row.revoked_at !== null || !row.is_unexpired) {
+            throw new AppError('Sesi tidak valid atau telah berakhir.', 401);
+        }
+        if (row.role !== 'SUPERADMIN') {
+            throw new AppError('Anda tidak memiliki izin untuk mengakses resource ini.', 403);
+        }
+
+        return {
+            id: row.id,
+            role: row.role,
+            username: row.username,
+        };
+    }
+
+    async function createManualSale({ actorId, actorSessionId, idempotencyKey, data } = {}) {
+        if (!data || typeof data !== 'object') {
+            throw new AppError('Data penjualan wajib diisi.', 400);
+        }
+
+        const entryMode = data.entry_mode;
+        if (!MANUAL_ENTRY_MODES.includes(entryMode)) {
+            throw new AppError(
+                'entry_mode harus OWNER_MANUAL atau OWNER_EVENT_BACKFILL (gunakan POST /api/v1/sales/pos untuk POS).',
+                400
+            );
+        }
+
+        if (!isValidUuid(data.channel_id)) {
+            throw new AppError('Format ID kanal penjualan (channel_id) harus berupa UUID yang valid.', 400);
+        }
+        const normalizedChannelId = normalizeUuid(data.channel_id);
+
+        let normalizedBranchId = null;
+        if (data.branch_id !== undefined && data.branch_id !== null) {
+            if (!isValidUuid(data.branch_id)) {
+                throw new AppError('Format branch_id harus berupa UUID yang valid.', 400);
+            }
+            normalizedBranchId = normalizeUuid(data.branch_id);
+        }
+
+        let normalizedPeriodId = null;
+        if (data.period_id !== undefined && data.period_id !== null) {
+            if (!isValidUuid(data.period_id)) {
+                throw new AppError('Format period_id harus berupa UUID yang valid.', 400);
+            }
+            normalizedPeriodId = normalizeUuid(data.period_id);
+        }
+
+        if (normalizedBranchId !== null && normalizedPeriodId !== null) {
+            throw new AppError('branch_id dan period_id tidak boleh diisi bersamaan.', 400);
+        }
+
+        let entryReason = null;
+        if (data.entry_reason !== undefined && data.entry_reason !== null) {
+            if (typeof data.entry_reason !== 'string') {
+                throw new AppError('Alasan pencatatan (entry_reason) wajib berupa teks atau null.', 400);
+            }
+            const trimmedReason = data.entry_reason.trim();
+            if (trimmedReason.length > 500) {
+                throw new AppError('Alasan pencatatan (entry_reason) maksimal 500 karakter.', 400);
+            }
+            entryReason = trimmedReason.length > 0 ? trimmedReason : null;
+        }
+
+        if (entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL) {
+            if (normalizedPeriodId === null) {
+                throw new AppError('period_id wajib diisi untuk OWNER_EVENT_BACKFILL.', 400);
+            }
+            if (normalizedBranchId !== null) {
+                throw new AppError('branch_id tidak boleh diisi untuk OWNER_EVENT_BACKFILL.', 400);
+            }
+            if (entryReason === null) {
+                throw new AppError(
+                    'entry_reason wajib diisi dan tidak boleh kosong untuk OWNER_EVENT_BACKFILL.',
+                    400
+                );
+            }
+        } else if (normalizedPeriodId !== null) {
+            throw new AppError('period_id tidak boleh diisi pada entry_mode OWNER_MANUAL.', 400);
+        }
+
+        const transactionDate =
+            typeof data.transaction_date === 'string' ? data.transaction_date.trim() : data.transaction_date;
+        if (!isValidDateString(transactionDate)) {
+            throw new AppError('Format tanggal transaksi (transaction_date) harus YYYY-MM-DD yang valid.', 400);
+        }
+
+        const timingBasis = data.timing_basis;
+        if (timingBasis !== TIMING_BASES.EXACT && timingBasis !== TIMING_BASES.DATE_ONLY) {
+            throw new AppError('timing_basis harus EXACT atau DATE_ONLY.', 400);
+        }
+
+        let normalizedTransactionAt = null;
+        if (timingBasis === TIMING_BASES.EXACT) {
+            if (data.transaction_at === undefined || data.transaction_at === null) {
+                throw new AppError('transaction_at wajib diisi saat timing_basis adalah EXACT.', 400);
+            }
+            normalizedTransactionAt = normalizeInstantForSql(
+                data.transaction_at,
+                'Format waktu transaksi (transaction_at) tidak valid (sertakan zona waktu eksplisit Z atau ±HH:MM).'
+            );
+        } else if (data.transaction_at !== undefined && data.transaction_at !== null) {
+            throw new AppError('transaction_at tidak boleh diisi saat timing_basis adalah DATE_ONLY.', 400);
+        }
+
+        const paymentMethod = data.payment_method;
+        if (!PAYMENT_METHODS.includes(paymentMethod)) {
+            throw new AppError('Metode pembayaran tidak valid.', 400);
+        }
+
+        const customerName =
+            typeof data.customer_name === 'string' && data.customer_name.trim().length > 0
+                ? data.customer_name.trim()
+                : null;
+        const customerWhatsapp =
+            typeof data.customer_whatsapp === 'string' && data.customer_whatsapp.trim().length > 0
+                ? data.customer_whatsapp.trim()
+                : null;
+
+        const rawItems = Array.isArray(data.items) ? data.items : [];
+        if (rawItems.length === 0) {
+            throw new AppError('Minimal 1 item wajib diisi dalam penjualan.', 400);
+        }
+        if (rawItems.length > 100) {
+            throw new AppError('Maksimal 100 item dalam satu transaksi penjualan.', 400);
+        }
+
+        const normalizedItems = [];
+        const seenStandaloneProducts = new Set();
+
+        for (const item of rawItems) {
+            if (!item || typeof item !== 'object') {
+                throw new AppError('Format item penjualan tidak valid.', 400);
+            }
+
+            const hasProduct = item.product_id !== undefined;
+            const hasSnackbox = item.snackbox_id !== undefined;
+
+            if (hasProduct && hasSnackbox) {
+                throw new AppError(
+                    'Setiap item hanya boleh berisi product_id atau snackbox_id, tidak keduanya.',
+                    400
+                );
+            }
+            if (!hasProduct && !hasSnackbox) {
+                throw new AppError('Setiap item wajib berisi product_id atau snackbox_id.', 400);
+            }
+
+            const qty = item.quantity;
+            if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > 100000) {
+                throw new AppError('Jumlah item penjualan wajib berupa angka bulat 1-100000.', 400);
+            }
+
+            if (hasProduct) {
+                if (!isValidUuid(item.product_id)) {
+                    throw new AppError('Format ID produk harus berupa UUID yang valid.', 400);
+                }
+                if (item.components !== undefined) {
+                    throw new AppError('Field components hanya diizinkan untuk item snackbox.', 400);
+                }
+
+                const productId = normalizeUuid(item.product_id);
+                if (seenStandaloneProducts.has(productId)) {
+                    throw new AppError(
+                        'Tidak boleh ada product_id produk satuan duplikat dalam satu transaksi penjualan.',
+                        400
+                    );
+                }
+                seenStandaloneProducts.add(productId);
+
+                let unitPrice = null;
+                if (entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL) {
+                    if (item.unit_price !== undefined) {
+                        throw new AppError(
+                            'unit_price tidak boleh diisi pada OWNER_EVENT_BACKFILL karena harga ditentukan dari histori harga server.',
+                            400
+                        );
+                    }
+                } else {
+                    if (item.unit_price === undefined) {
+                        throw new AppError(
+                            'unit_price wajib diisi untuk setiap item pada penjualan manual owner (OWNER_MANUAL).',
+                            400
+                        );
+                    }
+                    unitPrice = parseNonNegativeMoney(item.unit_price, 'Harga jual satuan (unit_price)', {
+                        maxIntegerDigits: MAX_MONEY_INTEGER_DIGITS,
+                    });
+                }
+
+                normalizedItems.push({
+                    item_type: 'PRODUCT',
+                    product_id: productId,
+                    snackbox_id: null,
+                    quantity: qty,
+                    unit_price: unitPrice,
+                    components: null,
+                });
+            } else {
+                if (entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL) {
+                    throw new AppError(
+                        'Snackbox hanya tersedia untuk penjualan manual di luar event.',
+                        400
+                    );
+                }
+                if (!isValidUuid(item.snackbox_id)) {
+                    throw new AppError('Format ID snackbox harus berupa UUID yang valid.', 400);
+                }
+                if (item.unit_price === undefined) {
+                    throw new AppError(
+                        'unit_price wajib diisi untuk setiap item pada penjualan manual owner (OWNER_MANUAL).',
+                        400
+                    );
+                }
+                const unitPrice = parseNonNegativeMoney(item.unit_price, 'Harga jual satuan (unit_price)', {
+                    maxIntegerDigits: MAX_MONEY_INTEGER_DIGITS,
+                });
+
+                let normalizedComponents = null;
+                if (item.components !== undefined) {
+                    if (!Array.isArray(item.components) || item.components.length === 0) {
+                        throw new AppError('Daftar komponen snackbox minimal berisi 1 produk.', 400);
+                    }
+                    if (item.components.length > 50) {
+                        throw new AppError('Daftar komponen snackbox maksimal 50 produk per item.', 400);
+                    }
+
+                    const seenCompProducts = new Set();
+                    normalizedComponents = [];
+                    for (const comp of item.components) {
+                        if (!comp || typeof comp !== 'object' || !isValidUuid(comp.product_id)) {
+                            throw new AppError(
+                                'Format ID produk komponen snackbox harus berupa UUID yang valid.',
+                                400
+                            );
+                        }
+                        const compQty = comp.quantity_per_package;
+                        if (
+                            typeof compQty !== 'number' ||
+                            !Number.isInteger(compQty) ||
+                            compQty < 1 ||
+                            compQty > 10000
+                        ) {
+                            throw new AppError(
+                                'Jumlah komponen per paket wajib berupa angka bulat 1-10000.',
+                                400
+                            );
+                        }
+                        const compProductId = normalizeUuid(comp.product_id);
+                        if (seenCompProducts.has(compProductId)) {
+                            throw new AppError(
+                                'Tidak boleh ada product_id duplikat pada komponen snackbox.',
+                                400
+                            );
+                        }
+                        seenCompProducts.add(compProductId);
+                        normalizedComponents.push({
+                            product_id: compProductId,
+                            quantity_per_package: compQty,
+                        });
+                    }
+                    normalizedComponents.sort((a, b) =>
+                        a.product_id < b.product_id ? -1 : a.product_id > b.product_id ? 1 : 0
+                    );
+                }
+
+                normalizedItems.push({
+                    item_type: 'SNACKBOX',
+                    product_id: null,
+                    snackbox_id: normalizeUuid(item.snackbox_id),
+                    quantity: qty,
+                    unit_price: unitPrice,
+                    components: normalizedComponents,
+                });
+            }
+        }
+
+        const canonicalPayload = {
+            entry_mode: entryMode,
+            entry_reason: entryReason,
+            channel_id: normalizedChannelId,
+            branch_id: normalizedBranchId,
+            period_id: normalizedPeriodId,
+            transaction_date: transactionDate,
+            timing_basis: timingBasis,
+            transaction_at: normalizedTransactionAt,
+            payment_method: paymentMethod,
+            customer_name: customerName,
+            customer_whatsapp: customerWhatsapp,
+            items: normalizedItems.map((item) => ({
+                product_id: item.product_id,
+                snackbox_id: item.snackbox_id,
+                quantity: item.quantity,
+                unit_price: item.unit_price,
+                components: item.components,
+            })),
+        };
+
+        let verifiedActor = null;
+
+        try {
+            return await idempotencyService.executeIdempotent({
+                actorScope: `user:${normalizeUuid(actorId)}`,
+                action: 'SALE_MANUAL_CREATE',
+                key: idempotencyKey,
+                payload: canonicalPayload,
+                authorize: async (txClient) => {
+                    verifiedActor = await authorizeSuperadminForManualSale({
+                        txClient,
+                        actorId,
+                        actorSessionId,
+                    });
+                },
+                execute: async (client) => {
+                    try {
+                        const actor =
+                            verifiedActor ||
+                            (await verifyActorInTx(client, {
+                                actorId,
+                                actorSessionId,
+                                allowedRoles: ['SUPERADMIN'],
+                            }));
+
+                        let backfillServerNowIso = null;
+
+                        if (entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL) {
+                            const { rows: prePeriodRows } = await client.query(
+                                `SELECT id, event_id
+                                 FROM public.event_periods
+                                 WHERE id = $1`,
+                                [normalizedPeriodId]
+                            );
+                            const prePeriod = prePeriodRows[0];
+                            if (!prePeriod) {
+                                throw new AppError('Periode event tidak ditemukan.', 404);
+                            }
+
+                            const { rows: eventRows } = await client.query(
+                                `SELECT id, name, is_active
+                                 FROM public.events
+                                 WHERE id = $1
+                                 FOR SHARE`,
+                                [prePeriod.event_id]
+                            );
+                            if (!eventRows[0]) {
+                                throw new AppError('Event tidak ditemukan.', 404);
+                            }
+
+                            const { rows: periodRows } = await client.query(
+                                `SELECT id, event_id, location, starts_at, ends_at,
+                                        to_char((starts_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS period_start_wib_date,
+                                        to_char(((ends_at - interval '1 microsecond') AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS period_end_wib_date,
+                                        (starts_at > statement_timestamp()) AS not_started_yet,
+                                        (ends_at <= statement_timestamp()) AS has_ended,
+                                        to_char((statement_timestamp() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS today_wib_date,
+                                        to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS server_now_iso,
+                                        CASE WHEN $2::timestamptz IS NOT NULL THEN ($2::timestamptz <= statement_timestamp()) ELSE NULL END AS instant_not_future,
+                                        CASE WHEN $2::timestamptz IS NOT NULL THEN ($2::timestamptz >= starts_at AND $2::timestamptz < ends_at) ELSE NULL END AS instant_inside_period,
+                                        CASE WHEN $2::timestamptz IS NOT NULL THEN to_char(($2::timestamptz AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') ELSE NULL END AS instant_wib_date
+                                 FROM public.event_periods
+                                 WHERE id = $1
+                                 FOR SHARE`,
+                                [prePeriod.id, normalizedTransactionAt]
+                            );
+                            const lockedPeriod = periodRows[0];
+                            if (!lockedPeriod) {
+                                throw new AppError('Periode event tidak ditemukan.', 404);
+                            }
+
+                            if (lockedPeriod.not_started_yet) {
+                                throw new AppError(
+                                    'Periode event belum dimulai sehingga backfill penjualan event belum dapat dicatat.',
+                                    400
+                                );
+                            }
+                            if (transactionDate > lockedPeriod.today_wib_date) {
+                                throw new AppError(
+                                    'Tanggal transaksi (transaction_date) tidak boleh melebihi hari ini (WIB).',
+                                    400
+                                );
+                            }
+                            if (
+                                transactionDate < lockedPeriod.period_start_wib_date ||
+                                transactionDate > lockedPeriod.period_end_wib_date
+                            ) {
+                                throw new AppError(
+                                    'Tanggal transaksi harus berada dalam rentang tanggal periode event.',
+                                    400
+                                );
+                            }
+                            if (!lockedPeriod.has_ended && transactionDate >= lockedPeriod.today_wib_date) {
+                                throw new AppError(
+                                    'Backfill penjualan event hanya dapat digunakan untuk periode yang sudah selesai atau hari yang sudah lewat pada periode berjalan. Untuk penjualan hari ini, gunakan endpoint POS (/api/v1/sales/pos).',
+                                    400
+                                );
+                            }
+
+                            if (timingBasis === TIMING_BASES.EXACT) {
+                                if (!lockedPeriod.instant_not_future) {
+                                    throw new AppError(
+                                        'Waktu transaksi (transaction_at) tidak boleh di masa depan.',
+                                        400
+                                    );
+                                }
+                                if (!lockedPeriod.instant_inside_period) {
+                                    throw new AppError(
+                                        'Waktu transaksi (transaction_at) harus berada dalam rentang periode event.',
+                                        400
+                                    );
+                                }
+                                if (lockedPeriod.instant_wib_date !== transactionDate) {
+                                    throw new AppError(
+                                        'Tanggal WIB dari transaction_at harus sesuai dengan transaction_date.',
+                                        400
+                                    );
+                                }
+                            }
+
+                            backfillServerNowIso = lockedPeriod.server_now_iso;
+                        } else if (timingBasis === TIMING_BASES.EXACT) {
+                            const { rows: [timeCheck] } = await client.query(
+                                `SELECT
+                                    to_char((statement_timestamp() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS today_wib_date,
+                                    ($1::timestamptz <= statement_timestamp()) AS not_future,
+                                    to_char(($1::timestamptz AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS instant_wib_date`,
+                                [normalizedTransactionAt]
+                            );
+                            if (transactionDate > timeCheck.today_wib_date) {
+                                throw new AppError(
+                                    'Tanggal transaksi (transaction_date) tidak boleh melebihi hari ini (WIB).',
+                                    400
+                                );
+                            }
+                            if (!timeCheck.not_future) {
+                                throw new AppError(
+                                    'Waktu transaksi (transaction_at) tidak boleh di masa depan.',
+                                    400
+                                );
+                            }
+                            if (timeCheck.instant_wib_date !== transactionDate) {
+                                throw new AppError(
+                                    'Tanggal WIB dari transaction_at harus sesuai dengan transaction_date.',
+                                    400
+                                );
+                            }
+                        } else {
+                            const { rows: [dateCheck] } = await client.query(
+                                `SELECT to_char((statement_timestamp() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS today_wib_date`
+                            );
+                            if (transactionDate > dateCheck.today_wib_date) {
+                                throw new AppError(
+                                    'Tanggal transaksi (transaction_date) tidak boleh melebihi hari ini (WIB).',
+                                    400
+                                );
+                            }
+                        }
+
+                        const { rows: channelRows } = await client.query(
+                            `SELECT id, name, channel_kind, is_active
+                             FROM public.sales_channels
+                             WHERE id = $1
+                             FOR SHARE`,
+                            [normalizedChannelId]
+                        );
+                        const channel = channelRows[0];
+                        if (!channel) {
+                            throw new AppError('Kanal penjualan tidak ditemukan.', 404);
+                        }
+                        if (!channel.is_active) {
+                            throw new AppError(
+                                'Kanal penjualan tidak aktif dan tidak dapat digunakan.',
+                                400
+                            );
+                        }
+
+                        if (entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL) {
+                            if (channel.channel_kind !== 'EVENT') {
+                                throw new AppError(
+                                    'OWNER_EVENT_BACKFILL hanya dapat menggunakan kanal penjualan bertipe EVENT.',
+                                    400
+                                );
+                            }
+                        } else {
+                            if (channel.channel_kind === 'EVENT') {
+                                throw new AppError(
+                                    'Kanal penjualan bertipe EVENT harus menggunakan POS (/api/v1/sales/pos) atau entry_mode OWNER_EVENT_BACKFILL.',
+                                    400
+                                );
+                            }
+
+                            if (channel.channel_kind === 'CONSIGNMENT') {
+                                if (normalizedBranchId === null) {
+                                    throw new AppError(
+                                        'branch_id wajib diisi untuk penjualan pada kanal CONSIGNMENT.',
+                                        400
+                                    );
+                                }
+
+                                const { rows: branchRows } = await client.query(
+                                    `SELECT id, partner_id, name, is_active
+                                     FROM public.consignment_branches
+                                     WHERE id = $1
+                                     FOR SHARE`,
+                                    [normalizedBranchId]
+                                );
+                                const branch = branchRows[0];
+                                if (!branch) {
+                                    throw new AppError('Cabang konsinyasi tidak ditemukan.', 404);
+                                }
+                                if (!branch.is_active) {
+                                    throw new AppError(
+                                        'Cabang konsinyasi tidak aktif dan tidak dapat digunakan.',
+                                        400
+                                    );
+                                }
+
+                                const { rows: partnerRows } = await client.query(
+                                    `SELECT id, name, is_active
+                                     FROM public.consignment_partners
+                                     WHERE id = $1
+                                     FOR SHARE`,
+                                    [branch.partner_id]
+                                );
+                                const partner = partnerRows[0];
+                                if (!partner) {
+                                    throw new AppError('Mitra konsinyasi tidak ditemukan.', 404);
+                                }
+                                if (!partner.is_active) {
+                                    throw new AppError(
+                                        'Mitra konsinyasi tidak aktif dan tidak dapat digunakan.',
+                                        400
+                                    );
+                                }
+                            } else if (normalizedBranchId !== null) {
+                                throw new AppError(
+                                    'branch_id hanya diizinkan untuk kanal penjualan bertipe CONSIGNMENT.',
+                                    400
+                                );
+                            }
+                        }
+
+                        const uniqueSnackboxIds = Array.from(
+                            new Set(
+                                normalizedItems
+                                    .filter((item) => item.item_type === 'SNACKBOX')
+                                    .map((item) => item.snackbox_id)
+                            )
+                        ).sort();
+
+                        const snackboxById = new Map();
+                        const resolvedSnackboxVersions = new Map();
+
+                        if (uniqueSnackboxIds.length > 0) {
+                            const { rows: snackboxRows } = await client.query(
+                                `SELECT id, name, is_active
+                                 FROM public.snackboxes
+                                 WHERE id = ANY($1::uuid[])
+                                 ORDER BY id ASC
+                                 FOR SHARE`,
+                                [uniqueSnackboxIds]
+                            );
+                            for (const sb of snackboxRows) {
+                                snackboxById.set(sb.id, sb);
+                            }
+
+                            for (const sbId of uniqueSnackboxIds) {
+                                const sb = snackboxById.get(sbId);
+                                if (!sb) {
+                                    throw new AppError('Snackbox tidak ditemukan.', 404);
+                                }
+                                if (!sb.is_active) {
+                                    throw new AppError(
+                                        `Snackbox "${sb.name}" tidak aktif dan tidak dapat dijual.`,
+                                        400
+                                    );
+                                }
+
+                                const resolvedVersion = await snackboxService.resolveSnackboxVersionForDate(
+                                    client,
+                                    {
+                                        snackboxId: sbId,
+                                        businessDate: transactionDate,
+                                    }
+                                );
+                                resolvedSnackboxVersions.set(sbId, resolvedVersion);
+                            }
+                        }
+
+                        const resolvedItemsPlan = [];
+                        const allProductIdsSet = new Set();
+
+                        for (const item of normalizedItems) {
+                            if (item.item_type === 'PRODUCT') {
+                                allProductIdsSet.add(item.product_id);
+                                resolvedItemsPlan.push({
+                                    ...item,
+                                    resolvedVersion: null,
+                                    compositionBasis: null,
+                                    effectiveComponents: null,
+                                });
+                            } else {
+                                const resolvedVersion = resolvedSnackboxVersions.get(item.snackbox_id);
+                                const isOverride = item.components !== null;
+                                const compositionBasis = isOverride
+                                    ? COMPOSITION_BASES.OWNER_OVERRIDE
+                                    : resolvedVersion.version_basis;
+                                const effectiveComponents = isOverride
+                                    ? item.components
+                                    : resolvedVersion.items
+                                          .map((comp) => ({
+                                              product_id: normalizeUuid(comp.product_id),
+                                              quantity_per_package: Number(comp.quantity),
+                                          }))
+                                          .sort((a, b) =>
+                                              a.product_id < b.product_id
+                                                  ? -1
+                                                  : a.product_id > b.product_id
+                                                    ? 1
+                                                    : 0
+                                          );
+
+                                if (effectiveComponents.length === 0) {
+                                    const sb = snackboxById.get(item.snackbox_id);
+                                    throw new AppError(
+                                        `Snackbox "${sb.name}" tidak memiliki komponen produk pada versi referensi.`,
+                                        400
+                                    );
+                                }
+
+                                for (const comp of effectiveComponents) {
+                                    allProductIdsSet.add(comp.product_id);
+                                }
+
+                                resolvedItemsPlan.push({
+                                    ...item,
+                                    resolvedVersion,
+                                    compositionBasis,
+                                    effectiveComponents,
+                                });
+                            }
+                        }
+
+                        const sortedAllProductIds = Array.from(allProductIdsSet).sort();
+                        const { rows: productRows } = await client.query(
+                            `SELECT id, name, is_active, can_sell_individually
+                             FROM public.products
+                             WHERE id = ANY($1::uuid[])
+                             ORDER BY id ASC
+                             FOR SHARE`,
+                            [sortedAllProductIds]
+                        );
+                        const productById = new Map(productRows.map((p) => [p.id, p]));
+
+                        for (const productId of sortedAllProductIds) {
+                            const product = productById.get(productId);
+                            if (!product) {
+                                throw new AppError(
+                                    `Produk dengan ID ${productId} tidak ditemukan.`,
+                                    404
+                                );
+                            }
+                            if (!product.is_active) {
+                                throw new AppError(
+                                    `Produk "${product.name}" tidak aktif dan tidak dapat digunakan dalam penjualan.`,
+                                    400
+                                );
+                            }
+                        }
+
+                        for (const item of resolvedItemsPlan) {
+                            if (item.item_type === 'PRODUCT') {
+                                const product = productById.get(item.product_id);
+                                if (!product.can_sell_individually) {
+                                    throw new AppError(
+                                        `Produk "${product.name}" tidak dapat dijual satuan.`,
+                                        400
+                                    );
+                                }
+                            }
+                        }
+
+                        const resolvedPrices = await priceHistoryService.resolveProductsPriceBatch(
+                            client,
+                            {
+                                productIds: sortedAllProductIds,
+                                timingBasis,
+                                occurredAt: normalizedTransactionAt,
+                                businessDate: transactionDate,
+                            }
+                        );
+
+                        let totalAmountCents = 0n;
+                        let totalHppCents = 0n;
+                        const preparedItems = resolvedItemsPlan.map((item) => {
+                            const qtyBig = BigInt(item.quantity);
+
+                            if (item.item_type === 'PRODUCT') {
+                                const product = productById.get(item.product_id);
+                                const priceInfo = resolvedPrices.get(item.product_id);
+                                if (!priceInfo) {
+                                    throw new AppError('Histori harga produk tidak ditemukan.', 404);
+                                }
+
+                                const unitPriceCents =
+                                    entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL
+                                        ? moneyToCents(priceInfo.retail_price, 'Harga jual produk')
+                                        : moneyToCents(item.unit_price, 'Harga jual satuan');
+                                const unitHppCents = moneyToCents(priceInfo.hpp, 'HPP produk');
+                                const subtotalCents = unitPriceCents * qtyBig;
+                                const hppTotalCents = unitHppCents * qtyBig;
+
+                                if (
+                                    subtotalCents > MAX_NUMERIC_18_2_CENTS ||
+                                    hppTotalCents > MAX_NUMERIC_18_2_CENTS
+                                ) {
+                                    throw new AppError(
+                                        `Nilai subtotal item "${product.name}" melebihi batas maksimum.`,
+                                        400
+                                    );
+                                }
+
+                                totalAmountCents += subtotalCents;
+                                totalHppCents += hppTotalCents;
+
+                                if (
+                                    totalAmountCents > MAX_NUMERIC_18_2_CENTS ||
+                                    totalHppCents > MAX_NUMERIC_18_2_CENTS
+                                ) {
+                                    throw new AppError(
+                                        'Total nilai transaksi penjualan melebihi batas maksimum.',
+                                        400
+                                    );
+                                }
+
+                                return {
+                                    item_type: 'PRODUCT',
+                                    product_id: item.product_id,
+                                    product_name: product.name,
+                                    snackbox_id: null,
+                                    quantity: item.quantity,
+                                    unit_price: centsToMoney(unitPriceCents),
+                                    unit_hpp: centsToMoney(unitHppCents),
+                                    packaging_cost_per_package: '0.00',
+                                    subtotal: centsToMoney(subtotalCents),
+                                    hpp_total: centsToMoney(hppTotalCents),
+                                    product_price_history_id: priceInfo.price_history_id,
+                                    snackbox_version_id: null,
+                                    composition_basis: null,
+                                    hpp_basis: priceInfo.hpp_basis,
+                                    components: [],
+                                };
+                            }
+
+                            const snackbox = snackboxById.get(item.snackbox_id);
+                            const unitPriceCents = moneyToCents(
+                                item.unit_price,
+                                'Harga jual snackbox'
+                            );
+                            const packagingCostCents = moneyToCents(
+                                item.resolvedVersion.packaging_cost,
+                                'Biaya kemasan snackbox'
+                            );
+
+                            let componentsHppSumCents = 0n;
+                            const preparedComponents = item.effectiveComponents.map((comp) => {
+                                const compPrice = resolvedPrices.get(comp.product_id);
+                                if (!compPrice) {
+                                    throw new AppError(
+                                        'Histori harga komponen snackbox tidak ditemukan.',
+                                        404
+                                    );
+                                }
+                                const compUnitHppCents = moneyToCents(
+                                    compPrice.hpp,
+                                    'HPP komponen snackbox'
+                                );
+                                componentsHppSumCents +=
+                                    compUnitHppCents * BigInt(comp.quantity_per_package);
+
+                                return {
+                                    product_id: comp.product_id,
+                                    quantity_per_package: comp.quantity_per_package,
+                                    unit_hpp: centsToMoney(compUnitHppCents),
+                                    price_history_id: compPrice.price_history_id,
+                                    hpp_basis: compPrice.hpp_basis,
+                                };
+                            });
+
+                            const packageUnitHppCents = componentsHppSumCents + packagingCostCents;
+                            if (packageUnitHppCents > MAX_NUMERIC_15_2_CENTS) {
+                                throw new AppError(
+                                    `Nilai HPP per paket snackbox "${snackbox.name}" melebihi batas maksimum.`,
+                                    400
+                                );
+                            }
+
+                            const subtotalCents = unitPriceCents * qtyBig;
+                            const hppTotalCents = packageUnitHppCents * qtyBig;
+
+                            if (
+                                subtotalCents > MAX_NUMERIC_18_2_CENTS ||
+                                hppTotalCents > MAX_NUMERIC_18_2_CENTS
+                            ) {
+                                throw new AppError(
+                                    `Nilai subtotal snackbox "${snackbox.name}" melebihi batas maksimum.`,
+                                    400
+                                );
+                            }
+
+                            totalAmountCents += subtotalCents;
+                            totalHppCents += hppTotalCents;
+
+                            if (
+                                totalAmountCents > MAX_NUMERIC_18_2_CENTS ||
+                                totalHppCents > MAX_NUMERIC_18_2_CENTS
+                            ) {
+                                throw new AppError(
+                                    'Total nilai transaksi penjualan melebihi batas maksimum.',
+                                    400
+                                );
+                            }
+
+                            return {
+                                item_type: 'SNACKBOX',
+                                product_id: null,
+                                snackbox_id: item.snackbox_id,
+                                snackbox_name: snackbox.name,
+                                quantity: item.quantity,
+                                unit_price: centsToMoney(unitPriceCents),
+                                unit_hpp: centsToMoney(packageUnitHppCents),
+                                packaging_cost_per_package: centsToMoney(packagingCostCents),
+                                subtotal: centsToMoney(subtotalCents),
+                                hpp_total: centsToMoney(hppTotalCents),
+                                product_price_history_id: null,
+                                snackbox_version_id: item.resolvedVersion.snackbox_version_id,
+                                composition_basis: item.compositionBasis,
+                                hpp_basis: derivePackageHppBasis(preparedComponents, timingBasis),
+                                components: preparedComponents,
+                            };
+                        });
+
+                        let stockByProductId = null;
+                        if (entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL) {
+                            const backfillProductIds = preparedItems
+                                .map((item) => item.product_id)
+                                .sort();
+
+                            const { rows: lockedStockRows } = await client.query(
+                                `SELECT id, period_id, to_char(stock_date, 'YYYY-MM-DD') AS stock_date,
+                                        product_id, initial_stock, real_time_stock, version
+                                 FROM public.event_daily_stocks
+                                 WHERE period_id = $1
+                                   AND stock_date = $2::date
+                                   AND product_id = ANY($3::uuid[])
+                                 ORDER BY stock_date ASC, product_id ASC, id ASC
+                                 FOR UPDATE`,
+                                [normalizedPeriodId, transactionDate, backfillProductIds]
+                            );
+
+                            stockByProductId = new Map(
+                                lockedStockRows.map((row) => [row.product_id, row])
+                            );
+
+                            for (const item of preparedItems) {
+                                const lockedStock = stockByProductId.get(item.product_id);
+                                const available = lockedStock
+                                    ? Number(lockedStock.real_time_stock)
+                                    : 0;
+                                if (!lockedStock || available < item.quantity) {
+                                    throw new AppError(
+                                        `Stok tersedia tidak mencukupi untuk produk "${item.product_name}" pada tanggal ${transactionDate} (diminta: ${item.quantity}, tersedia: ${available}).`,
+                                        409
+                                    );
+                                }
+                            }
+                        }
+
+                        const totalAmountStr = centsToMoney(totalAmountCents);
+                        const totalHppStr = centsToMoney(totalHppCents);
+
+                        const { rows: [sale] } = await client.query(
+                            `INSERT INTO public.sales (
+                                entry_mode, entry_reason, channel_id, branch_id, period_id,
+                                transaction_date, transaction_at, timing_basis, payment_method,
+                                customer_name, customer_whatsapp, total_amount, status, created_by
+                             )
+                             VALUES ($1, $2, $3, $4, $5, $6::date, $7::timestamptz, $8, $9, $10, $11, $12, 'POSTED', $13)
+                             RETURNING id, entry_mode, channel_id, branch_id, period_id,
+                                       to_char(transaction_date, 'YYYY-MM-DD') AS transaction_date,
+                                       transaction_at, timing_basis, payment_method,
+                                       total_amount, status, version, created_by, created_at`,
+                            [
+                                entryMode,
+                                entryReason,
+                                channel.id,
+                                normalizedBranchId,
+                                normalizedPeriodId,
+                                transactionDate,
+                                normalizedTransactionAt,
+                                timingBasis,
+                                paymentMethod,
+                                customerName,
+                                customerWhatsapp,
+                                totalAmountStr,
+                                actor.id,
+                            ]
+                        );
+
+                        const auditItemsSummary = [];
+                        const backfillOperationKey = `SALE_EVENT_BACKFILL:${sale.id}`;
+                        const backfillOccurredAt = normalizedTransactionAt || backfillServerNowIso;
+
+                        for (const item of preparedItems) {
+                            const { rows: [insertedItem] } = await client.query(
+                                `INSERT INTO public.sale_items (
+                                    sale_id, product_id, snackbox_id, quantity,
+                                    unit_price, unit_hpp, packaging_cost_per_package,
+                                    subtotal, hpp_total, product_price_history_id,
+                                    snackbox_version_id, composition_basis, hpp_basis
+                                 )
+                                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                                 RETURNING id`,
+                                [
+                                    sale.id,
+                                    item.product_id,
+                                    item.snackbox_id,
+                                    item.quantity,
+                                    item.unit_price,
+                                    item.unit_hpp,
+                                    item.packaging_cost_per_package,
+                                    item.subtotal,
+                                    item.hpp_total,
+                                    item.product_price_history_id,
+                                    item.snackbox_version_id,
+                                    item.composition_basis,
+                                    item.hpp_basis,
+                                ]
+                            );
+
+                            if (item.item_type === 'SNACKBOX') {
+                                for (const comp of item.components) {
+                                    await client.query(
+                                        `INSERT INTO public.sale_item_components (
+                                            sale_item_id, product_id, quantity_per_package,
+                                            unit_hpp, price_history_id, hpp_basis
+                                         )
+                                         VALUES ($1, $2, $3, $4, $5, $6)`,
+                                        [
+                                            insertedItem.id,
+                                            comp.product_id,
+                                            comp.quantity_per_package,
+                                            comp.unit_hpp,
+                                            comp.price_history_id,
+                                            comp.hpp_basis,
+                                        ]
+                                    );
+                                }
+                            }
+
+                            if (entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL) {
+                                const lockedStock = stockByProductId.get(item.product_id);
+                                const initialBefore = Number(lockedStock.initial_stock);
+                                const availableBefore = Number(lockedStock.real_time_stock);
+                                const availableAfter = availableBefore - item.quantity;
+
+                                await client.query(
+                                    `UPDATE public.event_daily_stocks
+                                     SET real_time_stock = $1,
+                                         version = version + 1,
+                                         updated_at = now()
+                                     WHERE id = $2`,
+                                    [availableAfter, lockedStock.id]
+                                );
+
+                                await client.query(
+                                    `INSERT INTO public.stock_history (
+                                        daily_stock_id, delivery_item_id, sale_id, action,
+                                        initial_before, initial_after, available_before, available_after,
+                                        actor_id, reason, occurred_at, operation_key
+                                     )
+                                     VALUES ($1, NULL, $2, 'SALE_EVENT_BACKFILL', $3, $4, $5, $6, $7, $8, $9::timestamptz, $10)`,
+                                    [
+                                        lockedStock.id,
+                                        sale.id,
+                                        initialBefore,
+                                        initialBefore,
+                                        availableBefore,
+                                        availableAfter,
+                                        actor.id,
+                                        entryReason,
+                                        backfillOccurredAt,
+                                        backfillOperationKey,
+                                    ]
+                                );
+
+                                auditItemsSummary.push({
+                                    sale_item_id: insertedItem.id,
+                                    daily_stock_id: lockedStock.id,
+                                    product_id: item.product_id,
+                                    quantity: item.quantity,
+                                    unit_price: item.unit_price,
+                                    subtotal: item.subtotal,
+                                    hpp_basis: item.hpp_basis,
+                                    available_before: availableBefore,
+                                    available_after: availableAfter,
+                                });
+                            } else {
+                                auditItemsSummary.push({
+                                    sale_item_id: insertedItem.id,
+                                    item_type: item.item_type,
+                                    product_id: item.product_id,
+                                    snackbox_id: item.snackbox_id,
+                                    quantity: item.quantity,
+                                    unit_price: item.unit_price,
+                                    subtotal: item.subtotal,
+                                    composition_basis: item.composition_basis,
+                                    hpp_basis: item.hpp_basis,
+                                    component_count: item.components.length,
+                                });
+                            }
+                        }
+
+                        await auditService.recordAuditLog(client, {
+                            actorId: actor.id,
+                            action:
+                                entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL
+                                    ? 'SALE_EVENT_BACKFILL_CREATE'
+                                    : 'SALE_MANUAL_CREATE',
+                            entityType: 'SALE',
+                            entityId: sale.id,
+                            reason: entryReason,
+                            afterData: {
+                                entry_mode: sale.entry_mode,
+                                entry_reason: entryReason,
+                                channel_id: sale.channel_id,
+                                branch_id: sale.branch_id,
+                                period_id: sale.period_id,
+                                transaction_date: sale.transaction_date,
+                                transaction_at: normalizedTransactionAt,
+                                timing_basis: sale.timing_basis,
+                                payment_method: sale.payment_method,
+                                total_amount: totalAmountStr,
+                                total_hpp: totalHppStr,
+                                status: sale.status,
+                                version: Number(sale.version),
+                                has_customer_name: Boolean(customerName),
+                                has_customer_whatsapp: Boolean(customerWhatsapp),
+                                items: auditItemsSummary,
+                            },
+                        });
+
+                        const enrichedSale = await loadOwnerSaleById(client, sale.id);
+
+                        return {
+                            statusCode: 201,
+                            resourceId: sale.id,
+                            resourceVersion: Number(sale.version),
+                            data: { sale: enrichedSale },
+                        };
+                    } catch (executeError) {
+                        throw mapPgSaleError(executeError);
+                    }
+                },
+                loadReplayResponse: async ({ resourceId }) => {
+                    if (!verifiedActor) {
+                        throw new AppError('Autentikasi diperlukan.', 401);
+                    }
+                    const enrichedSale = await loadOwnerSaleById(db, resourceId);
+                    if (!enrichedSale) {
+                        throw new AppError('Data penjualan tidak ditemukan.', 404);
+                    }
+                    return { sale: enrichedSale };
+                },
+            });
+        } catch (error) {
+            throw mapPgSaleError(error);
+        }
+    }
+
+    async function listSales({
+        page = 1,
+        limit = 20,
+        channelId,
+        channelKind,
+        branchId,
+        partnerId,
+        periodId,
+        eventId,
+        entryMode,
+        status,
+        paymentMethod,
+        fromDate,
+        toDate,
+        sortBy = 'transaction_date',
+        sortOrder = 'DESC',
+    } = {}) {
+        if (!Number.isInteger(page) || page < 1 || page > 10000) {
+            throw new AppError('Parameter page wajib berupa bilangan bulat 1-10000.', 400);
+        }
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+            throw new AppError('Parameter limit wajib berupa bilangan bulat 1-100.', 400);
+        }
+
+        const uuidFilters = [
+            ['channel_id', channelId],
+            ['branch_id', branchId],
+            ['partner_id', partnerId],
+            ['period_id', periodId],
+            ['event_id', eventId],
+        ];
+        for (const [label, value] of uuidFilters) {
+            if (value !== undefined && !isValidUuid(value)) {
+                throw new AppError(`Format parameter ${label} harus berupa UUID yang valid.`, 400);
+            }
+        }
+
+        if (channelKind !== undefined && !CHANNEL_KINDS.includes(channelKind)) {
+            throw new AppError('Parameter channel_kind tidak valid.', 400);
+        }
+        if (entryMode !== undefined && !Object.values(ENTRY_MODES).includes(entryMode)) {
+            throw new AppError('Parameter entry_mode tidak valid.', 400);
+        }
+        if (status !== undefined && !FINANCIAL_STATUSES.includes(status)) {
+            throw new AppError('Parameter status tidak valid.', 400);
+        }
+        if (paymentMethod !== undefined && !PAYMENT_METHODS.includes(paymentMethod)) {
+            throw new AppError('Parameter payment_method tidak valid.', 400);
+        }
+        if (fromDate !== undefined && !isValidDateString(fromDate)) {
+            throw new AppError('Format from_date harus YYYY-MM-DD yang valid.', 400);
+        }
+        if (toDate !== undefined && !isValidDateString(toDate)) {
+            throw new AppError('Format to_date harus YYYY-MM-DD yang valid.', 400);
+        }
+        if (fromDate !== undefined && toDate !== undefined && fromDate > toDate) {
+            throw new AppError('Tanggal from_date tidak boleh melebihi to_date.', 400);
+        }
+
+        const normalizedDir = String(sortOrder || 'DESC').toUpperCase();
+        const { orderClause } = resolveWhitelistedSort({
+            sortBy,
+            sortOrder,
+            allowedColumns: OWNER_SALES_SORT_COLUMNS,
+            defaultSortBy: 'transaction_date',
+            defaultSortOrder: 'DESC',
+            tieBreakerSql:
+                normalizedDir === 'ASC'
+                    ? 's.created_at ASC, s.id ASC'
+                    : 's.created_at DESC, s.id DESC',
+        });
+
+        const conditions = [];
+        const params = [];
+
+        if (channelId !== undefined) {
+            params.push(normalizeUuid(channelId));
+            conditions.push(`s.channel_id = $${params.length}`);
+        }
+        if (channelKind !== undefined) {
+            params.push(channelKind);
+            conditions.push(`sc.channel_kind = $${params.length}`);
+        }
+        if (branchId !== undefined) {
+            params.push(normalizeUuid(branchId));
+            conditions.push(`s.branch_id = $${params.length}`);
+        }
+        if (partnerId !== undefined) {
+            params.push(normalizeUuid(partnerId));
+            conditions.push(`br.partner_id = $${params.length}`);
+        }
+        if (periodId !== undefined) {
+            params.push(normalizeUuid(periodId));
+            conditions.push(`s.period_id = $${params.length}`);
+        }
+        if (eventId !== undefined) {
+            params.push(normalizeUuid(eventId));
+            conditions.push(`ep.event_id = $${params.length}`);
+        }
+        if (entryMode !== undefined) {
+            params.push(entryMode);
+            conditions.push(`s.entry_mode = $${params.length}`);
+        }
+        if (status !== undefined) {
+            params.push(status);
+            conditions.push(`s.status = $${params.length}`);
+        }
+        if (paymentMethod !== undefined) {
+            params.push(paymentMethod);
+            conditions.push(`s.payment_method = $${params.length}`);
+        }
+        if (fromDate !== undefined) {
+            params.push(fromDate);
+            conditions.push(`s.transaction_date >= $${params.length}::date`);
+        }
+        if (toDate !== undefined) {
+            params.push(toDate);
+            conditions.push(`s.transaction_date <= $${params.length}::date`);
+        }
+
+        const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+        const { rows: [summaryRow] } = await db.query(
+            `WITH filtered_sales AS (
+                SELECT s.id, s.status, s.total_amount
+                FROM public.sales s
+                JOIN public.sales_channels sc ON sc.id = s.channel_id
+                LEFT JOIN public.consignment_branches br ON br.id = s.branch_id
+                LEFT JOIN public.event_periods ep ON ep.id = s.period_id
+                ${whereSql}
+             ),
+             posted_hpp AS (
+                SELECT COALESCE(SUM(si.hpp_total), 0)::numeric(26,2) AS total_hpp
+                FROM public.sale_items si
+                JOIN filtered_sales fs ON fs.id = si.sale_id
+                WHERE fs.status = 'POSTED'
+             )
+             SELECT
+                count(*)::int AS total_transactions,
+                count(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
+                count(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
+                COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26,2) AS total_revenue,
+                (SELECT total_hpp FROM posted_hpp) AS total_hpp
+             FROM filtered_sales fs`,
+            params
+        );
+
+        const total = summaryRow ? Number(summaryRow.total_transactions) : 0;
+        const totalRevenueStr = String(summaryRow ? summaryRow.total_revenue : '0.00');
+        const totalHppStr = String(summaryRow ? summaryRow.total_hpp : '0.00');
+        const totalRevenueCents = moneyToCents(totalRevenueStr, 'Total pendapatan', {
+            maxIntegerDigits: MAX_AGGREGATE_MONEY_INTEGER_DIGITS,
+        });
+        const totalHppCents = moneyToCents(totalHppStr, 'Total HPP', {
+            maxIntegerDigits: MAX_AGGREGATE_MONEY_INTEGER_DIGITS,
+        });
+
+        const offset = (page - 1) * limit;
+        const { rows: saleRows } = await db.query(
+            `SELECT s.id, s.entry_mode, s.entry_reason, s.channel_id,
+                    sc.name AS channel_name, sc.channel_kind,
+                    s.branch_id, br.name AS branch_name, br.branch_code,
+                    br.partner_id, cp.name AS partner_name,
+                    s.period_id, ep.event_id, ev.name AS event_name, ep.location AS period_location,
+                    to_char(s.transaction_date, 'YYYY-MM-DD') AS transaction_date,
+                    s.transaction_at, s.timing_basis, s.payment_method,
+                    s.customer_name, s.customer_whatsapp,
+                    s.total_amount, s.status, s.version,
+                    s.created_by, cb.username AS created_by_username,
+                    s.voided_by, vb.username AS voided_by_username,
+                    s.voided_at, s.void_reason,
+                    s.created_at, s.updated_at
+             FROM public.sales s
+             JOIN public.sales_channels sc ON sc.id = s.channel_id
+             LEFT JOIN public.consignment_branches br ON br.id = s.branch_id
+             LEFT JOIN public.consignment_partners cp ON cp.id = br.partner_id
+             LEFT JOIN public.event_periods ep ON ep.id = s.period_id
+             LEFT JOIN public.events ev ON ev.id = ep.event_id
+             JOIN public.users cb ON cb.id = s.created_by
+             LEFT JOIN public.users vb ON vb.id = s.voided_by
+             ${whereSql}
+             ORDER BY ${orderClause}
+             LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+            [...params, limit, offset]
+        );
+
+        const saleIds = saleRows.map((row) => row.id);
+        const itemsMap = await loadSaleItemsBySaleIds(db, saleIds);
+        const snackboxItemIds = [];
+        for (const items of itemsMap.values()) {
+            for (const item of items) {
+                if (item.snackbox_id !== null && item.snackbox_id !== undefined) {
+                    snackboxItemIds.push(item.id);
+                }
+            }
+        }
+        const componentsByItemId = await loadSaleItemComponentsByItemIds(db, snackboxItemIds);
+
+        const sales = saleRows.map((row) =>
+            formatOwnerSale(row, itemsMap.get(row.id) || [], componentsByItemId)
+        );
+
+        return {
+            sales,
+            summary: {
+                total_transactions: total,
+                posted_transactions: summaryRow ? Number(summaryRow.posted_transactions) : 0,
+                void_transactions: summaryRow ? Number(summaryRow.void_transactions) : 0,
+                total_revenue: centsToMoney(totalRevenueCents),
+                total_hpp: centsToMoney(totalHppCents),
+                total_gross_margin: formatSignedCentsToMoney(totalRevenueCents - totalHppCents),
+            },
+            pagination: buildPaginationMeta({ page, limit, total }),
+        };
+    }
+
+    async function getSaleById({ saleId } = {}) {
+        if (!isValidUuid(saleId)) {
+            throw new AppError('Format ID penjualan harus berupa UUID yang valid.', 400);
+        }
+
+        const sale = await loadOwnerSaleById(db, saleId);
+        if (!sale) {
+            throw new AppError('Data penjualan tidak ditemukan.', 404);
+        }
+
+        return sale;
+    }
+
     return {
         createPosSale,
         listMyPosSales,
         getMyPosSaleById,
+        createManualSale,
+        listSales,
+        getSaleById,
     };
 }
 
 module.exports = {
     ENTRY_MODES,
+    MANUAL_ENTRY_MODES,
+    CHANNEL_KINDS,
     PAYMENT_METHODS,
     FINANCIAL_STATUSES,
     TIMING_BASES,
+    COMPOSITION_BASES,
+    PACKAGE_HPP_BASIS,
     formatSignedCentsToMoney,
+    derivePackageHppBasis,
     createSaleService,
 };

@@ -1,5 +1,7 @@
 const Joi = require('joi');
 const { UUID_REGEX, DEFAULT_PAGE, DEFAULT_LIMIT, MAX_LIMIT } = require('../utils/query.util');
+const { parseNonNegativeMoney, MAX_MONEY_INTEGER_DIGITS } = require('../utils/money.util');
+const { isValidDateString, normalizeInstantForSql } = require('../utils/wibDate.util');
 
 const NO_NUL_BYTE_REGEX = /^[^\u0000]+$/;
 const WHATSAPP_PATTERN = /^\+?[0-9][0-9 -]{6,29}$/;
@@ -7,6 +9,16 @@ const WHATSAPP_PATTERN = /^\+?[0-9][0-9 -]{6,29}$/;
 const PAYMENT_METHODS = Object.freeze(['TUNAI', 'QRIS', 'TRANSFER']);
 const FINANCIAL_STATUSES = Object.freeze(['POSTED', 'VOID']);
 const POS_HISTORY_SORT_FIELDS = Object.freeze([
+    'transaction_at',
+    'total_amount',
+    'created_at',
+]);
+const MANUAL_ENTRY_MODES = Object.freeze(['OWNER_MANUAL', 'OWNER_EVENT_BACKFILL']);
+const ALL_ENTRY_MODES = Object.freeze(['POS', 'OWNER_MANUAL', 'OWNER_EVENT_BACKFILL']);
+const CHANNEL_KINDS = Object.freeze(['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT']);
+const TIMING_BASES = Object.freeze(['EXACT', 'DATE_ONLY']);
+const OWNER_SALES_SORT_FIELDS = Object.freeze([
+    'transaction_date',
     'transaction_at',
     'total_amount',
     'created_at',
@@ -187,11 +199,301 @@ const listPosMyHistoryQuerySchema = Joi.object({
 
 const emptyQuerySchema = Joi.object({}).unknown(false);
 
+const nonNegativeMoneyField = (label) =>
+    Joi.any().custom((value, helpers) => {
+        try {
+            return parseNonNegativeMoney(value, label, {
+                maxIntegerDigits: MAX_MONEY_INTEGER_DIGITS,
+            });
+        } catch (err) {
+            return helpers.message(err.message);
+        }
+    });
+
+const wibDateField = (label) =>
+    Joi.string()
+        .trim()
+        .custom((value, helpers) => {
+            if (!isValidDateString(value)) {
+                return helpers.error('date.wib');
+            }
+            return value;
+        })
+        .messages({
+            'string.base': `Format ${label} harus YYYY-MM-DD yang valid.`,
+            'string.empty': `Format ${label} harus YYYY-MM-DD yang valid.`,
+            'date.wib': `Format ${label} harus YYYY-MM-DD yang valid.`,
+            'any.required': `${label} wajib diisi.`,
+        });
+
+const nullableIsoTimestampField = (label) =>
+    Joi.any()
+        .custom((value, helpers) => {
+            if (value === null) return null;
+            if (typeof value !== 'string') {
+                return helpers.error('timestamp.type');
+            }
+            try {
+                return normalizeInstantForSql(
+                    value,
+                    `Format ${label} tidak valid (sertakan zona waktu eksplisit Z atau ±HH:MM).`
+                );
+            } catch (err) {
+                return helpers.message(err.message);
+            }
+        })
+        .messages({
+            'timestamp.type': `${label} wajib berupa ISO timestamp dengan zona waktu eksplisit atau null.`,
+        });
+
+const nullableUuidField = (label) =>
+    Joi.any()
+        .custom((value, helpers) => {
+            if (value === null) return null;
+            if (typeof value !== 'string' || !UUID_REGEX.test(value)) {
+                return helpers.error('uuid.invalid');
+            }
+            return value.toLowerCase();
+        })
+        .messages({
+            'uuid.invalid': `Format ${label} harus berupa UUID yang valid atau null.`,
+        });
+
+const manualSaleComponentInputSchema = Joi.object({
+    product_id: uuidField('ID produk komponen (product_id)').required(),
+    quantity_per_package: positiveIntField('Jumlah per paket (quantity_per_package)', 10000).required(),
+}).unknown(false);
+
+const manualSaleItemInputSchema = Joi.object({
+    product_id: uuidField('ID produk (product_id)').optional(),
+    snackbox_id: uuidField('ID snackbox (snackbox_id)').optional(),
+    quantity: positiveIntField('Jumlah item (quantity)', 100000).required(),
+    unit_price: nonNegativeMoneyField('Harga jual satuan (unit_price)').optional(),
+    components: Joi.array()
+        .items(manualSaleComponentInputSchema)
+        .min(1)
+        .max(50)
+        .optional()
+        .custom((components, helpers) => {
+            const seen = new Set();
+            for (const comp of components) {
+                if (!comp || typeof comp !== 'object' || typeof comp.product_id !== 'string') {
+                    continue;
+                }
+                const key = comp.product_id.toLowerCase();
+                if (seen.has(key)) {
+                    return helpers.error('components.duplicateProduct');
+                }
+                seen.add(key);
+            }
+            return components;
+        })
+        .messages({
+            'array.base': 'Daftar komponen snackbox (components) wajib berupa array.',
+            'array.min': 'Daftar komponen snackbox minimal berisi 1 produk.',
+            'array.max': 'Daftar komponen snackbox maksimal 50 produk per item.',
+            'components.duplicateProduct': 'Tidak boleh ada product_id duplikat pada komponen snackbox.',
+        }),
+})
+    .unknown(false)
+    .custom((item, helpers) => {
+        if (!item || typeof item !== 'object') {
+            return item;
+        }
+        const hasProduct = item.product_id !== undefined;
+        const hasSnackbox = item.snackbox_id !== undefined;
+
+        if (hasProduct && hasSnackbox) {
+            return helpers.message('Setiap item hanya boleh berisi product_id atau snackbox_id, tidak keduanya.');
+        }
+        if (!hasProduct && !hasSnackbox) {
+            return helpers.message('Setiap item wajib berisi product_id atau snackbox_id.');
+        }
+        if (hasProduct && item.components !== undefined) {
+            return helpers.message('Field components hanya diizinkan untuk item snackbox.');
+        }
+        return item;
+    });
+
+const createManualSaleSchema = Joi.object({
+    entry_mode: Joi.string()
+        .valid(...MANUAL_ENTRY_MODES)
+        .required()
+        .messages({
+            'string.base': 'entry_mode wajib berupa teks.',
+            'any.only': 'entry_mode harus OWNER_MANUAL atau OWNER_EVENT_BACKFILL (gunakan POST /api/v1/sales/pos untuk POS).',
+            'any.required': 'entry_mode wajib diisi.',
+        }),
+    entry_reason: nullableTextField('Alasan pencatatan (entry_reason)', 500).optional().default(null),
+    channel_id: uuidField('ID kanal penjualan (channel_id)').required(),
+    branch_id: nullableUuidField('ID cabang konsinyasi (branch_id)').optional().default(null),
+    period_id: nullableUuidField('ID periode event (period_id)').optional().default(null),
+    transaction_date: wibDateField('tanggal transaksi (transaction_date)').required(),
+    timing_basis: Joi.string()
+        .valid(...TIMING_BASES)
+        .required()
+        .messages({
+            'string.base': 'timing_basis wajib berupa teks.',
+            'any.only': `timing_basis harus salah satu dari ${TIMING_BASES.join(', ')}.`,
+            'any.required': 'timing_basis wajib diisi.',
+        }),
+    transaction_at: nullableIsoTimestampField('waktu transaksi (transaction_at)').optional().default(null),
+    payment_method: Joi.string()
+        .valid(...PAYMENT_METHODS)
+        .required()
+        .messages({
+            'string.base': 'Metode pembayaran wajib berupa teks.',
+            'any.only': `Metode pembayaran harus salah satu dari ${PAYMENT_METHODS.join(', ')}.`,
+            'any.required': 'Metode pembayaran wajib diisi.',
+        }),
+    customer_name: nullableTextField('Nama pembeli', 120).optional().default(null),
+    customer_whatsapp: nullableWhatsappField('Nomor WhatsApp pembeli').optional().default(null),
+    items: Joi.array()
+        .items(manualSaleItemInputSchema)
+        .min(1)
+        .max(100)
+        .required()
+        .messages({
+            'array.base': 'Daftar item penjualan (items) wajib berupa array.',
+            'array.min': 'Minimal 1 item wajib diisi dalam penjualan.',
+            'array.max': 'Maksimal 100 item dalam satu transaksi penjualan.',
+            'any.required': 'Daftar item penjualan (items) wajib diisi.',
+        }),
+})
+    .unknown(false)
+    .required()
+    .custom((value, helpers) => {
+        if (!value || typeof value !== 'object') {
+            return value;
+        }
+
+        if (value.branch_id !== null && value.period_id !== null) {
+            return helpers.message('branch_id dan period_id tidak boleh diisi bersamaan.');
+        }
+
+        if (value.timing_basis === 'EXACT' && value.transaction_at === null) {
+            return helpers.message('transaction_at wajib diisi saat timing_basis adalah EXACT.');
+        }
+
+        if (value.timing_basis === 'DATE_ONLY' && value.transaction_at !== null) {
+            return helpers.message('transaction_at tidak boleh diisi saat timing_basis adalah DATE_ONLY.');
+        }
+
+        if (value.entry_mode === 'OWNER_EVENT_BACKFILL') {
+            if (value.period_id === null) {
+                return helpers.message('period_id wajib diisi untuk OWNER_EVENT_BACKFILL.');
+            }
+            if (value.branch_id !== null) {
+                return helpers.message('branch_id tidak boleh diisi untuk OWNER_EVENT_BACKFILL.');
+            }
+            if (value.entry_reason === null) {
+                return helpers.message('entry_reason wajib diisi dan tidak boleh kosong untuk OWNER_EVENT_BACKFILL.');
+            }
+        }
+
+        if (value.entry_mode === 'OWNER_MANUAL' && value.period_id !== null) {
+            return helpers.message('period_id tidak boleh diisi pada entry_mode OWNER_MANUAL.');
+        }
+
+        const items = Array.isArray(value.items) ? value.items : [];
+        const seenStandaloneProducts = new Set();
+
+        for (const item of items) {
+            if (!item || typeof item !== 'object') {
+                continue;
+            }
+
+            if (typeof item.product_id === 'string') {
+                const key = item.product_id.toLowerCase();
+                if (seenStandaloneProducts.has(key)) {
+                    return helpers.message('Tidak boleh ada product_id produk satuan duplikat dalam satu transaksi penjualan.');
+                }
+                seenStandaloneProducts.add(key);
+            }
+
+            if (value.entry_mode === 'OWNER_EVENT_BACKFILL') {
+                if (item.snackbox_id !== undefined) {
+                    return helpers.message('Snackbox hanya tersedia untuk penjualan manual di luar event.');
+                }
+                if (item.unit_price !== undefined) {
+                    return helpers.message('unit_price tidak boleh diisi pada OWNER_EVENT_BACKFILL karena harga ditentukan dari histori harga server.');
+                }
+            } else if (value.entry_mode === 'OWNER_MANUAL') {
+                if (item.unit_price === undefined) {
+                    return helpers.message('unit_price wajib diisi untuk setiap item pada penjualan manual owner (OWNER_MANUAL).');
+                }
+            }
+        }
+
+        return value;
+    });
+
+const listSalesQuerySchema = Joi.object({
+    ...paginationQueryFields,
+    channel_id: uuidField('Parameter channel_id').optional(),
+    channel_kind: Joi.string()
+        .valid(...CHANNEL_KINDS)
+        .optional()
+        .messages({
+            'any.only': `Parameter channel_kind harus salah satu dari ${CHANNEL_KINDS.join(', ')}.`,
+        }),
+    branch_id: uuidField('Parameter branch_id').optional(),
+    partner_id: uuidField('Parameter partner_id').optional(),
+    period_id: uuidField('Parameter period_id').optional(),
+    event_id: uuidField('Parameter event_id').optional(),
+    entry_mode: Joi.string()
+        .valid(...ALL_ENTRY_MODES)
+        .optional()
+        .messages({
+            'any.only': `Parameter entry_mode harus salah satu dari ${ALL_ENTRY_MODES.join(', ')}.`,
+        }),
+    status: Joi.string()
+        .valid(...FINANCIAL_STATUSES)
+        .optional()
+        .messages({
+            'any.only': `Parameter status harus salah satu dari ${FINANCIAL_STATUSES.join(', ')}.`,
+        }),
+    payment_method: Joi.string()
+        .valid(...PAYMENT_METHODS)
+        .optional()
+        .messages({
+            'any.only': `Parameter payment_method harus salah satu dari ${PAYMENT_METHODS.join(', ')}.`,
+        }),
+    from_date: wibDateField('from_date').optional(),
+    to_date: wibDateField('to_date').optional(),
+    sort_by: Joi.string()
+        .valid(...OWNER_SALES_SORT_FIELDS)
+        .default('transaction_date')
+        .messages({
+            'any.only': `Parameter sort_by harus salah satu dari ${OWNER_SALES_SORT_FIELDS.join(', ')}.`,
+        }),
+    sort_order: sortOrderQueryField('desc'),
+})
+    .unknown(false)
+    .custom((value, helpers) => {
+        if (
+            value &&
+            typeof value.from_date === 'string' &&
+            typeof value.to_date === 'string' &&
+            value.from_date > value.to_date
+        ) {
+            return helpers.message('Tanggal from_date tidak boleh melebihi to_date.');
+        }
+        return value;
+    });
+
 module.exports = {
     PAYMENT_METHODS,
     FINANCIAL_STATUSES,
     POS_HISTORY_SORT_FIELDS,
+    MANUAL_ENTRY_MODES,
+    ALL_ENTRY_MODES,
+    CHANNEL_KINDS,
+    TIMING_BASES,
+    OWNER_SALES_SORT_FIELDS,
     createPosSaleSchema,
     listPosMyHistoryQuerySchema,
     emptyQuerySchema,
+    createManualSaleSchema,
+    listSalesQuerySchema,
 };

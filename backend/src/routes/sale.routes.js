@@ -6,6 +6,8 @@ const {
     createPosSaleSchema,
     listPosMyHistoryQuerySchema,
     emptyQuerySchema,
+    createManualSaleSchema,
+    listSalesQuerySchema,
 } = require('../validators/sale.validator');
 const { successResponse } = require('../utils/response');
 
@@ -105,6 +107,107 @@ function createSalesRouter({
                 });
 
                 return successResponse(res, 200, 'Detail penjualan POS.', { sale });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.post(
+        '/',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        requireIdempotencyKey({ required: true }),
+        express.json({ limit: '128kb' }),
+        validate(createManualSaleSchema, { stripUnknown: false }),
+        async (req, res, next) => {
+            try {
+                const outcome = await saleService.createManualSale({
+                    actorId: req.auth.user.id,
+                    actorSessionId: req.auth.sessionId,
+                    idempotencyKey: req.idempotencyKey,
+                    data: req.body,
+                });
+
+                if (outcome.replayed) {
+                    res.set('Idempotency-Replayed', 'true');
+                }
+
+                const message =
+                    outcome.data?.sale?.entry_mode === 'OWNER_EVENT_BACKFILL'
+                        ? 'Backfill penjualan event berhasil dicatat.'
+                        : 'Penjualan manual berhasil dicatat.';
+
+                return successResponse(res, outcome.statusCode || 201, message, outcome.data);
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.get(
+        '/',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateQuery(listSalesQuerySchema),
+        async (req, res, next) => {
+            try {
+                const {
+                    page,
+                    limit,
+                    channel_id: channelId,
+                    channel_kind: channelKind,
+                    branch_id: branchId,
+                    partner_id: partnerId,
+                    period_id: periodId,
+                    event_id: eventId,
+                    entry_mode: entryMode,
+                    status,
+                    payment_method: paymentMethod,
+                    from_date: fromDate,
+                    to_date: toDate,
+                    sort_by: sortBy,
+                    sort_order: sortOrder,
+                } = req.validatedQuery;
+
+                const data = await saleService.listSales({
+                    page,
+                    limit,
+                    channelId,
+                    channelKind,
+                    branchId,
+                    partnerId,
+                    periodId,
+                    eventId,
+                    entryMode,
+                    status,
+                    paymentMethod,
+                    fromDate,
+                    toDate,
+                    sortBy,
+                    sortOrder: sortOrder.toUpperCase(),
+                });
+
+                return successResponse(res, 200, 'Daftar penjualan berhasil dimuat.', data);
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.get(
+        '/:id',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateUuidParam('id', 'penjualan'),
+        validateQuery(emptyQuerySchema),
+        async (req, res, next) => {
+            try {
+                const sale = await saleService.getSaleById({
+                    saleId: req.params.id,
+                });
+
+                return successResponse(res, 200, 'Detail penjualan.', { sale });
             } catch (error) {
                 return next(error);
             }

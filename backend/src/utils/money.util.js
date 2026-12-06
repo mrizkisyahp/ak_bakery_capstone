@@ -3,6 +3,7 @@ const AppError = require('./appError');
 const MONEY_PATTERN = /^\d+(?:\.\d{1,2})?$/;
 const MAX_MONEY_INTEGER_DIGITS = 13;
 const MAX_TOTAL_MONEY_INTEGER_DIGITS = 16;
+const MAX_AGGREGATE_MONEY_INTEGER_DIGITS = 24;
 
 function parseNonNegativeMoney(
     value,
@@ -71,6 +72,7 @@ module.exports = {
     MONEY_PATTERN,
     MAX_MONEY_INTEGER_DIGITS,
     MAX_TOTAL_MONEY_INTEGER_DIGITS,
+    MAX_AGGREGATE_MONEY_INTEGER_DIGITS,
     parseNonNegativeMoney,
     moneyToCents,
     centsToMoney,

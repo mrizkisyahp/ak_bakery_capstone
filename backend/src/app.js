@@ -123,6 +123,7 @@ function createApp({
     idempotencyService,
     eventAssignmentService,
     priceHistoryService,
+    snackboxService,
   });
 
   const authService = createAuthService({
