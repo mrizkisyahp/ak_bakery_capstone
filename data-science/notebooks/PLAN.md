@@ -292,7 +292,7 @@ erDiagram
    - `sale_items`: composite PK `(sale_id, product_id)` tanpa kolom `id` tambahan, urut `(sale_id, product_id)` (`2.281` baris: `1.894` konsinyasi + `387` event). Karena setiap `sale_id` event (`227..613`) memiliki tepat 1 baris item, composite PK `(sale_id, product_id)` dijamin 100% unik.
 
 3. **Jaminan Integritas FK & Lookup:**
-   - Simpan kolom sementara `_orig_row = range(len(df_event_raw))` sejak awal pembersihan event agar pengurutan deterministik dan pemetaan 1:1 `sales` event -> `sale_items` event tidak ambigu meskipun terdapat 111 baris exact-duplicate.
+   - Simpan kolom sementara `_orig_row = range(len(df_event_raw))` sejak awal pembersihan event agar pengurutan deterministik dan pemetaan 1:1 `sales` event -> `sale_items` event tidak ambigu meskipun terdapat 113 baris exact-duplicate.
    - Lookup `event_period_id` mencocokkan `event_id` dan `starts_at <= transaction_date <= ends_at`, dengan assertion tepat 1 periode per baris (0 mismatch, 0 overlap).
    - Kolom `sales.branch_id` dan `sales.event_period_id` bertipe nullable `Int64` dengan aturan XOR ketat (`channel_id == 1` vs `channel_id == 2`).
 
