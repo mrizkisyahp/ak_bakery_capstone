@@ -45,10 +45,10 @@ export default function LandingPage({ searchParams }: LandingPageProps) {
         <CatalogFromUrl searchParams={searchParams} />
       </Suspense>
       <EventSection />
-      <SocialLinks />
       <Testimonials />
-      <KitchenLocation />
       <SnackBoxSection />
+      <KitchenLocation />
+      <SocialLinks />
     </>
   );
 }

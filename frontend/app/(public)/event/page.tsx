@@ -1,48 +1,105 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { Section } from "@/components/shared/section";
 import { SectionError } from "@/components/shared/section-error";
 import { ButtonLink } from "@/components/ui/button-link";
-import { getLandingEvents, safely } from "@/features/landing/api";
-import { EventCard } from "@/features/landing/components/events-section";
+import { CompletedEventCard } from "@/features/events/components/completed-event-card";
+import { CompletedEventsPagination } from "@/features/events/components/completed-events-pagination";
+import { EventWeekSchedule } from "@/features/events/components/event-week-schedule";
+import {
+  getCompletedEvents,
+  getEventScheduleData,
+  safely,
+} from "@/features/landing/api";
 
 export const metadata: Metadata = {
   title: "Event",
-  description: "Daftar bazar dan event yang diikuti AK Bakery.",
+  description:
+    "Jadwal bazar 7 hari ke depan, riwayat keikutsertaan, dan dokumentasi event selesai AK Bakery.",
   alternates: { canonical: "/event" },
 };
 
-export default async function EventListPage() {
-  const events = await safely(() => getLandingEvents());
+const MAX_PAGE = 100;
+
+function parsePage(value: string | undefined): number {
+  const page = Number.parseInt(value ?? "", 10);
+  return Number.isInteger(page) && page > 0 ? Math.min(page, MAX_PAGE) : 1;
+}
+
+interface EventPageProps {
+  searchParams: Promise<{ page?: string }>;
+}
+
+async function CompletedEventsFromUrl({ searchParams }: EventPageProps) {
+  const { page } = await searchParams;
+  const result = await safely(() => getCompletedEvents(parsePage(page)));
 
   return (
-    <section
-      aria-labelledby="semua-event-title"
-      className="px-4 py-12 md:px-8 md:py-16"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 id="semua-event-title" className="type-hero">
-          Event AK Bakery
-        </h1>
-        <ButtonLink href="/" variant="outline">
-          Kembali ke beranda
-        </ButtonLink>
-      </div>
-
-      <div className="mt-8">
-        {!events ? (
-          <SectionError message="Daftar event belum bisa dimuat. Coba muat ulang halaman ini." />
-        ) : events.length === 0 ? (
-          <EmptyState message="Belum ada event yang tercatat saat ini." />
-        ) : (
+    <Section id="event-selesai" title="Event selesai">
+      {!result ? (
+        <SectionError message="Daftar event selesai belum bisa dimuat. Coba muat ulang halaman ini." />
+      ) : result.items.length === 0 ? (
+        <EmptyState message="Belum ada dokumentasi event selesai saat ini." />
+      ) : (
+        <>
           <ul className="grid gap-8 md:grid-cols-2 xl:grid-cols-3">
-            {events.map((event) => (
+            {result.items.map((event) => (
               <li key={event.id}>
-                <EventCard event={event} />
+                <CompletedEventCard event={event} />
               </li>
             ))}
           </ul>
-        )}
-      </div>
-    </section>
+
+          <CompletedEventsPagination
+            currentPage={result.page}
+            totalPages={result.totalPages}
+          />
+        </>
+      )}
+    </Section>
+  );
+}
+
+export default async function EventListPage({ searchParams }: EventPageProps) {
+  const schedule = await safely(() => getEventScheduleData());
+
+  return (
+    <>
+      <section
+        aria-labelledby="event-page-title"
+        className="px-4 pt-8 pb-6 md:px-8 md:pt-12"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 id="event-page-title" className="type-hero">
+            Event
+          </h1>
+          <ButtonLink href="/" variant="outline">
+            Kembali ke beranda
+          </ButtonLink>
+        </div>
+
+        <div className="mt-6">
+          {!schedule ? (
+            <SectionError message="Jadwal event belum bisa dimuat. Coba muat ulang halaman ini." />
+          ) : (
+            <EventWeekSchedule
+              events={schedule.events}
+              referenceDateIso={schedule.referenceDateIso}
+            />
+          )}
+        </div>
+      </section>
+
+      <Suspense
+        fallback={
+          <p aria-busy="true" className="px-4 py-12 text-muted md:px-8">
+            Memuat daftar event selesai…
+          </p>
+        }
+      >
+        <CompletedEventsFromUrl searchParams={searchParams} />
+      </Suspense>
+    </>
   );
 }

@@ -33,6 +33,19 @@ export interface HeroSlide {
   alt: string;
 }
 
+export interface EventPeriodRecord {
+  id: string;
+  startDate: string; // ISO 8601
+  endDate: string; // ISO 8601 (eksklusif)
+  location: string;
+}
+
+export interface EventTopProduct {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+}
+
 export interface EventItem {
   id: string;
   title: string;
@@ -41,6 +54,8 @@ export interface EventItem {
   location: string;
   imageUrl: string | null;
   imageAlt: string;
+  periods?: EventPeriodRecord[];
+  topProducts?: EventTopProduct[];
 }
 
 export interface Testimonial {

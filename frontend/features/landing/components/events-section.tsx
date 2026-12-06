@@ -8,6 +8,7 @@ import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import { formatDateLong } from "@/lib/format";
 import { getLandingEvents, safely, type LandingEvent } from "../api";
+import { MAX_LANDING_EVENTS_PER_TAB } from "../constants";
 import type { EventStatus } from "../lib/event-status";
 
 const STATUS_META: Record<
@@ -67,7 +68,9 @@ export function EventCard({ event }: { event: LandingEvent }) {
 export async function EventSection() {
   const events = await safely(() => getLandingEvents());
   const eventsByStatus = (status: EventStatus) =>
-    (events ?? []).filter((event) => event.status === status);
+    (events ?? [])
+      .filter((event) => event.status === status)
+      .slice(0, MAX_LANDING_EVENTS_PER_TAB);
 
   const tabs: TabItem[] = TAB_ORDER.map((status) => {
     const list = eventsByStatus(status);
