@@ -50,6 +50,28 @@ async function seedUsers(client) {
     return 'Akun superadmin berhasil dibuat.';
 }
 
+async function seedExpenseCategories(client) {
+    const { rows: [regRow] } = await client.query(
+        `SELECT to_regclass('public.expense_categories') IS NOT NULL AS has_expense_categories`
+    );
+
+    if (!regRow || !regRow.has_expense_categories) {
+        return 'Seed kategori pengeluaran dilewati karena tabel belum dimigrasi.';
+    }
+
+    const { rowCount } = await client.query(
+        `INSERT INTO public.expense_categories (name, is_active, report_treatment)
+         VALUES ('Lain-lain', true, NULL)
+         ON CONFLICT ((lower(name))) DO NOTHING`
+    );
+
+    if (rowCount === 0) {
+        return 'Seed kategori pengeluaran dilewati karena kategori "Lain-lain" sudah ada.';
+    }
+
+    return 'Kategori pengeluaran default "Lain-lain" berhasil dibuat.';
+}
+
 async function seed() {
     if (process.env.APP_ENV !== 'dev' || process.env.NODE_ENV === 'production') {
         throw new Error('Seed bawaan hanya boleh dijalankan pada environment dev lokal.');
@@ -68,6 +90,7 @@ async function seed() {
         await client.query('SELECT pg_advisory_xact_lock($1)', [982347103]);
 
         messages.push(await seedUsers(client));
+        messages.push(await seedExpenseCategories(client));
 
         await client.query('COMMIT');
     } catch (error) {
