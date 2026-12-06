@@ -1,25 +1,24 @@
-# PLAN — Pipeline Pemecahan Dataset Transmart & Produk (Finalisasi Plan)
+# PLAN — Pipeline Pemecahan Dataset Produk, Transmart, & Event (Finalisasi Plan — 9 Tabel Output)
 
 ## 1. Ringkasan
 
-Membangun pipeline tabular di [dataset_process.ipynb](dataset_process.ipynb) menggunakan Python (`pandas`, `numpy`, `matplotlib`, `seaborn`) dengan satu switch `IS_COLAB` (Google Drive untuk Colab; URL Drive + fallback `src/` untuk lokal). Pipeline membaca **2 tabel input** (`all_product.csv`: 66 × 7; `clean_transmart_transaction.csv`: 1.916 × 15) dan memecahnya menjadi **7 tabel output** di `out/` (`product_categories`, `products`, `sales_channels`, `consignment_partners`, `consignment_branches`, `sales`, `sale_items`). Seluruh 7 keputusan desain telah difinalisasi: 7 file CSV, 11 kategori dari `all_product`, `address = NaN`, dedup 5 baris ganda `order_number = 107252022`, `sales` per `(branch_id, transaction_date)` (226 baris) dengan FK `channel_id = 1`, `sale_items` teragregasi (1.894 baris) memakai harga transaksi aktual, serta `products.id` tetap string `P001`–`P066`. Status: **selesai diimplementasikan & tervalidasi (29/29 PASS, 7/7 CSV diekspor)** .
+Membangun pipeline tabular di [dataset_process.ipynb](dataset_process.ipynb) menggunakan Python (`pandas`, `numpy`, `matplotlib`, `seaborn`) dengan satu switch `IS_COLAB` (Google Drive untuk Colab; URL Drive + fallback lokal `src/`). Pipeline memproses **3 tabel input** (`all_product.csv`: 66 × 7; `clean_transmart_transaction.csv`: 1.916 × 15; `clean_event_transaction.csv`: 393 × 8) menjadi **9 tabel output CSV** di `out/` (`product_categories`, `products`, `sales_channels`, `consignment_partners`, `consignment_branches`, `events`, `event_periods`, `sales`, `sale_items`) tanpa mengubah baris konsinyasi (`sales.id = 1..226`). Seluruh **6 keputusan desain event telah difinalisasi (`1A, 2A, 3A, 4B, 5B, 6B`)**: split periode gap > 7 hari (10 periode), tanpa dedup baris berulang event, `subtotal = sum(qty * price)` & `unit_price = round(subtotal / quantity)` untuk event, hapus 6 baris `price = 0` (`393 -> 387` baris), `unit_hpp` event dari `event_transaction.hpp`, normalisasi `ICE_BSD -> ICE BSD`, serta lokasi `DETOS = Depok`, `ICE BSD = Tangerang`, lainnya `Jakarta`. Status: **selesai diimplementasikan & tervalidasi (34/34 PASS, 9/9 CSV diekspor)**.
 
 ---
 
 ## 2. Scope & Non-goals
 
 **Scope (Dikerjakan):**
-- Satu cell konfigurasi terpusat di awal notebook dengan switch `IS_COLAB` (Colab Drive vs lokal URL Drive dengan fallback otomatis ke `src/`).
-- Inspeksi awal (*assessing*) dan pembersihan transaksi (validasi tanggal `YYYY-MM-DD`, validasi numerik bulat non-negatif, deduplikasi 5 baris ganda pada `order_number = 107252022`).
-- Pembentukan **7 tabel output CSV** sesuai urutan dependensi PK/FK, termasuk agregasi `sales` per `(branch_id, transaction_date)` dan penggabungan item tumpang tindih pada `sale_items`.
-- *Assessing* otomatis (`shape`, `dtypes`, `null`, `duplicates`, sampel) setelah setiap aksi transformasi untuk memastikan tidak ada perubahan data di luar aksi.
-- Validasi integritas menyeluruh (PK, FK, null wajib, konsistensi `sum(subtotal) == total_amount`, rekonsiliasi jumlah baris/qty/omzet/HPP sumber vs output) serta visualisasi sanity check ringkas (`matplotlib`/`seaborn`).
+- Satu cell konfigurasi terpusat di awal notebook dengan switch tunggal `IS_COLAB` (Colab Drive vs lokal URL Drive dengan fallback otomatis ke `src/`).
+- Inspeksi awal (*assessing*) dan pra-pemrosesan kedua dataset transaksi: validasi tanggal `YYYY-MM-DD`, validasi numerik positif & bulat, deduplikasi 5 baris ganda Transmart (`order_number = 107252022`), penghapusan 6 baris `price = 0` pada event, normalisasi `ICE_BSD -> ICE BSD`, serta audit kualitas data event (outlier harga, `total_price == qty * price`, konsistensi `product_id`/`product_clean`/`hpp`, dan grup multi-harga).
+- Pembentukan **9 tabel output CSV** sesuai urutan dependensi FK: `product_categories -> products -> sales_channels -> consignment_partners -> consignment_branches -> events -> event_periods -> sales -> sale_items`.
+- Menjaga hasil konsinyasi tetap identik (`sales.id` 1..226; 1.894 item konsinyasi) lalu menambahkan baris event (`sales.id` 227..243; 206 item event).
+- *Assessing* otomatis (`shape`, `dtypes`, `null`, `duplicates`, sampel) setelah setiap aksi transformasi, suite validasi integritas & rekonsiliasi penuh, serta visualisasi *sanity check* ringkas (`matplotlib`/`seaborn`).
 
 **Non-goals (Sengaja Tidak Dikerjakan):**
-- Tidak membuat file CSV untuk `events` dan `event_periods` (di luar 7 tabel output yang disetujui; tidak ada data sumber event).
-- Tidak membangun model forecasting/ML, dashboard, atau migrasi langsung ke PostgreSQL.
-- Tidak memodifikasi file mentah di `src/` maupun mengarang nilai `description`, `composition`, atau `address` yang tidak tersedia di sumber.
-- Tidak mengubah kapitalisasi katalog asli (`P051`) atau menghapus prefix `'Transmart '` hasil slicing murni `branch_code`.
+- Tidak membangun model forecasting/ML, dashboard interaktif, atau skrip migrasi langsung ke database SQL.
+- Tidak memodifikasi file mentah di `src/` maupun mengarang nilai kolom kosong (`products.description`, `products.composition`, `consignment_branches.address`, `events.description`).
+- Tidak mengubah kapitalisasi teks asli produk (`P051`), prefix `'Transmart '` hasil slicing murni `branch_code`, atau mengoreksi 6 outlier harga event secara diam-diam.
 
 ---
 
@@ -27,90 +26,107 @@ Membangun pipeline tabular di [dataset_process.ipynb](dataset_process.ipynb) men
 
 ```mermaid
 flowchart TD
-    CFG["1. Konfigurasi Path (Switch IS_COLAB)"] --> LOAD["2. Load Data Sumber (Drive / Fallback src/)"]
+    CFG["1. Konfigurasi Path (Switch IS_COLAB)"] --> LOAD["2. Load 3 CSV Sumber (Drive / Fallback src/)"]
     LOAD --> SRC1["all_product.csv (66 x 7)"]
     LOAD --> SRC2["clean_transmart_transaction.csv (1.916 x 15)"]
+    LOAD --> SRC3["clean_event_transaction.csv (393 x 8)"]
 
     SRC1 --> ASS1["3a. Assessing Produk (66 baris)"]
-    SRC2 --> ASS2["3b. Assessing & Cleaning Transaksi (Dedup 5 baris ganda -> 1.911 baris)"]
+    SRC2 --> ASS2["3b. Cleaning & Dedup Transmart (1.916 -> 1.911 baris)"]
+    SRC3 --> ASS3["3c. Pra-pemrosesan Event (Hapus 6 baris price=0, ICE_BSD->ICE BSD -> 387 baris)"]
 
-    ASS1 --> T1["4a. product_categories (11 baris, PK: id 1..11)"]
-    T1 --> T2["4b. products (66 baris, PK: P001..P066, FK: product_category_id)"]
+    ASS1 --> T1["4a. product_categories (11 baris, id 1..11)"]
+    T1 --> T2["4b. products (66 baris, PK: P001..P066)"]
     ASS1 --> T2
 
-    CFG --> T3["4c. sales_channels (1 baris, id=1, Mitra Bisnis, CONSIGNMENT)"]
-    CFG --> T4["4d. consignment_partners (1 baris, id=1, Transmart)"]
+    CFG --> T3["4c. sales_channels (2 baris: id=1 CONSIGNMENT, id=2 EVENT)"]
+    CFG --> T4["4d. consignment_partners (1 baris: id=1 Transmart)"]
 
-    T4 --> T5["4e. consignment_branches (9 baris, FK: partner_id=1, address=NaN)"]
+    T4 --> T5["4e. consignment_branches (9 baris, id 1..9)"]
     ASS2 --> T5
 
-    ASS2 --> PREP["4f. Lookup branch_id & Agregasi Item per (branch_id, transaction_date, product_id) -> 1.894 baris"]
-    T5 --> PREP
-    T2 --> PREP
+    ASS3 --> T6["4f. events (8 baris, id 1..8)"]
+    T6 --> T7["4g. event_periods (10 baris, split gap > 7 hari, id 1..10)"]
+    ASS3 --> T7
 
-    PREP --> T6["4g. sales (226 baris, per branch_id & transaction_date, FK: channel_id=1, branch_id)"]
-    T3 --> T6
+    ASS2 --> PREP_C["4h-1. Agregasi Harian Konsinyasi (226 sales, 1.894 items)"]
+    T5 --> PREP_C
+    T2 --> PREP_C
 
-    PREP --> T7["4h. sale_items (1.894 baris, PK/FK: sale_id, product_id)"]
-    T6 --> T7
+    ASS3 --> PREP_E["4h-2. Agregasi Harian Event (17 sales, 206 items)"]
+    T7 --> PREP_E
+    T2 --> PREP_E
 
-    T1 --> VAL["5. Validasi Output (PK, FK, Null, Subtotal, Rekonsiliasi)"]
+    PREP_C --> T8["4i. sales (243 baris: id 1..226 konsinyasi + 227..243 event)"]
+    PREP_E --> T8
+    T3 --> T8
+
+    PREP_C --> T9["4j. sale_items (2.100 baris: 1.894 konsinyasi + 206 event)"]
+    PREP_E --> T9
+    T8 --> T9
+
+    T1 --> VAL["5. Validasi Integritas & Rekonsiliasi (9 Tabel)"]
     T2 --> VAL
     T3 --> VAL
     T4 --> VAL
     T5 --> VAL
     T6 --> VAL
     T7 --> VAL
+    T8 --> VAL
+    T9 --> VAL
 
-    VAL --> EXP["6. Export 7 File CSV ke OUT_DIR (out/)"]
+    VAL --> PLOT["6. Visualisasi Sanity Check (Konsinyasi vs Event)"]
+    PLOT --> EXP["7. Export 9 File CSV ke OUT_DIR & Read-Back Check"]
 ```
 
 ### Versi ASCII (Untuk Jupyter / Google Colab)
 
 ```text
-[1. Config IS_COLAB]
-        |
-        v
-[2. Load CSV: Drive / Fallback src/]
-   +-----------------------------------+
-   |                                   |
-   v                                   v
-[all_product.csv (66x7)]     [clean_transmart_transaction.csv (1916x15)]
-   |                                   |
-   v                                   v
-[3a. Assess Produk (66)]     [3b. Assess & Clean Trx (Dedup -> 1911 baris)]
-   |                                   |
-   +--> [4a. product_categories (11)]  |
-   |           |                       |
-   +-----------+--> [4b. products (66, id=P001..P066)]
-                       |               |
-[Hardcode] --> [4c. sales_channels (1, id=1)]
-[Hardcode] --> [4d. consignment_partners (1, id=1, Transmart)]
-                       |               |
-                       +---------------+--> [4e. consignment_branches (9, address=NaN)]
-                       |                               |
-                       +-------------------------------+--> [4f. Lookup branch_id & Agregasi per
-                                                                 (branch_id, transaction_date, product_id)
-                                                                 -> 1894 baris (17 overlap digabung)]
-                                                                       |
-                                                                       v
-                                                            [4g. sales (226 baris, channel_id=1)]
-                                                                       |
-                                                                       v
-                                                            [4h. sale_items (1894 baris)]
-                                                                       |
-                                                                       v
-                                                    [5. Validasi PK/FK/Null/Subtotal/Rekonsiliasi]
-                                                                       |
-                                                                       v
-                                                       [6. Export 7 CSV ke OUT_DIR]
+[1. Konfigurasi IS_COLAB]
+           |
+           v
+[2. Load 3 CSV: Drive / Fallback src/]
+   +----------------------------+------------------------------+
+   |                            |                              |
+   v                            v                              v
+[all_product (66x7)]   [transmart_trx (1916x15)]      [event_trx (393x8)]
+   |                            |                              |
+   v                            v                              v
+[3a. Assess Produk]    [3b. Clean & Dedup -> 1911]    [3c. Clean Event -> 387 (-6 price=0)]
+   |                            |                              |
+   +-> [4a. product_categories (11)]                           |
+   |          |                                                |
+   +----------+-> [4b. products (66, P001..P066)]              |
+                      |         |                              |
+[Hardcode] -> [4c. sales_channels (2: id=1 CONSIGNMENT, id=2 EVENT)]
+[Hardcode] -> [4d. consignment_partners (1: id=1 Transmart)]   |
+                      |         |                              |
+                      |         +-> [4e. consignment_branches (9)]
+                      |         |                              |
+                      |         |                              +-> [4f. events (8)]
+                      |         |                              |          |
+                      |         |                              +----------+-> [4g. event_periods (10)]
+                      |         |                                                     |
+                      +---------+-> [4h-1. Agregasi Konsinyasi (226 sales, 1894 items)]|
+                      +---------------------------------------------------------------+-> [4h-2. Agregasi Event (17 sales, 206 items)]
+                                                |                                                 |
+                                                +-----------------------+-------------------------+
+                                                                        v
+                                               [4i. sales (243: id 1..226 konsinyasi + 227..243 event)]
+                                                                        |
+                                                                        v
+                                               [4j. sale_items (2100: 1894 konsinyasi + 206 event)]
+                                                                        |
+                                                                        v
+                                               [5. Validasi PK/FK/Null/Subtotal/Rekonsiliasi 9 Tabel]
+                                                                        |
+                                                                        v
+                                               [6. Sanity Plot & 7. Export 9 CSV ke OUT_DIR]
 ```
 
 ---
 
 ## 4. Diagram Skema Output
-
-> **Keputusan skema:** Pipeline mengekspor tepat **7 tabel aktif** (`product_categories`, `products`, `sales_channels`, `consignment_partners`, `consignment_branches`, `sales`, `sale_items`). Tabel `events` dan `event_periods` tidak dibuat pada pipeline ini (non-scope), namun kolom `sales.event_period_id` tetap dipertahankan sebagai `pd.NA` agar kompatibel dengan perluasan skema event di masa depan.
 
 ```mermaid
 erDiagram
@@ -149,11 +165,25 @@ erDiagram
         string branch_code
     }
 
+    events {
+        int id PK
+        string event_name
+        string description
+    }
+
+    event_periods {
+        int id PK
+        int event_id FK
+        date starts_at
+        date ends_at
+        string location
+    }
+
     sales {
         int id PK
         int channel_id FK
         int branch_id FK
-        int event_period_id
+        int event_period_id FK
         date transaction_date
         int total_amount
     }
@@ -170,8 +200,10 @@ erDiagram
 
     product_categories ||--o{ products : "mengkategorikan"
     consignment_partners ||--o{ consignment_branches : "memiliki cabang"
-    sales_channels ||--o{ sales : "kanal penjualan (channel_id)"
-    consignment_branches ||--o{ sales : "lokasi cabang (branch_id)"
+    events ||--|{ event_periods : "memiliki periode"
+    sales_channels ||--o{ sales : "kanal penjualan"
+    consignment_branches |o--o{ sales : "cabang konsinyasi (nullable)"
+    event_periods |o--o{ sales : "periode event (nullable)"
     sales ||--|{ sale_items : "terdiri dari item"
     products ||--o{ sale_items : "terjual pada"
 ```
@@ -182,101 +214,118 @@ erDiagram
 
 | Tabel Output | Kolom Output | Sumber (`file.kolom`) | Aturan Transformasi | Catatan |
 |---|---|---|---|---|
-| `product_categories` | `id` | *(di-generate)* | Integer increment `1..11` setelah sort alfabetis | Deterministik |
-| `product_categories` | `category_name` | `all_product.category` | Nilai unik (`drop_duplicates`), sort alfabetis | 11 kategori (termasuk `salt bread`) — Final P2=A |
-| `products` | `id` | `all_product.id` | Salin langsung kode string `'P001'`–`'P066'` | Dipertahankan string — Final P6a |
-| `products` | `product_category_id` | `all_product.category` -> `product_categories.id` | Lookup `category` ke `product_categories.category_name`; fallback `NaN` jika tidak ketemu | Tipe `Int64` (nullable); aktual 0 null |
-| `products` | `product_name` | `all_product.name` | Rename `name` -> `product_name` | Teks asli dipertahankan (termasuk `P051`) — Final P7c=A |
-| `products` | `price` | `all_product.price` | Salin langsung (`int64`) | Harga katalog/retail resmi |
-| `products` | `hpp` | `all_product.hpp` | Salin langsung (`int64`) | Cocok 100% dengan `trx.hpp` |
-| `products` | `description` | `all_product.description` | Salin langsung | 100% `NaN` di sumber; dipertahankan sesuai skema |
-| `products` | `composition` | `all_product.composition` | Salin langsung | 42/66 `NaN` di sumber; dipertahankan apa adanya |
-| `sales_channels` | `id` | *(di-generate / hardcode)* | Nilai tetap `1` (`int64`) | PK dirujuk oleh `sales.channel_id` |
-| `sales_channels` | `sales_channel_name` | *(di-generate / hardcode)* | Nilai tetap `'Mitra Bisnis'` | Nama kolom mengikuti prompt — Final P7b=A |
-| `sales_channels` | `channel_kind` | *(di-generate / hardcode)* | Nilai tetap `'CONSIGNMENT'` | Enum: `EVENT`, `CONSIGNMENT`, `ONLINE`, `DIRECT` |
-| `consignment_partners` | `id` | *(di-generate / hardcode)* | Nilai tetap `1` (`int64`) | PK dirujuk oleh `consignment_branches.partner_id` |
-| `consignment_partners` | `consignment_partner_name` | *(di-generate / hardcode)* | Nilai tetap `'Transmart'` | Title Case — Final P7a=A |
-| `consignment_branches` | `id` | *(di-generate)* | Integer increment `1..9`, urut `transmart_id` | Selaras 1:1 dengan `transmart_id` sumber (`1..9`) |
-| `consignment_branches` | `partner_id` | *(di-generate / FK)* | Nilai tetap `1` (`int64`, FK ke `consignment_partners.id`) | Semua 9 cabang milik Transmart |
-| `consignment_branches` | `consignment_branch_name` | `transmart_transaction.branch_code` | Hapus 3 karakter awal & 2 karakter akhir, hapus `-`, `.strip()` | 9 nama unik; 2 nama tetap ber-prefix `'Transmart '` — Final P7c=A |
-| `consignment_branches` | `address` | *(kosong — tidak ada di sumber)* | Isi `pd.NA` / `NaN` | Tidak ada kolom `address` di sumber — Final P3=A |
-| `consignment_branches` | `city` | `transmart_transaction.city` | Nilai unik per `branch_code` | 9 cabang, 8 kota unik |
-| `consignment_branches` | `branch_code` | `transmart_transaction.branch_code` | Nilai unik per cabang | Kunci lookup untuk `sales.branch_id` |
-| `sales` | `id` | *(di-generate)* | Integer increment `1..226`, urut `(transaction_date, branch_id)` | 1 baris = 1 kombinasi unik `(branch_id, transaction_date)` — Final P5a=B |
-| `sales` | `channel_id` | *(di-generate / FK)* | Nilai tetap `1` (`int64`, FK ke `sales_channels.id`) | Menggantikan `channel_kind` — Final P5b |
-| `sales` | `branch_id` | `transmart_transaction.branch_code` -> `consignment_branches.id` | Lookup `branch_code` ke `consignment_branches.id` (`int64`) | 0 null; 9 cabang valid |
-| `sales` | `event_period_id` | *(kosong — non-event)* | Isi `pd.NA` (`Int64` nullable) | Selalu null untuk transaksi konsinyasi |
-| `sales` | `transaction_date` | `transmart_transaction.transaction_date` | Validasi format `YYYY-MM-DD`, bagian dari kunci grouping | Rentang `2026-01-13` s.d. `2026-10-20` |
-| `sales` | `total_amount` | `transmart_transaction.qty`, `price` | Agregasi `sum(subtotal)` per `(branch_id, transaction_date)` (`int64`) | Total Rp 88.343.924 (226 transaksi harian per cabang) |
-| `sale_items` | `sale_id` | `(branch_id, transaction_date)` -> `sales.id` | Lookup kombinasi `(branch_id, transaction_date)` ke `sales.id` (`int64`) | Composite PK + FK ke `sales.id` — Final P6b=A |
-| `sale_items` | `product_id` | `transmart_transaction.product_id` | Salin kode string `'P001'`–`'P066'` (validasi ada di `products.id`) | Composite PK + FK ke `products.id` — Final P6a |
-| `sale_items` | `quantity` | `transmart_transaction.qty` | Agregasi `sum(qty)` per `(branch_id, transaction_date, product_id)` (`int64`) | Menggabungkan 17 item overlap di 4 cabang-tanggal (total 5.917 unit) |
-| `sale_items` | `unit_price` | `transmart_transaction.price` | Ambil `first` (setelah assert `nunique == 1` per grup), cast `int64` | Harga aktual konsinyasi sesuai invoice — Final P5c=A |
-| `sale_items` | `unit_hpp` | `transmart_transaction.hpp` | Ambil `first` (setelah assert `nunique == 1` per grup), cast `int64` | Cocok 100% dengan `all_product.hpp` |
-| `sale_items` | `subtotal` | `quantity`, `unit_price` | Derivasi `quantity * unit_price` (`int64`) | Identik dengan `sum(qty * price)` sebelum agregasi (selisih = 0) |
-| `sale_items` | `hpp_total` | `quantity`, `unit_hpp` | Derivasi `quantity * unit_hpp` (`int64`) | Total Rp 38.054.700 (selisih = 0) |
+| `product_categories` | `id` | *(di-generate)* | Increment `1..11` setelah sort alfabetis | Deterministik |
+| `product_categories` | `category_name` | `all_product.category` | Nilai unik (`drop_duplicates`), sort alfabetis | 11 kategori (termasuk `salt bread`, kini terjual di event) |
+| `products` | `id` | `all_product.id` | Salin kode string `'P001'`–`'P066'` | PK string dipertahankan |
+| `products` | `product_category_id` | `all_product.category` -> `product_categories.id` | Lookup kategori; fallback `pd.NA` (`Int64`) | Aktual 0 null |
+| `products` | `product_name` | `all_product.name` | Rename `name -> product_name` | Penulisan asli dipertahankan (termasuk `P051`) |
+| `products` | `price` | `all_product.price` | Salin langsung (`int64`) | Harga katalog |
+| `products` | `hpp` | `all_product.hpp` | Salin langsung (`int64`) | Cocok 100% dengan `transmart.hpp` & `event.hpp` |
+| `products` | `description` | `all_product.description` | Salin langsung | 66/66 `NaN` di sumber; dipertahankan |
+| `products` | `composition` | `all_product.composition` | Salin langsung | 42/66 `NaN` di sumber; dipertahankan |
+| `sales_channels` | `id` | *(di-generate / hardcode)* | Baris 1: `1`; Baris 2: `2` (`int64`) | PK dirujuk `sales.channel_id` |
+| `sales_channels` | `sales_channel_name` | *(di-generate / hardcode)* | Baris 1: `'Mitra Bisnis'`; Baris 2: `'Event'` | Sesuai spesifikasi |
+| `sales_channels` | `channel_kind` | *(di-generate / hardcode)* | Baris 1: `'CONSIGNMENT'`; Baris 2: `'EVENT'` | Enum: `EVENT`, `CONSIGNMENT`, `ONLINE`, `DIRECT` |
+| `consignment_partners` | `id` | *(di-generate / hardcode)* | Nilai tetap `1` (`int64`) | PK dirujuk `consignment_branches.partner_id` |
+| `consignment_partners` | `consignment_partner_name` | *(di-generate / hardcode)* | Nilai tetap `'Transmart'` | Hardcode |
+| `consignment_branches` | `id` | *(di-generate)* | Increment `1..9`, urut `transmart_id` | Selaras 1:1 dengan `transmart_id` |
+| `consignment_branches` | `partner_id` | *(di-generate / FK)* | Nilai tetap `1` (`int64`) | FK ke `consignment_partners.id` |
+| `consignment_branches` | `consignment_branch_name` | `transmart.branch_code` | `branch_code[3:-2].replace('-', '').strip()` | 9 unik; prefix `'Transmart '` dibiarkan apa adanya |
+| `consignment_branches` | `address` | *(kosong — tidak ada di sumber)* | Isi `pd.NA` / `NaN` | Tidak tersedia di sumber |
+| `consignment_branches` | `city` | `transmart.city` | Nilai unik per `branch_code` | 9 cabang, 8 kota unik |
+| `consignment_branches` | `branch_code` | `transmart.branch_code` | Nilai unik per cabang | Kunci lookup `branch_id` |
+| `events` | `id` | *(di-generate)* | Increment `1..8`, urut `(min(transaction_date), event_name)` | Deterministik |
+| `events` | `event_name` | `event.event` | `.str.strip()`, normalisasi `'ICE_BSD' -> 'ICE BSD'` | 8 event unik — Final 6B |
+| `events` | `description` | *(kosong — tidak ada di sumber)* | Isi `pd.NA` / `NaN` | Nullable sesuai skema |
+| `event_periods` | `id` | *(di-generate)* | Increment `1..10`, urut `(starts_at, event_id)` | Split periode bila jeda > 7 hari (`SMESCO` 3 periode) — Final 1A |
+| `event_periods` | `event_id` | `event.event` -> `events.id` | Lookup `event_name` ke `events.id` (`int64`) | FK wajib, 0 null |
+| `event_periods` | `starts_at` | `event.transaction_date` | `min(transaction_date)` per periode (`YYYY-MM-DD`) | Format ISO |
+| `event_periods` | `ends_at` | `event.transaction_date` | `max(transaction_date)` per periode (`YYYY-MM-DD`) | Format ISO |
+| `event_periods` | `location` | *(mapping — tidak ada di sumber)* | `DETOS -> 'Depok'`, `ICE BSD -> 'Tangerang'`, lainnya `'Jakarta'` | Final 6B |
+| `sales` | `id` | *(di-generate)* | Konsinyasi: `1..226` urut `(transaction_date, branch_id)`; Event: `227..243` urut `(transaction_date, event_period_id)` | Total 243 baris; baris `1..226` konsinyasi tidak berubah |
+| `sales` | `channel_id` | *(di-generate / FK)* | Konsinyasi: `1`; Event: `2` (`int64`) | FK ke `sales_channels.id` |
+| `sales` | `branch_id` | `transmart.branch_code` -> `consignment_branches.id` | Konsinyasi: lookup (`1..9`); Event: `pd.NA` (`Int64` nullable) | Saling eksklusif dengan `event_period_id` |
+| `sales` | `event_period_id` | `(event.event, transaction_date)` -> `event_periods.id` | Konsinyasi: `pd.NA`; Event: lookup periode (`1..10`, `Int64` nullable) | Saling eksklusif dengan `branch_id` |
+| `sales` | `transaction_date` | `transmart.transaction_date` / `event.transaction_date` | Validasi `YYYY-MM-DD`, bagian dari kunci grouping | Rentang gabungan `2026-01-13` s.d. `2026-10-29` |
+| `sales` | `total_amount` | `qty * price` (Transmart & Event) | Konsinyasi: Rp 88.343.924 (226 baris); Event: Rp 10.521.625 (17 baris) | Total Rp 98.865.549 (`int64`) |
+| `sale_items` | `sale_id` | Lookup ke `sales.id` | Konsinyasi via `(branch_id, date)`; Event via `(event_period_id, date)` (`int64`) | Composite PK + FK ke `sales.id` |
+| `sale_items` | `product_id` | `transmart.product_id` / `event.product_id` | Kode string `'P001'`–`'P066'` | Composite PK + FK ke `products.id` |
+| `sale_items` | `quantity` | `transmart.qty` / `event.qty` | `sum(qty)` per `(sale_id, product_id)` (`int64`) | Konsinyasi 5.917 + Event 534 = 6.451 unit — Final 2A & 4B |
+| `sale_items` | `unit_price` | `transmart.price` / `event.price` | Konsinyasi: `first(price)` (assert 1 harga/grup); Event: `round(subtotal / quantity)` (`int64`) | Rata-rata tertimbang bulat untuk event — Final 3A |
+| `sale_items` | `unit_hpp` | `transmart.hpp` / `event.hpp` | `first(hpp)` (assert `nunique == 1` per grup + cross-check `products.hpp`) | `int64` — Final 5B |
+| `sale_items` | `subtotal` | Derivasi | Konsinyasi: `quantity * unit_price`; Event: `sum(qty * price)` aktual | Konsinyasi Rp 88.343.924 + Event Rp 10.521.625 = Rp 98.865.549 — Final 3A |
+| `sale_items` | `hpp_total` | `quantity * unit_hpp` | Derivasi `quantity * unit_hpp` (`int64`) | Konsinyasi Rp 38.054.700 + Event Rp 3.552.000 = Rp 41.606.700 — Final 4B |
 
-*Kolom sumber yang tidak masuk ke skema output: `order_number` (dipakai untuk dedup awal 5 baris ganda), `supplier_invoice_number`, `invoice_date`, `document_name` (tie-breaker dedup), `transmart_id` (urutan cabang), `consignment` (konstan `'Transmart'`).*
+*Kolom sumber yang tidak masuk ke skema output: Transmart (`order_number`, `supplier_invoice_number`, `invoice_date`, `document_name`, `transmart_id`, `consignment`, `category`, `product_name`); Event (`product_clean` hanya untuk validasi nama produk; `total_price` hanya untuk validasi `qty * price`).*
 
 ---
 
 ## 6. Aturan Pembuatan ID & FK
 
-1. **Urutan Pembentukan Tabel (Mengikuti Dependensi FK):**
+1. **Urutan Pembentukan Tabel (Sesuai Dependensi FK):**
    1. `product_categories` (independen)
-   2. `products` (bergantung pada `product_categories`)
-   3. `sales_channels` (independen, hardcode)
-   4. `consignment_partners` (independen, hardcode)
-   5. `consignment_branches` (bergantung pada `consignment_partners`)
-   6. `sales` (bergantung pada `sales_channels` & `consignment_branches`)
-   7. `sale_items` (bergantung pada `sales` & `products`)
+   2. `products` (FK -> `product_categories`)
+   3. `sales_channels` (independen, hardcode 2 baris)
+   4. `consignment_partners` (independen, hardcode 1 baris)
+   5. `consignment_branches` (FK -> `consignment_partners`)
+   6. `events` (independen, dari `event_transaction` bersih)
+   7. `event_periods` (FK -> `events`)
+   8. `sales` (FK -> `sales_channels`, `consignment_branches` [nullable], `event_periods` [nullable])
+   9. `sale_items` (FK -> `sales`, `products`)
 
 2. **Aturan Pembuatan PK (Deterministik):**
-   - `product_categories.id`: `range(1, len + 1)` setelah sort alfabetis `category_name` (`1..11`).
-   - `products.id`: mempertahankan string asli `all_product.id` (`'P001'`–`'P066'`).
-   - `sales_channels.id`: hardcode `1`.
-   - `consignment_partners.id`: hardcode `1`.
-   - `consignment_branches.id`: `range(1, len + 1)` setelah deduplikasi `(transmart_id, branch_code, city)` dan sort berdasarkan `transmart_id` (`1..9`).
-   - `sales.id`: `range(1, len + 1)` setelah agregasi per `(branch_id, transaction_date)` dan sort kronologis `(transaction_date, branch_id)` (`1..226`).
-   - `sale_items`: composite PK `(sale_id, product_id)` tanpa kolom `id` tambahan (`1.894` baris unik).
+   - `product_categories.id`: `1..11`, urut alfabetis `category_name`.
+   - `products.id`: string asli `'P001'`–`'P066'`.
+   - `sales_channels.id`: hardcode `1` (`Mitra Bisnis` / `CONSIGNMENT`) dan `2` (`Event` / `EVENT`).
+   - `consignment_partners.id`: hardcode `1` (`Transmart`).
+   - `consignment_branches.id`: `1..9`, urut `transmart_id`.
+   - `events.id`: `1..8`, urut `(min(transaction_date), event_name)`:
+     `1: SMESCO`, `2: BRILIAN`, `3: DETOS`, `4: MENARA MERDEKA`, `5: KEMENHUT`, `6: ICE BSD`, `7: WALKOT`, `8: BMS`.
+   - `event_periods.id`: `1..10`, split jeda > 7 hari, urut `(starts_at, event_id)`:
+     `1: SMESCO (2026-08-31)`, `2: SMESCO (2026-09-14)`, `3: BRILIAN (2026-09-21..23)`, `4: DETOS (2026-10-02..03)`, `5: MENARA MERDEKA (2026-10-06..07)`, `6: KEMENHUT (2026-10-15)`, `7: ICE BSD (2026-10-16)`, `8: WALKOT (2026-10-21..23)`, `9: BMS (2026-10-26..29)`, `10: SMESCO (2026-10-28)`.
+   - `sales.id`:
+     - Konsinyasi: `1..226`, urut `(transaction_date, branch_id)` — **tidak berubah**.
+     - Event: melanjutkan `227..243` (17 baris), urut `(transaction_date, event_period_id)`.
+   - `sale_items`: composite PK `(sale_id, product_id)` tanpa kolom `id` tambahan, urut `(sale_id, product_id)` (total `2.100` baris: `1.894` konsinyasi + `206` event).
 
-3. **Alur Khusus Pembuatan `sales` & `sale_items` + Jaminan Integritas FK:**
-   - **Langkah A (Dedup order ganda):** Urutkan `df_trx_raw` dengan `document_name` non-null di atas (`na_position='last'`), lalu `drop_duplicates(subset=['order_number', 'product_id'], keep='first')` → `df_trx_clean` (`1.911` baris).
-   - **Langkah B (Lookup `branch_id` & Cek Pra-Agregasi):** Map `branch_code -> branch_id` menggunakan `branch_lookup` (assert 0 null) dan validasi `product_id` seluruhnya ada di `products.id`. Sebelum menggabungkan per `(branch_id, transaction_date, product_id)`, jalankan assertion bahwa setiap grup hanya memiliki **1 nilai `price` unik** dan **1 nilai `hpp` unik** (terverifikasi pada data saat ini: `max nunique = 1`).
-   - **Langkah C (Agregasi Item Harian per Cabang):** Group `df_trx_clean` berdasarkan `['branch_id', 'transaction_date', 'product_id']` dengan `quantity = sum(qty)`, `unit_price = first(price)`, `unit_hpp = first(hpp)`, lalu hitung `subtotal = quantity * unit_price` dan `hpp_total = quantity * unit_hpp` → `df_daily_items` (`1.894` baris; menggabungkan 17 item produk tumpang tindih pada 4 cabang-tanggal).
-   - **Langkah D (Pembentukan `sales`):** Group `df_daily_items` berdasarkan `['branch_id', 'transaction_date']` dengan `total_amount = sum(subtotal)`, urutkan berdasarkan `['transaction_date', 'branch_id']`, beri `id = 1..226`, tambahkan `channel_id = 1` dan `event_period_id = pd.NA`.
-   - **Langkah E (Lookup `sale_id` untuk `sale_items`):** Merge `df_daily_items` dengan `df_sales[['id', 'branch_id', 'transaction_date']]` (rename `id -> sale_id`), assert 0 null, pilih tepat 7 kolom output, dan urutkan berdasarkan `['sale_id', 'product_id']`.
+3. **Jaminan Integritas FK & Lookup:**
+   - Setiap lookup (`category -> product_category_id`, `branch_code -> branch_id`, `event_name -> event_id`, `(event_id, transaction_date) -> event_period_id`, `(branch_id/event_period_id, transaction_date) -> sale_id`) langsung diikuti assertion 0 null (kecuali kolom nullable yang diizinkan).
+   - Lookup `event_period_id` mencocokkan `event_id` dan rentang `starts_at <= transaction_date <= ends_at`, serta di-assert setiap baris event cocok dengan **tepat 1 periode** (0 mismatch, 0 overlap).
+   - Kolom `sales.branch_id` dan `sales.event_period_id` bertipe `Int64` nullable dengan aturan XOR: `channel_id == 1` wajib `branch_id` non-null & `event_period_id` null; `channel_id == 2` sebaliknya.
 
 ---
 
 ## 7. Pengecekan Kualitas Data Sumber
 
-Hasil inspeksi aktual terhadap `src/all_product.csv` (66 × 7) dan `src/clean_transmart_transaction.csv` (1.916 × 15):
+Hasil inspeksi aktual terhadap `src/all_product.csv` (66 × 7), `src/clean_transmart_transaction.csv` (1.916 × 15), dan `src/clean_event_transaction.csv` (393 × 8):
 
-| Dimensi Kualitas | Temuan Aktual pada Data Sumber | Rencana Penanganan |
+| Dimensi Kualitas | Temuan Aktual pada Data Sumber | Penanganan Final |
 |---|---|---|
-| **Null / Missing Values** | `all_product`: `description` 66/66 (100% null), `composition` 42/66 (63,6% null), kolom lain 0 null.<br>`trx`: `document_name` 40/1.916 (2,1% null pada 6 order), 14 kolom lain 0 null.<br>Kolom `address` **tidak ada** di file transaksi. | Pertahankan null pada `description` & `composition`. `document_name` hanya dipakai sebagai tie-breaker dedup. Kolom `address` pada `consignment_branches` diisi `pd.NA` / `NaN`. |
-| **Duplikat & Tumpang Tindih Harian** | `all_product`: 0 duplikat.<br>`trx`: 0 duplikat exact, **5 baris duplikat pada `(order_number, product_id)`** di `order_number = 107252022` (`2026-05-18`, Kota Kasablanka: versi `781914241.pdf` vs versi `NaN`, senilai 11 unit / Rp 247.000).<br>Selain itu, terdapat **4 pasang `(branch_code, transaction_date)`** dengan 2 `order_number` berbeda yang memiliki **17 baris produk tumpang tindih** (seluruhnya terverifikasi memiliki `price` dan `hpp` 100% identik di hari & cabang yang sama). | 1) Hapus 5 baris ganda `order_number = 107252022` dengan mempertahankan versi ber-PDF (`1.916 -> 1.911` baris).<br>2) Gabungkan 17 item tumpang tindih per `(branch_id, transaction_date, product_id)` dengan `sum(qty)` (`1.911 -> 1.894` baris) setelah assert `price` & `hpp` seragam per grup. |
-| **Format & Rentang Tanggal** | `transaction_date` (`2026-01-13` s.d. `2026-10-20`, 89 tanggal unik) & `invoice_date` (`2026-01-14` s.d. `2026-10-21`) seluruhnya valid `YYYY-MM-DD`, 0 unparseable, 0 kasus `transaction_date > invoice_date`. | Validasi ulang dengan `pd.to_datetime(..., format='%Y-%m-%d', errors='raise')` lalu format kembali sebagai string ISO `YYYY-MM-DD`. |
-| **Nilai Negatif / Nol / Numerik** | `qty` (1–33), `price` trx (9.000–315.000), `hpp` (3.800–255.000), `price` produk (12.500–315.000): **0 nilai ≤ 0**, **0 kasus `hpp > price`**. `trx.price` bertipe `float64` tetapi 0 pecahan desimal. | Assert tidak ada pecahan desimal, lalu cast `unit_price`, `unit_hpp`, `subtotal`, `hpp_total`, dan `total_amount` ke `int64`. |
-| **Inkonsistensi Penulisan & Cross-Table** | - **Whitespace**: 0 leading/trailing space dan 0 double space di seluruh kolom string kedua file.<br>- **Kategori**: `all_product` punya 11 kategori; `trx` 10 kategori (`salt bread` belum terjual di Transmart). 0 mismatch kategori.<br>- **Produk**: 53/53 `product_id` di `trx` cocok 100% dengan `all_product` (`name` & `hpp` 0 mismatch). `P051` memakai `'cookies'` huruf kecil.<br>- **Harga**: 1.762/1.916 baris `trx.price < all_product.price` (harga konsinyasi < retail); `P062` (20.000 -> 25.000) & `P018` (10.000 vs 12.750) berubah antar tanggal/cabang, namun selalu konsisten dalam 1 cabang-tanggal.<br>- **Cabang**: 9 `branch_code` berpola konsisten `NNN - <Nama> - ZC`; 2 cabang masih mengandung `'Transmart '` setelah slicing. | Terapkan `.str.strip()` defensif. Gunakan 11 kategori dari `all_product`, pertahankan teks asli `P051` & nama cabang hasil slicing murni, serta simpan harga retail di `products.price` dan harga aktual di `sale_items.unit_price`. |
+| **Null / Missing Values** | - `all_product`: `description` 66/66 null, `composition` 42/66 null.<br>- `transmart`: `document_name` 40/1.916 null; kolom `address` tidak ada.<br>- `event`: **0 null** di 8 kolom; kolom `description` & `location` tidak ada. | Pertahankan null pada `products.description` & `composition`; isi `pd.NA` pada `consignment_branches.address` & `events.description`; petakan `event_periods.location` (`DETOS -> Depok`, `ICE BSD -> Tangerang`, lainnya `Jakarta`). |
+| **Duplikat & Baris Berulang** | - `all_product`: 0 duplikat.<br>- `transmart`: 5 duplikat `(order_number, product_id)` di `107252022` + 17 item overlap antar-invoice di 4 pasang `(branch, date)`.<br>- `event`: 185 baris kelebihan pada `(event, transaction_date, product_id)` (113 exact-duplicate); setelah hapus `price = 0`: 387 baris -> 206 grup unik. | - Transmart: hapus 5 baris non-PDF (`1.916 -> 1.911`), gabungkan 17 overlap (`1.911 -> 1.894`).<br>- Event: tidak dihapus otomatis (transaksi per pembeli) — agregasikan per `(event_period_id, transaction_date, product_id)` (`387 -> 206` item) — Final 2A. |
+| **Format Tanggal & Multi-Periode** | - `transmart`: `2026-01-13` s.d. `2026-10-20` (89 tanggal), 0 invalid.<br>- `event`: `2026-08-31` s.d. `2026-10-29` (17 tanggal), 0 invalid.<br>- `SMESCO` terpaut +14 & +44 hari; `BMS` +3 hari; 6 event lainnya 1 hari atau berurutan (+1 hari). | Validasi `pd.to_datetime(..., format='%Y-%m-%d', errors='raise')`. Pecah `event_periods` bila jeda > 7 hari -> 10 periode (`SMESCO` 3 periode, `BMS` 1 periode) — Final 1A. |
+| **Nilai Nol / Positif / Outlier Harga** | - `transmart` & `all_product`: 0 nilai ≤ 0, 0 pecahan desimal.<br>- `event`: 0 pecahan desimal, 0 selisih `total_price == qty * price`, namun ada **6 baris `price = 0`** di `BRILIAN` (6 unit, HPP Rp 41.700) dan **6 outlier harga** (> 1,5× katalog, mis. `P002` Rp 166.000). | Hapus 6 baris `price = 0` (`393 -> 387` baris) agar syarat `price > 0` ketat terpenuhi; cetak 6 baris terbuang & 6 baris outlier harga pada log audit tanpa mengubah outlier — Final 4B. |
+| **Variasi Harga dalam 1 Grup Harian** | - `transmart`: 0 grup multi-harga (`max nunique = 1`).<br>- `event`: **33 dari 206 grup** (pasca filter `price > 0`) memiliki 2–4 harga berbeda di hari & event sama. | Hitung `subtotal = sum(qty * price)` aktual dan `unit_price = round(subtotal / quantity)` (`int64`) agar `sum(subtotal) == total_amount` 0 selisih — Final 3A. |
+| **Inkonsistensi Penulisan & Cross-Table** | - Whitespace: 0 di ketiga file.<br>- `event` vs `all_product`: 26/26 `product_id` valid, 0 mismatch `product_clean`, 0 mismatch `hpp`.<br>- `ICE_BSD` memakai underscore sementara `MENARA MERDEKA` memakai spasi. | Normalisasi `'ICE_BSD' -> 'ICE BSD'` (Final 6B); ambil `unit_hpp` event dari `event.hpp` + cross-check `products.hpp` (Final 5B). |
 
 ---
 
 ## 8. Langkah Implementasi
 
-- [x] **Langkah 1 — Setup & Konfigurasi:** Import library (`pandas`, `numpy`, `matplotlib`, `seaborn`, `pathlib`) dan definisikan satu cell konfigurasi dengan switch tunggal `IS_COLAB` (path Colab Drive vs URL Drive + fallback lokal `src/` dan output `out/`). *Hasil terperiksa:* path sumber aktif dan direktori output tercetak jelas.
-- [x] **Langkah 2 — Fungsi Bantu Load & Assessing:** Buat `load_csv_with_fallback()` dan `assess_dataframe(df, name)` untuk mengecek `shape`, `dtypes`, `null`, `duplicates`, dan sampel 3 baris. *Hasil terperiksa:* kedua fungsi siap digunakan di seluruh notebook.
-- [x] **Langkah 3 — Load & Assessing Data Sumber:** Muat `all_product.csv` dan `clean_transmart_transaction.csv`, lalu jalankan `assess_dataframe`. *Hasil terperiksa:* `df_product` (66 × 7) dan `df_trx_raw` (1.916 × 15) termuat utuh.
-- [x] **Langkah 4 — Cleaning & Deduplikasi Transaksi:** Buat salinan `df_trx_clean`, validasi tanggal `YYYY-MM-DD`, pastikan `qty`/`price`/`hpp` positif & bulat, hapus 5 duplikat `(order_number, product_id)` dengan prioritas `document_name` non-null, lalu *assess*. *Hasil terperiksa:* `df_trx_clean` (1.911 × 15), 0 duplikat `(order_number, product_id)`, dan 5 baris yang dibuang tercetak jelas.
-- [x] **Langkah 5 — Bangun Tabel `product_categories`:** Ambil 11 kategori unik dari `df_product`, sort alfabetis, beri `id` increment `1..11`, simpan `category_lookup`, lalu *assess*. *Hasil terperiksa:* `df_product_categories` (11 × 2), PK unik, 0 null.
-- [x] **Langkah 6 — Bangun Tabel `products`:** Pertahankan `id` string `'P001'`–`'P066'`, petakan `category -> product_category_id` (fallback `NaN`, tipe `Int64`), pilih 7 kolom output, lalu *assess*. *Hasil terperiksa:* `df_products` (66 × 7), 0 null pada `product_category_id`.
-- [x] **Langkah 7 — Bangun Tabel `sales_channels` & `consignment_partners`:** Buat kedua DataFrame master hardcode (`id=1, 'Mitra Bisnis', 'CONSIGNMENT'` dan `id=1, 'Transmart'`), lalu *assess*. *Hasil terperiksa:* masing-masing 1 baris dengan PK `id = 1`.
-- [x] **Langkah 8 — Bangun Tabel `consignment_branches`:** Deduplikasi `(transmart_id, branch_code, city)`, urutkan berdasarkan `transmart_id`, ekstrak `consignment_branch_name` (`branch_code[3:-2].replace('-', '').strip()`), set `partner_id = 1` dan `address = pd.NA`, simpan `branch_lookup`, lalu *assess*. *Hasil terperiksa:* `df_consignment_branches` (9 × 6), 9 nama & kode cabang unik.
-- [x] **Langkah 9 — Agregasi Harian per Cabang & Bangun Tabel `sales`:** Map `branch_id` pada `df_trx_clean`, assert 1 `price` & 1 `hpp` per `(branch_id, transaction_date, product_id)`, agregasi item harian (`1.894` baris), lalu agregasi per `(branch_id, transaction_date)` untuk membentuk `df_sales` (`id` `1..226`, `channel_id = 1`, `branch_id`, `event_period_id = pd.NA`, `transaction_date`, `total_amount`), lalu *assess*. *Hasil terperiksa:* `df_sales` (226 × 6), total `total_amount` = Rp 88.343.924.
-- [x] **Langkah 10 — Bangun Tabel `sale_items`:** Gabungkan `df_daily_items` dengan `df_sales` pada `(branch_id, transaction_date)` untuk mendapatkan `sale_id`, pilih tepat 7 kolom (`sale_id`, `product_id`, `quantity`, `unit_price`, `unit_hpp`, `subtotal`, `hpp_total`), urutkan per `(sale_id, product_id)`, lalu *assess*. *Hasil terperiksa:* `df_sale_items` (1.894 × 7), composite `(sale_id, product_id)` unik 100%.
-- [x] **Langkah 11 — Validasi Menyeluruh, Rekonsiliasi & Sanity Plot:** Jalankan suite assertion 7 kategori validasi + 1 visualisasi ringkas omzet bulanan & per cabang (`matplotlib`/`seaborn`). *Hasil terperiksa:* seluruh assertion berstatus `PASS`.
-- [x] **Langkah 12 — Export 7 CSV & Verifikasi Read-Back:** Simpan 7 DataFrame ke `OUT_DIR` (`index=False`), baca ulang tiap file untuk memastikan nama kolom & jumlah baris identik. *Hasil terperiksa:* 7 file CSV valid tersimpan di `out/`.
+- [x] **Langkah 1 — Setup & Konfigurasi:** Import library (`pandas`, `numpy`, `matplotlib`, `seaborn`, `pathlib`) dan satu cell konfigurasi `IS_COLAB` untuk 3 file sumber, URL Drive + fallback `src/`, `OUT_DIR`, `EVENT_PERIOD_MAX_GAP_DAYS = 7`, dan `EVENT_LOCATION_MAP`. *Hasil terperiksa:* ketiga path aktif dan direktori output tercetak jelas.
+- [x] **Langkah 2 — Fungsi Bantu Load & Assessing:** Siapkan `load_csv_with_fallback()` dan `assess_dataframe(df, name)` (`shape`, `dtypes`, `null`, `duplicates`, sampel 3 baris). *Hasil terperiksa:* kedua fungsi siap digunakan di seluruh notebook.
+- [x] **Langkah 3 — Load & Assessing 3 Data Sumber:** Muat `df_product_raw` (66 × 7), `df_trx_raw` (1.916 × 15), dan `df_event_raw` (393 × 8), lalu jalankan `assess_dataframe`. *Hasil terperiksa:* ketiga DataFrame termuat utuh dengan shape & kolom sesuai skema input.
+- [x] **Langkah 4 — Pra-pemrosesan & Cleaning Transmart:** Validasi `transaction_date` (`YYYY-MM-DD`), cek `qty`/`price`/`hpp` bulat & positif, deduplikasi 5 baris ganda `order_number = 107252022`, lalu *assess*. *Hasil terperiksa:* `df_trx_clean` (1.911 × 15), 0 duplikat `(order_number, product_id)`, 5 baris terbuang tercetak.
+- [x] **Langkah 5 — Pra-pemrosesan & Cleaning Event:** Normalisasi `ICE_BSD -> ICE BSD`, validasi tanggal/numerik, hapus 6 baris `price = 0` (`393 -> 387` baris), cek `product_id`/`product_clean`/`hpp`/`total_price`, cetak log audit (6 baris `price = 0`, 6 outlier harga, baris berulang, 33 grup multi-harga), lalu *assess*. *Hasil terperiksa:* `df_event_clean` (387 × 8) dengan semua `qty`, `price`, `hpp` bulat & positif.
+- [x] **Langkah 6 — Bangun Tabel `product_categories` (Tabel 1):** Ambil 11 kategori unik dari `df_product_raw`, sort alfabetis, beri `id` `1..11`, lalu *assess*. *Hasil terperiksa:* `df_product_categories` (11 × 2), PK unik, 0 null.
+- [x] **Langkah 7 — Bangun Tabel `products` (Tabel 2):** Pertahankan `id` `'P001'`–`'P066'`, lookup `product_category_id` (`Int64`, fallback `pd.NA`), rename `name -> product_name`, lalu *assess*. *Hasil terperiksa:* `df_products` (66 × 7), 0 null pada `product_category_id`.
+- [x] **Langkah 8 — Bangun Tabel `sales_channels` & `consignment_partners` (Tabel 3 & 4):** Buat `df_sales_channels` 2 baris (`1: Mitra Bisnis / CONSIGNMENT`, `2: Event / EVENT`) dan `df_consignment_partners` 1 baris (`1: Transmart`), lalu *assess*. *Hasil terperiksa:* kedua master tabel valid dengan PK unik.
+- [x] **Langkah 9 — Bangun Tabel `consignment_branches` (Tabel 5):** Deduplikasi 9 cabang urut `transmart_id`, ekstrak `consignment_branch_name`, isi `partner_id = 1` dan `address = pd.NA`, lalu *assess*. *Hasil terperiksa:* `df_consignment_branches` (9 × 6), 9 kode & nama unik.
+- [x] **Langkah 10 — Bangun Tabel `events` & `event_periods` (Tabel 6 & 7):** Ekstrak 8 event unik urut `(min_date, event_name)` untuk `df_events` (`id 1..8`, `description = pd.NA`); pecah periode dengan gap > 7 hari untuk `df_event_periods` (`id 1..10`, urut `starts_at`, mapping `location`), lalu *assess*. *Hasil terperiksa:* `df_events` (8 × 3) dan `df_event_periods` (10 × 5), 0 overlap periode per event.
+- [x] **Langkah 11 — Bangun Tabel `sales` Gabungan (Tabel 8):** Bentuk `df_sales_consignment` (`id 1..226`, `channel_id = 1`, `branch_id`, `event_period_id = pd.NA`) dan `df_sales_event` (`id 227..243`, `channel_id = 2`, `branch_id = pd.NA`, `event_period_id`), gabungkan menjadi `df_sales` (243 × 6), lalu *assess*. *Hasil terperiksa:* `df_sales` (243 × 6), baris 1..226 konsinyasi tidak berubah, total omzet Rp 98.865.549.
+- [x] **Langkah 12 — Bangun Tabel `sale_items` Gabungan (Tabel 9):** Bentuk `df_sale_items_consignment` (1.894 × 7) dan `df_sale_items_event` (206 × 7 dengan `subtotal = sum(qty * price)`, `unit_price = round(subtotal / quantity)`, `unit_hpp = first(hpp)`), gabungkan & urut `(sale_id, product_id)`, lalu *assess*. *Hasil terperiksa:* `df_sale_items` (2.100 × 7), composite PK `(sale_id, product_id)` unik 100%.
+- [x] **Langkah 13 — Validasi Menyeluruh, Rekonsiliasi & Sanity Plot:** Jalankan suite assertion 8 kategori validasi + visualisasi ringkas perbandingan omzet konsinyasi vs event (`matplotlib`/`seaborn`). *Hasil terperiksa:* seluruh cek berstatus `PASS`.
+- [x] **Langkah 14 — Export 9 CSV & Verifikasi Read-Back:** Simpan 9 DataFrame ke `OUT_DIR` (`index=False`), baca ulang tiap CSV untuk memastikan skema & jumlah baris identik. *Hasil terperiksa:* 9/9 file CSV valid tersimpan di `out/`.
 
 ---
 
@@ -284,13 +333,14 @@ Hasil inspeksi aktual terhadap `src/all_product.csv` (66 × 7) dan `src/clean_tr
 
 | # | Kategori Cek | Implementasi Pengecekan | Kriteria Lulus |
 |---|---|---|---|
-| 1 | **Unik PK & Kunci Alami** | Cek `.is_unique` pada `id` di 6 tabel master/header; cek `duplicated(subset=['branch_id', 'transaction_date'])` pada `sales`; cek `duplicated(subset=['sale_id', 'product_id'])` pada `sale_items`. | 0 duplikat di seluruh 7 tabel. |
-| 2 | **Integritas FK (Tidak Yatim)** | Cek `isin` PK tabel induk untuk seluruh 6 relasi FK: `products.product_category_id -> product_categories.id`, `consignment_branches.partner_id -> consignment_partners.id`, `sales.channel_id -> sales_channels.id`, `sales.branch_id -> consignment_branches.id`, `sale_items.sale_id -> sales.id`, `sale_items.product_id -> products.id`. | 0 FK yatim (orphan = 0) di semua relasi. |
-| 3 | **Null pada Kolom Wajib** | Cek `.isna().sum()` pada seluruh kolom **kecuali** kolom nullable yang diizinkan (`products.description`, `products.composition`, `consignment_branches.address`, `sales.event_period_id`). | 0 null pada seluruh kolom wajib. |
-| 4 | **Konsistensi Harga & Aritmetika Item** | Sebelum agregasi: assert `nunique(price) == 1` & `nunique(hpp) == 1` per `(branch_id, transaction_date, product_id)`. Pada `sale_items`: assert `subtotal == quantity * unit_price`, `hpp_total == quantity * unit_hpp`, serta `quantity > 0`, `unit_price > 0`, `unit_hpp > 0`. | 0 pelanggaran rumus, 0 bentrok harga harian, 0 nilai ≤ 0. |
-| 5 | **Konsistensi `sum(subtotal)` = `total_amount`** | Group `sale_items` per `sale_id`, hitung `sum(subtotal)`, lalu bandingkan dengan `sales.total_amount`. | Selisih = `0` pada seluruh 226 `sale_id`. |
-| 6 | **Rekonsiliasi Sumber vs Output** | Verifikasi: (a) `all_product` (66) == `products` (66); (b) `trx_raw` (1.916) − dedup `107252022` (5) = `1.911` bersih − item overlap tergabung (17) == `sale_items` (1.894); (c) unik `(branch_code, transaction_date)` (226) == `sales` (226); (d) `sum(qty)` bersih (5.917) == `sum(sale_items.quantity)`; (e) `sum(qty*price)` bersih (Rp 88.343.924) == `sum(sales.total_amount)` == `sum(sale_items.subtotal)`; (f) `sum(qty*hpp)` bersih (Rp 38.054.700) == `sum(sale_items.hpp_total)`. | Seluruh angka cocok 100% (selisih = `0`). |
-| 7 | **Verifikasi File Output** | Baca kembali 7 CSV hasil export dari `OUT_DIR` dan cocokkan daftar kolom serta jumlah baris terhadap DataFrame di memori. | 7/7 file terbaca bersih dengan skema & jumlah baris identik. |
+| 1 | **Unik PK & Kunci Alami** | `.is_unique` pada `id` di 8 tabel; unik `(branch_id, transaction_date)` pada `sales` konsinyasi; unik `(event_period_id, transaction_date)` pada `sales` event; unik composite `(sale_id, product_id)` pada `sale_items`; tidak ada overlap `(starts_at, ends_at)` pada `event_id` sama. | 0 duplikat & 0 overlap di seluruh 9 tabel. |
+| 2 | **Integritas FK (Tidak Yatim)** | Cek `.isin()` ke PK tabel induk pada seluruh 8 relasi FK: `products.product_category_id -> product_categories.id`, `consignment_branches.partner_id -> consignment_partners.id`, `event_periods.event_id -> events.id`, `sales.channel_id -> sales_channels.id`, `sales.branch_id -> consignment_branches.id` (non-null), `sales.event_period_id -> event_periods.id` (non-null), `sale_items.sale_id -> sales.id`, `sale_items.product_id -> products.id`. | 0 FK yatim pada seluruh 8 relasi. |
+| 3 | **Null pada Kolom Wajib & Aturan XOR `sales`** | Cek `.isna().sum()` pada seluruh kolom wajib (di luar `products.description`, `products.composition`, `consignment_branches.address`, `events.description`, `sales.branch_id`, `sales.event_period_id`). Cek aturan XOR: `channel_id == 1` wajib `branch_id` non-null & `event_period_id` null; `channel_id == 2` sebaliknya. | 0 null wajib & 0 pelanggaran XOR pada 243 baris `sales`. |
+| 4 | **Invariansi Konsinyasi (Regresi)** | Pastikan 226 baris pertama `sales` (`id 1..226`, `channel_id == 1`) memiliki `total_amount = Rp 88.343.924`, dan 1.894 baris konsinyasi di `sale_items` memiliki `sum(quantity) = 5.917`, `sum(subtotal) = Rp 88.343.924`, `sum(hpp_total) = Rp 38.054.700`. | Cocok 100% (selisih = `0`) terhadap baseline 7-tabel sebelumnya. |
+| 5 | **Aritmetika & Rentang Nilai Item** | Cek `quantity > 0`, `unit_price > 0`, `unit_hpp > 0`, `hpp_total == quantity * unit_hpp` di seluruh 2.100 item; cek ketat `subtotal == quantity * unit_price` pada 1.894 item konsinyasi; cek `subtotal == sum(qty * price)` sumber & `unit_price == round(subtotal / quantity)` pada 206 item event. | 0 pelanggaran rumus & rentang nilai. |
+| 6 | **Konsistensi `sum(subtotal)` = `total_amount`** | Group `sale_items` per `sale_id`, hitung `sum(subtotal)`, lalu bandingkan terhadap `sales.total_amount` untuk seluruh 243 `sale_id` (226 konsinyasi + 17 event). | Selisih = `0` pada 243/243 `sale_id`. |
+| 7 | **Rekonsiliasi Sumber vs Output** | Verifikasi: (a) `all_product` (66) == `products` (66); (b) Transmart `1.916 - 5 - 17 = 1.894` item & 226 sales; (c) Event `393 - 6 (price=0) = 387` baris bersih -> `17` sales & `206` item; (d) total `qty` gabungan (`5.917 + 534 = 6.451`), total omzet (`88.343.924 + 10.521.625 = Rp 98.865.549`), total HPP (`38.054.700 + 3.552.000 = Rp 41.606.700`). | Seluruh angka sumber vs output cocok 100% (selisih = `0`). |
+| 8 | **Verifikasi File Output (Read-Back)** | Baca ulang seluruh **9 CSV** dari `OUT_DIR` dan cocokkan daftar kolom serta jumlah baris terhadap DataFrame di memori. | 9/9 file terbaca bersih & identik. |
 
 ---
 
@@ -298,34 +348,25 @@ Hasil inspeksi aktual terhadap `src/all_product.csv` (66 × 7) dan `src/clean_tr
 
 | # | Asumsi Eksplisit | Dampak Jika Salah | Mitigasi |
 |---|---|---|---|
-| A1 | 5 baris ganda pada `order_number = 107252022` adalah duplikasi invoice yang sama sehingga versi ber-PDF (`781914241.pdf`) adalah sumber kebenaran. | Jika ternyata pengiriman terpisah, omzet berkurang Rp 247.000 (11 unit). | Cetak 5 baris yang dihapus secara eksplisit pada log cleaning untuk audit trail. |
-| A2 | Dalam satu `(branch_id, transaction_date, product_id)`, harga jual (`price`) dan `hpp` selalu seragam (terverifikasi `max nunique = 1` pada data saat ini). | Jika di batch data masa depan 1 produk dijual dengan 2 harga berbeda di cabang & hari yang sama, penggabungan `sum(qty)` + `first(price)` akan menghasilkan `subtotal` yang meleset. | Pasang assertion eksplisit `nunique(price) == 1` & `nunique(hpp) == 1` sebelum agregasi agar pipeline langsung berhenti memberi peringatan bila kondisi ini dilanggar di masa depan. |
-| A3 | Pemakaian nama kolom `sales.channel_id` (FK integer ke `sales_channels.id`) sudah selaras dengan kebutuhan tim downstream (dashboard/backend). | Jika query downstream membaca `sales.channel_kind`, perlu melakukan `JOIN sales_channels ON sales.channel_id = sales_channels.id`. | Dokumentasikan perubahan skema `channel_kind -> channel_id` secara eksplisit di markdown notebook dan output rekonsiliasi. |
-| A4 | Penggabungan 4 pasang cabang-tanggal yang memiliki 2 invoice PDF berbeda menjadi 1 baris `sales` per cabang per hari tidak menghilangkan kebutuhan audit per `order_number`. | Informasi detail nomor invoice/PDF per transaksi tidak lagi tersimpan di `sales`. | Simpan `df_trx_raw` dan `df_trx_clean` utuh tanpa menimpa file sumber di `src/`. |
-| A5 | File di `data-science/notebooks/src/` sinkron dengan file pada URL Google Drive lokal dan Google Drive Colab. | Jika salah satu sumber lebih baru, hasil angka rekonsiliasi dapat berbeda saat fallback aktif. | Tampilkan sumber aktual yang dipakai (Drive vs `src/`) serta ringkasan shape dan total nominal setiap kali notebook dijalankan. |
-| A6 | Format `branch_code` untuk cabang baru ke depan tetap mengikuti pola `NNN - <Nama Cabang> - ZC`. | Slicing `[3:-2]` dapat memotong nama cabang jika panjang prefix/suffix berubah. | Tambahkan validasi hasil `consignment_branch_name` tidak kosong dan tetap unik 1:1 terhadap `branch_code`. |
+| A1 | Baris berulang pada `clean_event_transaction.csv` adalah transaksi per pembeli/struk bazar sehingga seluruh 387 baris `price > 0` valid untuk diagregasi. | Jika sebagian exact-duplicate adalah duplikasi sistem POS, omzet & qty event tercatat lebih tinggi. | Ringkasan baris berulang dicetak pada log audit pra-pemrosesan. |
+| A2 | Jeda > 7 hari menandakan periode bazar berbeda (`SMESCO` 3 periode; `BMS` +3 hari tetap 1 periode). | Jika `BMS` ternyata 2 event terpisah, durasi periode `BMS` tercatat 4 hari. | Parameter `EVENT_PERIOD_MAX_GAP_DAYS = 7` diletakkan di cell konfigurasi agar mudah disesuaikan. |
+| A3 | Pada 33 grup event multi-harga, `subtotal` menyimpan total aktual `sum(qty * price)` sedangkan `unit_price` menyimpan rata-rata tertimbang bulat (`int64`). | Query downstream yang menghitung `quantity * unit_price` pada 15 grup pecahan akan mendapati selisih pembulatan kecil dibanding `subtotal`. | Gunakan kolom `subtotal` sebagai sumber kebenaran omzet dan dokumentasikan pada markdown notebook. |
+| A4 | 6 baris `price = 0` di `BRILIAN` dihapus agar seluruh item terjual berharga positif; 6 baris outlier harga (`P002 = 166.000`, dll.) dipertahankan apa adanya. | HPP 6 item gratis (Rp 41.700) tidak masuk ke `sale_items`; jika `166.000` ternyata typo, omzet `BRILIAN` lebih tinggi Rp 149.400. | Kedua kelompok baris dicetak lengkap pada log audit pra-pemrosesan. |
+| A5 | Lokasi event non-`DETOS` dan non-`ICE BSD` diasumsikan berada di `Jakarta`. | Jika ada venue seperti `WALKOT` atau `BMS` di luar DKI, klasifikasi kota bisa kurang presisi. | Mapping `EVENT_LOCATION_MAP` dipusatkan di cell konfigurasi agar mudah diperbarui. |
+| A6 | File di `data-science/notebooks/src/` sinkron dengan URL Google Drive lokal dan Google Drive Colab. | Jika salah satu sumber lebih baru, hasil rekonsiliasi dapat berbeda saat fallback aktif. | Sumber aktual (Drive vs `src/`) dan total nominal dicetak setiap kali notebook dijalankan. |
 
 ---
 
 ## 11. Pertanyaan Terbuka
 
-**Seluruh 7 pertanyaan terbuka telah diputuskan dan disetujui — 0 pertanyaan tersisa:**
+**Seluruh 6 pertanyaan terbuka telah diputuskan dan disetujui — 0 pertanyaan tersisa:**
 
-1. **Jumlah Tabel Output:** **Diputuskan — Opsi A** (export tepat **7 file CSV** sesuai daftar `output:`).
-2. **Sumber `product_categories`:** **Diputuskan — Opsi A** (ambil seluruh **11 kategori unik** dari `all_product.csv`, urut alfabetis).
-3. **Kolom `consignment_branches.address`:** **Diputuskan — Opsi A** (pertahankan kolom `address` berisi `pd.NA` / `NaN`).
-4. **Duplikasi 5 Baris pada `order_number = 107252022`:** **Diputuskan — Opsi A** (deduplikasi mempertahankan versi ber-PDF `781914241.pdf` → 1.911 baris bersih).
-5. **Desain `sales` & `sale_items`:**
-   - **5a:** **Diputuskan — Opsi B** (1 baris `sales` per `(branch_id, transaction_date)` → **226 baris**, gabungkan 17 item overlap pada `sale_items` → **1.894 baris**).
-   - **5b:** **Diputuskan — Ganti menjadi `channel_id = 1`** (FK integer ke `sales_channels.id`).
-   - **5c:** **Diputuskan — Opsi A** (`sale_items.unit_price` memakai harga transaksi aktual `transmart_transaction.price`; `products.price` tetap memakai harga katalog `all_product.price`).
-6. **Skema ID `products` & PK `sale_items`:**
-   - **6a:** **Diputuskan — Pertahankan string `'P001'`–`'P066'`** untuk `products.id` dan `sale_items.product_id`.
-   - **6b:** **Diputuskan — Opsi A** (`sale_items` tanpa kolom `id` tambahan, composite PK `(sale_id, product_id)`).
-7. **Penamaan & Kapitalisasi Minor:**
-   - **7a:** **Diputuskan — Opsi A** (`consignment_partner_name = 'Transmart'`).
-   - **7b:** **Diputuskan — Opsi A** (`product_categories.category_name` & `sales_channels.sales_channel_name`).
-   - **7c:** **Diputuskan — Opsi A** (biarkan prefix `'Transmart '` hasil slicing murni pada 2 nama cabang dan teks asli `P051`).
+1. **Pemecahan Multi-Periode `event_periods` (`[KEPUTUSAN #1]`):** **Diputuskan — Opsi A** (split periode bila jeda > 7 hari → **10 `event_periods`**: `SMESCO` 3 periode, `BMS` tetap 1 periode).
+2. **Baris Berulang `(event, transaction_date, product_id)` (`[KEPUTUSAN #2]`):** **Diputuskan — Opsi A** (pertahankan semua baris tanpa dedup, agregasi `sum(qty)` per `(event_period_id, transaction_date, product_id)`).
+3. **Konflik 35 (33 pasca filter) Grup Multi-Harga Event:** **Diputuskan — Opsi A** (`subtotal = sum(qty * price)` aktual agar cocok 100% dengan `sales.total_amount`, dan `unit_price = round(subtotal / quantity)` bertipe `int64`).
+4. **Penanganan 6 Baris `price = 0` & 6 Outlier Harga Event:** **Diputuskan — Opsi B** (hapus 6 baris `price = 0` → `387` baris / `206` item event, HPP event Rp 3.552.000; outlier harga dipertahankan & dilaporkan di log audit).
+5. **Sumber `unit_hpp` Event & Cek `total_price == qty * price` (`[KEPUTUSAN #4]`):** **Diputuskan — Opsi B** (ambil `unit_hpp` langsung dari `event_transaction.hpp` dengan cross-check 0 mismatch terhadap `products.hpp` + tetap cek defensif `total_price == qty * price`).
+6. **Kolom `event_periods.location` & Penulisan `event_name`:** **Diputuskan — Opsi B** (ganti `ICE_BSD -> ICE BSD`; `location`: `DETOS -> Depok`, `ICE BSD -> Tangerang`, event lainnya `Jakarta`).
 
 ---
 
@@ -335,31 +376,35 @@ Urutan cell di [dataset_process.ipynb](dataset_process.ipynb) (setiap aksi didah
 
 | # | Tipe | Judul / Ringkasan Isi Cell |
 |---|---|---|
-| 1 | Markdown | **Judul & Tujuan Pipeline** — Ringkasan 2 sumber -> 7 tabel output dan panduan switch `IS_COLAB`. |
+| 1 | Markdown | **Judul & Tujuan Pipeline** — Ringkasan 3 sumber -> 9 tabel output dan panduan switch `IS_COLAB`. |
 | 2 | Code | **Import Library** — `pandas`, `numpy`, `matplotlib.pyplot`, `seaborn`, `pathlib`. |
-| 3 | Markdown | **Konfigurasi Environment & Path** — Penjelasan satu switch `IS_COLAB` dan fallback otomatis `src/`. |
-| 4 | Code | **Konfigurasi Path & Nama File** — Switch `IS_COLAB`, path Colab Drive / URL Drive + fallback `src/` dan `out/`. |
+| 3 | Markdown | **Konfigurasi Environment & Path** — Penjelasan satu switch `IS_COLAB`, URL Drive, fallback lokal `src/`, dan parameter pipeline. |
+| 4 | Code | **Konfigurasi Path & Parameter** — Switch `IS_COLAB`, path 3 file sumber (Colab/lokal), `OUT_DIR`, `EVENT_PERIOD_MAX_GAP_DAYS`, `EVENT_LOCATION_MAP`. |
 | 5 | Markdown | **Fungsi Bantu (Load & Assessing)** — Penjelasan `load_csv_with_fallback()` dan `assess_dataframe()`. |
 | 6 | Code | **Definisi Fungsi Bantu** — Implementasi sederhana fungsi baca CSV fallback dan fungsi assessing standar. |
-| 7 | Markdown | **Load & Inspeksi Data Sumber** — Memuat `all_product.csv` dan `clean_transmart_transaction.csv`. |
-| 8 | Code | **Load Data Sumber & Assessing Awal** — Memuat `df_product` (66 × 7) & `df_trx_raw` (1.916 × 15) + assessing awal. |
-| 9 | Markdown | **Pembersihan & Deduplikasi Data Transaksi** — Validasi tanggal/numerik dan penghapusan 5 baris ganda `order_number = 107252022`. |
-| 10 | Code | **Cleaning Transaksi & Assessing Pasca-Cleaning** — Membuat `df_trx_clean` (1.911 × 15), mencetak 5 baris yang dibuang, lalu assessing. |
-| 11 | Markdown | **1. Pembentukan Tabel `product_categories`** — Mengambil 11 kategori unik dari `all_product` dan membuat `id` increment `1..11`. |
-| 12 | Code | **Build `product_categories` & Assessing** — Membentuk `df_product_categories` (11 × 2) dan `category_lookup`. |
-| 13 | Markdown | **2. Pembentukan Tabel `products`** — Mempertahankan `id` `'P001'`–`'P066'`, lookup `product_category_id` (fallback `NaN`), dan rename kolom. |
-| 14 | Code | **Build `products` & Assessing** — Membentuk `df_products` (66 × 7) + assessing. |
-| 15 | Markdown | **3 & 4. Pembentukan Tabel `sales_channels` dan `consignment_partners`** — Master tabel konsinyasi (`Mitra Bisnis` / `CONSIGNMENT` dan `Transmart`). |
-| 16 | Code | **Build `sales_channels` & `consignment_partners` + Assessing** — Membentuk kedua DataFrame (masing-masing 1 baris) + assessing. |
-| 17 | Markdown | **5. Pembentukan Tabel `consignment_branches`** — Deduplikasi 9 cabang, slicing `branch_code` -> `consignment_branch_name`, `partner_id = 1`, `address = NaN`. |
-| 18 | Code | **Build `consignment_branches` & Assessing** — Membentuk `df_consignment_branches` (9 × 6) dan `branch_lookup` + assessing. |
-| 19 | Markdown | **6. Agregasi Harian per Cabang & Pembentukan Tabel `sales`** — Lookup `branch_id`, verifikasi keseragaman harga per `(branch_id, transaction_date, product_id)`, agregasi item harian (`1.894` baris), dan pembentukan `sales` (`226` baris, `channel_id = 1`). |
-| 20 | Code | **Build `sales` & Assessing** — Membentuk `df_daily_items` (1.894) dan `df_sales` (226 × 6) + assessing. |
-| 21 | Markdown | **7. Pembentukan Tabel `sale_items`** — Lookup `sale_id` berdasarkan `(branch_id, transaction_date)`, pemilihan 7 kolom output (composite PK `sale_id, product_id`). |
-| 22 | Code | **Build `sale_items` & Assessing** — Membentuk `df_sale_items` (1.894 × 7) + assessing & cek unik `(sale_id, product_id)`. |
-| 23 | Markdown | **Validasi Integritas & Rekonsiliasi Output** — Daftar 7 kelompok pengecekan otomatis sebelum export. |
-| 24 | Code | **Suite Validasi Output & Rekonsiliasi** — Assertion PK, FK (`channel_id`, `branch_id`, `sale_id`, `product_id`, dll.), null wajib, `sum(subtotal) == total_amount`, dan rekonsiliasi 1.916 − 5 − 17 = 1.894 baris. |
-| 25 | Markdown | **Visualisasi Sanity Check** — Pemeriksaan cepat tren omzet bulanan dan omzet per cabang dari tabel output. |
-| 26 | Code | **Plot Sanity Check (`matplotlib`/`seaborn`)** — Grafik omzet bulanan & distribusi omzet per cabang. |
-| 27 | Markdown | **Export 7 File CSV & Verifikasi Akhir** — Menyimpan seluruh 7 tabel ke `OUT_DIR` dan memverifikasi file hasil baca ulang. |
-| 28 | Code | **Export 7 CSV & Read-Back Check** — `to_csv(..., index=False)` untuk 7 tabel + tabel verifikasi jumlah baris & kolom. |
+| 7 | Markdown | **Load & Inspeksi 3 Data Sumber** — Memuat `all_product.csv`, `clean_transmart_transaction.csv`, dan `clean_event_transaction.csv`. |
+| 8 | Code | **Load 3 Data Sumber & Assessing Awal** — Memuat `df_product_raw` (66 × 7), `df_trx_raw` (1.916 × 15), `df_event_raw` (393 × 8) + assessing awal. |
+| 9 | Markdown | **Pra-pemrosesan & Cleaning Transaksi Transmart** — Validasi tanggal/numerik dan deduplikasi 5 baris ganda `order_number = 107252022`. |
+| 10 | Code | **Cleaning Transmart & Assessing Pasca-Cleaning** — Membentuk `df_trx_clean` (1.911 × 15), mencetak 5 baris terbuang, lalu assessing. |
+| 11 | Markdown | **Pra-pemrosesan & Cleaning Transaksi Event** — Normalisasi `ICE_BSD -> ICE BSD`, hapus 6 baris `price = 0`, validasi tanggal/numerik/`product_id`/`product_clean`/`hpp`/`total_price`, serta audit outlier & multi-harga. |
+| 12 | Code | **Cleaning Event & Assessing Pasca-Cleaning** — Membentuk `df_event_clean` (387 × 8), mencetak laporan audit kualitas event, lalu assessing. |
+| 13 | Markdown | **1. Pembentukan Tabel `product_categories`** — Mengambil 11 kategori unik dari `all_product` dan membuat `id` `1..11`. |
+| 14 | Code | **Build `product_categories` & Assessing** — Membentuk `df_product_categories` (11 × 2) dan `category_lookup`. |
+| 15 | Markdown | **2. Pembentukan Tabel `products`** — Mempertahankan `id` `'P001'`–`'P066'`, lookup `product_category_id` (`Int64`, fallback `pd.NA`), dan rename kolom. |
+| 16 | Code | **Build `products` & Assessing** — Membentuk `df_products` (66 × 7) + assessing. |
+| 17 | Markdown | **3 & 4. Pembentukan Tabel `sales_channels` dan `consignment_partners`** — Master 2 kanal (`Mitra Bisnis` / `CONSIGNMENT` dan `Event` / `EVENT`) & partner `Transmart`. |
+| 18 | Code | **Build `sales_channels` & `consignment_partners` + Assessing** — Membentuk `df_sales_channels` (2 × 3) dan `df_consignment_partners` (1 × 2) + assessing. |
+| 19 | Markdown | **5. Pembentukan Tabel `consignment_branches`** — Deduplikasi 9 cabang urut `transmart_id`, slicing `branch_code`, `partner_id = 1`, `address = pd.NA`. |
+| 20 | Code | **Build `consignment_branches` & Assessing** — Membentuk `df_consignment_branches` (9 × 6) dan `branch_lookup` + assessing. |
+| 21 | Markdown | **6 & 7. Pembentukan Tabel `events` dan `event_periods`** — Ekstrak 8 event unik urut tanggal terawal dan pecah periode event (gap > 7 hari) beserta mapping `location`. |
+| 22 | Code | **Build `events` & `event_periods` + Assessing** — Membentuk `df_events` (8 × 3) dan `df_event_periods` (10 × 5) + cek 0 overlap. |
+| 23 | Markdown | **8. Pembentukan Tabel `sales` (Konsinyasi + Event)** — Agregasi harian konsinyasi (`id 1..226`, tidak berubah) lalu tambah agregasi harian event (`id 227..243`). |
+| 24 | Code | **Build `sales` Gabungan & Assessing** — Membentuk `df_sales_consignment`, `df_sales_event`, lalu `df_sales` (243 × 6) + assessing. |
+| 25 | Markdown | **9. Pembentukan Tabel `sale_items` (Konsinyasi + Event)** — Agregasi item konsinyasi (1.894) dan item event (206), lookup `sale_id`, lalu gabungkan urut `(sale_id, product_id)`. |
+| 26 | Code | **Build `sale_items` Gabungan & Assessing** — Membentuk `df_sale_items` (2.100 × 7) + assessing & cek unik composite PK. |
+| 27 | Markdown | **Validasi Integritas & Rekonsiliasi 9 Tabel** — Daftar 8 kategori validasi otomatis sebelum export. |
+| 28 | Code | **Suite Validasi Output & Rekonsiliasi** — Assertion PK, 8 FK, null wajib, aturan XOR `sales`, invariansi konsinyasi, `sum(subtotal) == total_amount`, dan rekonsiliasi penuh. |
+| 29 | Markdown | **Visualisasi Sanity Check** — Perbandingan tren omzet bulanan per kanal & omzet per cabang / per event. |
+| 30 | Code | **Plot Sanity Check (`matplotlib`/`seaborn`)** — 3 grafik ringkas (`matplotlib`/`seaborn`) langsung dari tabel output. |
+| 31 | Markdown | **Export 9 File CSV & Verifikasi Akhir** — Menyimpan seluruh 9 tabel ke `OUT_DIR` dan memverifikasi hasil baca ulang. |
+| 32 | Code | **Export 9 CSV & Read-Back Check** — `to_csv(..., index=False)` untuk 9 tabel + tabel verifikasi jumlah baris & kolom. |

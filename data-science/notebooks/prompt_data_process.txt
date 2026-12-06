@@ -16,10 +16,12 @@ OUT_DIR = "/content/drive/MyDrive/CAPSTONE/AK DATASET/DATA SCIENCE/FINAL_ALL_DAT
 file name:
 transmart_transaction: clean_transmart_transaction.csv
 product: all_product.csv
+event_transaction:  clean_event_transaction.csv
 
 // gunakan ini apabila agent ini dijalankan secara local
 source_transmart_transaction_path: https://drive.google.com/uc?export=download&id=1HdR039JQZqUOtEvxHzB2gNcqcUXD34xG
 source_product_path: https://drive.google.com/uc?export=download&id=1wFkbuuRgwmMGpUt9SgfIcafXWp6lK-xC
+source_event_transaction_path: https://drive.google.com/uc?export=download&id=1IzOoFgrcr6NbuwFSbFa3G4r3KofWu-0s
 
 # Working Space:
     1. data-science/notebooks: root dari scope project saat ini
@@ -55,7 +57,7 @@ berikut agar mudah diaudit. Panjang proporsional: padat, tanpa pengulangan.
     3. **Diagram Alur Pipeline** (Mermaid `flowchart`): dari file sumber, cleaning,
         pembentukan tiap tabel, validasi, sampai file output. Tunjukkan urutan
         pembentukan tabel sesuai dependensi FK.
-    4. **Diagram Skema Output** (Mermaid `erDiagram`): 7 tabel output, PK, FK,
+    4. **Diagram Skema Output** (Mermaid `erDiagram`): 9 tabel output, PK, FK,
         dan relasinya.
     5. **Mapping Sumber ke Output** (tabel): kolom sumber, tabel dan kolom output,
         aturan transformasi (rename, filter, agregasi, derivasi), dan catatan.
@@ -109,6 +111,16 @@ input:
         f. hpp
         g. composition
 
+    3. event_transaction:
+        a. product_id
+        b. product_clean
+        c. transaction_date
+        d. event
+        e. qty
+        f. price
+        g. total_price
+        h. hpp
+
 output:
 
     1. product_categories:
@@ -144,7 +156,7 @@ output:
     6. sales:
         a. id -> PK (int, increment)
         b. channel_id -> FK (sales_channels.id)
-        c. branch_id -> FK (consignment_branches.id)
+        c. branch_id -> FK (consignment_branches.id)(nullable)
         d. event_period_id (nullable)
         e. transaction_date
         f. total_amount
@@ -157,6 +169,19 @@ output:
         e. unit_hpp
         f. subtotal
         g. hpp_total
+
+    8. events:
+        a. id -> PK (int)
+        b. event_name
+        c. description (nullable)
+
+    9. event_periods:
+        a. id -> PK (int)
+        b. event_id -> FK (events.id)
+        c. starts_at
+        d. ends_at
+        e. location
+
 
 # MAPPING INPUT => OUTPUT
 
@@ -234,3 +259,56 @@ alur pembuatan table:
         5) unit_hpp: HPP satuan dari transmart_transaction.hpp
         6) subtotal: hasil perhitungan quantity * unit_price
         7) hpp_total: hasil perhitungan quantity * unit_hpp
+
+8. events:
+    a. ambil seluruh event unik dari event_transaction.event, lalu urutkan berdasarkan transaction_date paling awal per event (jika sama, urutkan alfabetis).
+    b. buat dataframe baru:
+        1) id: increment sesuai jumlah event unik (1..n)
+        2) event_name: event_transaction.event (pertahankan penulisan asli setelah strip spasi tepi)
+        3) description: NaN / kosong (nullable)
+9. event_periods:
+    a. kelompokkan event_transaction per event, lalu ambil min(transaction_date) dan max(transaction_date).
+    b. lookup event ke events.id untuk mendapatkan event_id.
+    c. buat dataframe baru:
+        1) id: increment sesuai urutan starts_at (1..n)
+        2) event_id: hasil lookup ke events.id -> FK
+        3) starts_at: min(transaction_date) per event (format YYYY-MM-DD)
+        4) ends_at: max(transaction_date) per event (format YYYY-MM-DD)
+        5) location: Jakarta
+    d. asumsi: 1 event = 1 periode. [KEPUTUSAN #1 jika satu nama event muncul di beberapa waktu terpisah]
+
+    REVISI pada tabel 3, 6, dan 7 agar event_transaction ikut masuk:
+
+3. sales_channels (tambahan):
+    a. tambah 1 baris hardcode: id=2, sales_channel_name="Event", channel_kind=EVENT.
+    b. id=1 (Mitra Bisnis / CONSIGNMENT) tidak berubah.
+
+6. sales (tambahan, dibentuk SETELAH tabel events dan event_periods):
+    a. gunakan event_transaction yang sudah melalui pra-pemrosesan event (lihat bawah).
+    b. lookup (event, transaction_date) ke event_periods.id untuk mendapatkan event_period_id.
+    c. agregasikan per kombinasi unik (event_period_id, transaction_date), urutkan berdasarkan (transaction_date, event_period_id).
+    d. tambahkan ke sales hasil konsinyasi dengan id melanjutkan increment (227..), kolom:
+        1) channel_id: 2 -> FK sales_channels.id (Event / EVENT)
+        2) branch_id: NaN / kosong (nullable Int64, event tidak punya cabang konsinyasi)
+        3) event_period_id: hasil lookup -> FK event_periods.id
+        4) transaction_date: event_transaction.transaction_date
+        5) total_amount: sum(qty * price) per (event_period_id, transaction_date)
+    e. tabel sales konsinyasi (baris 1..226) tidak boleh berubah dari hasil langkah sebelumnya.
+
+7. sale_items (tambahan):
+    a. agregasikan event_transaction per (event_period_id, transaction_date, product_id):
+        1) quantity: sum(qty)
+        2) unit_price: first(price) dari event_transaction.price
+        3) unit_hpp: lookup products.hpp berdasarkan product_id (event_transaction tidak punya kolom hpp)
+    b. lookup (event_period_id, transaction_date) ke sales.id untuk mendapatkan sale_id.
+    c. subtotal = quantity * unit_price, hpp_total = quantity * unit_hpp.
+    d. gabungkan dengan sale_items konsinyasi, lalu urutkan berdasarkan (sale_id, product_id).
+
+pra-pemrosesan event_transaction (sebelum membentuk tabel turunannya):
+    a. validasi format transaction_date (YYYY-MM-DD), pastikan qty dan price bernilai positif dan bulat.
+    b. pastikan product_id valid (ada di products.id) dan konsisten dengan product_clean terhadap products.product_name.
+    c. cek total_price == qty * price; laporkan baris yang selisih, jangan diubah diam-diam. [KEPUTUSAN #4]
+    d. cek duplikat (event, transaction_date, product_id). Jangan dihapus otomatis karena tidak ada order_number. [KEPUTUSAN #2]
+
+URUTAN PEMBENTUKAN TABEL (sesuai dependensi FK):
+    product_categories -> products -> sales_channels -> consignment_partners -> consignment_branches -> events -> event_periods -> sales -> sale_items
