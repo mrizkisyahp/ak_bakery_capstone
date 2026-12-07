@@ -7,7 +7,7 @@ class IntentClassifier:
   
   def __init__(self):
     self.model_dir = (
-      Path(__file__).resolve().parents[2] / "models"
+      Path(__file__).resolve().parents[2] / "models/intent_classifier/"
     )
     
     self.model_path = self.model_dir / "intent_classifier.joblib"

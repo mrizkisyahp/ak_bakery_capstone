@@ -11,6 +11,7 @@ class TextPreprocessor:
     self.config_path = (
       Path(__file__).resolve().parents[2]
       / "models"
+      / "intent_classifier"
       / "preprocessing_config.json"
     )
     

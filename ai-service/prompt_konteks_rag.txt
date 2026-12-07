@@ -48,6 +48,7 @@ ATURAN:
 45. Jika terdapat keterbatasan waktu atau sumber daya, berikan alternatif implementasi yang lebih sederhana tanpa menghilangkan kebutuhan inti.
 46. Gunakan penomoran pada bagian konteks proyek ketika merujuk informasi tertentu.
 47. Aku menggunakan terminal git bash.
+48. Jangan ubah kode apapun jika tidak diminta.
 
 
 KONTEKS PROYEK:
@@ -1111,9 +1112,11 @@ PROGRESS PENGERJAAN RAG:
      - ai-service/docs/expressjs-api-contract.md
 
    - ai-service/models/
-     - ai-service/models/intent_classifier.joblib
-     - ai-service/models/preprocessing_config.json
-     - ai-service/models/tfidf_vectorizer.joblib
+     - ai-service/models/intent_classifier/
+       - ai-service/models/intent_classifier/intent_classifier.joblib
+       - ai-service/models/intent_classifier/preprocessing_config.json
+       - ai-service/models/intent_classifier/tfidf_vectorizer.joblib
+     - ai-service/sales_forecasting/
 
    - ai-service/scripts/
      - ai-service/scripts/check_connections.py
@@ -1252,3 +1255,5 @@ PROGRESS PENGERJAAN RAG:
 79. Menambahkan FAQDeleteResponse untuk mendefinisikan response endpoint penghapusan FAQ serta memperluas unit test vector store dan service untuk collection, error Qdrant, dan delegasi operasi
 80. Memperluas integration test exception handler untuk pemetaan HTTP dan exception aplikasi, response error internal yang tidak membocorkan detail sensitif, serta pencatatan log; memperbaiki penempatan test logging agar terdeteksi unittest
 81. Menjalankan ulang seluruh 92 unit test dan 15 integration test; semuanya lulus. Pengujian end-to-end dengan Gonka dan Qdrant live belum dilakukan
+82. Mengisi README AI Service dengan ringkasan fungsi, prasyarat, panduan instalasi dan menjalankan FastAPI, konfigurasi environment, daftar endpoint, instruksi pengujian, serta gambaran struktur direktori
+83. Mengelompokkan model intent classifier, TF-IDF vectorizer, dan preprocessing config ke dalam ai-service/models/intent_classifier, lalu memperbarui path pemuatan artefak pada IntentClassifier dan TextPreprocessor
