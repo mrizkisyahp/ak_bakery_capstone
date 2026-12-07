@@ -145,6 +145,7 @@ Kontrak REST API resmi terdokumentasi di [`openapi.json`](openapi.json) (**OpenA
 | `npm run security:scan` | Memindai file terlacak Git untuk mencegah kebocoran rahasia/kredensial. |
 | `npm run db:backup` | Membuat dump terverifikasi SHA-256 melalui koneksi PostgreSQL direct. |
 | `npm run db:restore-drill` | Menguji backup & restore penuh beserta verifikasi tabel, migrasi, index, dan trigger. |
+| `npm run db:import:ds` | Mengimpor 9 CSV dataset relasional ke PostgreSQL secara idempoten (mendukung `--dry-run`). |
 
 ---
 

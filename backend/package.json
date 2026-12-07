@@ -20,7 +20,8 @@
     "openapi:generate": "node scripts/generate-openapi.js",
     "security:scan": "node scripts/check-secret-hygiene.js",
     "db:backup": "node scripts/db-backup.js",
-    "db:restore-drill": "node scripts/db-restore-drill.js"
+    "db:restore-drill": "node scripts/db-restore-drill.js",
+    "db:import:ds": "node scripts/import-ds-dataset.js"
   },
   "keywords": [],
   "type": "commonjs",
