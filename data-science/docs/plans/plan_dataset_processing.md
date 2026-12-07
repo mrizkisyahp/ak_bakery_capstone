@@ -2,14 +2,14 @@
 
 ## 1. Ringkasan
 
-Membangun pipeline tabular di [dataset_process.ipynb](dataset_process.ipynb) menggunakan Python (`pandas`, `numpy`, `matplotlib`, `seaborn`) dengan satu switch `IS_COLAB` (Google Drive untuk Colab; URL Drive + fallback lokal `src/`). Pipeline memproses **3 tabel input** (`all_product.csv`: 66 × 7; `clean_transmart_transaction.csv`: 1.916 × 15; `clean_event_transaction.csv`: 393 × 8) menjadi **9 tabel output CSV** di `out/` sesuai dependensi FK (`product_categories` -> `products` -> `sales_channels` -> `consignment_partners` -> `consignment_branches` -> `events` -> `event_periods` -> `sales` -> `sale_items`). Revisi terbaru menetapkan: **konsinyasi tetap identik** (`sales.id 1..226`, `1.894` item), sedangkan **event diproses TANPA agregasi** (`1 baris bersih = 1 sales [id 227..613] = 1 sale_items`, total `613` sales & `2.281` item) disertai **imputasi median non-outlier pada 6 baris outlier harga (`> 1,5×` katalog, delta omzet −Rp 311.800)**. Keputusan terbuka difinalisasi (`1A, 2A`); status: **selesai diimplementasikan & tervalidasi (36/36 PASS, 9/9 CSV diekspor)**.
+Membangun pipeline tabular di [01_dataset_processing.ipynb](../../notebooks/01_dataset_processing.ipynb) menggunakan Python (`pandas`, `numpy`, `matplotlib`, `seaborn`) dengan satu switch `IS_COLAB` (Google Drive untuk Colab; URL Drive + fallback lokal `datasets/raw/`). Pipeline memproses **3 tabel input** (`all_product.csv`: 66 × 7; `clean_transmart_transaction.csv`: 1.916 × 15; `clean_event_transaction.csv`: 393 × 8) menjadi **9 tabel output CSV** di `datasets/processed/relational/` sesuai dependensi FK (`product_categories` -> `products` -> `sales_channels` -> `consignment_partners` -> `consignment_branches` -> `events` -> `event_periods` -> `sales` -> `sale_items`). Revisi terbaru menetapkan: **konsinyasi tetap identik** (`sales.id 1..226`, `1.894` item), sedangkan **event diproses TANPA agregasi** (`1 baris bersih = 1 sales [id 227..613] = 1 sale_items`, total `613` sales & `2.281` item) disertai **imputasi median non-outlier pada 6 baris outlier harga (`> 1,5×` katalog, delta omzet −Rp 311.800)**. Keputusan terbuka difinalisasi (`1A, 2A`); status: **selesai diimplementasikan & tervalidasi (36/36 PASS, 9/9 CSV diekspor)**.
 
 ---
 
 ## 2. Scope & Non-goals
 
 **Scope (Dikerjakan):**
-- Satu cell konfigurasi terpusat di awal notebook dengan switch tunggal `IS_COLAB` (Colab Drive vs lokal URL Drive dengan fallback otomatis ke `src/`).
+- Satu cell konfigurasi terpusat di awal notebook dengan switch tunggal `IS_COLAB` (Colab Drive vs lokal URL Drive dengan fallback otomatis ke `datasets/raw/`).
 - Inspeksi awal (*assessing*) dan pra-pemrosesan:
   - Transmart: validasi `YYYY-MM-DD`, numerik positif & bulat, deduplikasi 5 baris ganda `order_number = 107252022` (`1.916 -> 1.911`).
   - Event: normalisasi `ICE_BSD -> ICE BSD`, validasi `YYYY-MM-DD`, numerik bulat & positif (`qty`, `hpp`), validasi silang `product_id`/`product_clean`/`hpp` vs katalog, cek `total_price == qty * price`, hapus **6 baris `price <= 0`** (`393 -> 387`), serta **imputasi 6 baris outlier harga (`> 1,5×` katalog)** memakai median non-outlier produk yang sama di data event (fallback harga katalog) dan hitung ulang `total_price = qty * price`.
@@ -22,7 +22,7 @@ Membangun pipeline tabular di [dataset_process.ipynb](dataset_process.ipynb) men
 **Non-goals (Sengaja Tidak Dikerjakan):**
 - Tidak mengagregasi transaksi event per hari/produk maupun mewajibkan kombinasi `(event_period_id, transaction_date)` unik pada `sales` event.
 - Tidak menghapus baris berulang/exact-duplicate pada `event_transaction` (karena tidak ada `order_number` dan tiap baris merepresentasikan transaksi pembeli bazar).
-- Tidak membangun model forecasting/ML, dashboard interaktif, atau migrasi langsung ke database SQL, serta tidak memodifikasi file mentah di `src/`.
+- Tidak membangun model forecasting/ML, dashboard interaktif, atau migrasi langsung ke database SQL, serta tidak memodifikasi file mentah di `datasets/raw/`.
 
 ---
 
@@ -300,7 +300,7 @@ erDiagram
 
 ## 7. Pengecekan Kualitas Data Sumber
 
-Hasil inspeksi aktual terhadap `src/all_product.csv` (66 × 7), `src/clean_transmart_transaction.csv` (1.916 × 15), dan `src/clean_event_transaction.csv` (393 × 8):
+Hasil inspeksi aktual terhadap `datasets/raw/all_product.csv` (66 × 7), `datasets/raw/clean_transmart_transaction.csv` (1.916 × 15), dan `datasets/raw/clean_event_transaction.csv` (393 × 8):
 
 | Dimensi Kualitas | Temuan Aktual pada Data Sumber | Rencana Penanganan |
 |---|---|---|
@@ -314,7 +314,7 @@ Hasil inspeksi aktual terhadap `src/all_product.csv` (66 × 7), `src/clean_trans
 
 ## 8. Langkah Implementasi
 
-- [x] **Langkah 1 — Setup & Konfigurasi:** Import library (`pandas`, `numpy`, `matplotlib`, `seaborn`, `pathlib`) dan satu cell konfigurasi `IS_COLAB` untuk 3 file sumber, URL Drive + fallback `src/`, `OUT_DIR`, `EVENT_PERIOD_MAX_GAP_DAYS = 7`, `EVENT_LOCATION_MAP`, dan `OUTLIER_PRICE_RATIO = 1.5`. *Hasil terperiksa:* ketiga path aktif dan parameter tercetak jelas.
+- [x] **Langkah 1 — Setup & Konfigurasi:** Import library (`pandas`, `numpy`, `matplotlib`, `seaborn`, `pathlib`) dan satu cell konfigurasi `IS_COLAB` untuk 3 file sumber, URL Drive + fallback `datasets/raw/`, `OUT_DIR`, `EVENT_PERIOD_MAX_GAP_DAYS = 7`, `EVENT_LOCATION_MAP`, dan `OUTLIER_PRICE_RATIO = 1.5`. *Hasil terperiksa:* ketiga path aktif dan parameter tercetak jelas.
 - [x] **Langkah 2 — Fungsi Bantu Load & Assessing:** Siapkan `load_csv_with_fallback()` dan `assess_dataframe(df, name)` (`shape`, `dtypes`, `null`, `duplicates`, sampel 3 baris). *Hasil terperiksa:* kedua fungsi siap digunakan di seluruh notebook.
 - [x] **Langkah 3 — Load & Assessing 3 Data Sumber:** Muat `df_product_raw` (66 × 7), `df_trx_raw` (1.916 × 15), dan `df_event_raw` (393 × 8), lalu jalankan `assess_dataframe`. *Hasil terperiksa:* ketiga DataFrame termuat utuh.
 - [x] **Langkah 4 — Pra-pemrosesan & Cleaning Transmart:** Validasi `transaction_date` (`YYYY-MM-DD`), cek `qty`/`price`/`hpp` bulat & positif, deduplikasi 5 baris ganda `order_number = 107252022`, lalu *assess*. *Hasil terperiksa:* `df_trx_clean` (1.911 × 15), 0 duplikat `(order_number, product_id)`.
@@ -327,7 +327,7 @@ Hasil inspeksi aktual terhadap `src/all_product.csv` (66 × 7), `src/clean_trans
 - [x] **Langkah 11 — Bangun Tabel `sales` Gabungan (Tabel 8):** (a) Konsinyasi teragregasi harian (`id 1..226`, tidak berubah); (b) Event **tanpa agregasi** (1 baris = 1 sales, urut `(transaction_date, event_period_id, _orig_row)`, `id 227..613`, `total_amount = qty * price`), simpan pemetaan `_orig_row -> sale_id` sementara; (c) gabungkan menjadi `df_sales` (613 × 6), lalu *assess*. *Hasil terperiksa:* `df_sales` (613 × 6), total omzet `Rp 98.553.749`.
 - [x] **Langkah 12 — Bangun Tabel `sale_items` Gabungan (Tabel 9):** (a) Konsinyasi (`1.894` baris); (b) Event **tanpa agregasi** (`387` baris, lookup `sale_id` via `_orig_row`, `quantity = qty`, `unit_price = price`, `unit_hpp = hpp`, `subtotal = quantity * unit_price`, `hpp_total = quantity * unit_hpp`); (c) gabungkan & urut `(sale_id, product_id)`, lalu *assess*. *Hasil terperiksa:* `df_sale_items` (2.281 × 7), composite PK unik 100%, tidak ada kolom `_orig_row`.
 - [x] **Langkah 13 — Validasi Menyeluruh, Rekonsiliasi & Sanity Plot:** Jalankan suite assertion 8 kategori validasi + 3 grafik sanity check (`matplotlib`/`seaborn`). *Hasil terperiksa:* seluruh cek `PASS` (36/36).
-- [x] **Langkah 14 — Export 9 CSV & Verifikasi Read-Back:** Simpan 9 DataFrame ke `OUT_DIR` (`index=False`), baca ulang tiap CSV untuk verifikasi kolom & baris. *Hasil terperiksa:* 9/9 file CSV valid tersimpan di `out/`.
+- [x] **Langkah 14 — Export 9 CSV & Verifikasi Read-Back:** Simpan 9 DataFrame ke `OUT_DIR` (`index=False`), baca ulang tiap CSV untuk verifikasi kolom & baris. *Hasil terperiksa:* 9/9 file CSV valid tersimpan di `datasets/processed/relational/`.
 
 ---
 
@@ -354,7 +354,7 @@ Hasil inspeksi aktual terhadap `src/all_product.csv` (66 × 7), `src/clean_trans
 | A2 | 6 baris dengan `price > 1,5×` harga katalog pada data event adalah anomali input/typo harga (mis. `P002 = 166.000` vs katalog `16.800`) sehingga tepat diimputasi dengan median non-outlier produk yang sama. | Jika salah satu baris sebenarnya adalah harga paket/bundling (bukan typo), omzet event berkurang hingga Rp 311.800. | Cetak tabel log perbandingan lengkap (sebelum vs sesudah + selisih tiap baris) agar mudah diaudit. |
 | A3 | 4 baris event berharga `< 0,7×` katalog (semuanya masih `> hpp`) adalah potongan harga/diskon bazar yang sah sehingga tidak perlu diimputasi. | Jika ternyata salah input harga, omzet pada 4 transaksi tersebut sedikit lebih rendah dari harga normal. | Laporkan 4 baris tersebut dalam audit dan konfirmasi di Pertanyaan #2. |
 | A4 | Karena tidak ada `order_number` pada data event, 1 pelanggan yang membeli 2 jenis roti berbeda pada saat bersamaan akan tercatat sebagai 2 `sales` terpisah (`1 sale = 1 sale_item` untuk kanal event). | Metrik *average basket size* / rata-rata item per transaksi pada kanal event akan selalu bernilai `1` jenis produk per `sale_id`. | Dokumentasikan perbedaan granularitas konsinyasi (harian per cabang) vs event (per baris transaksi) secara jelas di markdown notebook. |
-| A5 | File di `data-science/notebooks/src/` sinkron dengan URL Google Drive lokal dan Google Drive Colab. | Jika salah satu sumber lebih baru, hasil rekonsiliasi dapat berbeda saat fallback aktif. | Sumber aktual (Drive vs `src/`) dan angka rekonsiliasi dicetak setiap kali notebook dijalankan. |
+| A5 | File di `data-science/datasets/raw/` sinkron dengan URL Google Drive lokal dan Google Drive Colab. | Jika salah satu sumber lebih baru, hasil rekonsiliasi dapat berbeda saat fallback aktif. | Sumber aktual (Drive vs `datasets/raw/`) dan angka rekonsiliasi dicetak setiap kali notebook dijalankan. |
 
 ---
 
@@ -369,13 +369,13 @@ Hasil inspeksi aktual terhadap `src/all_product.csv` (66 × 7), `src/clean_trans
 
 ## 12. Struktur Notebook
 
-Urutan cell di [dataset_process.ipynb](dataset_process.ipynb) (setiap aksi didahului cell Markdown penjelasan dan diikuti *assessing*):
+Urutan cell di [01_dataset_processing.ipynb](../../notebooks/01_dataset_processing.ipynb) (setiap aksi didahului cell Markdown penjelasan dan diikuti *assessing*):
 
 | # | Tipe | Judul / Ringkasan Isi Cell |
 |---|---|---|
 | 1 | Markdown | **Judul & Tujuan Pipeline** — Ringkasan 3 sumber -> 9 tabel output (konsinyasi agregasi harian + event tanpa agregasi) & panduan `IS_COLAB`. |
 | 2 | Code | **Import Library** — `pandas`, `numpy`, `matplotlib.pyplot`, `seaborn`, `pathlib`. |
-| 3 | Markdown | **Konfigurasi Environment, Path, & Parameter** — Penjelasan switch `IS_COLAB`, URL Drive, fallback `src/`, `EVENT_PERIOD_MAX_GAP_DAYS`, `EVENT_LOCATION_MAP`, `OUTLIER_PRICE_RATIO`. |
+| 3 | Markdown | **Konfigurasi Environment, Path, & Parameter** — Penjelasan switch `IS_COLAB`, URL Drive, fallback `datasets/raw/`, `EVENT_PERIOD_MAX_GAP_DAYS`, `EVENT_LOCATION_MAP`, `OUTLIER_PRICE_RATIO`. |
 | 4 | Code | **Konfigurasi Path & Parameter** — Seluruh konstanta & konfigurasi dalam satu cell. |
 | 5 | Markdown | **Fungsi Bantu (Load & Assessing)** — Penjelasan `load_csv_with_fallback()` dan `assess_dataframe()`. |
 | 6 | Code | **Definisi Fungsi Bantu** — Implementasi sederhana fungsi baca CSV fallback dan fungsi assessing standar. |
