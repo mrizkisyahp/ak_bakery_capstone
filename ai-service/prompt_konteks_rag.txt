@@ -1257,3 +1257,4 @@ PROGRESS PENGERJAAN RAG:
 81. Menjalankan ulang seluruh 92 unit test dan 15 integration test; semuanya lulus. Pengujian end-to-end dengan Gonka dan Qdrant live belum dilakukan
 82. Mengisi README AI Service dengan ringkasan fungsi, prasyarat, panduan instalasi dan menjalankan FastAPI, konfigurasi environment, daftar endpoint, instruksi pengujian, serta gambaran struktur direktori
 83. Mengelompokkan model intent classifier, TF-IDF vectorizer, dan preprocessing config ke dalam ai-service/models/intent_classifier, lalu memperbarui path pemuatan artefak pada IntentClassifier dan TextPreprocessor
+84. Menambahkan konfigurasi gonka_max_retries yang dibatasi 0-5 dengan default 2, menggunakannya pada klien embedding Gonka, dan mencatat error timeout, rate limit, autentikasi, koneksi, serta status API menggunakan logger

@@ -1,3 +1,5 @@
+import logging
+
 from openai import (
   OpenAI,
   APIConnectionError,
@@ -17,6 +19,8 @@ from app.core.exceptions import (
   ExternalServiceTimeoutError
 )
 
+logger = logging.getLogger(__name__)
+
 class GonkaEmbeddingClient:
   
   def __init__(self):
@@ -26,7 +30,7 @@ class GonkaEmbeddingClient:
       api_key=settings.gonka_api_key.get_secret_value(),
       base_url=settings.gonka_base_url,
       timeout=settings.gonka_timeout_seconds,
-      max_retries=0
+      max_retries=settings.gonka_max_retries
     )
     
     self.model = settings.embedding_model
@@ -42,26 +46,35 @@ class GonkaEmbeddingClient:
       )
 
     except APITimeoutError as error:
+      logger.warning("Gonka embedding timeout: %s", error)
       raise ExternalServiceTimeoutError(
         "Gonka embedding request timed out."
       ) from error
 
     except RateLimitError as error:
+      logger.warning("Gonka embedding rate limit %s", error)
       raise ExternalServiceUnavailableError(
         "Gonka embedding rate limit exceeded."
       ) from error
 
     except AuthenticationError as error:
+      logger.error("Gonka embedding authentication failed: %s", error)
       raise ExternalServiceError(
         "Gonka embedding authentication failed."
       ) from error
 
     except APIConnectionError as error:
+      logger.warning("Gonka embedding connection error: %s", error)
       raise ExternalServiceUnavailableError(
         "Cannot connect to Gonka embedding service."
       ) from error
 
     except APIStatusError as error:
+      logger.warning(
+        "Gonka embedding API status error (%s): %s",
+        error.status_code,
+        error,
+      )
       if error.status_code >= 500:
         raise ExternalServiceUnavailableError(
           "Gonka embedding service is unavailable."
