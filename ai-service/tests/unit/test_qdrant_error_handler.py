@@ -33,7 +33,7 @@ class TestQdrantErrorHandler(unittest.TestCase):
     error = UnexpectedResponse(
       status_code=429,
       reason_phrase="Too Many Requests",
-      content=b"rae limit",
+      content=b"rate limit",
       headers=httpx.Headers()
     )
     

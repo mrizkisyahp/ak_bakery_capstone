@@ -15,3 +15,8 @@ class FAQSyncResponse(BaseModel):
   faq_id: UUID
   sync_status: Literal["synced"]
   message: str
+
+class FAQDeleteResponse(BaseModel):
+  success: bool
+  faq_id: UUID
+  message: str

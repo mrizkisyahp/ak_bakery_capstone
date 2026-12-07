@@ -1248,3 +1248,7 @@ PROGRESS PENGERJAAN RAG:
 75. Mendaftarkan handler JSON terstandar pada FastAPI untuk exception aplikasi, HTTP error, validasi request, dan exception tak terduga
 76. Menambahkan integration test endpoint chat untuk memastikan input kosong, field message yang hilang, dan pesan melebihi 2000 karakter menghasilkan HTTP 422 dengan response error terstruktur
 77. Menjalankan seluruh 87 unit test dan 3 integration test exception handler; semuanya lulus. Pemetaan error Qdrant dan propagasi exception melalui FAQService tercakup dalam unit test, sedangkan pengujian error Gonka dan kegagalan upstream melalui alur API masih perlu ditambahkan
+78. Memisahkan operasi Qdrant upsert dan delete ke FAQVectorStore, menambahkan pemilihan collection production/testing serta menerapkan pemetaan error Qdrant pada kedua operasi; FAQService kini menggunakan vector store melalui dependency injection
+79. Menambahkan FAQDeleteResponse untuk mendefinisikan response endpoint penghapusan FAQ serta memperluas unit test vector store dan service untuk collection, error Qdrant, dan delegasi operasi
+80. Memperluas integration test exception handler untuk pemetaan HTTP dan exception aplikasi, response error internal yang tidak membocorkan detail sensitif, serta pencatatan log; memperbaiki penempatan test logging agar terdeteksi unittest
+81. Menjalankan ulang seluruh 92 unit test dan 15 integration test; semuanya lulus. Pengujian end-to-end dengan Gonka dan Qdrant live belum dilakukan

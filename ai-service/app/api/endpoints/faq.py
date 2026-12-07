@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app.schemas.faq import FAQSyncRequest, FAQSyncResponse
+from app.schemas.faq import FAQSyncRequest, FAQSyncResponse, FAQDeleteResponse
 from app.services.faq_service import FAQService
 
 router = APIRouter()
@@ -28,7 +28,7 @@ def sync_faq(
 def delete_faq(
   faq_id: UUID,
   faq_service: FAQService = Depends(get_faq_service)
-):
+) -> FAQDeleteResponse:
   faq_service.delete_faq(faq_id)
   
   return {

@@ -1,17 +1,26 @@
+import httpx
 import unittest
 from unittest.mock import MagicMock
 from uuid import uuid4
-
+from qdrant_client.http.exceptions import (
+  UnexpectedResponse,
+  ResponseHandlingException
+)
+from app.core.exceptions import (
+  ExternalServiceUnavailableError,
+  ExternalServiceTimeoutError
+)
 from app.rag.storage.faq_vector_store import FAQVectorStore
+from app.integrations.qdrant.client import QdrantConnection
 
 class TestFAQVectorStore(unittest.TestCase):
   
   def setUp(self):
     self.mock_client = MagicMock()
     
-    self.mock_connection = MagicMock()
+    self.mock_connection = MagicMock(spec_set=QdrantConnection)
     self.mock_connection.get_client.return_value = self.mock_client
-    self.mock_connection.collection_name = "adiskirani_faq"
+    self.mock_connection.get_collection_name.return_value =("adiskirani_faq")
     
     self.vector_store = FAQVectorStore(
       qdrant_connection=self.mock_connection
@@ -52,6 +61,10 @@ class TestFAQVectorStore(unittest.TestCase):
     )
     self.assertTrue(call_kwargs["wait"])
     
+    self.mock_connection.get_collection_name.assert_called_once_with(
+      "production"
+    )
+
   def test_upsert_faq_inactive(self):
     self.vector_store.upsert_faq(
       faq_id=self.faq_id,
@@ -122,5 +135,91 @@ class TestFAQVectorStore(unittest.TestCase):
     
     self.mock_client.upsert.assert_not_called()
   
+  def test_use_testing_collection(self):
+    self.mock_connection.get_collection_name.return_value = (
+      "adiskirani_faq_testing"
+    )
+
+    vector_store = FAQVectorStore(
+      qdrant_connection=self.mock_connection,
+      collection_type="testing"
+    )
+
+    self.assertEqual(
+      vector_store.collection_name,
+      "adiskirani_faq_testing"
+    )
+
+    self.mock_connection.get_collection_name.assert_called_with(
+      "testing"
+    )
+
+  def test_upsert_qdrant_unavailable(self):
+    self.mock_client.upsert.side_effect = UnexpectedResponse(
+      status_code=503,
+      reason_phrase="Service Unavailable",
+      content=b"service unavailable",
+      headers={}
+    )
+
+    with self.assertRaises(ExternalServiceUnavailableError):
+      self.vector_store.upsert_faq(
+          faq_id=self.faq_id,
+          question="Pertanyaan",
+          answer="Jawaban",
+          embedding=self.embedding
+      )
+
+  def test_upsert_qdrant_timeout(self):
+    timeout_error = httpx.ReadTimeout("Request timed out")
+
+    self.mock_client.upsert.side_effect = (
+        ResponseHandlingException(
+            source=timeout_error
+        )
+    )
+
+    with self.assertRaises(ExternalServiceTimeoutError):
+      self.vector_store.upsert_faq(
+          faq_id=self.faq_id,
+          question="Pertanyaan",
+          answer="Jawaban",
+          embedding=self.embedding
+      )
+
+  def test_upsert_qdrant_network_error(self):
+    network_error = httpx.ConnectError(
+        "Connection failed"
+    )
+
+    self.mock_client.upsert.side_effect = (
+      ResponseHandlingException(
+          source=network_error
+      )
+    )
+
+    with self.assertRaises(ExternalServiceUnavailableError):
+      self.vector_store.upsert_faq(
+          faq_id=self.faq_id,
+          question="Pertanyaan",
+          answer="Jawaban",
+          embedding=self.embedding
+      )
+
+  def test_upsert_unknown_error(self):
+    error = RuntimeError("Unexpected internal error")
+
+    self.mock_client.upsert.side_effect = error
+
+    with self.assertRaises(RuntimeError) as context:
+      self.vector_store.upsert_faq(
+          faq_id=self.faq_id,
+          question="Pertanyaan",
+          answer="Jawaban",
+          embedding=self.embedding
+      )
+
+    self.assertIs(context.exception, error)
+
 if __name__ == "__main__":
   unittest.main()
