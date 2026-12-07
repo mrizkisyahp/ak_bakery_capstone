@@ -28,18 +28,18 @@ async function main() {
     const datasetDir = getFlagValue('--dir') || DEFAULT_DATASET_DIR;
     const actorEmail = getFlagValue('--actor-email');
 
-    if (isTestDbMode) {
-        await verifyTestDatabaseConnection(pool, testDbConfig);
-    } else {
-        if (isProductionEnv(process.env) && !confirmProduction && !dryRun) {
-            throw new Error(
-                'Menulis import ke environment production mewajibkan flag eksplisit --confirm-production (atau gunakan --dry-run terlebih dahulu).'
-            );
-        }
-        validateDatabaseConfig();
-    }
-
     try {
+        if (isTestDbMode) {
+            await verifyTestDatabaseConnection(pool, testDbConfig);
+        } else {
+            if (isProductionEnv(process.env) && !confirmProduction && !dryRun) {
+                throw new Error(
+                    'Menulis import ke environment production mewajibkan flag eksplisit --confirm-production (atau gunakan --dry-run terlebih dahulu).'
+                );
+            }
+            validateDatabaseConfig();
+        }
+
         const result = await importDsRelationalDataset({
             pool,
             datasetDir,

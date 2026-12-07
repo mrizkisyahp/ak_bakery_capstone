@@ -68,6 +68,7 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
                 'id,sales_channel_name,channel_kind',
                 `1,${TEST_PREFIX}_Mitra,CONSIGNMENT`,
                 `2,${TEST_PREFIX}_Event,EVENT`,
+                `3,${TEST_PREFIX}_Online,ONLINE`,
             ].join('\n'),
             'utf8'
         );
@@ -100,6 +101,7 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
                 'id,channel_id,branch_id,event_period_id,transaction_date,total_amount',
                 '101,1,1,,2026-10-01,24000',
                 '102,2,,1,2026-10-02,32000',
+                '103,3,,,2026-10-02,16000',
             ].join('\n'),
             'utf8'
         );
@@ -110,19 +112,20 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
                 '101,P901,2,12000,5900,24000,11800',
                 '102,P901,1,16800,5900,16800,5900',
                 '102,P902,1,15200,4000,15200,4000',
+                '103,P902,1,16000,4000,16000,4000',
             ].join('\n'),
             'utf8'
         );
 
         importedIds.categoryIds = ['1', '2'].map((k) => deriveImportUuid('product_categories', k));
         importedIds.productIds = ['P901', 'P902'].map((k) => deriveImportUuid('products', k));
-        importedIds.channelIds = ['1', '2'].map((k) => deriveImportUuid('sales_channels', k));
+        importedIds.channelIds = ['1', '2', '3'].map((k) => deriveImportUuid('sales_channels', k));
         importedIds.partnerIds = [deriveImportUuid('consignment_partners', '1')];
         importedIds.branchIds = [deriveImportUuid('consignment_branches', '1')];
         importedIds.eventIds = [deriveImportUuid('events', '1')];
         importedIds.periodIds = [deriveImportUuid('event_periods', '1')];
-        importedIds.saleIds = ['101', '102'].map((k) => deriveImportUuid('sales', k));
-        importedIds.itemIds = ['101:P901', '102:P901', '102:P902'].map((k) =>
+        importedIds.saleIds = ['101', '102', '103'].map((k) => deriveImportUuid('sales', k));
+        importedIds.itemIds = ['101:P901', '102:P901', '102:P902', '103:P902'].map((k) =>
             deriveImportUuid('sale_items', k)
         );
 
@@ -217,8 +220,8 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
         });
         assert.equal(dryRes.dry_run, true);
         assert.equal(dryRes.tables.products.inserted, 2);
-        assert.equal(dryRes.tables.sales.inserted, 2);
-        assert.equal(dryRes.tables.sale_items.inserted, 3);
+        assert.equal(dryRes.tables.sales.inserted, 3);
+        assert.equal(dryRes.tables.sale_items.inserted, 4);
 
         const { rows: [afterDryCount] } = await pool.query(
             `SELECT count(*)::int AS cnt FROM public.products WHERE id = ANY($1::uuid[])`,
@@ -235,15 +238,24 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
         assert.equal(run1.dry_run, false);
         assert.equal(run1.tables.product_categories.inserted, 2);
         assert.equal(run1.tables.products.inserted, 2);
-        assert.equal(run1.tables.sales_channels.inserted, 2);
+        assert.equal(run1.tables.sales_channels.inserted, 3);
         assert.equal(run1.tables.consignment_partners.inserted, 1);
         assert.equal(run1.tables.consignment_branches.inserted, 1);
         assert.equal(run1.tables.events.inserted, 1);
         assert.equal(run1.tables.event_periods.inserted, 1);
-        assert.equal(run1.tables.sales.inserted, 2);
-        assert.equal(run1.tables.sale_items.inserted, 3);
-        assert.equal(run1.totals.revenue, '56000.00');
-        assert.equal(run1.totals.hpp, '21700.00');
+        assert.equal(run1.tables.sales.inserted, 3);
+        assert.equal(run1.tables.sale_items.inserted, 4);
+        assert.equal(run1.totals.revenue, '72000.00');
+        assert.equal(run1.totals.hpp, '25700.00');
+
+        const { rows: [onlineSaleRow] } = await pool.query(
+            `SELECT branch_id, period_id, payment_method, entry_reason FROM public.sales WHERE id = $1`,
+            [importedIds.saleIds[2]]
+        );
+        assert.equal(onlineSaleRow.branch_id, null);
+        assert.equal(onlineSaleRow.period_id, null);
+        assert.equal(onlineSaleRow.payment_method, 'TRANSFER');
+        assert.equal(onlineSaleRow.entry_reason, 'Import historis penjualan ONLINE (DS dataset)');
 
         const { rows: historyRows } = await pool.query(
             `SELECT id, product_id, changed_by FROM public.product_price_histories WHERE product_id = ANY($1::uuid[])`,
@@ -259,6 +271,25 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
             actorEmail: `${TEST_PREFIX}@example.invalid`,
         });
         for (const stats of Object.values(run2.tables)) {
+            assert.equal(stats.inserted, 0);
+            assert.equal(stats.reused, stats.total);
+        }
+
+        // Run #3: post-rename idempotency check (lookup by deterministic ID)
+        await pool.query(
+            `UPDATE public.product_categories SET name = $1 WHERE id = $2`,
+            [`${TEST_PREFIX}_Cat1_Renamed`, importedIds.categoryIds[0]]
+        );
+        await pool.query(
+            `UPDATE public.products SET product_code = $1 WHERE id = $2`,
+            [`${TEST_PREFIX.slice(-8).toUpperCase()}REN`, importedIds.productIds[0]]
+        );
+        const run3 = await importDsRelationalDataset({
+            pool,
+            datasetDir: fixtureDir,
+            actorEmail: `${TEST_PREFIX}@example.invalid`,
+        });
+        for (const stats of Object.values(run3.tables)) {
             assert.equal(stats.inserted, 0);
             assert.equal(stats.reused, stats.total);
         }
@@ -282,8 +313,7 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
         );
         assert.equal(dsItemsRes.status, 200);
         const dsItems = (await dsItemsRes.json()).data.items.filter((i) => importedIds.saleIds.includes(i.sale_id));
-        assert.equal(dsItems.length, 3);
-        assert.ok(dsItems.some((i) => i.product_code === 'P901'));
+        assert.equal(dsItems.length, 4);
         assert.ok(dsItems.some((i) => i.product_code === 'P902'));
 
         const summaryRes = await fetch(
@@ -292,8 +322,8 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
         );
         assert.equal(summaryRes.status, 200);
         const summary = (await summaryRes.json()).data;
-        assert.equal(summary.sales_gross_profit.total_revenue, '56000.00');
-        assert.equal(summary.sales_gross_profit.total_hpp, '21700.00');
-        assert.equal(summary.sales_gross_profit.gross_profit, '34300.00');
+        assert.equal(summary.sales_gross_profit.total_revenue, '72000.00');
+        assert.equal(summary.sales_gross_profit.total_hpp, '25700.00');
+        assert.equal(summary.sales_gross_profit.gross_profit, '46300.00');
     });
 });

@@ -7,7 +7,6 @@ const {
     moneyToCents,
     centsToMoney,
     MAX_TOTAL_MONEY_INTEGER_DIGITS,
-    MAX_AGGREGATE_MONEY_INTEGER_DIGITS,
 } = require('./money.util');
 const { HPP_BASIS } = require('../services/priceHistory.service');
 
@@ -17,6 +16,7 @@ const DEFAULT_DATASET_DIR = path.resolve(
 );
 
 const IMPORT_LOCK_KEY = 982347104;
+const BATCH_INSERT_SIZE = 500;
 const PRODUCT_CODE_REGEX = /^[A-Z0-9][A-Z0-9_-]{0,31}$/;
 const ALLOWED_CHANNEL_KINDS = new Set(['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT']);
 
@@ -42,6 +42,8 @@ function parseCsvText(rawText) {
     let currentRow = [];
     let currentField = '';
     let inQuotes = false;
+    let fieldQuoted = false;
+    let justClosedQuote = false;
 
     for (let i = 0; i < text.length; i += 1) {
         const ch = text[i];
@@ -52,17 +54,32 @@ function parseCsvText(rawText) {
                 i += 1;
             } else if (ch === '"') {
                 inQuotes = false;
+                justClosedQuote = true;
             } else {
                 currentField += ch;
             }
             continue;
         }
 
+        if (justClosedQuote && ch !== ',' && ch !== '\r' && ch !== '\n') {
+            throw new Error(
+                'Format CSV tidak valid: karakter tidak terduga setelah tanda kutip penutup.'
+            );
+        }
+
         if (ch === '"') {
+            if (currentField.length > 0 || fieldQuoted) {
+                throw new Error(
+                    'Format CSV tidak valid: tanda kutip ganda tidak boleh muncul di tengah field tanpa kutip.'
+                );
+            }
             inQuotes = true;
+            fieldQuoted = true;
         } else if (ch === ',') {
             currentRow.push(currentField);
             currentField = '';
+            fieldQuoted = false;
+            justClosedQuote = false;
         } else if (ch === '\r') {
             if (text[i + 1] === '\n') {
                 i += 1;
@@ -71,11 +88,15 @@ function parseCsvText(rawText) {
             rows.push(currentRow);
             currentRow = [];
             currentField = '';
+            fieldQuoted = false;
+            justClosedQuote = false;
         } else if (ch === '\n') {
             currentRow.push(currentField);
             rows.push(currentRow);
             currentRow = [];
             currentField = '';
+            fieldQuoted = false;
+            justClosedQuote = false;
         } else {
             currentField += ch;
         }
@@ -85,7 +106,7 @@ function parseCsvText(rawText) {
         throw new Error('Format CSV tidak valid: terdapat tanda kutip ganda yang belum ditutup.');
     }
 
-    if (currentField.length > 0 || currentRow.length > 0) {
+    if (currentField.length > 0 || currentRow.length > 0 || fieldQuoted) {
         currentRow.push(currentField);
         rows.push(currentRow);
     }
@@ -97,6 +118,13 @@ function parseCsvText(rawText) {
     const headers = rows[0].map((h) => h.trim());
     if (headers.length === 0 || headers.some((h) => h.length === 0)) {
         throw new Error('Header CSV tidak valid.');
+    }
+    const headersSeen = new Set();
+    for (const header of headers) {
+        if (headersSeen.has(header)) {
+            throw new Error(`Header CSV duplikat: ${header}`);
+        }
+        headersSeen.add(header);
     }
 
     const records = [];
@@ -248,6 +276,7 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
     });
 
     const partnerByCsvId = new Map();
+    const partnerNamesSeen = new Set();
     const partners = raw['consignment_partners.csv'].map((row, idx) => {
         const csvId = requireNonEmpty(row.id, `consignment_partners[${idx}].id`);
         const name = requireNonEmpty(
@@ -257,12 +286,19 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
         if (partnerByCsvId.has(csvId)) {
             throw new Error(`Duplikat consignment_partners.id: ${csvId}`);
         }
+        const nameKey = name.toLowerCase();
+        if (partnerNamesSeen.has(nameKey)) {
+            throw new Error(`Duplikat consignment_partners.consignment_partner_name: ${name}`);
+        }
+        partnerNamesSeen.add(nameKey);
         const entry = { csvId, name };
         partnerByCsvId.set(csvId, entry);
         return entry;
     });
 
     const branchByCsvId = new Map();
+    const branchNamesSeen = new Set();
+    const branchCodesSeen = new Set();
     const branches = raw['consignment_branches.csv'].map((row, idx) => {
         const csvId = requireNonEmpty(row.id, `consignment_branches[${idx}].id`);
         const partnerCsvId = requireNonEmpty(row.partner_id, `consignment_branches[${idx}].partner_id`);
@@ -276,13 +312,30 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
         if (branchByCsvId.has(csvId)) {
             throw new Error(`Duplikat consignment_branches.id: ${csvId}`);
         }
+        const nameKey = `${partnerCsvId}:${name.toLowerCase()}`;
+        if (branchNamesSeen.has(nameKey)) {
+            throw new Error(
+                `Duplikat consignment_branches (partner_id, consignment_branch_name): ${partnerCsvId}/${name}`
+            );
+        }
+        branchNamesSeen.add(nameKey);
+        const branchCode = nullIfBlank(row.branch_code);
+        if (branchCode) {
+            const codeKey = `${partnerCsvId}:${branchCode.toLowerCase()}`;
+            if (branchCodesSeen.has(codeKey)) {
+                throw new Error(
+                    `Duplikat consignment_branches (partner_id, branch_code): ${partnerCsvId}/${branchCode}`
+                );
+            }
+            branchCodesSeen.add(codeKey);
+        }
         const entry = {
             csvId,
             partnerCsvId,
             name,
             address: nullIfBlank(row.address),
             city: nullIfBlank(row.city),
-            branchCode: nullIfBlank(row.branch_code),
+            branchCode,
         };
         branchByCsvId.set(csvId, entry);
         return entry;
@@ -366,6 +419,10 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
             if (!periodCsvId || !periodByCsvId.has(periodCsvId)) {
                 throw new Error(`sales[${idx}] EVENT merujuk event_period_id tidak valid: ${periodCsvId}`);
             }
+        } else if (branchCsvId || periodCsvId) {
+            throw new Error(
+                `sales[${idx}] kanal ${channel.channelKind} tidak boleh mengisi branch_id atau event_period_id.`
+            );
         }
 
         const transactionDate = requireNonEmpty(row.transaction_date, `sales[${idx}].transaction_date`);
@@ -404,6 +461,7 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
 
     const seenSaleItems = new Set();
     const saleItemSumCents = new Map();
+    const saleItemCount = new Map();
     let totalRevenueCents = 0n;
     let totalHppCents = 0n;
 
@@ -454,6 +512,7 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
         }
 
         saleItemSumCents.set(saleCsvId, (saleItemSumCents.get(saleCsvId) || 0n) + subtotalCents);
+        saleItemCount.set(saleCsvId, (saleItemCount.get(saleCsvId) || 0) + 1);
         totalRevenueCents += subtotalCents;
         totalHppCents += hppTotalCents;
 
@@ -469,6 +528,11 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
     });
 
     for (const sale of sales) {
+        if ((saleItemCount.get(sale.csvId) || 0) === 0) {
+            throw new Error(
+                `Rekonsiliasi sales.id=${sale.csvId} gagal: transaksi tidak memiliki baris item pada sale_items.csv.`
+            );
+        }
         const itemsSum = saleItemSumCents.get(sale.csvId) || 0n;
         if (itemsSum !== sale.totalCents) {
             throw new Error(
@@ -489,12 +553,8 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
         sales,
         saleItems,
         totals: {
-            revenue: centsToMoney(totalRevenueCents, {
-                maxIntegerDigits: MAX_AGGREGATE_MONEY_INTEGER_DIGITS,
-            }),
-            hpp: centsToMoney(totalHppCents, {
-                maxIntegerDigits: MAX_AGGREGATE_MONEY_INTEGER_DIGITS,
-            }),
+            revenue: centsToMoney(totalRevenueCents),
+            hpp: centsToMoney(totalHppCents),
         },
     };
 }
@@ -572,36 +632,44 @@ async function importDsRelationalDataset({
 
         const categoryIdMap = new Map();
         for (const cat of dataset.categories) {
+            const deterministicId = deriveImportUuid('product_categories', cat.csvId);
             const { rows: existing } = await client.query(
-                `SELECT id FROM public.product_categories WHERE lower(name) = lower($1) LIMIT 1`,
-                [cat.name]
+                `SELECT id
+                 FROM public.product_categories
+                 WHERE id = $1 OR lower(name) = lower($2)
+                 ORDER BY (id = $1) DESC, id ASC
+                 LIMIT 1`,
+                [deterministicId, cat.name]
             );
             if (existing[0]) {
                 categoryIdMap.set(cat.csvId, existing[0].id);
                 counters.product_categories.reused += 1;
             } else {
-                const newId = deriveImportUuid('product_categories', cat.csvId);
                 await client.query(
                     `INSERT INTO public.product_categories (id, name, is_active)
                      VALUES ($1, $2, true)`,
-                    [newId, cat.name]
+                    [deterministicId, cat.name]
                 );
-                categoryIdMap.set(cat.csvId, newId);
+                categoryIdMap.set(cat.csvId, deterministicId);
                 counters.product_categories.inserted += 1;
             }
         }
 
         const productIdByCode = new Map();
         for (const prod of dataset.products) {
+            const deterministicId = deriveImportUuid('products', prod.productCode);
             const { rows: existing } = await client.query(
-                `SELECT id FROM public.products WHERE lower(product_code) = lower($1) LIMIT 1`,
-                [prod.productCode]
+                `SELECT id
+                 FROM public.products
+                 WHERE id = $1 OR lower(product_code) = lower($2)
+                 ORDER BY (id = $1) DESC, id ASC
+                 LIMIT 1`,
+                [deterministicId, prod.productCode]
             );
             if (existing[0]) {
                 productIdByCode.set(prod.productCode, existing[0].id);
                 counters.products.reused += 1;
             } else {
-                const newId = deriveImportUuid('products', prod.productCode);
                 const categoryUuid = categoryIdMap.get(prod.categoryCsvId);
                 await client.query(
                     `INSERT INTO public.products (
@@ -619,7 +687,7 @@ async function importDsRelationalDataset({
                      )
                      VALUES ($1, $2, $3, $4, $5, $6, true, true, $7, $8, $9)`,
                     [
-                        newId,
+                        deterministicId,
                         categoryUuid,
                         prod.productCode,
                         prod.name,
@@ -630,7 +698,7 @@ async function importDsRelationalDataset({
                         Boolean(publishProducts),
                     ]
                 );
-                productIdByCode.set(prod.productCode, newId);
+                productIdByCode.set(prod.productCode, deterministicId);
                 counters.products.inserted += 1;
             }
         }
@@ -657,9 +725,14 @@ async function importDsRelationalDataset({
 
         const channelIdMap = new Map();
         for (const ch of dataset.channels) {
+            const deterministicId = deriveImportUuid('sales_channels', ch.csvId);
             const { rows: existing } = await client.query(
-                `SELECT id, channel_kind FROM public.sales_channels WHERE lower(name) = lower($1) LIMIT 1`,
-                [ch.name]
+                `SELECT id, channel_kind
+                 FROM public.sales_channels
+                 WHERE id = $1 OR lower(name) = lower($2)
+                 ORDER BY (id = $1) DESC, id ASC
+                 LIMIT 1`,
+                [deterministicId, ch.name]
             );
             if (existing[0]) {
                 if (existing[0].channel_kind !== ch.channelKind) {
@@ -670,66 +743,75 @@ async function importDsRelationalDataset({
                 channelIdMap.set(ch.csvId, existing[0].id);
                 counters.sales_channels.reused += 1;
             } else {
-                const newId = deriveImportUuid('sales_channels', ch.csvId);
                 await client.query(
                     `INSERT INTO public.sales_channels (id, name, channel_kind, is_active)
                      VALUES ($1, $2, $3::public.channel_kind, true)`,
-                    [newId, ch.name, ch.channelKind]
+                    [deterministicId, ch.name, ch.channelKind]
                 );
-                channelIdMap.set(ch.csvId, newId);
+                channelIdMap.set(ch.csvId, deterministicId);
                 counters.sales_channels.inserted += 1;
             }
         }
 
         const partnerIdMap = new Map();
         for (const partner of dataset.partners) {
+            const deterministicId = deriveImportUuid('consignment_partners', partner.csvId);
             const { rows: existing } = await client.query(
-                `SELECT id FROM public.consignment_partners WHERE lower(name) = lower($1) LIMIT 1`,
-                [partner.name]
+                `SELECT id
+                 FROM public.consignment_partners
+                 WHERE id = $1 OR lower(name) = lower($2)
+                 ORDER BY (id = $1) DESC, id ASC
+                 LIMIT 1`,
+                [deterministicId, partner.name]
             );
             if (existing[0]) {
                 partnerIdMap.set(partner.csvId, existing[0].id);
                 counters.consignment_partners.reused += 1;
             } else {
-                const newId = deriveImportUuid('consignment_partners', partner.csvId);
                 await client.query(
                     `INSERT INTO public.consignment_partners (id, name, is_active)
                      VALUES ($1, $2, true)`,
-                    [newId, partner.name]
+                    [deterministicId, partner.name]
                 );
-                partnerIdMap.set(partner.csvId, newId);
+                partnerIdMap.set(partner.csvId, deterministicId);
                 counters.consignment_partners.inserted += 1;
             }
         }
 
         const branchIdMap = new Map();
         for (const br of dataset.branches) {
+            const deterministicId = deriveImportUuid('consignment_branches', br.csvId);
             const partnerUuid = partnerIdMap.get(br.partnerCsvId);
             const { rows: existing } = await client.query(
                 `SELECT id
                  FROM public.consignment_branches
-                 WHERE partner_id = $1
-                   AND (
-                       (branch_code IS NOT NULL AND $2::text IS NOT NULL AND lower(branch_code) = lower($2::text))
-                       OR lower(name) = lower($3)
-                   )
-                 ORDER BY (branch_code IS NOT NULL AND $2::text IS NOT NULL AND lower(branch_code) = lower($2::text)) DESC, id ASC
+                 WHERE id = $1
+                    OR (
+                        partner_id = $2
+                        AND (
+                            (branch_code IS NOT NULL AND $3::text IS NOT NULL AND lower(branch_code) = lower($3::text))
+                            OR lower(name) = lower($4)
+                        )
+                    )
+                 ORDER BY
+                     (id = $1) DESC,
+                     (branch_code IS NOT NULL AND $3::text IS NOT NULL AND lower(branch_code) = lower($3::text)) DESC,
+                     id ASC
                  LIMIT 1`,
-                [partnerUuid, br.branchCode, br.name]
+                [deterministicId, partnerUuid, br.branchCode, br.name]
             );
             if (existing[0]) {
                 branchIdMap.set(br.csvId, existing[0].id);
                 counters.consignment_branches.reused += 1;
             } else {
-                const newId = deriveImportUuid('consignment_branches', br.csvId);
                 await client.query(
                     `INSERT INTO public.consignment_branches (
                         id, partner_id, name, address, city, branch_code, is_active
                      )
                      VALUES ($1, $2, $3, $4, $5, $6, true)`,
-                    [newId, partnerUuid, br.name, br.address, br.city, br.branchCode]
+                    [deterministicId, partnerUuid, br.name, br.address, br.city, br.branchCode]
                 );
-                branchIdMap.set(br.csvId, newId);
+                branchIdMap.set(br.csvId, deterministicId);
                 counters.consignment_branches.inserted += 1;
             }
         }
@@ -778,18 +860,49 @@ async function importDsRelationalDataset({
         }
 
         const saleIdMap = new Map();
-        for (const sale of dataset.sales) {
-            const saleUuid = deriveImportUuid('sales', sale.csvId);
-            const channelUuid = channelIdMap.get(sale.channelCsvId);
-            const branchUuid = sale.branchCsvId ? branchIdMap.get(sale.branchCsvId) : null;
-            const periodUuid = sale.periodCsvId ? periodIdMap.get(sale.periodCsvId) : null;
+        for (let offset = 0; offset < dataset.sales.length; offset += BATCH_INSERT_SIZE) {
+            const chunk = dataset.sales.slice(offset, offset + BATCH_INSERT_SIZE);
+            const ids = [];
+            const entryModes = [];
+            const entryReasons = [];
+            const channelIds = [];
+            const branchIds = [];
+            const periodIds = [];
+            const transactionDates = [];
+            const paymentMethods = [];
+            const totalAmounts = [];
 
-            const isEvent = sale.channelKind === 'EVENT';
-            const entryMode = isEvent ? 'OWNER_EVENT_BACKFILL' : 'OWNER_MANUAL';
-            const entryReason = isEvent
-                ? 'Import historis penjualan event (DS dataset)'
-                : 'Import historis konsinyasi Transmart (DS dataset)';
-            const paymentMethod = isEvent ? 'TUNAI' : 'TRANSFER';
+            for (const sale of chunk) {
+                const saleUuid = deriveImportUuid('sales', sale.csvId);
+                saleIdMap.set(sale.csvId, saleUuid);
+
+                let entryMode;
+                let entryReason;
+                let paymentMethod;
+                if (sale.channelKind === 'EVENT') {
+                    entryMode = 'OWNER_EVENT_BACKFILL';
+                    entryReason = 'Import historis penjualan event (DS dataset)';
+                    paymentMethod = 'TUNAI';
+                } else if (sale.channelKind === 'CONSIGNMENT') {
+                    entryMode = 'OWNER_MANUAL';
+                    entryReason = 'Import historis konsinyasi Transmart (DS dataset)';
+                    paymentMethod = 'TRANSFER';
+                } else {
+                    entryMode = 'OWNER_MANUAL';
+                    entryReason = `Import historis penjualan ${sale.channelKind} (DS dataset)`;
+                    paymentMethod = sale.channelKind === 'DIRECT' ? 'TUNAI' : 'TRANSFER';
+                }
+
+                ids.push(saleUuid);
+                entryModes.push(entryMode);
+                entryReasons.push(entryReason);
+                channelIds.push(channelIdMap.get(sale.channelCsvId));
+                branchIds.push(sale.branchCsvId ? branchIdMap.get(sale.branchCsvId) : null);
+                periodIds.push(sale.periodCsvId ? periodIdMap.get(sale.periodCsvId) : null);
+                transactionDates.push(sale.transactionDate);
+                paymentMethods.push(paymentMethod);
+                totalAmounts.push(sale.totalAmount);
+            }
 
             const { rowCount } = await client.query(
                 `INSERT INTO public.sales (
@@ -807,38 +920,84 @@ async function importDsRelationalDataset({
                     status,
                     created_by
                  )
-                 VALUES (
-                    $1, $2, $3, $4, $5, $6,
-                    $7::date, NULL, 'DATE_ONLY'::public.timing_basis,
-                    $8::public.payment_method, $9, 'POSTED'::public.financial_status, $10
+                 SELECT
+                    u.id,
+                    u.entry_mode,
+                    u.entry_reason,
+                    u.channel_id,
+                    u.branch_id,
+                    u.period_id,
+                    u.transaction_date,
+                    NULL,
+                    'DATE_ONLY'::public.timing_basis,
+                    u.payment_method::public.payment_method,
+                    u.total_amount,
+                    'POSTED'::public.financial_status,
+                    $10::uuid
+                 FROM UNNEST(
+                    $1::uuid[],
+                    $2::text[],
+                    $3::text[],
+                    $4::uuid[],
+                    $5::uuid[],
+                    $6::uuid[],
+                    $7::date[],
+                    $8::text[],
+                    $9::numeric[]
+                 ) AS u(
+                    id,
+                    entry_mode,
+                    entry_reason,
+                    channel_id,
+                    branch_id,
+                    period_id,
+                    transaction_date,
+                    payment_method,
+                    total_amount
                  )
                  ON CONFLICT (id) DO NOTHING`,
                 [
-                    saleUuid,
-                    entryMode,
-                    entryReason,
-                    channelUuid,
-                    branchUuid,
-                    periodUuid,
-                    sale.transactionDate,
-                    paymentMethod,
-                    sale.totalAmount,
+                    ids,
+                    entryModes,
+                    entryReasons,
+                    channelIds,
+                    branchIds,
+                    periodIds,
+                    transactionDates,
+                    paymentMethods,
+                    totalAmounts,
                     actor.id,
                 ]
             );
-            saleIdMap.set(sale.csvId, saleUuid);
-            if (rowCount > 0) {
-                counters.sales.inserted += 1;
-            } else {
-                counters.sales.reused += 1;
-            }
+            counters.sales.inserted += rowCount;
+            counters.sales.reused += chunk.length - rowCount;
         }
 
-        for (const item of dataset.saleItems) {
-            const itemUuid = deriveImportUuid('sale_items', `${item.saleCsvId}:${item.productCode}`);
-            const saleUuid = saleIdMap.get(item.saleCsvId);
-            const productUuid = productIdByCode.get(item.productCode);
-            const priceHistoryUuid = priceHistoryIdByProductUuid.get(productUuid);
+        for (let offset = 0; offset < dataset.saleItems.length; offset += BATCH_INSERT_SIZE) {
+            const chunk = dataset.saleItems.slice(offset, offset + BATCH_INSERT_SIZE);
+            const ids = [];
+            const saleIds = [];
+            const productIds = [];
+            const quantities = [];
+            const unitPrices = [];
+            const unitHpps = [];
+            const subtotals = [];
+            const hppTotals = [];
+            const priceHistoryIds = [];
+
+            for (const item of chunk) {
+                const itemUuid = deriveImportUuid('sale_items', `${item.saleCsvId}:${item.productCode}`);
+                const productUuid = productIdByCode.get(item.productCode);
+                ids.push(itemUuid);
+                saleIds.push(saleIdMap.get(item.saleCsvId));
+                productIds.push(productUuid);
+                quantities.push(item.quantity);
+                unitPrices.push(item.unitPrice);
+                unitHpps.push(item.unitHpp);
+                subtotals.push(item.subtotal);
+                hppTotals.push(item.hppTotal);
+                priceHistoryIds.push(priceHistoryIdByProductUuid.get(productUuid));
+            }
 
             const { rowCount } = await client.query(
                 `INSERT INTO public.sale_items (
@@ -857,29 +1016,58 @@ async function importDsRelationalDataset({
                     hpp_basis,
                     composition_basis
                  )
-                 VALUES (
-                    $1, $2, $3, NULL, $4, $5, $6, 0.00,
-                    $7, $8, $9, NULL, $10, NULL
+                 SELECT
+                    u.id,
+                    u.sale_id,
+                    u.product_id,
+                    NULL,
+                    u.quantity,
+                    u.unit_price,
+                    u.unit_hpp,
+                    0.00,
+                    u.subtotal,
+                    u.hpp_total,
+                    u.product_price_history_id,
+                    NULL,
+                    $10::text,
+                    NULL
+                 FROM UNNEST(
+                    $1::uuid[],
+                    $2::uuid[],
+                    $3::uuid[],
+                    $4::int4[],
+                    $5::numeric[],
+                    $6::numeric[],
+                    $7::numeric[],
+                    $8::numeric[],
+                    $9::uuid[]
+                 ) AS u(
+                    id,
+                    sale_id,
+                    product_id,
+                    quantity,
+                    unit_price,
+                    unit_hpp,
+                    subtotal,
+                    hpp_total,
+                    product_price_history_id
                  )
                  ON CONFLICT (id) DO NOTHING`,
                 [
-                    itemUuid,
-                    saleUuid,
-                    productUuid,
-                    item.quantity,
-                    item.unitPrice,
-                    item.unitHpp,
-                    item.subtotal,
-                    item.hppTotal,
-                    priceHistoryUuid,
+                    ids,
+                    saleIds,
+                    productIds,
+                    quantities,
+                    unitPrices,
+                    unitHpps,
+                    subtotals,
+                    hppTotals,
+                    priceHistoryIds,
                     HPP_BASIS.INITIAL_FALLBACK,
                 ]
             );
-            if (rowCount > 0) {
-                counters.sale_items.inserted += 1;
-            } else {
-                counters.sale_items.reused += 1;
-            }
+            counters.sale_items.inserted += rowCount;
+            counters.sale_items.reused += chunk.length - rowCount;
         }
 
         const totalInserted = Object.values(counters).reduce((sum, c) => sum + c.inserted, 0);

@@ -63,7 +63,13 @@ describe('dsCsvImport.util', () => {
         assert.match(dataset.totals.hpp, /^\d+\.\d{2}$/);
     });
 
-    it('menolak fixture CSV yang tidak valid (subtotal salah, product_code invalid, duplikat key)', () => {
+    it('parseCsvText menolak kutip di tengah field, karakter setelah kutip penutup, dan header duplikat', () => {
+        assert.throws(() => parseCsvText('id,name\n1,abc"def\n'), /tengah field/i);
+        assert.throws(() => parseCsvText('id,name\n1,"abc"def\n'), /setelah tanda kutip penutup/i);
+        assert.throws(() => parseCsvText('id,name,id\n1,Roti,2\n'), /Header CSV duplikat/i);
+    });
+
+    it('menolak fixture CSV yang tidak valid dan memvalidasi kanal ONLINE/DIRECT', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak_ds_csv_bad_'));
         try {
             const writeFixture = (overrides = {}) => {
@@ -102,6 +108,59 @@ describe('dsCsvImport.util', () => {
                     '1,P001,1,10000,4000,10000,4000\n',
             });
             assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /Duplikat baris sale_items/i);
+
+            writeFixture({
+                'sales_channels.csv': 'id,sales_channel_name,channel_kind\n1,WhatsApp,ONLINE\n',
+                'sales.csv': 'id,channel_id,branch_id,event_period_id,transaction_date,total_amount\n1,1,1,,2026-10-01,20000\n',
+            });
+            assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /tidak boleh mengisi branch_id atau event_period_id/i);
+
+            writeFixture({
+                'sales_channels.csv': 'id,sales_channel_name,channel_kind\n1,Toko,DIRECT\n',
+                'sales.csv': 'id,channel_id,branch_id,event_period_id,transaction_date,total_amount\n1,1,,999,2026-10-01,20000\n',
+            });
+            assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /tidak boleh mengisi branch_id atau event_period_id/i);
+
+            writeFixture({
+                'sales_channels.csv': 'id,sales_channel_name,channel_kind\n1,WhatsApp,ONLINE\n2,Toko,DIRECT\n',
+                'sales.csv':
+                    'id,channel_id,branch_id,event_period_id,transaction_date,total_amount\n' +
+                    '1,1,,,2026-10-01,10000\n' +
+                    '2,2,,,2026-10-01,10000\n',
+                'sale_items.csv':
+                    'sale_id,product_id,quantity,unit_price,unit_hpp,subtotal,hpp_total\n' +
+                    '1,P001,1,10000,4000,10000,4000\n' +
+                    '2,P001,1,10000,4000,10000,4000\n',
+            });
+            const okDataset = loadAndValidateDsRelationalDataset(tmpDir);
+            assert.equal(okDataset.sales.length, 2);
+
+            writeFixture({
+                'consignment_partners.csv': 'id,consignment_partner_name\n1,Transmart\n2,transmart\n',
+            });
+            assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /Duplikat consignment_partners\.consignment_partner_name/i);
+
+            writeFixture({
+                'consignment_branches.csv':
+                    'id,partner_id,consignment_branch_name,address,city,branch_code\n' +
+                    '1,1,Cabang A,,Jakarta,CB-01\n' +
+                    '2,1,cabang a,,Jakarta,CB-02\n',
+            });
+            assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /consignment_branch_name/i);
+
+            writeFixture({
+                'consignment_branches.csv':
+                    'id,partner_id,consignment_branch_name,address,city,branch_code\n' +
+                    '1,1,Cabang A,,Jakarta,CB-01\n' +
+                    '2,1,Cabang B,,Jakarta,cb-01\n',
+            });
+            assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /branch_code/i);
+
+            writeFixture({
+                'sales.csv': 'id,channel_id,branch_id,event_period_id,transaction_date,total_amount\n1,1,1,,2026-10-01,0\n',
+                'sale_items.csv': 'sale_id,product_id,quantity,unit_price,unit_hpp,subtotal,hpp_total\n',
+            });
+            assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /tidak memiliki baris item/i);
         } finally {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
