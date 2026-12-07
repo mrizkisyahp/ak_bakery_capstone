@@ -3,13 +3,13 @@
 > **Audiens:** Nugroho Nur Cahyo (Mahasiswa Semester 5, Data Science Pemula — Role Data Science Tim Capstone)  
 > **Lokasi Dokumen Plan:** `data-science/docs/plans/plan_transmart_analysis.md`  
 > **Target Notebook:** `data-science/notebooks/02_transmart_sales_analysis.ipynb`  
-> **Status Keputusan Terbuka:** Final (`1A, 2A, 3B, 4A, 5A`) — **selesai diimplementasikan & tervalidasi (5/5 PASS, 0 error, 0 warning)**.
+> **Status Keputusan Terbuka:** Final (Q1–Q3: `1A, 2A, 3B, 4A, 5A`; Q4 / A3: `1A, 2A, 3A, 4A`) — **selesai diimplementasikan & tervalidasi (6/6 PASS, 0 error, 0 warning)**.
 
 ---
 
 ## 1. Ringkasan
 
-Menyusun notebook analisis data end-to-end di `data-science/notebooks/02_transmart_sales_analysis.ipynb` menggunakan sintaks dasar Python (`pandas`, `numpy`, `matplotlib.pyplot`, `seaborn`) yang kompatibel dengan **Google Colab dan lokal (VS Code)** melalui satu switch `IS_COLAB`. Analisis memanfaatkan **7 dari 9 tabel CSV** di `data-science/datasets/processed/relational/` (`sale_items` sebagai tabel utama dengan `2.281` baris, lalu difilter ke `1.894` baris transaksi konsinyasi **Transmart** periode `2026-01-13` s.d. `2026-10-20`) untuk menjawab **3 pertanyaan bisnis**: (1) prioritas produksi Pareto Top 10 & ambang kumulatif 80%, (2) tren perubahan rata-rata kuantitas mingguan 4 pekan terakhir vs 4 pekan sebelumnya dengan ambang **`±25%`**, serta (3) estimasi laba kotor per unit & total per produk menggunakan **harga bersih transaksi terbaru (`last unit_price`)** dengan HPP tetap. Proses mengikuti alur **Question -> Data Wrangling (Load/Join -> Assessing 6 Dimensi -> Cleaning Define-Code-Test) -> EDA -> Data Visualization -> Conclusion** seolah data belum pernah dibersihkan sebelumnya. Seluruh **5 keputusan terbuka telah disetujui (`1A, 2A, 3B, 4A, 5A`)**.
+Menyusun notebook analisis data end-to-end di `data-science/notebooks/02_transmart_sales_analysis.ipynb` menggunakan sintaks dasar Python (`pandas`, `numpy`, `matplotlib.pyplot`, `seaborn`) yang kompatibel dengan **Google Colab dan lokal (VS Code)** melalui satu switch `IS_COLAB`. Analisis memanfaatkan **7 dari 9 tabel CSV** di `data-science/datasets/processed/relational/` (`sale_items` sebagai tabel utama dengan `2.281` baris, lalu difilter ke `1.894` baris transaksi konsinyasi **Transmart** periode `2026-01-13` s.d. `2026-10-20`) untuk menjawab **4 pertanyaan bisnis Transmart**: (1) **A1** prioritas produksi Pareto Top 10 & ambang kumulatif 80%, (2) **A2** tren perubahan rata-rata kuantitas mingguan 4 pekan terakhir vs 4 pekan sebelumnya secara dinamis dengan ambang **`±25%`**, (3) **C2** estimasi laba kotor per unit & total per produk menggunakan **harga bersih transaksi terbaru (`latest_unit_price`)** dengan HPP tetap, serta (4) **A3** performa 9 cabang Transmart dinormalisasi per pekan aktif (`W-TUE`) dan Top 5 produk terlaris di tiap cabang. Proses mengikuti alur **Question -> Data Wrangling (Load/Join -> Assessing 6 Dimensi -> Cleaning Define-Code-Test) -> EDA -> Data Visualization (6 grafik) -> Conclusion** seolah data belum pernah dibersihkan sebelumnya. Seluruh keputusan terbuka telah disetujui dan tervalidasi **6/6 PASS**.
 
 ---
 
@@ -121,7 +121,7 @@ Dari 9 tabel CSV yang tersedia di `data-science/datasets/processed/relational/`,
 | 1 | `sale_items.csv` | **Tabel Utama** | 2.281 | `sale_id`, `product_id`, `quantity`, `unit_price`, `unit_hpp`, `subtotal`, `hpp_total` | *(basis join)* | Berisi kuantitas, harga bersih aktual, HPP satuan, subtotal, dan total HPP per transaksi-produk (inti Q1, Q2, Q3). |
 | 2 | `sales.csv` | Pendukung | 613 | `id`, `channel_id`, `branch_id`, `transaction_date` | `sale_items.sale_id = sales.id` | Menyediakan `transaction_date` (filter periode Q1 & jendela 4 pekan Q2) serta `channel_id` dan `branch_id` untuk identifikasi Transmart. |
 | 3 | `sales_channels.csv` | Pendukung | 2 | `id`, `channel_kind` | `sales.channel_id = sales_channels.id` | Memastikan filter kanal `CONSIGNMENT` secara eksplisit (bukan menebak ID). |
-| 4 | `consignment_branches.csv` | Pendukung | 9 | `id`, `partner_id` | `sales.branch_id = consignment_branches.id` | Penghubung FK dari transaksi cabang ke mitra konsinyasi (`partner_id`). |
+| 4 | `consignment_branches.csv` | Pendukung | 9 | `id`, `partner_id`, `consignment_branch_name`, `city` | `sales.branch_id = consignment_branches.id` | Menyediakan nama cabang dan kota untuk analisis A3 serta penghubung FK ke mitra konsinyasi (`partner_id`). |
 | 5 | `consignment_partners.csv` | Pendukung | 1 | `id`, `consignment_partner_name` | `consignment_branches.partner_id = consignment_partners.id` | Memastikan filter mitra secara tegas `== 'Transmart'`. |
 | 6 | `products.csv` | Pendukung | 66 | `id`, `product_name`, `product_category_id`, `price`, `hpp` | `sale_items.product_id = products.id` | Menyediakan nama produk untuk pelaporan, `hpp` & `price` katalog untuk validasi akurasi (`unit_hpp` vs `hpp`, serta memastikan `unit_price` memang harga bersih Transmart < harga katalog). |
 | 7 | `product_categories.csv` | Pendukung | 11 | `id`, `category_name` | `products.product_category_id = product_categories.id` | Memberi konteks kategori saat memverifikasi outlier harga (`cookies`/`hampers`) dan meringkas pola produk dominan (`sweet bread`). |
@@ -213,6 +213,14 @@ Pada tahap EDA, kita memecah setiap pertanyaan bisnis menjadi sub-pertanyaan dan
      - Metrik bantu penilai kelayakan: `margin_pct = (est_unit_gross_profit / latest_unit_price) * 100` dan `profit_share_pct = (est_total_gross_profit / grand_total_est_profit) * 100`.
   4. **Klasifikasi Kelayakan Produk (Kuadran Sederhana):** Mengelompokkan produk berdasarkan median `total_qty` (`median_qty`) dan median `est_unit_gross_profit` (`median_unit_margin`) menjadi 4 kuadran sederhana agar owner mudah melihat mana produk unggulan volume, produk margin tinggi musiman (Hampers/Cookies), dan produk yang perlu dievaluasi (`Chiffon`, `Chiffon Pandan`, dll.).
 
+### Pertanyaan 4 (A3) — Performa Cabang Transmart & Produk Laku per Cabang
+- **Pertanyaan Bisnis:** Cabang Transmart mana yang rata-rata penjualannya tinggi (dinormalisasi per pekan aktif karena rentang histori antarcabang berbeda antara `15` s.d. `281` hari), dan produk apa saja yang paling laku di tiap cabang, sebagai dasar memilih produk per cabang?
+- **Sub-pertanyaan & Definisi Metrik (Keputusan A3: `1A, 2A, 3A, 4A`):**
+  1. **Definisi Pekan Aktif (`active_weeks`):** Jumlah pekan unik bertransaksi pada kalender invoice Transmart **`W-TUE` (Rabu–Selasa)** untuk tiap cabang.
+  2. **Normalisasi & Urutan Peringkat:** `avg_qty_per_active_week = total_qty / active_weeks` (acuan urutan utama cabang) dan `avg_revenue_per_active_week = total_revenue / active_weeks` (ditampilkan berdampingan).
+  3. **Penandaan Sampel Pendek:** Cabang dengan `active_weeks < 10` (`MIN_ACTIVE_WEEKS_RELIABLE = 10`, yaitu `Transmart Bekasi Juanda` 3 pekan & `Cilandak` 5 pekan) ditandai `"Sampel Pendek (< 10 pekan aktif)"`.
+  4. **Produk Laku per Cabang:** Menampilkan **Top 5 produk terlaris** (`TOP_N_BRANCH_PRODUCTS = 5`) per cabang berdasarkan `product_qty` (*tie-breaker* `product_revenue`) beserta `branch_qty_share_pct`.
+
 ---
 
 ## 7. Rencana Visualisasi (`matplotlib.pyplot` & `seaborn`)
@@ -225,6 +233,8 @@ Seluruh grafik menggunakan sintaks dasar `matplotlib`/`seaborn`, diberi judul in
 | 2 | **Q2 (Tren 4 Pekan)** | **Diverging Horizontal Bar Chart** | Menampilkan `%` perubahan rata-rata kuantitas/pekan untuk seluruh produk dengan basis > 0 (`21` produk), diurutkan dari kenaikan tertinggi ke penurunan terdalam, lengkap dengan garis batas `+25%` dan `-25%`, pewarnaan 3 status semantik (Hijau = Naik > +25%, Merah = Turun < -25%, Abu-abu = Stabil), serta kotak catatan untuk 2 produk "Baru Muncul". |
 | 3 | **Q3 (Laba Kotor Total)** | **Horizontal Bar Chart (2 Panel: Top 10 & Bottom 10)** | Membandingkan 10 produk penyumbang estimasi laba kotor total terbesar (biru) vs 10 produk terkecil (abu-abu *slate* netral) lengkap dengan label nominal Rupiah. |
 | 4 | **Q3 (Kelayakan Produk)** | **Scatter Plot Kuadran** (`Total Kuantitas` vs `Estimasi Margin per Unit`, Skala Log-Log Simetris) | Memetakan 53 produk dengan garis median X & Y berpotongan tepat di tengah grafik (50%–50%), serta pewarnaan titik sesuai makna kuadran (Hijau = Unggulan, Biru = Penggerak Volume, Ungu = Spesialis/Musiman, Merah = Perlu Evaluasi) agar bebas salah tafsir warna. |
+| 5 | **Q4 / A3 (Performa Cabang)** | **Horizontal Bar Chart (2 Panel)** | Membandingkan `avg_qty_per_active_week` dan `avg_revenue_per_active_week` pada 9 cabang Transmart lengkap dengan jumlah pekan aktif, warna biru tua (`>= 10` pekan) vs abu-abu *slate* (`< 10` pekan — sampel pendek). |
+| 6 | **Q4 / A3 (Produk per Cabang)** | **Heatmap Monokrom Biru (`sns.heatmap`, `cmap="Blues"`)** | Memetakan persentase kontribusi kuantitas (`%`) 10 produk unggulan (gabungan Top 3 tiap cabang dengan `qty >= 5`) di seluruh 9 cabang untuk langsung menampakkan kontras *Kota Kasablanka* (*White Bread*) vs cabang *Sweet Bread* lainnya. |
 
 ---
 
@@ -254,7 +264,8 @@ Urutan pengerjaan di notebook `data-science/notebooks/02_transmart_sales_analysi
 | 3 | **Rekonsiliasi Q1 (Pareto)** | Verifikasi `sum(total_qty)` tabel Pareto == `df_transmart['quantity'].sum()` dan nilai terakhir `cumulative_pct` == `100.00%`. | `5.917 == 5.917` unit; kumulatif akhir `100,00%` (toleransi pembulatan float `< 1e-6`). |
 | 4 | **Rekonsiliasi Q2 (4 Pekan vs 4 Pekan)** | Verifikasi `sum(qty_prev_4w)` == `462` dan `sum(qty_last_4w)` == `472`; pastikan tidak ada nilai `inf` pada `pct_change`; pastikan produk `qty_prev_4w == 0` tertangani sebagai `"Baru Muncul"`. | Selisih qty = `0`, `0` nilai `inf`, seluruh 23 produk aktif terklasifikasi. |
 | 5 | **Rekonsiliasi Q3 (Estimasi Laba Kotor — Opsi 3B)** | Verifikasi `sum(historical_revenue)` == `Rp 88.343.924`, `sum(historical_hpp)` == `Rp 38.054.700`, `sum(historical_gross_profit)` == `Rp 50.289.224`, `sum(est_total_gross_profit)` == `Rp 50.302.724` (selisih `+Rp 13.500` hanya pada `P018` & `P062`), dan `est_unit_gross_profit * total_qty == est_total_gross_profit` pada seluruh 53 produk. | Selisih = `0` pada rumus per produk dan rekonsiliasi historis vs estimasi harga terbaru tepat `Rp 13.500`. |
-| 6 | **Keterbacaan Kode & Kompatibilitas** | Review setiap blok kode memiliki komentar di atasnya, memakai sintaks dasar pandas/matplotlib/seaborn, dan menjalankan eksekusi notebook penuh dari cell 1 sampai akhir. | Notebook selesai dijalankan `100%` tanpa error/warning kritis; siap dijalankan di lokal maupun Colab (`IS_COLAB = True`). |
+| 6 | **Rekonsiliasi Q4 / A3 (Performa Cabang & Produk per Cabang)** | Verifikasi jumlah cabang == `9`, `sum(total_qty)` == `5.917`, `sum(total_revenue)` == `Rp 88.343.924`, seluruh `active_weeks > 0`, total qty agregasi cabang-produk == `5.917`, dan peringkat #1 adalah `Transmart Cibubur` (`48,44` unit/pkn aktif). | Selisih = `0`, 9 cabang lengkap, seluruh metrik terverifikasi. |
+| 7 | **Keterbacaan Kode & Kompatibilitas** | Review setiap blok kode memiliki komentar di atasnya, memakai sintaks dasar pandas/matplotlib/seaborn, seluruh identifier berbahasa Inggris (`197` identifier), dan eksekusi notebook penuh dari cell 1 sampai 33. | Notebook selesai dijalankan `100%` (`6/6 PASS`, `0` warning); siap dijalankan di lokal maupun Colab (`IS_COLAB = True`). |
 
 ---
 

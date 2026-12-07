@@ -115,7 +115,7 @@ KONTEKS PROYEK:
         f. (K) Data HPP per produk sudah ada di tangan pengguna.
         g. Status waktu: per 7 Desember 2026, sisa waktu pengembangan sekitar 13 hari.
         h. (T) Nama rekan Data Science dan pembagian kerja di antara keduanya belum diketahui.
-        i. (K) Per 7 Desember 2026, pengguna telah menyelesaikan pipeline pemecahan dataset 9 tabel relasional (01_dataset_processing.ipynb), analisis penuh untuk 3 pertanyaan bisnis Transmart (A1, A2, dan C2 pada 02_transmart_sales_analysis.ipynb), serta perapihan struktur folder data-science.
+        i. (K) Per 7 Desember 2026, pengguna telah menyelesaikan pipeline pemecahan dataset 9 tabel relasional (01_dataset_processing.ipynb), analisis penuh untuk seluruh 4 pertanyaan bisnis Transmart (A1, A2, C2, dan A3 pada 02_transmart_sales_analysis.ipynb), serta perapihan struktur folder data-science.
 
 2. Profil dan Kondisi Bisnis Adiskirani Bakery
     2.1 Kondisi Operasional
@@ -471,7 +471,8 @@ KONTEKS PROYEK:
            3) A3: Cabang Transmart mana yang rata-rata penjualannya tinggi, dan produk apa yang laku di tiap cabang?
               Keputusan owner: memilih produk per cabang.
               Batas data: histori antarcabang berbeda (15 sampai 281 hari), jadi dinormalisasi per pekan aktif.
-              Status: (T) Belum dikerjakan.
+              Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
+              Hasil utama: dinormalisasi per pekan aktif kalender W-TUE (Rabu - Selasa) pada 9 cabang Transmart (total 5.917 unit / Rp 88.343.924). Cabang mapan terbaik: Transmart Cibubur (39 pkn aktif, 48,4 unit/pkn, Rp 646.655/pkn), Bintaro Jakarta (39 pkn, 35,4 unit/pkn, Rp 419.675/pkn), Central Park (34 pkn, 33,4 unit/pkn, Rp 551.583/pkn), dan Kota Kasablanka (33 pkn, 18,5 unit/pkn, Rp 437.428/pkn). Temuan produk per cabang: mayoritas cabang didominasi Sweet Bread, sedangkan seluruh Top 5 produk Kota Kasablanka adalah White Bread (P010, P006, P005, P008, P009). Cabang sampel pendek (< 10 pekan aktif): Transmart Bekasi Juanda (3 pkn / 15 hari) dan Cilandak (5 pkn).
            4) C2: Berapa estimasi laba kotor per unit dan total per produk?
               Keputusan owner: produk yang layak dipertahankan.
               Batas data: wajib berlabel estimasi, margin per unit dipisahkan dari kontribusi total, HPP diasumsikan tetap, dan harga Transmart tercatat sudah dipotong margin Transmart.
@@ -1373,14 +1374,15 @@ KONTEKS PROYEK:
         e. (K) Rekonsiliasi total 9 tabel: kuantitas gabungan 6.451 unit (5.917 konsinyasi + 534 event), omzet gabungan Rp 98.553.749 (Rp 88.343.924 konsinyasi + Rp 10.209.825 event), dan total HPP Rp 41.606.700 (Rp 38.054.700 konsinyasi + Rp 3.552.000 event).
 
     10.3 Notebook Analisis Penjualan Transmart (ditambahkan pada versi 3 - 7 Desember 2026):
-        a. (K) Dibangun terpadu di notebooks/02_transmart_sales_analysis.ipynb (rencana kerja di docs/plans/plan_transmart_analysis.md), tervalidasi 5/5 PASS (0 error, 0 warning), berjalan di lokal dan Google Colab (switch IS_COLAB), dengan seluruh nama variabel Python dalam bahasa Inggris (snake_case) dan sintaks dasar pandas/numpy/matplotlib/seaborn.
-        b. (K) Menjawab tuntas 3 pertanyaan bisnis Transmart: A1 (Pareto prioritas produksi), A2 (perubahan rata-rata kuantitas per pekan 4 pekan terakhir vs 4 pekan sebelumnya), dan C2 (estimasi laba kotor per unit & total serta pemetaan kelayakan produk).
+        a. (K) Dibangun terpadu di notebooks/02_transmart_sales_analysis.ipynb (rencana kerja di docs/plans/plan_transmart_analysis.md), tervalidasi 6/6 PASS (0 error, 0 warning), berjalan di lokal dan Google Colab (switch IS_COLAB), dengan seluruh nama variabel Python dalam bahasa Inggris (snake_case) dan sintaks dasar pandas/numpy/matplotlib/seaborn.
+        b. (K) Menjawab tuntas seluruh 4 pertanyaan bisnis Transmart: A1 (Pareto prioritas produksi), A2 (perubahan rata-rata kuantitas per pekan 4 pekan terakhir vs 4 pekan sebelumnya), C2 (estimasi laba kotor per unit & total serta pemetaan kelayakan produk), dan A3 (performa 9 cabang per pekan aktif W-TUE & Top 5 produk per cabang).
         c. (K) Keputusan metodologi yang sudah dikonfirmasi:
-            1) Data wrangling dijalankan penuh dari 7 tabel relasional (left join ke sale_items, cek row count tetap 2.281, 6 dimensi assessing, cleaning Define-Code-Test menjadi 1.894 baris Transmart bersih).
+            1) Data wrangling dijalankan penuh dari 7 tabel relasional (left join ke sale_items termasuk nama cabang & kota, cek row count tetap 2.281, 6 dimensi assessing, cleaning Define-Code-Test menjadi 1.894 baris Transmart bersih).
             2) Outlier metode IQR pada quantity (72 baris) dan unit_price (130 baris) dipertahankan seluruhnya karena merupakan transaksi bisnis sah (roti terlaris & kategori Cookies/Hampers).
             3) Jendela perbandingan 4 pekan pada A2 dihitung dinamis dari tanggal terakhir data menggunakan NUM_WEEKS = 4 dengan ambang batas CHANGE_THRESHOLD_PCT = 25 (+/- 25%).
             4) Estimasi margin pada C2 memakai harga bersih transaksi terbaru (latest_unit_price) dengan audit pembanding terhadap laba kotor historis (selisih +Rp 13.500 pada P018 dan P062).
-            5) Visualisasi terdiri dari 4 grafik (Pareto Chart A1, Diverging Horizontal Bar A2, Top 10 vs Bottom 10 Laba Kotor C2, serta Peta Kuadran Kelayakan log-log simetris berbasis median dengan pewarnaan semantik per kuadran).
+            5) Normalisasi A3 memakai jumlah pekan unik bertransaksi pada kalender W-TUE (active_weeks), diurutkan berdasarkan avg_qty_per_active_week dengan avg_revenue_per_active_week berdampingan, Top 5 produk per cabang, dan penanda sampel pendek < 10 pekan aktif (Bekasi Juanda & Cilandak).
+            6) Visualisasi terdiri dari 6 grafik (Pareto Chart A1, Diverging Horizontal Bar A2, Top 10 vs Bottom 10 Laba Kotor C2, Peta Kuadran Kelayakan log-log simetris C2, Bar 2-Panel Performa Cabang A3a, serta Heatmap Monokrom Biru Kontribusi 10 Produk Unggulan per Cabang A3b).
 
     10.4 Struktur Folder data-science Terbaru (ditambahkan pada versi 3 - 7 Desember 2026):
         a. (K) Struktur folder data-science/ telah dirapikan dan disinkronkan dengan data-science/README.md:
@@ -1403,7 +1405,7 @@ KONTEKS PROYEK:
         5) Rekonsiliasi Maret - April (daily sales vs invoice, per produk-cabang-pekan). Tenggat 10 Desember.
         6) Pertanyaan A1. Tenggat 10 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
         7) Pertanyaan C1. Tenggat 11 Desember.
-        8) Pertanyaan A3. Tenggat 12 Desember.
+        8) Pertanyaan A3. Tenggat 12 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
     11.3 Setelahnya (11 - 16 Desember)
         9) Pertanyaan C2 (label estimasi). Tenggat 13 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
         10) Isi riwayat awal ke database dan tutup celah data Oktober - Desember (bergantung pada tugas 1). Tenggat 15 Desember.
@@ -1412,7 +1414,7 @@ KONTEKS PROYEK:
         13) Pertanyaan B1 (yang pertama dikorbankan jika waktu mepet). Tenggat 16 Desember.
         14) Cek opsi B: berapa pasangan produk-cabang yang memenuhi eligibility, hasilnya ke Andra. Tenggat 12 Desember. Boleh dilewati jika tidak diminta.
     11.4 Penutupan (15 - 19 Desember)
-        15) Dokumentasi analisis: metode, hasil, interpretasi, keterbatasan, rekomendasi yang didukung data (poin 8.3.c dan 8.3.d). Dicatat bertahap setiap satu pertanyaan selesai, final 18 Desember. (Progres 7 Des: dokumentasi A1, A2, dan C2 selesai di notebook 02 dan docs/plans/plan_transmart_analysis.md; tersisa C1, A3, dan B1).
+        15) Dokumentasi analisis: metode, hasil, interpretasi, keterbatasan, rekomendasi yang didukung data (poin 8.3.c dan 8.3.d). Dicatat bertahap setiap satu pertanyaan selesai, final 18 Desember. (Progres 7 Des: dokumentasi A1, A2, C2, dan A3 selesai di notebook 02 dan docs/plans/plan_transmart_analysis.md).
         16) Panduan rekonsiliasi untuk Adis Kirani, diserahkan ke Full-Stack untuk panduan penggunaan (poin 8.1.a.6). Tenggat 17 Desember.
         17) Dokumen data untuk tim (struktur, cara pakai, cara pembaruan) dan uji ulang pipeline. Tenggat 19 Desember. (Progres 7 Des: struktur folder data-science, README.md, docs/data_schema.txt, serta uji ulang penuh pipeline 01 & 02 sudah selesai).
         18) Cadangan 20 Desember: hanya perbaikan, bukan pekerjaan baru.
