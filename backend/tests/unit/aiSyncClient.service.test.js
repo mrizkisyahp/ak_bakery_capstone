@@ -191,4 +191,52 @@ describe('aiSyncClient.service & ai.config', () => {
         assert.equal(redactedJson.includes('abc.def'), false);
         assert.equal(sanitizeSyncError('x'.repeat(600)).length, 500);
     });
+
+    it('AUD-H01: mengirim redirect=error, memetakan TimeoutError saat baca body ke TIMEOUT, & menolak payload > 512 KiB', async () => {
+        let capturedInit = null;
+        const cfg = loadAiConfig({
+            AI_SERVICE_BASE_URL: 'http://127.0.0.1:8000',
+            AI_SERVICE_API_KEY: 'sync-secret',
+        });
+
+        const captureClient = createAiSyncClient({
+            aiConfig: cfg,
+            fetchFn: async (_url, init) => {
+                capturedInit = init;
+                return {
+                    status: 200,
+                    text: async () => JSON.stringify({ success: true, faq_id: FAQ_ID }),
+                };
+            },
+        });
+        const okRes = await captureClient.deleteFaq({ faqId: FAQ_ID });
+        assert.equal(okRes.ok, true);
+        assert.equal(capturedInit.redirect, 'error');
+
+        const stallClient = createAiSyncClient({
+            aiConfig: cfg,
+            fetchFn: async () => ({
+                status: 200,
+                text: async () => {
+                    const err = new Error('body stall');
+                    err.name = 'TimeoutError';
+                    throw err;
+                },
+            }),
+        });
+        const stallRes = await stallClient.deleteFaq({ faqId: FAQ_ID });
+        assert.equal(stallRes.ok, false);
+        assert.equal(stallRes.retryable, true);
+        assert.equal(stallRes.code, 'TIMEOUT');
+
+        const hugeClient = createAiSyncClient({
+            aiConfig: cfg,
+            fetchFn: async () =>
+                new Response('x'.repeat(512 * 1024 + 100), { status: 200 }),
+        });
+        const hugeRes = await hugeClient.deleteFaq({ faqId: FAQ_ID });
+        assert.equal(hugeRes.ok, false);
+        assert.equal(hugeRes.retryable, true);
+        assert.equal(hugeRes.code, 'UPSTREAM_INVALID_RESPONSE');
+    });
 });

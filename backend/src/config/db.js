@@ -4,6 +4,7 @@ if (process.env.AK_TEST_DB_MODE !== '1') {
 }
 
 const { loadTestDatabaseConfig } = require('./testDb.config');
+const { defaultLogger, extractSafeErrorCode } = require('../utils/logger.util');
 
 function parseBoundedPoolInt(raw, fallback, { name, min, max }) {
   if (raw === undefined || raw === null || String(raw).trim() === '') {
@@ -315,7 +316,11 @@ function createDbPool(env = process.env, overrides = {}) {
 const pool = createDbPool(process.env);
 
 pool.on('error', (err) => {
-  console.error(' Unexpected error on idle PostgreSQL client:', err.name, err.message);
+  const safeCode = extractSafeErrorCode(err);
+  defaultLogger.error('db.pool_idle_error', {
+    error_name: err?.name || 'Error',
+    ...(safeCode ? { error_code: safeCode } : {}),
+  });
 });
 
 module.exports = {

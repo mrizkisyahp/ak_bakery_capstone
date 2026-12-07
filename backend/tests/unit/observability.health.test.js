@@ -174,6 +174,18 @@ describe('Slice 23 Unit: Request Context, Logger & PII/Secret Redaction', () => 
             }),
             '/api/v1/public/feedback-links/[REDACTED]'
         );
+        assert.equal(
+            resolveSafeRequestPath({
+                originalUrl: '/api/v1/public/feedback%2dlinks/SECRET_QR_PCT2D',
+            }),
+            '/api/v1/public/feedback-links/[REDACTED]'
+        );
+        assert.equal(
+            resolveSafeRequestPath({
+                originalUrl: '/api/v1/auth/reset-password/rawResetToken1234567890abcdef',
+            }),
+            '[UNMATCHED_ROUTE]'
+        );
 
         assert.deepEqual(
             resolveActorMeta({
@@ -469,6 +481,28 @@ describe('Slice 23 Unit: Runtime LOG_LEVEL, Production Template & Backup/Securit
         );
         assert.equal(pgEnvCustomCert.PGSSLROOTCERT, '/custom/ca.pem');
 
+        assert.throws(
+            () =>
+                buildPgEnv({
+                    host: 'ep-demo-pooler.ap-southeast-1.aws.neon.tech',
+                    port: 5432,
+                    database: 'ak_bakery',
+                    user: 'ak_user',
+                    ssl: { rejectUnauthorized: true },
+                }),
+            /-pooler\./
+        );
+        assert.equal(
+            buildPgEnv({
+                host: 'ep-demo.ap-southeast-1.aws.neon.tech',
+                port: 5432,
+                database: 'ak_bakery',
+                user: 'ak_user',
+                ssl: { rejectUnauthorized: true },
+            }).PGHOST,
+            'ep-demo.ap-southeast-1.aws.neon.tech'
+        );
+
         assert.equal(parseRetentionDays('7'), 7);
         assert.throws(() => parseRetentionDays('0'), /retentionDays/);
         assert.throws(() => parseRetentionDays('14abc'), /retentionDays/);
@@ -563,5 +597,27 @@ describe('Slice 23 Unit: Runtime LOG_LEVEL, Production Template & Backup/Securit
         assert.equal(findings.some((f) => f.rule === 'service_credential_token'), true);
         assert.equal(findings.some((f) => f.rule === 'remote_connection_secret'), true);
         assert.equal(findings.some((f) => f.file === 'backend/.env.example'), false);
+    });
+
+    it('AUD-M02: backend/src bebas dari pemanggilan console.* mentah', () => {
+        const srcRoot = path.resolve(__dirname, '../../src');
+        const offenders = [];
+
+        function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const fullPath = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                    walk(fullPath);
+                } else if (entry.name.endsWith('.js')) {
+                    const content = fs.readFileSync(fullPath, 'utf8');
+                    if (/\bconsole\.(?:log|info|warn|error|debug)\s*\(/.test(content)) {
+                        offenders.push(path.relative(srcRoot, fullPath));
+                    }
+                }
+            }
+        }
+
+        walk(srcRoot);
+        assert.deepEqual(offenders, []);
     });
 });

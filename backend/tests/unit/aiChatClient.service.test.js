@@ -174,4 +174,94 @@ describe('aiChatClient.service & chat aiConfig', () => {
             assert.equal(nullRes.publicStatus, 502);
         }
     });
+
+    it('AUD-H01: mengirim redirect=error, menolak body terlalu besar, memetakan TimeoutError saat baca body ke 504, & memblokir 307 loopback', async () => {
+        const http = require('node:http');
+        let capturedOptions = null;
+        const captureClient = createAiChatClient({
+            aiConfig: loadAiConfig({
+                AI_SERVICE_BASE_URL: 'http://127.0.0.1:8000',
+                AI_SERVICE_API_KEY: 'redirect-secret',
+            }),
+            fetchFn: async (_url, options) => {
+                capturedOptions = options;
+                return new Response(JSON.stringify({ answer: 'OK' }), { status: 200 });
+            },
+        });
+        await captureClient.sendMessage({ message: 'Ping' });
+        assert.equal(capturedOptions.redirect, 'error');
+
+        // Timeout saat membaca body setelah 200 OK
+        const bodyTimeoutClient = createAiChatClient({
+            aiConfig: loadAiConfig({
+                AI_SERVICE_BASE_URL: 'http://127.0.0.1:8000',
+                AI_SERVICE_API_KEY: 'secret-1',
+            }),
+            fetchFn: async () => ({
+                status: 200,
+                text: async () => {
+                    const err = new Error('body stall');
+                    err.name = 'TimeoutError';
+                    throw err;
+                },
+            }),
+        });
+        const stallRes = await bodyTimeoutClient.sendMessage({ message: 'Halo' });
+        assert.equal(stallRes.ok, false);
+        assert.equal(stallRes.errorCode, 'AI_TIMEOUT');
+        assert.equal(stallRes.publicStatus, 504);
+
+        // Oversized streaming body (> 1 MiB)
+        const oversizedClient = createAiChatClient({
+            aiConfig: loadAiConfig({
+                AI_SERVICE_BASE_URL: 'http://127.0.0.1:8000',
+                AI_SERVICE_API_KEY: 'secret-1',
+            }),
+            fetchFn: async () =>
+                new Response(
+                    new ReadableStream({
+                        start(controller) {
+                            controller.enqueue(new Uint8Array(1024 * 1024 + 64));
+                            controller.close();
+                        },
+                    }),
+                    { status: 200 }
+                ),
+        });
+        const largeRes = await oversizedClient.sendMessage({ message: 'Halo' });
+        assert.equal(largeRes.ok, false);
+        assert.equal(largeRes.errorCode, 'AI_INVALID_RESPONSE');
+        assert.equal(largeRes.publicStatus, 502);
+
+        // Real loopback HTTP 307 redirect must fail without hitting redirect target
+        let targetHit = false;
+        const targetSrv = http.createServer((_req, res) => {
+            targetHit = true;
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ answer: 'hijacked' }));
+        });
+        await new Promise((resolve) => targetSrv.listen(0, '127.0.0.1', resolve));
+        const redirectSrv = http.createServer((_req, res) => {
+            res.writeHead(307, {
+                Location: `http://127.0.0.1:${targetSrv.address().port}/hijack`,
+            });
+            res.end();
+        });
+        await new Promise((resolve) => redirectSrv.listen(0, '127.0.0.1', resolve));
+        try {
+            const loopClient = createAiChatClient({
+                aiConfig: loadAiConfig({
+                    AI_SERVICE_BASE_URL: `http://127.0.0.1:${redirectSrv.address().port}`,
+                    AI_SERVICE_API_KEY: 'secret-loop',
+                }),
+            });
+            const loopRes = await loopClient.sendMessage({ message: 'Halo' });
+            assert.equal(loopRes.ok, false);
+            assert.equal(loopRes.errorCode, 'AI_NETWORK_ERROR');
+            assert.equal(targetHit, false);
+        } finally {
+            await new Promise((r) => redirectSrv.close(r));
+            await new Promise((r) => targetSrv.close(r));
+        }
+    });
 });

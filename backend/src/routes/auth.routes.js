@@ -9,6 +9,7 @@ const {
 const AppError = require('../utils/appError');
 const { successResponse } = require('../utils/response');
 const { getSessionCookieOptions } = require('../utils/cookie.util');
+const { defaultLogger } = require('../utils/logger.util');
 
 function requireJsonContentType(req, res, next) {
     if (!req.is('application/json')) {
@@ -42,8 +43,11 @@ function createAuthRouter({
                 const result = await authService.login(req.body);
                 try {
                     await loginRateLimiter.clearAccountBucket(req);
-                } catch {
-                    console.warn('[AUTH_RATE_LIMIT] Failed to clear account bucket after commit');
+                } catch (clearErr) {
+                    defaultLogger.warn('ratelimit.clear_bucket_failed', {
+                        namespace: 'login',
+                        error_name: clearErr?.name || 'Error',
+                    });
                 }
 
                 res.cookie(
@@ -97,8 +101,11 @@ function createAuthRouter({
                 });
                 try {
                     await changePasswordRateLimiter.clearAccountBucket(req);
-                } catch {
-                    console.warn('[AUTH_RATE_LIMIT] Failed to clear account bucket after commit');
+                } catch (clearErr) {
+                    defaultLogger.warn('ratelimit.clear_bucket_failed', {
+                        namespace: 'change_password',
+                        error_name: clearErr?.name || 'Error',
+                    });
                 }
 
                 res.cookie(

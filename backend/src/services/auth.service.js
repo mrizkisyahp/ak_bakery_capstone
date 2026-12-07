@@ -5,12 +5,17 @@ const defaultTokenUtil = require('../utils/token.util');
 const { createAuditService } = require('./audit.service');
 const { createMailProvider } = require('./mailProvider.service');
 const AppError = require('../utils/appError');
+const { defaultLogger, extractSafeErrorCode } = require('../utils/logger.util');
 
 const GENERIC_LOGIN_ERROR = 'Username/email atau password salah.';
 const GENERIC_INVALID_RESET_TOKEN_ERROR = 'Token reset password tidak valid atau telah kedaluwarsa.';
 const TOKEN_HEX_REGEX = /^[0-9a-f]{64}$/;
-const DEFAULT_MAIL_ERROR_LOGGER = () => {
-    console.error('[PASSWORD_RESET_MAIL_ERROR] Pengiriman email reset password gagal.');
+const DEFAULT_MAIL_ERROR_LOGGER = (err) => {
+    const safeCode = extractSafeErrorCode(err);
+    defaultLogger.error('auth.password_reset_mail_failed', {
+        error_name: err?.name || 'Error',
+        ...(safeCode ? { error_code: safeCode } : {}),
+    });
 };
 
 function formatSafeUser(row) {
@@ -38,8 +43,12 @@ function createAuthService({
 
     function trackMailTask(promise) {
         const safeTask = Promise.resolve(promise)
-            .catch(() => {
-                console.warn('[PASSWORD_RESET_TASK_WARN] Tugas latar belakang reset password mengalami kegagalan tak terduga.');
+            .catch((taskErr) => {
+                const safeCode = extractSafeErrorCode(taskErr);
+                defaultLogger.warn('auth.password_reset_task_failed', {
+                    error_name: taskErr?.name || 'Error',
+                    ...(safeCode ? { error_code: safeCode } : {}),
+                });
             })
             .finally(() => {
                 pendingMailTasks.delete(safeTask);
@@ -466,8 +475,12 @@ function createAuthService({
                 } finally {
                     client2.release(rollbackErr2);
                 }
-            } catch {
-                console.warn('[PASSWORD_RESET_CLEANUP_WARN] Gagal menonaktifkan token reset lama.');
+            } catch (cleanupErr) {
+                const safeCode = extractSafeErrorCode(cleanupErr);
+                defaultLogger.warn('auth.password_reset_cleanup_failed', {
+                    error_name: cleanupErr?.name || 'Error',
+                    ...(safeCode ? { error_code: safeCode } : {}),
+                });
             }
             return;
         }
@@ -522,8 +535,12 @@ function createAuthService({
             } finally {
                 client2.release(rollbackErr2);
             }
-        } catch {
-            console.warn('[PASSWORD_RESET_COMPENSATE_WARN] Gagal menonaktifkan token reset yang gagal dikirim.');
+        } catch (compErr) {
+            const safeCode = extractSafeErrorCode(compErr);
+            defaultLogger.warn('auth.password_reset_compensate_failed', {
+                error_name: compErr?.name || 'Error',
+                ...(safeCode ? { error_code: safeCode } : {}),
+            });
         }
     }
 

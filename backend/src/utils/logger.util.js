@@ -40,6 +40,11 @@ const SAFE_LOG_KEYS = new Set([
     'checks',
     'database',
     'ratelimitstore',
+    'namespace',
+    'bucket',
+    'retryaftersec',
+    'action',
+    'phase',
 ]);
 
 const FORBIDDEN_KEY_PATTERN =

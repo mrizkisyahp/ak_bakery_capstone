@@ -40,6 +40,13 @@ function buildPgEnv(dbConfig, baseEnv = process.env) {
         throw new Error('Konfigurasi database tidak lengkap untuk utilitas pg_dump/pg_restore.');
     }
 
+    const rawHost = String(dbConfig.host || '127.0.0.1');
+    if (/-pooler\./i.test(rawHost)) {
+        throw new Error(
+            'pg_dump/pg_restore tidak boleh diarahkan ke host Neon -pooler.; gunakan direct connection host non-pooler.'
+        );
+    }
+
     const sslMode = dbConfig.ssl
         ? dbConfig.ssl.rejectUnauthorized
             ? 'verify-full'

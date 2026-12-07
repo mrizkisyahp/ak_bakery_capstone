@@ -286,4 +286,49 @@ describe('mailProvider.service', () => {
             );
         }
     });
+
+    it('AUD-H01: memetakan TimeoutError dan payload > 256 KiB saat baca body ke 504 dan 502', async () => {
+        const mailConfig = loadMailConfig(BASE_PROD_ENV);
+        const rawToken = '9'.repeat(64);
+
+        const bodyTimeoutMail = createMailProvider({
+            mailConfig,
+            fetchFn: async () => ({
+                ok: true,
+                status: 201,
+                json: async () => {
+                    const err = new Error('body stall');
+                    err.name = 'TimeoutError';
+                    throw err;
+                },
+            }),
+        });
+        await assert.rejects(
+            () =>
+                bodyTimeoutMail.sendPasswordResetEmail({
+                    toEmail: 'kasir@example.com',
+                    toName: 'Kasir Satu',
+                    rawToken,
+                    expiresAt: new Date('2026-12-06T12:30:00Z'),
+                    ttlMinutes: 30,
+                }),
+            (err) => err.statusCode === 504
+        );
+
+        const oversizedMail = createMailProvider({
+            mailConfig,
+            fetchFn: async () => new Response('x'.repeat(256 * 1024 + 32), { status: 201 }),
+        });
+        await assert.rejects(
+            () =>
+                oversizedMail.sendPasswordResetEmail({
+                    toEmail: 'kasir@example.com',
+                    toName: 'Kasir Satu',
+                    rawToken,
+                    expiresAt: new Date('2026-12-06T12:30:00Z'),
+                    ttlMinutes: 30,
+                }),
+            (err) => err.statusCode === 502
+        );
+    });
 });

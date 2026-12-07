@@ -1,5 +1,9 @@
 node_modules/
 .env
+.env.*
+!.env.example
+!.env.test.example
+!.env.production.example
 .env*.local
 .next/
 dist/
@@ -26,6 +30,10 @@ __pycache__/
 # Jupyter Notebook Checkpoints
 .ipynb_checkpoints/
 
-# Backend database backup artifacts
+# Backend database backup artifacts & private keys
 backend/backups/
 *.dump
+*.pem
+*.key
+*.p12
+*.pfx

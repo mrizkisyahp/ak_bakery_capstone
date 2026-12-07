@@ -74,11 +74,22 @@ describe('runtime.config & fail-fast production validation', () => {
             [{ ...VALID_PROD_ENV, AI_SERVICE_BASE_URL: 'http://ai.local', AI_SERVICE_API_KEY: 'k' }, /AI_SERVICE_BASE_URL/],
             [{ ...VALID_PROD_ENV, AI_SERVICE_API_KEY: '' }, /AI_SERVICE_API_KEY/],
             [{ ...VALID_PROD_ENV, DS_SERVICE_BASE_URL: 'http://ds.local', DS_SERVICE_API_KEY: 'k' }, /DS_SERVICE_BASE_URL/],
+            [{ ...VALID_PROD_ENV, TRUST_PROXY: '2', PROXY_SHARED_SECRET: '' }, /PROXY_SHARED_SECRET/],
+            [{ ...VALID_PROD_ENV, TRUST_PROXY: '2', PROXY_SHARED_SECRET: 'too-short' }, /PROXY_SHARED_SECRET/],
+            [{ ...VALID_PROD_ENV, PROXY_SHARED_SECRET: 'bad secret\nvalue-with-whitespace-32' }, /PROXY_SHARED_SECRET/],
         ];
 
         for (const [env, pattern] of badCases) {
             assert.throws(() => validateProductionRuntimeConfig(env), pattern);
         }
+
+        const proxyTwoCfg = validateProductionRuntimeConfig({
+            ...VALID_PROD_ENV,
+            TRUST_PROXY: '2',
+            PROXY_SHARED_SECRET: '0123456789abcdef0123456789abcdef',
+        });
+        assert.equal(proxyTwoCfg.authConfig.trustProxy, 2);
+        assert.equal(proxyTwoCfg.authConfig.proxySharedSecret.length, 32);
 
         assert.throws(() => loadRuntimeConfig({ PORT: '70000' }), /PORT/);
     });
@@ -398,5 +409,29 @@ describe('Audit remediation checks (M-2, M-3, M-4, L-7)', () => {
         releaseClose();
         await Promise.all([firstPromise, secondPromise]);
         assert.deepEqual(exitCodes, [1]);
+    });
+
+    it('memetakan SQLSTATE 40P01 deadlock menjadi 503 retryable yang aman', () => {
+        const handler = errorHandler.createErrorHandler({
+            logger: { error: () => {}, debug: () => {} },
+        });
+        const err = new Error('deadlock detected on relation stock');
+        err.code = '40P01';
+        let capturedStatus = null;
+        let capturedBody = null;
+        const res = {
+            status(code) {
+                capturedStatus = code;
+                return this;
+            },
+            json(payload) {
+                capturedBody = payload;
+                return this;
+            },
+        };
+        handler(err, { requestId: 'req-deadlock-1', method: 'POST' }, res, () => {});
+        assert.equal(capturedStatus, 503);
+        assert.equal(capturedBody.status, 'error');
+        assert.equal(capturedBody.message.includes('relation stock'), false);
     });
 });

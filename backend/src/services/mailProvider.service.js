@@ -1,6 +1,9 @@
 const { randomUUID } = require('node:crypto');
 const { loadMailConfig } = require('../config/mail.config');
 const AppError = require('../utils/appError');
+const { isTimeoutError, readBoundedResponseBody } = require('../utils/httpClient.util');
+
+const MAX_MAIL_RESPONSE_BYTES = 256 * 1024;
 
 const HTML_ESCAPE_MAP = Object.freeze({
     '&': '&amp;',
@@ -156,9 +159,14 @@ function createMailProvider({
 
         let body = null;
         try {
-            body = await response.json();
-        } catch {
-            body = null;
+            ({ json: body } = await readBoundedResponseBody(response, {
+                maxBytes: MAX_MAIL_RESPONSE_BYTES,
+            }));
+        } catch (error) {
+            if (isTimeoutError(error)) {
+                throw new AppError('Waktu koneksi ke layanan pengiriman email habis.', 504);
+            }
+            throw new AppError('Layanan pengiriman email sedang mengalami gangguan.', 502);
         }
 
         if (!response.ok) {

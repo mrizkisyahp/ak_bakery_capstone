@@ -54,6 +54,8 @@ describe('mediaStorage.service', () => {
 
         const deleted = await storage.deleteImage(uploaded.public_id);
         assert.equal(deleted.deleted, true);
+        assert.equal(calls[0].init.redirect, 'error');
+        assert.equal(calls[1].init.redirect, 'error');
 
         const failingStorage = createMediaStorageService({
             provider: 'cloudinary',
@@ -81,5 +83,66 @@ describe('mediaStorage.service', () => {
         assert.match(uploaded.public_id, /^ak-test\/snackboxes\//);
         assert.equal((await storage.deleteImage(uploaded.public_id)).deleted, true);
         assert.equal((await storage.deleteImage(uploaded.public_id)).deleted, false);
+    });
+
+    it('AUD-H01: menolak secure_url non-https/non-Cloudinary, memetakan TimeoutError body ke 504, & menolak payload > 512 KiB', async () => {
+        for (const badUrl of [
+            'http://res.cloudinary.com/demo/image/upload/v1/a.png',
+            'https://evil.example/hijack.png',
+            'javascript:alert(1)',
+        ]) {
+            const badUrlStorage = createMediaStorageService({
+                provider: 'cloudinary',
+                cloudName: 'demo-cloud',
+                apiKey: 'pub-key-1',
+                apiSecret: 'secret-1',
+                fetchImpl: async () => ({
+                    ok: true,
+                    json: async () => ({
+                        secure_url: badUrl,
+                        public_id: 'ak-bakery/products/img1',
+                    }),
+                }),
+            });
+            await assert.rejects(
+                () => badUrlStorage.uploadImage({ buffer: Buffer.from([1]), mimeType: 'image/png' }),
+                (err) => err.statusCode === 502
+            );
+        }
+
+        const timeoutBodyStorage = createMediaStorageService({
+            provider: 'cloudinary',
+            cloudName: 'demo-cloud',
+            apiKey: 'pub-key-1',
+            apiSecret: 'secret-1',
+            fetchImpl: async () => ({
+                ok: true,
+                json: async () => {
+                    const err = new Error('body timeout');
+                    err.name = 'TimeoutError';
+                    throw err;
+                },
+            }),
+        });
+        await assert.rejects(
+            () => timeoutBodyStorage.uploadImage({ buffer: Buffer.from([1]), mimeType: 'image/png' }),
+            (err) => err.statusCode === 504
+        );
+        await assert.rejects(
+            () => timeoutBodyStorage.deleteImage('ak-bakery/products/img1'),
+            (err) => err.statusCode === 504
+        );
+
+        const oversizedStorage = createMediaStorageService({
+            provider: 'cloudinary',
+            cloudName: 'demo-cloud',
+            apiKey: 'pub-key-1',
+            apiSecret: 'secret-1',
+            fetchImpl: async () => new Response('x'.repeat(512 * 1024 + 32), { status: 200 }),
+        });
+        await assert.rejects(
+            () => oversizedStorage.uploadImage({ buffer: Buffer.from([1]), mimeType: 'image/png' }),
+            (err) => err.statusCode === 502
+        );
     });
 });

@@ -514,17 +514,21 @@ function createServiceCredentialService({
         const tokenHash = hashServiceToken(rawToken);
 
         const { rows } = await db.query(
-            `WITH now_ts AS MATERIALIZED (
-                 SELECT clock_timestamp() AS db_now
-             )
-             UPDATE public.service_credentials sc
-             SET last_used_at = now_ts.db_now
-             FROM now_ts
+            `SELECT
+                 sc.id,
+                 sc.label,
+                 sc.scope,
+                 sc.expires_at,
+                 sc.last_used_at,
+                 now_ts.db_now AS db_now,
+                 (sc.last_used_at IS NULL OR sc.last_used_at < now_ts.db_now - interval '5 minutes') AS should_touch
+             FROM public.service_credentials sc
+             CROSS JOIN (SELECT clock_timestamp() AS db_now) now_ts
              WHERE sc.token_hash = $1
                AND sc.scope = $2
                AND sc.revoked_at IS NULL
                AND sc.expires_at > now_ts.db_now
-             RETURNING sc.id, sc.label, sc.scope, sc.expires_at, sc.last_used_at`,
+             FOR KEY SHARE OF sc`,
             [tokenHash, requiredScope]
         );
 
@@ -533,12 +537,28 @@ function createServiceCredentialService({
             throw new AppError('Kredensial layanan tidak valid, dicabut, atau telah kedaluwarsa.', 401);
         }
 
+        let effectiveLastUsedAt = authenticated.last_used_at;
+        if (authenticated.should_touch === true) {
+            const { rows: updatedRows } = await db.query(
+                `UPDATE public.service_credentials
+                 SET last_used_at = $2::timestamptz
+                 WHERE id = $1
+                   AND revoked_at IS NULL
+                   AND (last_used_at IS NULL OR last_used_at < $2::timestamptz - interval '5 minutes')
+                 RETURNING last_used_at`,
+                [authenticated.id, authenticated.db_now]
+            );
+            if (updatedRows[0]?.last_used_at) {
+                effectiveLastUsedAt = updatedRows[0].last_used_at;
+            }
+        }
+
         return {
             credentialId: authenticated.id,
             label: authenticated.label,
             scope: authenticated.scope,
             expiresAt: authenticated.expires_at,
-            lastUsedAt: authenticated.last_used_at,
+            lastUsedAt: effectiveLastUsedAt,
         };
     }
 

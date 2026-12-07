@@ -39,6 +39,10 @@ function createErrorHandler({ logger = defaultLogger } = {}) {
       statusCode = 503;
       message = 'Resource sedang diproses oleh permintaan lain. Silakan coba lagi.';
       isMappedSafeMessage = true;
+    } else if (!err.isOperational && !hasExplicitStatus && err.code === '40P01') {
+      statusCode = 503;
+      message = 'Terjadi konflik transaksi bersamaan di database. Silakan coba lagi.';
+      isMappedSafeMessage = true;
     } else if (!err.isOperational && !hasExplicitStatus && err.message === 'Query read timeout') {
       statusCode = 504;
       message = 'Permintaan ke database melewati batas waktu. Silakan coba lagi.';

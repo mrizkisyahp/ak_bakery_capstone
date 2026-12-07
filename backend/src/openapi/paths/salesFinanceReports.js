@@ -209,7 +209,7 @@ const paths = {
                 additionalProperties: false,
                 properties: {
                     version: { type: 'integer', minimum: 1 },
-                    reason: { type: 'string', minLength: 1, maxLength: 1000 },
+                    reason: { type: 'string', minLength: 1, maxLength: 500 },
                     payment_method: { type: 'string', enum: ['TUNAI', 'QRIS', 'TRANSFER'] },
                     customer_name: { type: 'string', nullable: true },
                     customer_whatsapp: { type: 'string', nullable: true },
@@ -242,7 +242,7 @@ const paths = {
                 additionalProperties: false,
                 properties: {
                     version: { type: 'integer', minimum: 1 },
-                    void_reason: { type: 'string', minLength: 1, maxLength: 1000 },
+                    void_reason: { type: 'string', minLength: 1, maxLength: 500 },
                 },
             }),
             errorCodes: [400, 401, 403, 404, 409, 500],

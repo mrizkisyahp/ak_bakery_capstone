@@ -224,7 +224,7 @@ describe('Integration: Slice 8 (Media Gallery, Partial Unique Index, & Public Ca
         const img1 = (await up1Res.json()).data.image;
         assert.equal(img1.is_primary, true);
         assert.equal(img1.position, 0);
-        assert.ok(img1.public_id);
+        assert.equal('public_id' in img1, false);
 
         // ADMIN unggah gambar 2 (JPEG) -> position=1, is_primary=false
         const form2 = new FormData();

@@ -56,8 +56,8 @@ const paths = {
                 required: ['question', 'answer'],
                 additionalProperties: false,
                 properties: {
-                    question: { type: 'string', minLength: 3, maxLength: 1000 },
-                    answer: { type: 'string', minLength: 1, maxLength: 5000 },
+                    question: { type: 'string', minLength: 1, maxLength: 1000 },
+                    answer: { type: 'string', minLength: 1, maxLength: 4000 },
                     is_active: { type: 'boolean', default: true },
                 },
             }),
@@ -67,7 +67,6 @@ const paths = {
                     type: 'object',
                     properties: {
                         faq: { $ref: '#/components/schemas/FaqItem' },
-                        sync_job: { type: 'object', additionalProperties: true, nullable: true },
                     },
                 }),
             },
@@ -97,8 +96,8 @@ const paths = {
                 additionalProperties: false,
                 properties: {
                     version: { type: 'integer', minimum: 1 },
-                    question: { type: 'string' },
-                    answer: { type: 'string' },
+                    question: { type: 'string', minLength: 1, maxLength: 1000 },
+                    answer: { type: 'string', minLength: 1, maxLength: 4000 },
                     is_active: { type: 'boolean' },
                 },
             }),
@@ -108,7 +107,6 @@ const paths = {
                     type: 'object',
                     properties: {
                         faq: { $ref: '#/components/schemas/FaqItem' },
-                        sync_job: { type: 'object', additionalProperties: true, nullable: true },
                     },
                 }),
             },
@@ -210,6 +208,36 @@ const paths = {
             errorCodes: [400, 401, 500],
             responses: {
                 200: okRes('Pemrosesan antrean sync_jobs selesai.', { type: 'object', additionalProperties: true }),
+                415: { $ref: '#/components/responses/GenericError' },
+                503: { $ref: '#/components/responses/UpstreamUnavailableError' },
+            },
+        }),
+    },
+    '/api/v1/internal/idempotency/prune': {
+        post: op({
+            operationId: 'pruneIdempotencyInternalCron',
+            tags: ['Health & System'],
+            summary: 'Bersihkan record idempotency final yang melewati batas retensi (wajib header X-Cron-Secret)',
+            security: [{ cronSecretAuth: [] }],
+            requestBody: jsonBody({
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                    retention_days: { type: 'integer', minimum: 1, maximum: 3650, default: 30 },
+                    limit: { type: 'integer', minimum: 1, maximum: 10000, default: 1000 },
+                },
+            }, false),
+            errorCodes: [400, 401, 500],
+            responses: {
+                200: okRes('Pembersihan record idempotency selesai.', {
+                    type: 'object',
+                    required: ['deleted_count', 'retention_days', 'limit'],
+                    properties: {
+                        deleted_count: { type: 'integer', minimum: 0 },
+                        retention_days: { type: 'integer', minimum: 1 },
+                        limit: { type: 'integer', minimum: 1 },
+                    },
+                }),
                 415: { $ref: '#/components/responses/GenericError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
             },
@@ -663,10 +691,16 @@ const paths = {
                         required: ['public_code', 'customer_name', 'rating', 'review'],
                         additionalProperties: false,
                         properties: {
-                            public_code: { type: 'string', minLength: 16, maxLength: 64, description: 'Kode QR feedback periode event.' },
+                            public_code: {
+                                type: 'string',
+                                minLength: 16,
+                                maxLength: 128,
+                                pattern: '^[A-Za-z0-9_-]{16,128}$',
+                                description: 'Kode QR feedback periode event.',
+                            },
                             customer_name: { type: 'string', minLength: 1, maxLength: 120, example: 'Dina' },
                             rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
-                            review: { type: 'string', minLength: 3, maxLength: 2000 },
+                            review: { type: 'string', minLength: 1, maxLength: 2000 },
                         },
                     },
                     {
@@ -676,8 +710,8 @@ const paths = {
                         properties: {
                             customer_name: { type: 'string', minLength: 1, maxLength: 120, example: 'Dina' },
                             rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
-                            review: { type: 'string', minLength: 3, maxLength: 2000 },
-                            source_text: { type: 'string', minLength: 1, maxLength: 120, example: 'Instagram' },
+                            review: { type: 'string', minLength: 1, maxLength: 2000 },
+                            source_text: { type: 'string', minLength: 1, maxLength: 150, example: 'Instagram' },
                         },
                     },
                 ],
@@ -686,8 +720,12 @@ const paths = {
             responses: {
                 201: createdRes('Feedback berhasil dikirim dan menunggu moderasi.', {
                     type: 'object',
-                    properties: { feedback: { $ref: '#/components/schemas/FeedbackRecord' } },
+                    properties: { feedback: { $ref: '#/components/schemas/PublicFeedbackRecord' } },
                 }),
+                410: {
+                    description: 'Tautan QR feedback telah dicabut, kedaluwarsa, atau event sudah tidak aktif (`410 Gone`).',
+                    content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                },
                 415: { $ref: '#/components/responses/GenericError' },
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
@@ -727,7 +765,12 @@ const paths = {
             responses: {
                 200: okRes('Pengaturan publik website.', {
                     type: 'object',
-                    properties: { settings: { type: 'object', additionalProperties: true } },
+                    properties: {
+                        settings: {
+                            type: 'array',
+                            items: { type: 'object', additionalProperties: true },
+                        },
+                    },
                 }),
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
@@ -832,7 +875,7 @@ const paths = {
                 type: 'object',
                 additionalProperties: false,
                 properties: {
-                    reason: { type: 'string', maxLength: 500 },
+                    reason: { type: 'string', minLength: 1, maxLength: 500, nullable: true },
                 },
             }, false),
             errorCodes: [400, 401, 403, 404, 409, 500],

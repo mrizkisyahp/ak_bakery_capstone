@@ -180,12 +180,29 @@ describe('Slice 23 Integration: Structured Logging, Health Probes & Draining', (
             );
             assert.equal(doubleSlashRes.status, 404);
 
+            // AUD-M03: %2d bypass dan 404 token reset tidak bocor ke respons 404 atau log JSON
+            const pct2dSecret = 'SECRET_QR_PCT2D';
+            const pct2dRes = await fetch(
+                `${srv.baseUrl}/api/v1/public/feedback%2dlinks/${pct2dSecret}`
+            );
+            assert.equal(pct2dRes.status, 404);
+            assert.equal((await pct2dRes.text()).includes(pct2dSecret), false);
+
+            const resetSecret404 = 'rawResetToken1234567890abcdef';
+            const reset404Res = await fetch(
+                `${srv.baseUrl}/api/v1/auth/reset-password/${resetSecret404}`
+            );
+            assert.equal(reset404Res.status, 404);
+            assert.equal((await reset404Res.text()).includes(resetSecret404), false);
+
             const allSerialized = JSON.stringify(records);
             assert.equal(allSerialized.includes(ownerPassword), false);
             assert.equal(allSerialized.includes(secretQrCode), false);
             assert.equal(allSerialized.includes(extraSecret), false);
             assert.equal(allSerialized.includes(qsSecret), false);
             assert.equal(allSerialized.includes(doubleSlashSecret), false);
+            assert.equal(allSerialized.includes(pct2dSecret), false);
+            assert.equal(allSerialized.includes(resetSecret404), false);
             assert.equal(allSerialized.includes(cookie), false);
             assert.equal(allSerialized.includes('example.invalid'), false);
         } finally {
@@ -317,5 +334,89 @@ describe('Slice 23 Integration: Structured Logging, Health Probes & Draining', (
         }
 
         assert.ok(testDbConfig.database);
+    });
+
+    it('AUD-M01: memulihkan idempotency PENDING stale dan melayani POST /api/v1/internal/idempotency/prune', async () => {
+        const cronSecret = '0123456789abcdef0123456789abcdef';
+        const customApp = createApp({
+            aiConfig: {
+                ...require('../../src/config/ai.config').loadAiConfig(),
+                cronSecret,
+            },
+        });
+        const srv = await startTestServer(customApp);
+        const oldKey = `${TEST_PREFIX}_prune_old`;
+        const freshKey = `${TEST_PREFIX}_prune_fresh`;
+        const staleKey = `${TEST_PREFIX}_stale_pending`;
+
+        try {
+            const { createIdempotencyService, hashRequestPayload } = require('../../src/services/idempotency.service');
+            const idemSvc = createIdempotencyService({
+                db: { query: (...args) => pool.query(...args), pool },
+                stalePendingMs: 60000,
+            });
+            const payload = { probe: true };
+            const hash = hashRequestPayload(payload);
+
+            // Seed old SUCCEEDED (40d old -> pruned), recent SUCCEEDED (1d old -> kept), and stale PENDING (5m old -> recovered)
+            await pool.query(
+                `INSERT INTO public.idempotency_records
+                    (actor_scope, action, key, request_hash, response_status, state, completed_at, created_at)
+                 VALUES
+                    ($1, 'OBS_TEST', $2, $5, 200, 'SUCCEEDED', now() - interval '40 days', now() - interval '40 days'),
+                    ($1, 'OBS_TEST', $3, $5, 200, 'SUCCEEDED', now() - interval '1 day', now() - interval '1 day'),
+                    ($1, 'OBS_TEST', $4, $5, NULL, 'PENDING', NULL, now() - interval '5 minutes')`,
+                [TEST_PREFIX, oldKey, freshKey, staleKey, hash]
+            );
+
+            await assert.rejects(
+                () =>
+                    idemSvc.executeIdempotent({
+                        actorScope: TEST_PREFIX,
+                        action: 'OBS_TEST',
+                        key: staleKey,
+                        payload,
+                        execute: async () => ({ statusCode: 200, data: {} }),
+                        loadReplayResponse: async () => ({}),
+                    }),
+                (err) => err.statusCode === 409 && /terhenti dan ditandai gagal/.test(err.message)
+            );
+
+            const { rows: [staleRow] } = await pool.query(
+                `SELECT state, response_status FROM public.idempotency_records WHERE actor_scope = $1 AND key = $2`,
+                [TEST_PREFIX, staleKey]
+            );
+            assert.equal(staleRow.state, 'FAILED');
+            assert.equal(staleRow.response_status, 500);
+
+            const badSecretRes = await fetch(`${srv.baseUrl}/api/v1/internal/idempotency/prune`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Cron-Secret': 'wrong' },
+                body: JSON.stringify({}),
+            });
+            assert.equal(badSecretRes.status, 401);
+
+            const pruneRes = await fetch(`${srv.baseUrl}/api/v1/internal/idempotency/prune`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Cron-Secret': cronSecret },
+                body: JSON.stringify({ retention_days: 30, limit: 100 }),
+            });
+            assert.equal(pruneRes.status, 200);
+            const pruneJson = await pruneRes.json();
+            assert.equal(pruneJson.data.deleted_count >= 1, true);
+
+            const { rows: remaining } = await pool.query(
+                `SELECT key FROM public.idempotency_records WHERE actor_scope = $1 ORDER BY key`,
+                [TEST_PREFIX]
+            );
+            assert.deepEqual(
+                remaining.map((r) => r.key),
+                [freshKey, staleKey].sort()
+            );
+        } finally {
+            await pool.query(`DELETE FROM public.idempotency_records WHERE actor_scope = $1`, [TEST_PREFIX]);
+            await customApp.shutdown?.();
+            await srv.close();
+        }
     });
 });

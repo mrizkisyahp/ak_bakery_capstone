@@ -6,6 +6,7 @@ const { randomUUID } = require('node:crypto');
 
 const appModule = require('../../src/app');
 const { loadAuthConfig } = require('../../src/config/auth.config');
+const { loadDsConfig } = require('../../src/config/ds.config');
 const { loadRedisConfig } = require('../../src/config/redis.config');
 const { createRateLimitStore, DUAL_RATE_LIMIT_LUA } = require('../../src/services/rateLimitStore.service');
 const { verifyTestDatabaseConnection } = require('../../src/config/testDb.config');
@@ -449,6 +450,144 @@ describe('Integration: Slice 21 Runtime Hardening, Non-Superuser Test DB, Helmet
             ]);
         } finally {
             await closeServerSafe(slowServer);
+        }
+    });
+
+    it('8. AUD-M05: PROXY_SHARED_SECRET + TRUST_PROXY=2 memblokir akses langsung tanpa secret & memisahkan bucket IP end-user di balik Vercel Edge IP', async () => {
+        const proxySecret = '0123456789abcdef0123456789abcdef';
+        const vercelEdgeIp = '76.76.21.21';
+        const twoHopApp = appModule.createApp({
+            authConfig: loadAuthConfig({
+                ...process.env,
+                TRUST_PROXY: '2',
+                PROXY_SHARED_SECRET: proxySecret,
+                AUTH_RATE_LIMIT_WINDOW_MS: '60000',
+                AUTH_RATE_LIMIT_MAX: '20',
+                AUTH_RATE_LIMIT_IP_MAX: '2',
+            }),
+            rateLimitStore: createRateLimitStore({ redisConfig: { store: 'memory' } }),
+        });
+        await twoHopApp.init();
+        const twoHopServer = http.createServer(twoHopApp);
+        await new Promise((resolve) => twoHopServer.listen(0, '127.0.0.1', resolve));
+
+        try {
+            const { port } = twoHopServer.address();
+            const base = `http://127.0.0.1:${port}`;
+
+            // Health probe tetap terbuka tanpa X-Proxy-Secret
+            const readyRes = await fetch(`${base}/api/v1/health/ready`);
+            assert.equal(readyRes.status, 200);
+
+            // DS & internal cron paths tetap bypass proxy secret (pakai auth masing-masing)
+            const dsNoProxyRes = await fetch(`${base}/api/v1/ds/sales-items`);
+            assert.equal(dsNoProxyRes.status, 401);
+
+            const cronNoProxyRes = await fetch(`${base}/api/v1/internal/idempotency/prune`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
+            });
+            assert.notEqual(cronNoProxyRes.status, 403);
+
+            // Path traversal attempt ke path exempt harus tetap ditolak 403
+            const traversalRes = await fetch(`${base}/api/v1/internal/../auth/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+                body: JSON.stringify({ identifier: 'x', password: 'y' }),
+            });
+            assert.equal(traversalRes.status, 403);
+
+            // Akses langsung ke route normal tanpa/salah X-Proxy-Secret -> 403
+            const directRes = await fetch(`${base}/api/v1/auth/login`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    'X-Forwarded-For': `203.0.113.10, ${vercelEdgeIp}`,
+                },
+                body: JSON.stringify({ identifier: 'u1', password: 'WrongPassword1!' }),
+            });
+            assert.equal(directRes.status, 403);
+
+            const wrongSecretRes = await fetch(`${base}/api/v1/auth/login`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    'X-Proxy-Secret': 'wrong-secret',
+                    'X-Forwarded-For': `203.0.113.10, ${vercelEdgeIp}`,
+                },
+                body: JSON.stringify({ identifier: 'u1', password: 'WrongPassword1!' }),
+            });
+            assert.equal(wrongSecretRes.status, 403);
+
+            const proxiedLogin = (clientIp, identifier) =>
+                fetch(`${base}/api/v1/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Origin: ORIGIN,
+                        'X-Proxy-Secret': proxySecret,
+                        'X-Forwarded-For': `${clientIp}, ${vercelEdgeIp}`,
+                    },
+                    body: JSON.stringify({ identifier, password: 'WrongPassword1!' }),
+                });
+
+            // User A kena 429 pada request ke-3, sementara User B di balik Vercel edge IP sama tetap dilayani (401, bukan 429)
+            assert.equal((await proxiedLogin('203.0.113.10', 'ua1')).status, 401);
+            assert.equal((await proxiedLogin('203.0.113.10', 'ua2')).status, 401);
+            assert.equal((await proxiedLogin('203.0.113.10', 'ua3')).status, 429);
+            assert.equal((await proxiedLogin('198.51.100.99', 'ub1')).status, 401);
+        } finally {
+            await twoHopApp.shutdown?.();
+            await closeServerSafe(twoHopServer);
+        }
+    });
+
+    it('9. REAUD-M01: jalur exempt /api/v1/ds/* di bawah TRUST_PROXY=2 menolak spoofing X-Forwarded-For dan membatasi berdasar hop Render peer IP', async () => {
+        const proxySecret = '0123456789abcdef0123456789abcdef';
+        const dsApp = appModule.createApp({
+            authConfig: loadAuthConfig({
+                ...process.env,
+                TRUST_PROXY: '2',
+                PROXY_SHARED_SECRET: proxySecret,
+            }),
+            dsConfig: loadDsConfig({
+                ...process.env,
+                DS_RATE_LIMIT_WINDOW_MS: '60000',
+                DS_RATE_LIMIT_MAX: '50',
+                DS_RATE_LIMIT_IP_MAX: '2',
+            }),
+            rateLimitStore: createRateLimitStore({ redisConfig: { store: 'memory' } }),
+        });
+        await dsApp.init();
+        const dsServer = http.createServer(dsApp);
+        await new Promise((resolve) => dsServer.listen(0, '127.0.0.1', resolve));
+
+        try {
+            const { port } = dsServer.address();
+            const base = `http://127.0.0.1:${port}`;
+            const attackerPeerIp = '198.51.100.77';
+
+            const sendDirectDsWithSpoof = (spoofedIp, realPeerIp = attackerPeerIp) =>
+                fetch(`${base}/api/v1/ds/sales-items`, {
+                    headers: {
+                        'X-Forwarded-For': `${spoofedIp}, ${realPeerIp}`,
+                    },
+                });
+
+            // 2 request pertama dari peer IP sama walau X-Forwarded-For kiri dirotasi -> 401
+            assert.equal((await sendDirectDsWithSpoof('203.0.113.1')).status, 401);
+            assert.equal((await sendDirectDsWithSpoof('203.0.113.2')).status, 401);
+            // Request ke-3 meskipun memalsukan IP baru -> tetap terkena 429 di bucket 198.51.100.77
+            assert.equal((await sendDirectDsWithSpoof('203.0.113.3')).status, 429);
+
+            // Peer IP Render lain yang sah tetap dilayani (401, bukan 429)
+            assert.equal((await sendDirectDsWithSpoof('203.0.113.4', '198.51.100.88')).status, 401);
+        } finally {
+            await dsApp.shutdown?.();
+            await closeServerSafe(dsServer);
         }
     });
 });

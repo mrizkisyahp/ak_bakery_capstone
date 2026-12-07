@@ -3,6 +3,13 @@ const defaultDb = require('../config/db');
 const AppError = require('../utils/appError');
 const { parseIdempotencyKey } = require('../middlewares/idempotency.middleware');
 const { isValidUuid, normalizeUuid } = require('../utils/query.util');
+const { defaultLogger, extractSafeErrorCode } = require('../utils/logger.util');
+
+const DEFAULT_STALE_PENDING_MS = 120000;
+const DEFAULT_RETENTION_DAYS = 30;
+const DEFAULT_PRUNE_LIMIT = 1000;
+const MAX_PRUNE_LIMIT = 10000;
+const MAX_RETENTION_DAYS = 3650;
 
 function canonicalizeJson(value, seen = new WeakSet()) {
     if (value === null || value === undefined) {
@@ -70,10 +77,26 @@ function hashRequestPayload(payload) {
 
 function createIdempotencyService({
     db = defaultDb,
+    stalePendingMs = DEFAULT_STALE_PENDING_MS,
+    retentionDays = DEFAULT_RETENTION_DAYS,
     onCleanupError = (cleanupErr, meta) => {
-        console.error('[IDEMPOTENCY_CLEANUP_ERROR]', meta?.action, cleanupErr?.message || cleanupErr);
+        const safeCode = extractSafeErrorCode(cleanupErr);
+        defaultLogger.error('idempotency.cleanup_error', {
+            action: meta?.action || null,
+            phase: meta?.phase || null,
+            error_name: cleanupErr?.name || 'Error',
+            ...(safeCode ? { error_code: safeCode } : {}),
+        });
     },
 } = {}) {
+    const normalizedStalePendingMs =
+        Number.isInteger(stalePendingMs) && stalePendingMs > 0
+            ? stalePendingMs
+            : DEFAULT_STALE_PENDING_MS;
+    const defaultRetentionDays =
+        Number.isInteger(retentionDays) && retentionDays >= 1 && retentionDays <= MAX_RETENTION_DAYS
+            ? retentionDays
+            : DEFAULT_RETENTION_DAYS;
     async function executeIdempotent({
         actorScope,
         action,
@@ -122,12 +145,13 @@ function createIdempotencyService({
 
         if (!claim) {
             const { rows: existingRows } = await db.query(
-                `SELECT id, actor_scope, action, key, request_hash, resource_id, response_status, resource_version, state
+                `SELECT id, actor_scope, action, key, request_hash, resource_id, response_status, resource_version, state,
+           (state = 'PENDING' AND created_at < statement_timestamp() - ($4::bigint * interval '1 millisecond')) AS is_stale
          FROM public.idempotency_records
          WHERE actor_scope = $1
            AND action = $2
            AND key = $3`,
-                [normalizedScope, normalizedAction, normalizedKey]
+                [normalizedScope, normalizedAction, normalizedKey, normalizedStalePendingMs]
             );
 
             const existing = existingRows[0];
@@ -140,6 +164,105 @@ function createIdempotencyService({
             }
 
             if (existing.state === 'PENDING') {
+                if (existing.is_stale === true) {
+                    let recoverClient = null;
+                    let recoverInTx = false;
+                    let recoverRollbackError;
+                    try {
+                        recoverClient = await db.pool.connect();
+                        await recoverClient.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+                        recoverInTx = true;
+
+                        const { rows: lockedRows } = await recoverClient.query(
+                            `SELECT id, request_hash, resource_id, response_status, resource_version, state,
+                               (state = 'PENDING' AND created_at < statement_timestamp() - ($2::bigint * interval '1 millisecond')) AS is_stale
+                             FROM public.idempotency_records
+                             WHERE id = $1
+                             FOR UPDATE`,
+                            [existing.id, normalizedStalePendingMs]
+                        );
+                        const locked = lockedRows[0];
+
+                        if (!locked) {
+                            await recoverClient.query('COMMIT');
+                            recoverInTx = false;
+                            throw new AppError('Konflik status idempotency. Silakan coba lagi.', 409);
+                        }
+
+                        if (locked.request_hash !== requestHash) {
+                            await recoverClient.query('COMMIT');
+                            recoverInTx = false;
+                            throw new AppError('Idempotency-Key sudah digunakan dengan payload berbeda.', 409);
+                        }
+
+                        if (locked.state === 'PENDING' && locked.is_stale === true) {
+                            await recoverClient.query(
+                                `UPDATE public.idempotency_records
+                                 SET state = 'FAILED',
+                                     response_status = 500,
+                                     completed_at = now()
+                                 WHERE id = $1
+                                   AND state = 'PENDING'`,
+                                [locked.id]
+                            );
+                            await recoverClient.query('COMMIT');
+                            recoverInTx = false;
+                            throw new AppError(
+                                'Permintaan sebelumnya dengan Idempotency-Key ini terhenti dan ditandai gagal. Gunakan Idempotency-Key baru.',
+                                409
+                            );
+                        }
+
+                        await recoverClient.query('COMMIT');
+                        recoverInTx = false;
+
+                        if (locked.state === 'PENDING') {
+                            throw new AppError('Permintaan dengan Idempotency-Key ini sedang diproses.', 409);
+                        }
+                        if (locked.state === 'FAILED') {
+                            throw new AppError(
+                                'Permintaan sebelumnya dengan Idempotency-Key ini gagal diproses. Gunakan Idempotency-Key baru.',
+                                409
+                            );
+                        }
+
+                        if (typeof authorize === 'function') {
+                            await authorize();
+                        }
+
+                        const lockedVersion =
+                            locked.resource_version !== null && locked.resource_version !== undefined
+                                ? Number(locked.resource_version)
+                                : null;
+                        const replayData = await loadReplayResponse({
+                            resourceId: locked.resource_id,
+                            responseStatus: locked.response_status,
+                            resourceVersion: lockedVersion,
+                        });
+
+                        return {
+                            replayed: true,
+                            statusCode: locked.response_status,
+                            resourceId: locked.resource_id,
+                            resourceVersion: lockedVersion,
+                            data: replayData,
+                        };
+                    } catch (recoverErr) {
+                        if (recoverInTx && recoverClient) {
+                            await recoverClient.query('ROLLBACK').catch((failure) => {
+                                recoverRollbackError = failure;
+                            });
+                            recoverInTx = false;
+                        }
+                        throw recoverErr;
+                    } finally {
+                        if (recoverClient) {
+                            recoverClient.release(recoverRollbackError);
+                            recoverClient = null;
+                        }
+                    }
+                }
+
                 throw new AppError('Permintaan dengan Idempotency-Key ini sedang diproses.', 409);
             }
 
@@ -305,8 +428,45 @@ function createIdempotencyService({
         }
     }
 
+    async function pruneExpiredRecords({
+        retentionDays: rawRetentionDays = defaultRetentionDays,
+        limit: rawLimit = DEFAULT_PRUNE_LIMIT,
+    } = {}) {
+        const days = rawRetentionDays === undefined ? defaultRetentionDays : Number(rawRetentionDays);
+        if (!Number.isInteger(days) || days < 1 || days > MAX_RETENTION_DAYS) {
+            throw new AppError(`retention_days wajib bilangan bulat antara 1 dan ${MAX_RETENTION_DAYS}.`, 400);
+        }
+
+        const batchLimit = rawLimit === undefined ? DEFAULT_PRUNE_LIMIT : Number(rawLimit);
+        if (!Number.isInteger(batchLimit) || batchLimit < 1 || batchLimit > MAX_PRUNE_LIMIT) {
+            throw new AppError(`limit wajib bilangan bulat antara 1 dan ${MAX_PRUNE_LIMIT}.`, 400);
+        }
+
+        const result = await db.query(
+            `WITH victims AS (
+         SELECT id
+         FROM public.idempotency_records
+         WHERE state IN ('SUCCEEDED', 'FAILED')
+           AND completed_at < statement_timestamp() - ($1::int * interval '1 day')
+         ORDER BY completed_at ASC
+         LIMIT $2
+       )
+       DELETE FROM public.idempotency_records ir
+       USING victims v
+       WHERE ir.id = v.id`,
+            [days, batchLimit]
+        );
+
+        return {
+            deleted_count: result?.rowCount || 0,
+            retention_days: days,
+            limit: batchLimit,
+        };
+    }
+
     return {
         executeIdempotent,
+        pruneExpiredRecords,
     };
 }
 

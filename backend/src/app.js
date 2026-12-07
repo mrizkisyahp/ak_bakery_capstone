@@ -90,6 +90,7 @@ const {
   createChatRequestsRouter,
 } = require('./routes/chatAdmin.routes');
 const { createInternalChatRouter } = require('./routes/internalChat.routes');
+const { createInternalIdempotencyRouter } = require('./routes/internalIdempotency.routes');
 const { createReportsRouter } = require('./routes/report.routes');
 const { createSpgRouter } = require('./routes/spg.routes');
 const { createFeedbackLinksRouter } = require('./routes/feedbackLink.routes');
@@ -101,10 +102,8 @@ const { createDsRouter } = require('./routes/ds.routes');
 const { createForecastsRouter } = require('./routes/forecast.routes');
 const createApiRouter = require('./routes');
 const { createErrorHandler } = require('./middlewares/error.middleware');
-const {
-  createRequestLoggerMiddleware,
-  resolveSafeRequestPath,
-} = require('./middlewares/requestLogger.middleware');
+const { createRequestLoggerMiddleware } = require('./middlewares/requestLogger.middleware');
+const { createProxySecretGuard } = require('./middlewares/proxySecret.middleware');
 const { createLogger } = require('./utils/logger.util');
 const AppError = require('./utils/appError');
 
@@ -182,6 +181,7 @@ function createApp({
   let lastRateLimitLogAt = 0;
 
   app.use(createRequestLoggerMiddleware({ logger: appLogger }));
+  app.use(createProxySecretGuard(authConfig.proxySharedSecret));
 
   const sharedRateLimitStore =
     rateLimitStore ||
@@ -694,6 +694,14 @@ function createApp({
   );
 
   app.use(
+    '/api/v1/internal/idempotency',
+    createInternalIdempotencyRouter({
+      idempotencyService,
+      aiConfig,
+    })
+  );
+
+  app.use(
     '/api/v1/reports',
     createReportsRouter({
       reportService,
@@ -852,7 +860,7 @@ function createApp({
   }
 
   app.use((req, res, next) => {
-    next(new AppError(`Endpoint ${resolveSafeRequestPath(req)} tidak ditemukan pada server ini.`, 404));
+    next(new AppError('Endpoint tidak ditemukan pada server ini.', 404));
   });
 
   app.use(createErrorHandler({ logger: appLogger }));

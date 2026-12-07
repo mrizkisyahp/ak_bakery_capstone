@@ -113,6 +113,16 @@ function validateProductionRuntimeConfig(env = process.env) {
             throw new Error('TRUST_PROXY wajib >= 1 pada environment production.');
         }
 
+        if (authConfig.proxySharedSecret && authConfig.proxySharedSecret.length < 32) {
+            throw new Error('PROXY_SHARED_SECRET wajib minimal 32 karakter pada environment production.');
+        }
+
+        if (authConfig.trustProxy >= 2 && !authConfig.proxySharedSecret) {
+            throw new Error(
+                'TRUST_PROXY >= 2 pada environment production wajib disertai PROXY_SHARED_SECRET minimal 32 karakter agar X-Forwarded-For tidak dapat dipalsukan via akses langsung.'
+            );
+        }
+
         for (const origin of authConfig.corsOrigins) {
             if (!origin.startsWith('https://') || origin.includes('*')) {
                 throw new Error(`CORS_ORIGIN wajib menggunakan https tanpa wildcard pada environment production: "${origin}".`);

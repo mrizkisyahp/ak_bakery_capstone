@@ -1,6 +1,10 @@
 const { createHash } = require('node:crypto');
 const Redis = require('ioredis');
 const AppError = require('../utils/appError');
+const { defaultLogger } = require('../utils/logger.util');
+const { readBoundedResponseBody } = require('../utils/httpClient.util');
+
+const MAX_UPSTASH_RESPONSE_BYTES = 64 * 1024;
 
 const DUAL_RATE_LIMIT_LUA = `
 local ipKey = KEYS[1]
@@ -238,8 +242,11 @@ function createThrottledErrorReporter(storeType, onStoreError) {
         const nowMs = Date.now();
         if (nowMs - lastLoggedAt >= 30000) {
             lastLoggedAt = nowMs;
-            const detail = safeCode ? `${name}/${safeCode}` : name;
-            console.warn(`[RATE_LIMIT_STORE:${storeType}] Fallback/error (${detail})`);
+            defaultLogger.warn('ratelimit.store_error', {
+                store: storeType,
+                error_name: name,
+                ...(safeCode ? { error_code: safeCode } : {}),
+            });
         }
     };
 }
@@ -283,7 +290,9 @@ function createUpstashRedisRateLimitStore({
             throw new Error(`Upstash REST status ${response ? response.status : 'unknown'}`);
         }
 
-        const payload = await response.json();
+        const { json: payload } = await readBoundedResponseBody(response, {
+            maxBytes: MAX_UPSTASH_RESPONSE_BYTES,
+        });
         if (!payload || typeof payload !== 'object' || payload.error || !('result' in payload)) {
             throw new Error('Respons Upstash REST tidak valid.');
         }

@@ -126,11 +126,17 @@ function loadAuthConfig(env = process.env) {
         20,
         { name: 'PASSWORD_RESET_RATE_LIMIT_IP_MAX', min: 1, max: 10000 }
     );
+    const rawProxySharedSecret =
+        typeof env.PROXY_SHARED_SECRET === 'string' ? env.PROXY_SHARED_SECRET.trim() : '';
+    if (rawProxySharedSecret && /[\s\u0000-\u001F\u007F]/.test(rawProxySharedSecret)) {
+        throw new Error('PROXY_SHARED_SECRET tidak boleh mengandung spasi atau karakter kontrol.');
+    }
 
     return {
         isProd,
         corsOrigins,
         trustProxy,
+        proxySharedSecret: rawProxySharedSecret,
         sessionCookieName,
         sessionTtlDays,
         sessionTtlMs: sessionTtlDays * 24 * 60 * 60 * 1000,

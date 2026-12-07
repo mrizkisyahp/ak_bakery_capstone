@@ -1,7 +1,9 @@
 const { loadAiConfig } = require('../config/ai.config');
 const { normalizeUuid } = require('../utils/query.util');
+const { isTimeoutError, readBoundedResponseBody } = require('../utils/httpClient.util');
 
 const MAX_LAST_ERROR_LENGTH = 500;
+const MAX_AI_SYNC_RESPONSE_BYTES = 512 * 1024;
 
 function sanitizeSyncError(rawMessage, secretValues = []) {
     let text = rawMessage === undefined || rawMessage === null ? '' : String(rawMessage);
@@ -33,21 +35,6 @@ function sanitizeSyncError(rawMessage, secretValues = []) {
 
 function isRetryableHttpStatus(statusCode) {
     return statusCode === 408 || statusCode === 429 || statusCode >= 500;
-}
-
-async function readResponseBodySafe(response) {
-    if (!response || typeof response.text !== 'function') {
-        return { text: '', json: null };
-    }
-    const text = await response.text().catch(() => '');
-    if (!text) {
-        return { text: '', json: null };
-    }
-    try {
-        return { text, json: JSON.parse(text) };
-    } catch {
-        return { text, json: null };
-    }
 }
 
 function extractUpstreamDetail({ json, text }) {
@@ -99,6 +86,7 @@ function createAiSyncClient({ aiConfig = loadAiConfig(), fetchFn = globalThis.fe
         const fetchOptions = {
             method,
             headers,
+            redirect: 'error',
             signal: AbortSignal.timeout(aiConfig.syncTimeoutMs),
         };
         if (body !== undefined) {
@@ -110,12 +98,7 @@ function createAiSyncClient({ aiConfig = loadAiConfig(), fetchFn = globalThis.fe
         try {
             response = await fetchFn(`${aiConfig.baseUrl}${path}`, fetchOptions);
         } catch (err) {
-            const isTimeout =
-                err &&
-                (err.name === 'TimeoutError' ||
-                    err.name === 'AbortError' ||
-                    err.code === 'ABORT_ERR');
-            if (isTimeout) {
+            if (isTimeoutError(err)) {
                 return {
                     ok: false,
                     retryable: true,
@@ -139,8 +122,37 @@ function createAiSyncClient({ aiConfig = loadAiConfig(), fetchFn = globalThis.fe
             };
         }
 
-        const { text, json } = await readResponseBodySafe(response);
         const statusCode = Number(response.status);
+        let text = '';
+        let json = null;
+        try {
+            ({ text, json } = await readBoundedResponseBody(response, {
+                maxBytes: MAX_AI_SYNC_RESPONSE_BYTES,
+            }));
+        } catch (err) {
+            if (isTimeoutError(err)) {
+                return {
+                    ok: false,
+                    retryable: true,
+                    code: 'TIMEOUT',
+                    statusCode: null,
+                    message: sanitizeSyncError(
+                        `TIMEOUT: Permintaan ke AI service melebihi ${aiConfig.syncTimeoutMs}ms.`,
+                        secrets
+                    ),
+                };
+            }
+            return {
+                ok: false,
+                retryable: true,
+                code: 'UPSTREAM_INVALID_RESPONSE',
+                statusCode: Number.isFinite(statusCode) ? statusCode : null,
+                message: sanitizeSyncError(
+                    'UPSTREAM_INVALID_RESPONSE: Respons body dari AI service gagal dibaca atau melebihi batas ukuran.',
+                    secrets
+                ),
+            };
+        }
 
         if (statusCode === 200) {
             const matchesFaqId =

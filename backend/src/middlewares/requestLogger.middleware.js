@@ -17,6 +17,22 @@ function sanitizeIncomingRequestId(rawHeader) {
     return trimmed;
 }
 
+function safeDecodePath(rawPath) {
+    let current = String(rawPath || '/');
+    for (let i = 0; i < 2; i += 1) {
+        try {
+            const decoded = decodeURIComponent(current);
+            if (decoded === current) {
+                break;
+            }
+            current = decoded;
+        } catch {
+            break;
+        }
+    }
+    return current.replace(/\/+/g, '/') || '/';
+}
+
 function resolveSafeRequestPath(req) {
     if (req && req.route && typeof req.route.path === 'string') {
         const routePath = req.route.path;
@@ -43,12 +59,11 @@ function resolveSafeRequestPath(req) {
     }
 
     const rawUrl = String(req?.originalUrl || req?.url || '/').split('?')[0] || '/';
-    const normalizedUrl = rawUrl.replace(/\/+/g, '/');
-    const maskedFeedbackCode = normalizedUrl.replace(
-        /(\/api\/v1\/public\/feedback-links\/)[^/]+/i,
-        '$1[REDACTED]'
-    );
-    return scrubSensitiveString(maskedFeedbackCode, 120);
+    const decodedUrl = safeDecodePath(rawUrl);
+    if (/^\/api\/v1\/public\/feedback-links(?:\/.*)?$/i.test(decodedUrl)) {
+        return '/api/v1/public/feedback-links/[REDACTED]';
+    }
+    return '[UNMATCHED_ROUTE]';
 }
 
 function resolveActorMeta(req) {

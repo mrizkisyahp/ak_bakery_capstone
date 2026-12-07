@@ -360,4 +360,97 @@ describe('idempotency.service', () => {
             { message: 'Cleanup timeout', meta: { action: 'TEST_CONNECT_FAIL', phase: 'delete_pending' } },
         ]);
     });
+
+    it('AUD-M01: memulihkan baris PENDING stale secara atomik menjadi FAILED dan mendukung pruneExpiredRecords', async () => {
+        const payload = { amount: 15000 };
+        const hash = hashRequestPayload(payload);
+        const queries = [];
+        let released = false;
+
+        const staleService = createIdempotencyService({
+            stalePendingMs: 60000,
+            db: {
+                query: async (sql, params) => {
+                    queries.push({ where: 'db', sql, params });
+                    if (sql.includes('INSERT INTO public.idempotency_records')) {
+                        return { rows: [] };
+                    }
+                    if (sql.includes('is_stale')) {
+                        return {
+                            rows: [
+                                {
+                                    id: CLAIM_ID,
+                                    request_hash: hash,
+                                    state: 'PENDING',
+                                    is_stale: true,
+                                },
+                            ],
+                        };
+                    }
+                    if (sql.includes('WITH victims AS')) {
+                        return { rowCount: 4 };
+                    }
+                    return { rows: [] };
+                },
+                pool: {
+                    connect: async () => ({
+                        query: async (sql, params) => {
+                            queries.push({ where: 'tx', sql, params });
+                            if (sql.includes('FOR UPDATE')) {
+                                return {
+                                    rows: [
+                                        {
+                                            id: CLAIM_ID,
+                                            request_hash: hash,
+                                            state: 'PENDING',
+                                            is_stale: true,
+                                        },
+                                    ],
+                                };
+                            }
+                            return { rows: [] };
+                        },
+                        release: () => {
+                            released = true;
+                        },
+                    }),
+                },
+            },
+        });
+
+        await assert.rejects(
+            () =>
+                staleService.executeIdempotent({
+                    actorScope: 'user:1',
+                    action: 'CREATE_SALE',
+                    key: 'stale-pending-1',
+                    payload,
+                    execute: async () => {
+                        throw new Error('should not execute');
+                    },
+                    loadReplayResponse: async () => ({}),
+                }),
+            (err) => err.statusCode === 409 && /terhenti dan ditandai gagal/.test(err.message)
+        );
+
+        assert.equal(released, true);
+        assert.ok(queries.some((q) => q.where === 'tx' && /SET state = 'FAILED'/.test(q.sql)));
+        assert.ok(queries.some((q) => q.where === 'tx' && q.sql === 'COMMIT'));
+
+        const pruneRes = await staleService.pruneExpiredRecords({ retentionDays: 45, limit: 500 });
+        assert.deepEqual(pruneRes, {
+            deleted_count: 4,
+            retention_days: 45,
+            limit: 500,
+        });
+
+        await assert.rejects(
+            () => staleService.pruneExpiredRecords({ retentionDays: 0 }),
+            (err) => err.statusCode === 400
+        );
+        await assert.rejects(
+            () => staleService.pruneExpiredRecords({ limit: 50000 }),
+            (err) => err.statusCode === 400
+        );
+    });
 });

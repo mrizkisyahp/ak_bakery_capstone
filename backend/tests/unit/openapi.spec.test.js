@@ -203,6 +203,114 @@ describe('OpenAPI 3.0.3 Specification Unit Tests', () => {
         assert.ok(svcCreateDataProps.service_credential && svcCreateDataProps.token);
     });
 
+    it('AUD-M04: batas Joi validator & struktur DTO OpenAPI sinkron pada seluruh 9 titik kontrak', () => {
+        const { createFaqSchema, updateFaqSchema } = require('../../src/validators/faq.validator');
+        const { submitPublicFeedbackSchema } = require('../../src/validators/feedback.validator');
+        const { updateSaleSchema, voidSaleSchema } = require('../../src/validators/sale.validator');
+        const { updateSelfProfileSchema } = require('../../src/validators/user.validator');
+        const { resetPasswordSchema } = require('../../src/validators/auth.validator');
+        const { revokeServiceCredentialSchema } = require('../../src/validators/serviceCredential.validator');
+
+        const ruleVal = (joiFieldDesc, ruleName) =>
+            joiFieldDesc?.rules?.find((r) => r.name === ruleName)?.args?.limit;
+
+        // 1. public/website-settings -> array
+        const pubWsSchema =
+            spec.paths['/api/v1/public/website-settings'].get.responses[200].content['application/json']
+                .schema.properties.data.properties.settings;
+        assert.equal(pubWsSchema.type, 'array');
+
+        // 2. FAQs POST/PATCH -> no top-level sync_job & matching Joi lengths (question 1..1000, answer 1..4000)
+        const faqPostOp = spec.paths['/api/v1/faqs'].post;
+        const faqPatchOp = spec.paths['/api/v1/faqs/{id}'].patch;
+        assert.equal(
+            faqPostOp.responses[201].content['application/json'].schema.properties.data.properties.sync_job,
+            undefined
+        );
+        assert.equal(
+            faqPatchOp.responses[200].content['application/json'].schema.properties.data.properties.sync_job,
+            undefined
+        );
+        const faqJoiCreate = createFaqSchema.describe().keys;
+        const faqJoiUpdate = updateFaqSchema.describe().keys;
+        for (const faqProps of [
+            faqPostOp.requestBody.content['application/json'].schema.properties,
+            faqPatchOp.requestBody.content['application/json'].schema.properties,
+        ]) {
+            assert.equal(faqProps.question.minLength, ruleVal(faqJoiCreate.question, 'min'));
+            assert.equal(faqProps.question.maxLength, ruleVal(faqJoiCreate.question, 'max'));
+            assert.equal(faqProps.answer.minLength, ruleVal(faqJoiCreate.answer, 'min'));
+            assert.equal(faqProps.answer.maxLength, ruleVal(faqJoiCreate.answer, 'max'));
+        }
+        assert.equal(ruleVal(faqJoiUpdate.answer, 'max'), 4000);
+
+        // 3. POST /public/feedbacks -> 410 response, PublicFeedbackRecord (tanpa version), bounds Joi sinkron
+        const fbPostOp = spec.paths['/api/v1/public/feedbacks'].post;
+        assert.ok(fbPostOp.responses[410]);
+        assert.equal(
+            fbPostOp.responses[201].content['application/json'].schema.properties.data.properties.feedback.$ref,
+            '#/components/schemas/PublicFeedbackRecord'
+        );
+        assert.equal(spec.components.schemas.PublicFeedbackRecord.properties.version, undefined);
+        const fbJoi = submitPublicFeedbackSchema.describe().keys;
+        const [fbQrVariant, fbGenVariant] = fbPostOp.requestBody.content['application/json'].schema.oneOf;
+        assert.equal(fbQrVariant.properties.public_code.maxLength, 128);
+        assert.equal(fbQrVariant.properties.review.minLength, ruleVal(fbJoi.review, 'min'));
+        assert.equal(fbGenVariant.properties.review.minLength, ruleVal(fbJoi.review, 'min'));
+        assert.equal(fbGenVariant.properties.source_text.maxLength, 150);
+        assert.equal(
+            submitPublicFeedbackSchema.validate({
+                customer_name: 'Dina',
+                rating: 5,
+                review: 'Bagus',
+                source_text: 'a'.repeat(150),
+            }).error,
+            undefined
+        );
+        assert.ok(
+            submitPublicFeedbackSchema.validate({
+                customer_name: 'Dina',
+                rating: 5,
+                review: 'Bagus',
+                source_text: 'a'.repeat(151),
+            }).error
+        );
+
+        // 4. MediaImage -> bebas public_id, menyertakan product_id/snackbox_id
+        const mediaImgProps = spec.components.schemas.MediaImage.properties;
+        assert.equal(mediaImgProps.public_id, undefined);
+        assert.ok(mediaImgProps.product_id && mediaImgProps.snackbox_id);
+
+        // 5 & 6. sales PATCH reason (500) & POST /void void_reason (500)
+        const patchSaleReason =
+            spec.paths['/api/v1/sales/{id}'].patch.requestBody.content['application/json'].schema.properties.reason;
+        const voidSaleReason =
+            spec.paths['/api/v1/sales/{id}/void'].post.requestBody.content['application/json'].schema.properties.void_reason;
+        assert.equal(patchSaleReason.maxLength, ruleVal(updateSaleSchema.describe().keys.reason, 'max'));
+        assert.equal(voidSaleReason.maxLength, ruleVal(voidSaleSchema.describe().keys.void_reason, 'max'));
+
+        // 7. PATCH /users/me full_name 1..150
+        const meName =
+            spec.paths['/api/v1/users/me'].patch.requestBody.content['application/json'].schema.properties.full_name;
+        const meJoiName = updateSelfProfileSchema.describe().keys.full_name;
+        assert.equal(meName.minLength, ruleVal(meJoiName, 'min'));
+        assert.equal(meName.maxLength, ruleVal(meJoiName, 'max'));
+
+        // 8. POST /auth/reset-password token 1..256
+        const resetTok =
+            spec.paths['/api/v1/auth/reset-password'].post.requestBody.content['application/json'].schema.properties.token;
+        const resetJoiTok = resetPasswordSchema.describe().keys.token;
+        assert.equal(resetTok.minLength, ruleVal(resetJoiTok, 'min'));
+        assert.equal(resetTok.maxLength, ruleVal(resetJoiTok, 'max'));
+
+        // 9. POST /service-credentials/{id}/revoke reason nullable: true
+        const revokeReason =
+            spec.paths['/api/v1/service-credentials/{id}/revoke'].post.requestBody.content['application/json'].schema.properties.reason;
+        const revokeJoiReason = revokeServiceCredentialSchema.describe().keys.reason;
+        assert.equal(revokeReason.nullable, revokeJoiReason.allow.includes(null));
+        assert.equal(revokeReason.maxLength, ruleVal(revokeJoiReason, 'max'));
+    });
+
     it('backend/openapi.json sinkron dengan buildOpenApiSpec() dan bebas teks rahasia/internal', () => {
         const diskPath = path.resolve(__dirname, '..', '..', 'openapi.json');
         const diskContent = fs.readFileSync(diskPath, 'utf8');

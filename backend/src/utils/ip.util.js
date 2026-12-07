@@ -124,6 +124,9 @@ function normalizeClientIp(rawIp) {
 }
 
 function extractClientIp(req) {
+    if (req?.proxyGuardExempt === true && Array.isArray(req.ips) && req.ips.length > 0) {
+        return normalizeClientIp(req.ips[req.ips.length - 1]);
+    }
     const raw = req?.ip || req?.socket?.remoteAddress || 'unknown';
     return normalizeClientIp(raw);
 }

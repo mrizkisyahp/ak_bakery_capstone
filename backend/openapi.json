@@ -380,6 +380,16 @@
             "type": "string",
             "format": "uuid"
           },
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID produk induk (terisi untuk gambar produk)."
+          },
+          "snackbox_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID snackbox induk (terisi untuk gambar snackbox)."
+          },
           "url": {
             "type": "string",
             "format": "uri",
@@ -844,6 +854,60 @@
             "format": "date-time",
             "example": "2026-10-15T10:30:00.000Z",
             "nullable": true
+          }
+        }
+      },
+      "PublicFeedbackRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "customer_name",
+          "rating",
+          "review",
+          "is_event_feedback",
+          "publication_status",
+          "submitted_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_name": {
+            "type": "string",
+            "example": "Dina"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "example": 5
+          },
+          "review": {
+            "type": "string",
+            "example": "Rotinya lembut dan pengantaran tepat waktu."
+          },
+          "source_text": {
+            "type": "string",
+            "nullable": true,
+            "example": "Instagram"
+          },
+          "is_event_feedback": {
+            "type": "boolean",
+            "example": false
+          },
+          "publication_status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PUBLISHED",
+              "HIDDEN"
+            ]
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T10:30:00.000Z"
           }
         }
       }
@@ -1695,7 +1759,9 @@
                 "properties": {
                   "token": {
                     "type": "string",
-                    "minLength": 20,
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "description": "Token reset satu kali pakai (64 karakter hex).",
                     "example": "tok_contoh_reset_satu_kali_pakai"
                   },
                   "new_password": {
@@ -1841,8 +1907,8 @@
                 "properties": {
                   "full_name": {
                     "type": "string",
-                    "minLength": 2,
-                    "maxLength": 120
+                    "minLength": 1,
+                    "maxLength": 150
                   },
                   "email": {
                     "type": "string",
@@ -10878,7 +10944,7 @@
                   "reason": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 1000
+                    "maxLength": 500
                   },
                   "payment_method": {
                     "type": "string",
@@ -11038,7 +11104,7 @@
                   "void_reason": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 1000
+                    "maxLength": 500
                   }
                 }
               }
@@ -14412,13 +14478,13 @@
                 "properties": {
                   "question": {
                     "type": "string",
-                    "minLength": 3,
+                    "minLength": 1,
                     "maxLength": 1000
                   },
                   "answer": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 5000
+                    "maxLength": 4000
                   },
                   "is_active": {
                     "type": "boolean",
@@ -14458,11 +14524,6 @@
                       "properties": {
                         "faq": {
                           "$ref": "#/components/schemas/FaqItem"
-                        },
-                        "sync_job": {
-                          "type": "object",
-                          "additionalProperties": true,
-                          "nullable": true
                         }
                       }
                     }
@@ -14591,10 +14652,14 @@
                     "minimum": 1
                   },
                   "question": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
                   },
                   "answer": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
                   },
                   "is_active": {
                     "type": "boolean"
@@ -14633,11 +14698,6 @@
                       "properties": {
                         "faq": {
                           "$ref": "#/components/schemas/FaqItem"
-                        },
-                        "sync_job": {
-                          "type": "object",
-                          "additionalProperties": true,
-                          "nullable": true
                         }
                       }
                     }
@@ -15220,6 +15280,112 @@
                     "data": {
                       "type": "object",
                       "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "415": {
+            "$ref": "#/components/responses/GenericError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/idempotency/prune": {
+      "post": {
+        "operationId": "pruneIdempotencyInternalCron",
+        "tags": [
+          "Health & System"
+        ],
+        "summary": "Bersihkan record idempotency final yang melewati batas retensi (wajib header X-Cron-Secret)",
+        "security": [
+          {
+            "cronSecretAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "retention_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650,
+                    "default": 30
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "default": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pembersihan record idempotency selesai.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ],
+                      "example": "success"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Berhasil."
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "deleted_count",
+                        "retention_days",
+                        "limit"
+                      ],
+                      "properties": {
+                        "deleted_count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "retention_days": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
                     }
                   }
                 }
@@ -17570,7 +17736,8 @@
                       "public_code": {
                         "type": "string",
                         "minLength": 16,
-                        "maxLength": 64,
+                        "maxLength": 128,
+                        "pattern": "^[A-Za-z0-9_-]{16,128}$",
                         "description": "Kode QR feedback periode event."
                       },
                       "customer_name": {
@@ -17587,7 +17754,7 @@
                       },
                       "review": {
                         "type": "string",
-                        "minLength": 3,
+                        "minLength": 1,
                         "maxLength": 2000
                       }
                     }
@@ -17616,13 +17783,13 @@
                       },
                       "review": {
                         "type": "string",
-                        "minLength": 3,
+                        "minLength": 1,
                         "maxLength": 2000
                       },
                       "source_text": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 120,
+                        "maxLength": 150,
                         "example": "Instagram"
                       }
                     }
@@ -17660,7 +17827,7 @@
                       "type": "object",
                       "properties": {
                         "feedback": {
-                          "$ref": "#/components/schemas/FeedbackRecord"
+                          "$ref": "#/components/schemas/PublicFeedbackRecord"
                         }
                       }
                     }
@@ -17680,6 +17847,16 @@
           },
           "409": {
             "$ref": "#/components/responses/ConflictError"
+          },
+          "410": {
+            "description": "Tautan QR feedback telah dicabut, kedaluwarsa, atau event sudah tidak aktif (`410 Gone`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           },
           "415": {
             "$ref": "#/components/responses/GenericError"
@@ -17866,8 +18043,11 @@
                       "type": "object",
                       "properties": {
                         "settings": {
-                          "type": "object",
-                          "additionalProperties": true
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
                         }
                       }
                     }
@@ -18356,7 +18536,9 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "maxLength": 500
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "nullable": true
                   }
                 }
               }

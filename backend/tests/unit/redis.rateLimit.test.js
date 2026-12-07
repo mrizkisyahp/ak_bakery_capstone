@@ -307,10 +307,11 @@ describe('rateLimit.middleware normalisasi IPv6 /64 lintas endpoint', () => {
 });
 
 describe('Audit remediation checks (H-1, M-2, L-5, L-6)', () => {
-    it('[H-1] log console.warn default rate limiter tidak membocorkan URL/token/password mentah dari err.message', async () => {
+    it('[H-1] log defaultLogger.warn rate limiter tidak membocorkan URL/token/password mentah dari err.message', async () => {
+        const { defaultLogger } = require('../../src/utils/logger.util');
         const warned = [];
-        const origWarn = console.warn;
-        console.warn = (...args) => warned.push(args.join(' '));
+        const origWarn = defaultLogger.warn;
+        defaultLogger.warn = (event, meta) => warned.push(JSON.stringify({ event, meta }));
         try {
             const secretUrl = 'https://secret-upstash.example.io';
             const secretToken = 'upstash-token-super-secret';
@@ -335,11 +336,15 @@ describe('Audit remediation checks (H-1, M-2, L-5, L-6)', () => {
             });
             assert.equal(res.allowed, true);
             assert.equal(warned.length, 1);
-            assert.match(warned[0], /Fallback\/error \(Error\/ECONNREFUSED\)/);
+            const entry = JSON.parse(warned[0]);
+            assert.equal(entry.event, 'ratelimit.store_error');
+            assert.equal(entry.meta.store, 'upstash_rest');
+            assert.equal(entry.meta.error_name, 'Error');
+            assert.equal(entry.meta.error_code, 'ECONNREFUSED');
             assert.equal(warned[0].includes(secretUrl), false);
             assert.equal(warned[0].includes(secretToken), false);
         } finally {
-            console.warn = origWarn;
+            defaultLogger.warn = origWarn;
         }
     });
 
@@ -361,5 +366,55 @@ describe('Audit remediation checks (H-1, M-2, L-5, L-6)', () => {
             () => loadRedisConfig({ APP_ENV: ' PRODUCTION ' }),
             /memory.*tidak diizinkan/i
         );
+    });
+
+    it('REAUD-L01: Upstash REST menolak payload > 64 KiB dan melakukan fallback_memory / fail_closed 503', async () => {
+        const { defaultLogger } = require('../../src/utils/logger.util');
+        const origWarn = defaultLogger.warn;
+        defaultLogger.warn = () => {};
+        try {
+            const hugeJsonResponse = () =>
+                new Response(
+                    JSON.stringify({ result: [1, 0], pad: 'x'.repeat(65 * 1024) }),
+                    { status: 200, headers: { 'Content-Type': 'application/json' } }
+                );
+
+            const fbStore = createUpstashRedisRateLimitStore({
+                restUrl: 'https://upstash.example.io',
+                restToken: 'tok-1',
+                failureMode: 'fallback_memory',
+                fetchImpl: hugeJsonResponse,
+            });
+            const fbRes = await fbStore.consume({
+                namespace: 'login',
+                ipKey: '203.0.113.50',
+                accountKey: 'acc-huge',
+                maxPerIp: 5,
+                maxPerKey: 5,
+                windowMs: 60000,
+            });
+            assert.equal(fbRes.allowed, true);
+
+            const fcStore = createUpstashRedisRateLimitStore({
+                restUrl: 'https://upstash.example.io',
+                restToken: 'tok-1',
+                failureMode: 'fail_closed',
+                fetchImpl: hugeJsonResponse,
+            });
+            await assert.rejects(
+                () =>
+                    fcStore.consume({
+                        namespace: 'login',
+                        ipKey: '203.0.113.50',
+                        accountKey: 'acc-huge',
+                        maxPerIp: 5,
+                        maxPerKey: 5,
+                        windowMs: 60000,
+                    }),
+                (err) => err.statusCode === 503
+            );
+        } finally {
+            defaultLogger.warn = origWarn;
+        }
     });
 });

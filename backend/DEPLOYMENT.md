@@ -128,7 +128,7 @@ Anda dapat memakai Blueprint (`backend/render.yaml`) atau konfigurasi Web Servic
    - **Root Directory:** `backend`
    - **Runtime:** `Node`
    - **Instance Type:** `Free`
-   - **Build Command:** `npm ci`
+   - **Build Command:** `npm ci --omit=dev`
    - **Start Command:** `npm start`
    - **Health Check Path:** `/api/v1/health/ready`
 3. Tambahkan seluruh Environment Variables dari `backend/render.yaml` / `backend/.env.production.example`, khususnya variabel rahasia berikut:
@@ -143,29 +143,30 @@ Anda dapat memakai Blueprint (`backend/render.yaml`) atau konfigurasi Web Servic
 
 > Lihat [RUNBOOK.md](./RUNBOOK.md) untuk korelasi `X-Request-Id` & `operation_id`, ambang batas alert, prosedur rollback, pemulihan `sync_jobs`, backup/restore drill, serta [RELEASE_GATE.md](./RELEASE_GATE.md) untuk checklist Go/No-Go produksi.
 
-### Langkah 6 — Hubungkan Vercel Frontend via Next.js Rewrites (Same-Origin Cookie)
-Agar cookie `__Host-ak_session` dan `__Host-ak_chat_session` bersifat *first-party / same-origin* (bebas blokir third-party cookie browser modern):
-1. Pada `frontend/next.config.ts` (atau `next.config.mjs`), tambahkan rewrite `/api/v1/:path*` ke URL Render backend Anda:
-   ```ts
-   async rewrites() {
-     return [
-       {
-         source: '/api/v1/:path*',
-         destination: `${process.env.BACKEND_INTERNAL_URL}/api/v1/:path*`,
-       },
-     ];
-   }
+### Langkah 6 — Hubungkan Frontend & Konfigurasi `TRUST_PROXY` (Pilih Salah Satu Topologi)
+Agar cookie `__Host-ak_session` dan `__Host-ak_chat_session` bersifat *first-party / same-origin* dan rate limiter per-IP tetap akurat per pengguna:
+
+#### Topologi A (Disarankan jika memakai Custom Domain): Custom Subdomain Langsung ke Render
+1. Arahkan subdomain API (mis. `https://api.adiskirani.com`) langsung ke Render dan frontend di `https://adiskirani.com`.
+2. Di Render backend, setel `TRUST_PROXY=1`, kosongkan `PROXY_SHARED_SECRET`, setel `CORS_ORIGIN=https://adiskirani.com`, `COOKIE_SECURE=true`, dan `COOKIE_SAME_SITE=lax`.
+
+#### Topologi B (Tanpa Custom Domain): Vercel Next.js Proxy → Render (`TRUST_PROXY=2` + `PROXY_SHARED_SECRET`)
+Static `next.config.ts` `rewrites()` **tidak** menyuntikkan header autentikasi ke upstream dan menghasilkan jalur 2-proxy (`Client -> Vercel -> Render`). Dengan `TRUST_PROXY=1`, Render hanya melihat IP edge Vercel sehingga seluruh user berbagi satu bucket rate limiter.
+1. Generate rahasia acak >= 32 karakter:
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
    ```
-2. Di Environment Variables Vercel, isi `BACKEND_INTERNAL_URL=https://<nama-service-render>.onrender.com` (tanpa trailing slash).
-3. Di Render backend, pastikan `CORS_ORIGIN` & `FRONTEND_BASE_URL` menunjuk tepat ke `https://<domain-vercel-anda>.vercel.app`, bersama `TRUST_PROXY=1`, `COOKIE_SECURE=true`, dan `COOKIE_SAME_SITE=lax`.
+2. Pasang Next.js proxy handler (mis. `frontend/app/api/v1/[...path]/route.ts` atau Next.js `middleware.ts` rewrite) yang meneruskan permintaan ke `${process.env.BACKEND_INTERNAL_URL}/api/v1/...` dengan header tambahan `X-Proxy-Secret: ${process.env.PROXY_SHARED_SECRET}`.
+3. Di Render backend, setel **`TRUST_PROXY=2`**, **`PROXY_SHARED_SECRET=<secret yang sama>`**, `CORS_ORIGIN=https://<domain-vercel-anda>.vercel.app`, `FRONTEND_BASE_URL=https://<domain-vercel-anda>.vercel.app`, `COOKIE_SECURE=true`, dan `COOKIE_SAME_SITE=lax`. (Endpoint `/api/v1/health/*`, `/api/v1/internal/*`, dan `/api/v1/ds/*` tetap dapat diakses langsung tanpa `X-Proxy-Secret`.)
 
 ### Langkah 7 — Jadwalkan Cron Eksternal (`X-Cron-Secret`)
-Karena Render Free menidurkan container saat idle dan kuota Neon CU-hours terbatas, gunakan scheduler eksternal gratis (misalnya cron-job.org atau GitHub Actions `schedule`) untuk memicu 2 endpoint internal:
+Karena Render Free menidurkan container saat idle dan kuota Neon CU-hours terbatas, gunakan scheduler eksternal gratis (misalnya cron-job.org atau GitHub Actions `schedule`) untuk memicu 3 endpoint internal:
 
 | Tujuan | Method & Path | Jadwal Saran | Header & Body |
 |---|---|---|---|
 | Retry antrean sync FAQ ke RAG AI | `POST /api/v1/internal/sync-jobs/process` | Tiap 5–10 menit | `X-Cron-Secret: <secret>`, `Content-Type: application/json`, body `{}` |
 | Retensi chat anonim 30 hari | `POST /api/v1/internal/chat/retention/cleanup` | 1x sehari (mis. 03:00 WIB) | `X-Cron-Secret: <secret>`, `Content-Type: application/json`, body `{}` |
+| Retensi `idempotency_records` | `POST /api/v1/internal/idempotency/prune` | 1x sehari (mis. 03:30 WIB) | `X-Cron-Secret: <secret>`, `Content-Type: application/json`, body `{"retention_days":30,"limit":1000}` |
 
 ### Langkah 8 — Checklist Smoke Test Pasca-Deploy
 Jalankan dari PowerShell setelah deploy sukses (ganti `<BACKEND_URL>` dan `<SECRET>`):

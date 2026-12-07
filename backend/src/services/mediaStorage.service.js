@@ -1,7 +1,14 @@
 const { createHash, randomUUID } = require('node:crypto');
 const AppError = require('../utils/appError');
+const {
+    isTimeoutError,
+    readBoundedResponseBody,
+    assertValidHttpsUrl,
+} = require('../utils/httpClient.util');
 
 const SIGNATURE_EXCLUDED_KEYS = new Set(['file', 'api_key', 'resource_type', 'signature']);
+const MAX_CLOUDINARY_RESPONSE_BYTES = 512 * 1024;
+const ALLOWED_MEDIA_HTTPS_HOSTS = ['res.cloudinary.com'];
 
 const MIME_EXTENSIONS = Object.freeze({
     'image/jpeg': 'jpg',
@@ -30,6 +37,9 @@ function buildCloudinarySignature(params, apiSecret) {
 function sanitizeStorageError(error) {
     if (error instanceof AppError) {
         return error;
+    }
+    if (isTimeoutError(error)) {
+        return new AppError('Waktu koneksi ke layanan penyimpanan media habis.', 504);
     }
     return new AppError('Layanan penyimpanan media sedang tidak dapat dijangkau.', 502);
 }
@@ -95,6 +105,7 @@ function createMediaStorageService({
                 {
                     method: 'POST',
                     body: formData,
+                    redirect: 'error',
                     signal: AbortSignal.timeout(15000),
                 }
             );
@@ -104,17 +115,28 @@ function createMediaStorageService({
 
         let body = null;
         try {
-            body = await response.json();
-        } catch {
-            body = null;
+            ({ json: body } = await readBoundedResponseBody(response, {
+                maxBytes: MAX_CLOUDINARY_RESPONSE_BYTES,
+            }));
+        } catch (error) {
+            throw sanitizeStorageError(error);
         }
 
         if (!response.ok || !body || !body.secure_url || !body.public_id) {
             throw new AppError('Gagal mengunggah gambar ke layanan penyimpanan media.', 502);
         }
 
+        let validatedSecureUrl;
+        try {
+            validatedSecureUrl = assertValidHttpsUrl(String(body.secure_url), {
+                allowedHosts: ALLOWED_MEDIA_HTTPS_HOSTS,
+            });
+        } catch {
+            throw new AppError('Gagal mengunggah gambar ke layanan penyimpanan media.', 502);
+        }
+
         return {
-            secure_url: String(body.secure_url),
+            secure_url: validatedSecureUrl,
             public_id: String(body.public_id),
         };
     }
@@ -150,6 +172,7 @@ function createMediaStorageService({
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                     body: payload.toString(),
+                    redirect: 'error',
                     signal: AbortSignal.timeout(10000),
                 }
             );
@@ -159,9 +182,11 @@ function createMediaStorageService({
 
         let body = null;
         try {
-            body = await response.json();
-        } catch {
-            body = null;
+            ({ json: body } = await readBoundedResponseBody(response, {
+                maxBytes: MAX_CLOUDINARY_RESPONSE_BYTES,
+            }));
+        } catch (error) {
+            throw sanitizeStorageError(error);
         }
 
         if (!response.ok) {

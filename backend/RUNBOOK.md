@@ -107,6 +107,8 @@ Field standar log request (`event: "http.request"`):
 
 ### Perintah Backup Terjadwal (`scripts/db-backup.js`)
 - Backup custom format (`pg_dump --format=custom --no-owner --no-privileges`) + manifest SHA-256 + pruning retensi otomatis (`--retention-days=14` default).
+- **Wajib Direct Connection Neon:** `db-backup.js` menolak endpoint `-pooler.` (transaction pooling PgBouncer tidak stabil untuk `pg_dump`/`pg_restore`). Gunakan Neon direct connection URL (tanpa `-pooler.`) saat menjalankan `db:backup` atau `db:restore-drill`.
+- Untuk menjaga ukuran tabel `idempotency_records`, jadwalkan endpoint internal `POST /api/v1/internal/idempotency/prune` (header `X-Cron-Secret`) sekali sehari bersama `POST /api/v1/internal/chat/retention/cleanup`.
 - Direktori `backend/backups/` dan `*.dump` diabaikan Git (`.gitignore`); password hanya dikirim via environment proses anak (`PGPASSWORD`), tidak pernah melalui argumen CLI.
 - Contoh eksekusi produksi / staging:
   ```powershell

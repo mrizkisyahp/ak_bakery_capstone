@@ -296,7 +296,13 @@ const paths = {
                 required: ['token', 'new_password'],
                 additionalProperties: false,
                 properties: {
-                    token: { type: 'string', minLength: 20, example: 'tok_contoh_reset_satu_kali_pakai' },
+                    token: {
+                        type: 'string',
+                        minLength: 1,
+                        maxLength: 256,
+                        description: 'Token reset satu kali pakai (64 karakter hex).',
+                        example: 'tok_contoh_reset_satu_kali_pakai',
+                    },
                     new_password: { type: 'string', format: 'password', minLength: 8 },
                 },
             }),
@@ -334,7 +340,7 @@ const paths = {
                 type: 'object',
                 additionalProperties: false,
                 properties: {
-                    full_name: { type: 'string', minLength: 2, maxLength: 120 },
+                    full_name: { type: 'string', minLength: 1, maxLength: 150 },
                     email: { type: 'string', format: 'email' },
                     phone_number: { type: 'string', example: '081234567890' },
                     address: { type: 'string', maxLength: 500 },

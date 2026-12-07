@@ -93,6 +93,7 @@ describe('media.service', () => {
         });
         assert.equal(firstImg.is_primary, true);
         assert.equal(firstImg.position, 0);
+        assert.equal('public_id' in firstImg, false);
 
         // Fail audit -> orphan upload in storage must be cleaned up
         failAudit = true;

@@ -275,4 +275,73 @@ describe('Service Credential Service Unit Tests', () => {
             assert.doesNotMatch(sql, /clock_timestamp\(\)/i);
         }
     });
+
+    it('authenticateServiceToken melakukan throttle update last_used_at 5 menit saat should_touch false vs true', async () => {
+        const recentUse = new Date('2026-12-07T10:00:00Z');
+        const freshNow = new Date('2026-12-07T10:02:00Z');
+        let touchedQueries = [];
+
+        const throttledDb = createMockTxDb(async (sql) => {
+            touchedQueries.push(sql);
+            if (/SELECT[\s\S]*FROM public\.service_credentials/i.test(sql)) {
+                return {
+                    rows: [
+                        {
+                            id: CRED_ID,
+                            label: 'DS Runner',
+                            scope: 'DS_READ',
+                            expires_at: new Date('2027-01-01T00:00:00Z'),
+                            last_used_at: recentUse,
+                            db_now: freshNow,
+                            should_touch: false,
+                        },
+                    ],
+                };
+            }
+            return { rows: [] };
+        });
+
+        const service = createServiceCredentialService({
+            db: throttledDb,
+            auditService: { recordAuditLog: async () => {} },
+        });
+        const token = `ak_ds_${'d'.repeat(64)}`;
+        const noWriteRes = await service.authenticateServiceToken(token);
+        assert.equal(noWriteRes.lastUsedAt, recentUse);
+        assert.equal(touchedQueries.length, 1);
+
+        touchedQueries = [];
+        const touchNow = new Date('2026-12-07T10:10:00Z');
+        const touchDb = createMockTxDb(async (sql) => {
+            touchedQueries.push(sql);
+            if (/SELECT[\s\S]*FROM public\.service_credentials/i.test(sql)) {
+                return {
+                    rows: [
+                        {
+                            id: CRED_ID,
+                            label: 'DS Runner',
+                            scope: 'DS_READ',
+                            expires_at: new Date('2027-01-01T00:00:00Z'),
+                            last_used_at: null,
+                            db_now: touchNow,
+                            should_touch: true,
+                        },
+                    ],
+                };
+            }
+            if (/UPDATE public\.service_credentials/i.test(sql)) {
+                return { rows: [{ last_used_at: touchNow }] };
+            }
+            return { rows: [] };
+        });
+
+        const service2 = createServiceCredentialService({
+            db: touchDb,
+            auditService: { recordAuditLog: async () => {} },
+        });
+        const writeRes = await service2.authenticateServiceToken(token);
+        assert.equal(writeRes.lastUsedAt, touchNow);
+        assert.equal(touchedQueries.length, 2);
+        assert.match(touchedQueries[1], /UPDATE public\.service_credentials/i);
+    });
 });

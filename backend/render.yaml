@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm ci
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/v1/health/ready
     envVars:
@@ -85,6 +85,8 @@ services:
       - key: CLOUDINARY_API_SECRET
         sync: false
       - key: SYNC_JOB_CRON_SECRET
+        sync: false
+      - key: PROXY_SHARED_SECRET
         sync: false
       - key: AI_SERVICE_BASE_URL
         sync: false

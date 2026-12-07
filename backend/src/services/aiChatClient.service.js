@@ -1,21 +1,8 @@
 const { loadAiConfig } = require('../config/ai.config');
+const { isTimeoutError, readBoundedResponseBody } = require('../utils/httpClient.util');
 
 const MAX_OPTIONAL_METADATA_LEN = 120;
-
-async function readResponseBodySafe(response) {
-    if (!response || typeof response.text !== 'function') {
-        return { text: '', json: null };
-    }
-    const text = await response.text().catch(() => '');
-    if (!text) {
-        return { text: '', json: null };
-    }
-    try {
-        return { text, json: JSON.parse(text) };
-    } catch {
-        return { text, json: null };
-    }
-}
+const MAX_AI_CHAT_RESPONSE_BYTES = 1024 * 1024;
 
 function normalizeOptionalMetadata(value) {
     if (typeof value !== 'string' || value.includes('\u0000')) {
@@ -123,15 +110,11 @@ function createAiChatClient({ aiConfig = loadAiConfig(), fetchFn = globalThis.fe
                     'X-API-Key': aiConfig.apiKey,
                 },
                 body: JSON.stringify({ message }),
+                redirect: 'error',
                 signal: AbortSignal.timeout(aiConfig.chatTimeoutMs),
             });
         } catch (err) {
-            const isTimeout =
-                Boolean(err) &&
-                (err.name === 'TimeoutError' ||
-                    err.name === 'AbortError' ||
-                    err.code === 'ABORT_ERR');
-            if (isTimeout) {
+            if (isTimeoutError(err)) {
                 return {
                     ok: false,
                     errorCode: 'AI_TIMEOUT',
@@ -160,8 +143,31 @@ function createAiChatClient({ aiConfig = loadAiConfig(), fetchFn = globalThis.fe
             };
         }
 
-        const { json } = await readResponseBodySafe(response);
+        let json = null;
         const statusCode = Number(response.status);
+        try {
+            ({ json } = await readBoundedResponseBody(response, {
+                maxBytes: MAX_AI_CHAT_RESPONSE_BYTES,
+            }));
+        } catch (err) {
+            if (isTimeoutError(err)) {
+                return {
+                    ok: false,
+                    errorCode: 'AI_TIMEOUT',
+                    statusCode: null,
+                    publicStatus: 504,
+                    publicMessage:
+                        'Layanan chatbot membutuhkan waktu terlalu lama untuk merespons. Silakan coba lagi.',
+                };
+            }
+            return {
+                ok: false,
+                errorCode: 'AI_INVALID_RESPONSE',
+                statusCode: Number.isFinite(statusCode) ? statusCode : null,
+                publicStatus: 502,
+                publicMessage: 'Respons layanan chatbot tidak valid. Silakan coba lagi.',
+            };
+        }
 
         if (statusCode === 200) {
             if (!json || typeof json !== 'object' || Array.isArray(json)) {

@@ -39,7 +39,6 @@ function formatImageRow(row, fkColumn) {
         id: row.id,
         [fkColumn]: row[fkColumn],
         url: row.url,
-        public_id: row.public_id || null,
         position: Number(row.position),
         is_primary: row.is_primary,
         created_at: row.created_at,
@@ -102,7 +101,7 @@ function createMediaService({
         await assertParentExists(db, cfg, normalizedParentId);
 
         const { rows } = await db.query(
-            `SELECT id, ${cfg.fkColumn}, url, public_id, position, is_primary, created_at
+            `SELECT id, ${cfg.fkColumn}, url, position, is_primary, created_at
              FROM ${cfg.imageTable}
              WHERE ${cfg.fkColumn} = $1
              ORDER BY is_primary DESC, position ASC, id ASC`,

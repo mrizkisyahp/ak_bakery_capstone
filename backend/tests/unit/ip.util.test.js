@@ -39,6 +39,22 @@ describe('ip.util', () => {
             extractClientIp({ socket: { remoteAddress: '::ffff:192.0.2.55' } }),
             '192.0.2.55'
         );
+        assert.equal(
+            extractClientIp({
+                proxyGuardExempt: true,
+                ip: '203.0.113.1',
+                ips: ['203.0.113.1', '198.51.100.77'],
+            }),
+            '198.51.100.77'
+        );
+        assert.equal(
+            extractClientIp({
+                proxyGuardExempt: false,
+                ip: '203.0.113.1',
+                ips: ['203.0.113.1', '198.51.100.77'],
+            }),
+            '203.0.113.1'
+        );
         assert.equal(extractClientIp({}), 'unknown');
     });
 });
