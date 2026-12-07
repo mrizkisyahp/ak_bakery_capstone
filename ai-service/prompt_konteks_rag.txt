@@ -1117,6 +1117,11 @@ PROGRESS PENGERJAAN RAG:
        - ai-service/models/intent_classifier/preprocessing_config.json
        - ai-service/models/intent_classifier/tfidf_vectorizer.joblib
      - ai-service/sales_forecasting/
+       - ai-service/models/sales_forecasting/adiskirani_forecast_bundle.joblib
+       - ai-service/models/sales_forecasting/model_metadata.json
+
+   - ai-service/notebooks/
+     - ai-service/notebooks/training_model_forecasting.ipynb
 
    - ai-service/scripts/
      - ai-service/scripts/check_connections.py
@@ -1258,3 +1263,6 @@ PROGRESS PENGERJAAN RAG:
 82. Mengisi README AI Service dengan ringkasan fungsi, prasyarat, panduan instalasi dan menjalankan FastAPI, konfigurasi environment, daftar endpoint, instruksi pengujian, serta gambaran struktur direktori
 83. Mengelompokkan model intent classifier, TF-IDF vectorizer, dan preprocessing config ke dalam ai-service/models/intent_classifier, lalu memperbarui path pemuatan artefak pada IntentClassifier dan TextPreprocessor
 84. Menambahkan konfigurasi gonka_max_retries yang dibatasi 0-5 dengan default 2, menggunakannya pada klien embedding Gonka, dan mencatat error timeout, rate limit, autentikasi, koneksi, serta status API menggunakan logger
+85. Menambahkan notebook pengembangan forecasting penjualan konsinyasi yang membandingkan baseline, ML, deep learning, dan hybrid ensemble, melakukan evaluasi kronologis serta analisis error, dan menyiapkan fungsi inferensi batch dengan fallback untuk produk non-eligible dan SKU tidak dikenal; notebook ini masih terpisah dari endpoint RAG/chat
+86. Menyimpan bundle forecasting versi 1.1.0 beserta metadata untuk dataset actual, 12 produk eligible, fallback 40 SKU, interval split-conformal P10-P90, dan metrik Test MAE 3.2536 serta WAPE 39.9674%; output notebook mencatat 7/7 skenario edge-case lulus dan latensi batch 12 SKU 10.10 ms, belum diverifikasi ulang pada run ini
+87. Menambahkan pandas, python-dateutil, dan tzdata pada requirements untuk mendukung dependensi forecasting; belum ada pengujian instalasi bersih atau integrasi bundle ke FastAPI pada perubahan ini
