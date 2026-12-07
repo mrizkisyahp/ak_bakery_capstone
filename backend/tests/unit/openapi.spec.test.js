@@ -309,6 +309,19 @@ describe('OpenAPI 3.0.3 Specification Unit Tests', () => {
         const revokeJoiReason = revokeServiceCredentialSchema.describe().keys.reason;
         assert.equal(revokeReason.nullable, revokeJoiReason.allow.includes(null));
         assert.equal(revokeReason.maxLength, ruleVal(revokeJoiReason, 'max'));
+
+        // 10. Product.product_code & per-status Error responses example parity
+        const prodSchemaProps = spec.components.schemas.Product.properties;
+        const postProdProps = spec.paths['/api/v1/products'].post.requestBody.content['application/json'].schema.properties;
+        const patchProdProps = spec.paths['/api/v1/products/{id}'].patch.requestBody.content['application/json'].schema.properties;
+        assert.equal(prodSchemaProps.product_code.nullable, true);
+        assert.equal(prodSchemaProps.product_code.maxLength, 32);
+        assert.equal(postProdProps.product_code.nullable, true);
+        assert.equal(patchProdProps.product_code.nullable, true);
+        assert.notEqual(
+            spec.components.responses.UnauthorizedError.content['application/json'].example.message,
+            spec.components.responses.ValidationError.content['application/json'].example.message
+        );
     });
 
     it('backend/openapi.json sinkron dengan buildOpenApiSpec() dan bebas teks rahasia/internal', () => {

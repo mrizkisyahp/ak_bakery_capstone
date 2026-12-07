@@ -124,7 +124,7 @@ jobs:
           npm run db:migrate:test
           npm run db:status:test
 
-      - name: Test upgrade migration path from prior schema (040 -> seeded data -> 045)
+      - name: Test upgrade migration path from prior schema (040 -> seeded data -> 046)
         env:
           PGPASSWORD: ci_test_user_password
         run: |
@@ -155,9 +155,9 @@ jobs:
               idx_count int;
             BEGIN
               SELECT count(*)::int INTO mig_count FROM public.schema_migrations;
-              SELECT count(*)::int INTO prod_count FROM public.products WHERE id = '33333333-3333-4333-8333-333333333333';
-              SELECT count(*)::int INTO idx_count FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('idx_event_daily_stocks_stock_date_period', 'idx_products_public_catalog_name', 'idx_products_public_catalog_cat_name');
-              IF mig_count <> 45 OR prod_count <> 1 OR idx_count <> 3 THEN
+              SELECT count(*)::int INTO prod_count FROM public.products WHERE id = '33333333-3333-4333-8333-333333333333' AND product_code IS NULL;
+              SELECT count(*)::int INTO idx_count FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('idx_event_daily_stocks_stock_date_period', 'idx_products_public_catalog_name', 'idx_products_public_catalog_cat_name', 'uq_products_product_code_ci');
+              IF mig_count <> 46 OR prod_count <> 1 OR idx_count <> 4 THEN
                 RAISE EXCEPTION 'Upgrade check failed: mig=% prod=% idx=%', mig_count, prod_count, idx_count;
               END IF;
             END \$\$;

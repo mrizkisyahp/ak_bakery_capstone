@@ -151,6 +151,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "fail",
+              "message": "Parameter atau input yang dikirim tidak valid."
             }
           }
         }
@@ -161,6 +165,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "fail",
+              "message": "Sesi atau kredensial tidak valid atau sudah berakhir."
             }
           }
         }
@@ -171,6 +179,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "fail",
+              "message": "Anda tidak memiliki izin untuk mengakses resource ini."
             }
           }
         }
@@ -181,6 +193,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "fail",
+              "message": "Data yang diminta tidak ditemukan."
             }
           }
         }
@@ -191,6 +207,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "fail",
+              "message": "Data telah berubah atau bentrok dengan data yang sudah ada."
             }
           }
         }
@@ -201,6 +221,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "fail",
+              "message": "Terlalu banyak permintaan. Coba lagi beberapa saat lagi."
             }
           }
         }
@@ -211,6 +235,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "error",
+              "message": "Layanan sementara tidak tersedia. Coba lagi nanti."
             }
           }
         }
@@ -221,6 +249,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "error",
+              "message": "Layanan eksternal gagal merespons tepat waktu."
             }
           }
         }
@@ -231,6 +263,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "error",
+              "message": "Terjadi kesalahan internal pada server."
             }
           }
         }
@@ -241,6 +277,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "status": "fail",
+              "message": "Permintaan tidak dapat diproses."
             }
           }
         }
@@ -259,12 +299,10 @@
             "enum": [
               "fail",
               "error"
-            ],
-            "example": "fail"
+            ]
           },
           "message": {
-            "type": "string",
-            "example": "Parameter query tidak valid."
+            "type": "string"
           }
         }
       },
@@ -433,6 +471,14 @@
           "category_name": {
             "type": "string",
             "example": "Roti Manis"
+          },
+          "product_code": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 32,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$",
+            "example": "P001",
+            "description": "Kode bisnis/SKU stabil opsional untuk sinkronisasi Data Science (unik case-insensitive, hanya diubah SUPERADMIN)."
           },
           "name": {
             "type": "string",
@@ -3363,6 +3409,13 @@
                     "type": "string",
                     "format": "uuid"
                   },
+                  "product_code": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 32,
+                    "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$",
+                    "example": "P001"
+                  },
                   "name": {
                     "type": "string",
                     "example": "Roti Keju Manis"
@@ -3563,6 +3616,13 @@
                   "product_category_id": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "product_code": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 32,
+                    "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$",
+                    "example": "P001"
                   },
                   "name": {
                     "type": "string"

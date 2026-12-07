@@ -166,6 +166,13 @@ const paths = {
                 additionalProperties: false,
                 properties: {
                     product_category_id: uuidSchema(),
+                    product_code: {
+                        type: 'string',
+                        nullable: true,
+                        maxLength: 32,
+                        pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$',
+                        example: 'P001',
+                    },
                     name: { type: 'string', example: 'Roti Keju Manis' },
                     retail_price: moneySchema('12000.00'),
                     hpp: moneySchema('5500.00'),
@@ -209,6 +216,13 @@ const paths = {
                 additionalProperties: false,
                 properties: {
                     product_category_id: uuidSchema(),
+                    product_code: {
+                        type: 'string',
+                        nullable: true,
+                        maxLength: 32,
+                        pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$',
+                        example: 'P001',
+                    },
                     name: { type: 'string' },
                     retail_price: moneySchema('13000.00'),
                     hpp: moneySchema('6000.00'),

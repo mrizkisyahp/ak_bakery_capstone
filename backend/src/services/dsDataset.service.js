@@ -238,6 +238,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                        fs.period_id,
                        fs.period_location,
                        si.product_id,
+                       p.product_code,
                        p.name AS product_name,
                        p.product_category_id AS category_id,
                        pc.name AS category_name,
@@ -287,6 +288,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                        fs.period_id,
                        fs.period_location,
                        NULL::uuid AS product_id,
+                       NULL::text AS product_code,
                        NULL::text AS product_name,
                        NULL::uuid AS category_id,
                        NULL::text AS category_name,
@@ -335,6 +337,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                        fs.period_id,
                        fs.period_location,
                        sic.product_id,
+                       cp_prod.product_code,
                        cp_prod.name AS product_name,
                        cp_prod.product_category_id AS category_id,
                        cp_cat.name AS category_name,
@@ -426,6 +429,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                     period_id: row.period_id,
                     period_location: row.period_location,
                     product_id: row.product_id,
+                    product_code: row.product_code ?? null,
                     product_name: row.product_name,
                     category_id: row.category_id,
                     category_name: row.category_name,
@@ -552,6 +556,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                        ep.location AS period_location,
                        eds.stock_date,
                        eds.product_id,
+                       p.product_code,
                        p.name AS product_name,
                        p.product_category_id AS category_id,
                        pc.name AS category_name,
@@ -612,6 +617,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                        fs.period_location,
                        to_char(fs.stock_date, 'YYYY-MM-DD') AS stock_date,
                        fs.product_id,
+                       fs.product_code,
                        fs.product_name,
                        fs.category_id,
                        fs.category_name,
@@ -671,6 +677,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                     period_location: row.period_location,
                     stock_date: row.stock_date,
                     product_id: row.product_id,
+                    product_code: row.product_code ?? null,
                     product_name: row.product_name,
                     category_id: row.category_id,
                     category_name: row.category_name,
@@ -924,6 +931,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
 
             const { rows: productRows } = await client.query(
                 `SELECT p.id,
+                        p.product_code,
                         p.product_category_id,
                         pc.name AS category_name,
                         p.name,
@@ -958,6 +966,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                 const { rows: compRows } = await client.query(
                     `SELECT si.snackbox_id,
                             si.product_id,
+                            p.product_code,
                             p.name AS product_name,
                             si.quantity
                      FROM public.snackbox_items si
@@ -973,6 +982,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                     }
                     componentsBySnackbox.get(row.snackbox_id).push({
                         product_id: row.product_id,
+                        product_code: row.product_code ?? null,
                         product_name: row.product_name,
                         quantity: Number(row.quantity),
                     });
@@ -1003,6 +1013,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                 })),
                 products: productRows.map((row) => ({
                     id: row.id,
+                    product_code: row.product_code ?? null,
                     product_category_id: row.product_category_id,
                     category_name: row.category_name,
                     name: row.name,

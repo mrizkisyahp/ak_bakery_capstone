@@ -13,12 +13,15 @@ const {
 
 const SUPERADMIN_ONLY_PRODUCT_FIELDS = Object.freeze([
     'product_category_id',
+    'product_code',
     'name',
     'retail_price',
     'hpp',
     'is_active',
     'can_sell_individually',
 ]);
+
+const PRODUCT_CODE_REGEX = /^[A-Z0-9][A-Z0-9_-]{0,31}$/;
 
 const ADMIN_ALLOWED_PRODUCT_FIELDS = Object.freeze([
     'description',
@@ -32,6 +35,7 @@ const PRODUCT_OWNER_COLUMNS = `
     p.product_category_id,
     c.name AS category_name,
     c.is_active AS category_is_active,
+    p.product_code,
     p.name,
     p.retail_price,
     p.hpp,
@@ -50,6 +54,7 @@ const PRODUCT_CMS_COLUMNS = `
     p.product_category_id,
     c.name AS category_name,
     c.is_active AS category_is_active,
+    p.product_code,
     p.name,
     p.retail_price,
     p.is_active,
@@ -74,6 +79,7 @@ function formatProductForOwner(row) {
         product_category_id: row.product_category_id,
         category_name: row.category_name,
         category_is_active: row.category_is_active,
+        product_code: row.product_code ?? null,
         name: row.name,
         retail_price: String(row.retail_price),
         hpp: String(row.hpp),
@@ -94,6 +100,7 @@ function formatProductForCms(row) {
         product_category_id: row.product_category_id,
         category_name: row.category_name,
         category_is_active: row.category_is_active,
+        product_code: row.product_code ?? null,
         name: row.name,
         retail_price: String(row.retail_price),
         is_active: row.is_active,
@@ -110,6 +117,7 @@ function formatProductForCms(row) {
 function buildOwnerAuditSnapshot(row) {
     return {
         product_category_id: row.product_category_id,
+        product_code: row.product_code ?? null,
         name: row.name,
         retail_price: String(row.retail_price),
         hpp: String(row.hpp),
@@ -133,6 +141,13 @@ function buildCmsAuditSnapshot(row) {
 
 function mapPgProductError(error) {
     if (!error) return error;
+
+    if (error.code === '23505') {
+        if (error.constraint === 'uq_products_product_code_ci') {
+            return new AppError('Kode produk (product_code) sudah digunakan oleh produk lain.', 409);
+        }
+        return new AppError('Data produk duplikat.', 409);
+    }
 
     if (error.code === '23503') {
         return new AppError('Referensi kategori produk atau pengguna tidak valid.', 400);
@@ -158,6 +173,27 @@ function normalizeRequiredProductName(rawName) {
         throw new AppError('Nama produk wajib diisi.', 400);
     }
     return trimmed;
+}
+
+function normalizeOptionalProductCode(rawCode) {
+    if (rawCode === undefined || rawCode === null) {
+        return null;
+    }
+    if (typeof rawCode !== 'string') {
+        throw new AppError('Kode produk (product_code) wajib berupa teks atau null.', 400);
+    }
+    const trimmed = rawCode.trim();
+    if (trimmed.length === 0) {
+        return null;
+    }
+    const normalized = trimmed.toUpperCase();
+    if (!PRODUCT_CODE_REGEX.test(normalized)) {
+        throw new AppError(
+            'Kode produk (product_code) harus 1-32 karakter alfanumerik (A-Z, 0-9, -, _) diawali huruf atau angka, contoh P001.',
+            400
+        );
+    }
+    return normalized;
 }
 
 function assertAuthorizedReadRole(actorRole) {
@@ -240,7 +276,7 @@ function createProductService({
             params.push(`%${escapeLikePattern(search.trim())}%`);
             const pIdx = params.length;
             conditions.push(
-                `(p.name ILIKE $${pIdx} ESCAPE '\\' OR COALESCE(p.description, '') ILIKE $${pIdx} ESCAPE '\\')`
+                `(p.name ILIKE $${pIdx} ESCAPE '\\' OR COALESCE(p.product_code, '') ILIKE $${pIdx} ESCAPE '\\' OR COALESCE(p.description, '') ILIKE $${pIdx} ESCAPE '\\')`
             );
         }
 
@@ -308,6 +344,7 @@ function createProductService({
         }
 
         const productName = normalizeRequiredProductName(data.name);
+        const productCode = normalizeOptionalProductCode(data.product_code);
         const categoryId = normalizeUuid(data.product_category_id);
         const retailPrice = parseNonNegativeMoney(data.retail_price, 'Harga jual (retail_price)');
         const hpp = parseNonNegativeMoney(data.hpp, 'HPP');
@@ -358,6 +395,7 @@ function createProductService({
             const { rows: [inserted] } = await client.query(
                 `INSERT INTO public.products (
                     product_category_id,
+                    product_code,
                     name,
                     retail_price,
                     hpp,
@@ -367,13 +405,14 @@ function createProductService({
                     composition,
                     is_published
                  )
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                  RETURNING
-                    version, id, product_category_id, name, retail_price, hpp,
+                    version, id, product_category_id, product_code, name, retail_price, hpp,
                     is_active, can_sell_individually, description, composition,
                     is_published, created_at, updated_at`,
                 [
                     categoryId,
+                    productCode,
                     productName,
                     retailPrice,
                     hpp,
@@ -453,7 +492,7 @@ function createProductService({
 
                 const { rows: targetRows } = await client.query(
                     `SELECT
-                        version, id, product_category_id, name, retail_price,
+                        version, id, product_category_id, product_code, name, retail_price,
                         is_active, can_sell_individually, description, composition,
                         is_published, created_at, updated_at
                      FROM public.products
@@ -490,7 +529,7 @@ function createProductService({
                          updated_at = now()
                      WHERE id = $4
                      RETURNING
-                        version, id, product_category_id, name, retail_price,
+                        version, id, product_category_id, product_code, name, retail_price,
                         is_active, can_sell_individually, description, composition,
                         is_published, created_at, updated_at`,
                     [nextDescription, nextComposition, nextIsPublished, normalizedProductId]
@@ -524,7 +563,7 @@ function createProductService({
 
             const { rows: targetRows } = await client.query(
                 `SELECT
-                    version, id, product_category_id, name, retail_price, hpp,
+                    version, id, product_category_id, product_code, name, retail_price, hpp,
                     is_active, can_sell_individually, description, composition,
                     is_published, created_at, updated_at
                  FROM public.products
@@ -592,6 +631,10 @@ function createProductService({
                 categoryInfo = existingCat || { category_name: null, category_is_active: null };
             }
 
+            const nextProductCode =
+                data.product_code !== undefined
+                    ? normalizeOptionalProductCode(data.product_code)
+                    : target.product_code;
             const nextName =
                 data.name !== undefined ? normalizeRequiredProductName(data.name) : target.name;
             const nextRetailPrice =
@@ -617,23 +660,25 @@ function createProductService({
             const { rows: [updated] } = await client.query(
                 `UPDATE public.products
                  SET product_category_id = $1,
-                     name = $2,
-                     retail_price = $3,
-                     hpp = $4,
-                     is_active = $5,
-                     can_sell_individually = $6,
-                     description = $7,
-                     composition = $8,
-                     is_published = $9,
+                     product_code = $2,
+                     name = $3,
+                     retail_price = $4,
+                     hpp = $5,
+                     is_active = $6,
+                     can_sell_individually = $7,
+                     description = $8,
+                     composition = $9,
+                     is_published = $10,
                      version = version + 1,
                      updated_at = now()
-                 WHERE id = $10
+                 WHERE id = $11
                  RETURNING
-                    version, id, product_category_id, name, retail_price, hpp,
+                    version, id, product_category_id, product_code, name, retail_price, hpp,
                     is_active, can_sell_individually, description, composition,
                     is_published, created_at, updated_at`,
                 [
                     nextCategoryId,
+                    nextProductCode,
                     nextName,
                     nextRetailPrice,
                     nextHpp,

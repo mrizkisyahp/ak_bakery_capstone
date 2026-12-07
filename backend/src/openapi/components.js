@@ -262,43 +262,93 @@ const OPENAPI_BASE = {
         responses: {
             ValidationError: {
                 description: 'Input body, parameter path, atau query tidak valid (`400 Bad Request`).',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'fail', message: 'Parameter atau input yang dikirim tidak valid.' },
+                    },
+                },
             },
             UnauthorizedError: {
                 description: 'Kredensial sesi, token layanan, atau cron secret tidak valid / tidak ada (`401 Unauthorized`).',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'fail', message: 'Sesi atau kredensial tidak valid atau sudah berakhir.' },
+                    },
+                },
             },
             ForbiddenError: {
                 description: 'Role pengguna atau cakupan penugasan tidak memiliki izin untuk aksi atau field yang dikirim (`403 Forbidden`).',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'fail', message: 'Anda tidak memiliki izin untuk mengakses resource ini.' },
+                    },
+                },
             },
             NotFoundError: {
                 description: 'Resource yang diminta tidak ditemukan (`404 Not Found`).',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'fail', message: 'Data yang diminta tidak ditemukan.' },
+                    },
+                },
             },
             ConflictError: {
                 description: 'Konflik state, stale optimistic `version`, constraint DB, atau idempotency conflict (`409 Conflict`).',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'fail', message: 'Data telah berubah atau bentrok dengan data yang sudah ada.' },
+                    },
+                },
             },
             RateLimitError: {
                 description: 'Batas rate limit terlampaui (`429 Too Many Requests`, menyertakan header `Retry-After`).',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'fail', message: 'Terlalu banyak permintaan. Coba lagi beberapa saat lagi.' },
+                    },
+                },
             },
             UpstreamUnavailableError: {
                 description: 'Layanan upstream, rate limiter fail-closed, atau database sedang sibuk/tidak tersedia (`503 Service Unavailable`).',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'error', message: 'Layanan sementara tidak tersedia. Coba lagi nanti.' },
+                    },
+                },
             },
             UpstreamGatewayError: {
                 description: 'Upstream gagal merespons dengan benar (`502 Bad Gateway`) atau melewati batas waktu (`504 Gateway Timeout`).',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'error', message: 'Layanan eksternal gagal merespons tepat waktu.' },
+                    },
+                },
             },
             InternalError: {
                 description: 'Kesalahan internal server (`500 Internal Server Error`, pesan tersanitasi di non-dev).',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'error', message: 'Terjadi kesalahan internal pada server.' },
+                    },
+                },
             },
             GenericError: {
                 description: 'Error HTTP operasional.',
-                content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'fail', message: 'Permintaan tidak dapat diproses.' },
+                    },
+                },
             },
         },
         schemas: {
@@ -306,8 +356,8 @@ const OPENAPI_BASE = {
                 type: 'object',
                 required: ['status', 'message'],
                 properties: {
-                    status: { type: 'string', enum: ['fail', 'error'], example: 'fail' },
-                    message: { type: 'string', example: 'Parameter query tidak valid.' },
+                    status: { type: 'string', enum: ['fail', 'error'] },
+                    message: { type: 'string' },
                 },
             },
             PaginationMeta: {
@@ -358,6 +408,14 @@ const OPENAPI_BASE = {
                     id: uuidSchema(),
                     product_category_id: uuidSchema(),
                     category_name: { type: 'string', example: 'Roti Manis' },
+                    product_code: {
+                        type: 'string',
+                        nullable: true,
+                        maxLength: 32,
+                        pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$',
+                        example: 'P001',
+                        description: 'Kode bisnis/SKU stabil opsional untuk sinkronisasi Data Science (unik case-insensitive, hanya diubah SUPERADMIN).',
+                    },
                     name: { type: 'string', example: 'Roti Cokelat Keju' },
                     retail_price: moneySchema('12000.00', 'Harga jual satuan produk (terlihat untuk SUPERADMIN & ADMIN; hanya SUPERADMIN yang dapat mengubah).'),
                     hpp: moneySchema('5500.00', 'Hanya dikembalikan ke SUPERADMIN (D2)'),

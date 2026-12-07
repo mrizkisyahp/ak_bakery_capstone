@@ -268,11 +268,11 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
             await seedClient.query(`SELECT set_config('app.current_actor_id', $1, true)`, [ownerUserId]);
             await seedClient.query(
                 `INSERT INTO public.products (
-                    id, product_category_id, name, retail_price, hpp, is_active, can_sell_individually, is_published
+                    id, product_category_id, product_code, name, retail_price, hpp, is_active, can_sell_individually, is_published
                  )
                  VALUES
-                    ($1, $3, $4, 10000.00, 4000.00, true, true, true),
-                    ($2, $3, $5, 6000.00, 3000.00, true, false, false)`,
+                    ($1, $3, 'P001', $4, 10000.00, 4000.00, true, true, true),
+                    ($2, $3, NULL, $5, 6000.00, 3000.00, true, false, false)`,
                 [
                     prodAId,
                     prodBId,
@@ -1011,6 +1011,11 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
         assert.equal(pkgComponents.length, 2);
         const compA = pkgComponents.find((l) => l.product_id === prodAId);
         const compB = pkgComponents.find((l) => l.product_id === prodBId);
+        const prodLineA = ourLines.find((l) => l.line_type === 'PRODUCT' && l.product_id === prodAId);
+        const snackboxLine = ourLines.find((l) => l.line_type === 'SNACKBOX');
+        assert.equal(prodLineA.product_code, 'P001');
+        assert.equal(snackboxLine.product_code, null);
+        assert.equal(compA.product_code, 'P001');
         assert.equal(compA.quantity, 8);
         assert.equal(compA.quantity_per_package, 2);
         assert.equal(compA.revenue, '0.00');
@@ -1018,6 +1023,7 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
         assert.equal(compA.gross_profit, '0.00');
         assert.equal(compA.component_hpp_reference, '32000.00');
 
+        assert.equal(compB.product_code, null);
         assert.equal(compB.quantity, 4);
         assert.equal(compB.revenue, '0.00');
         assert.equal(compB.hpp_total, '0.00');
@@ -1064,6 +1070,7 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
         assert.equal(stockRes.res.status, 200);
         assert.equal(stockRes.json.data.items.length, 1);
         const stockItem = stockRes.json.data.items[0];
+        assert.equal(stockItem.product_code, 'P001');
         assert.equal(stockItem.allocated_stock, 15);
         assert.equal(stockItem.received_stock, 15);
         assert.equal(stockItem.sold_quantity, 5);
@@ -1101,9 +1108,15 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
             headers: { 'X-Service-Token': dsToken },
         });
         assert.equal(catRes.res.status, 200);
+        const dsProdA = catRes.json.data.products.find((p) => p.id === prodAId);
+        const dsProdB = catRes.json.data.products.find((p) => p.id === prodBId);
+        assert.equal(dsProdA.product_code, 'P001');
+        assert.equal(dsProdB.product_code, null);
         const sb = catRes.json.data.snackboxes.find((s) => s.id === snackboxId);
         assert.ok(sb);
         assert.equal(sb.components.length, 2);
+        assert.equal(sb.components.find((c) => c.product_id === prodAId).product_code, 'P001');
+        assert.equal(sb.components.find((c) => c.product_id === prodBId).product_code, null);
         assert.equal(collectObjectKeys(catRes.json).has('changed_by'), false);
     });
 

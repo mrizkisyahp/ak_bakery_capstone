@@ -98,4 +98,54 @@ describe('catalog.validator', () => {
         });
         assert.ok(invalidCalendar.error);
     });
+
+    it('memvalidasi dan menormalisasi product_code opsional pada create & update produk', () => {
+        const validCreate = createProductSchema.validate({
+            product_category_id: '00000000-0000-4000-8000-000000000010',
+            product_code: ' p001 ',
+            name: 'Cranberry Cheese Sourdough',
+            retail_price: 16800,
+            hpp: 5900,
+        });
+        assert.equal(validCreate.error, undefined);
+        assert.equal(validCreate.value.product_code, 'P001');
+
+        const omittedCreate = createProductSchema.validate({
+            product_category_id: '00000000-0000-4000-8000-000000000010',
+            name: 'Roti Tanpa Kode',
+            retail_price: 10000,
+            hpp: 4000,
+        });
+        assert.equal(omittedCreate.error, undefined);
+        assert.equal(omittedCreate.value.product_code, null);
+
+        const blankToNull = createProductSchema.validate({
+            product_category_id: '00000000-0000-4000-8000-000000000010',
+            product_code: '   ',
+            name: 'Roti Blank Kode',
+            retail_price: 10000,
+            hpp: 4000,
+        });
+        assert.equal(blankToNull.error, undefined);
+        assert.equal(blankToNull.value.product_code, null);
+
+        for (const badCode of ['P 001', '-P001', 'P'.repeat(33), 123]) {
+            const invalid = createProductSchema.validate({
+                product_category_id: '00000000-0000-4000-8000-000000000010',
+                product_code: badCode,
+                name: 'Roti Invalid',
+                retail_price: 10000,
+                hpp: 4000,
+            });
+            assert.ok(invalid.error, `Harusnya menolak product_code=${String(badCode)}`);
+        }
+
+        const updateCode = updateProductSchema.validate({ product_code: 'p066', version: 1 });
+        assert.equal(updateCode.error, undefined);
+        assert.equal(updateCode.value.product_code, 'P066');
+
+        const clearCode = updateProductSchema.validate({ product_code: null, version: 2 });
+        assert.equal(clearCode.error, undefined);
+        assert.equal(clearCode.value.product_code, null);
+    });
 });

@@ -1149,4 +1149,189 @@ describe('Integration: Slice 6 (Product Categories, Products, Price Histories Tr
         );
         assert.equal(notFoundRes.status, 404);
     });
+
+    it('product_code: normalisasi UPPERCASE, search, duplikat CI 409, RBAC ADMIN 403, dan audit update/clear', async () => {
+        const owner = await createTestUser({ suffix: 'pc_owner', role: 'SUPERADMIN' });
+        const admin = await createTestUser({ suffix: 'pc_admin', role: 'ADMIN' });
+        const ownerSession = await insertActiveSession(owner.id);
+        const adminSession = await insertActiveSession(admin.id);
+
+        const catRes = await fetch(`${baseUrl}/api/v1/product-categories`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ name: `${TEST_PREFIX} PC Cat` }),
+        });
+        assert.equal(catRes.status, 201);
+        const catId = (await catRes.json()).data.category.id;
+        createdCategoryIds.add(catId);
+
+        const codeInitial = `P_${Date.now().toString().slice(-6)}`;
+        const codeUpdated = `P_UPD_${Date.now().toString().slice(-5)}`;
+
+        // 1. SUPERADMIN create dengan spasi & lowercase -> tersimpan UPPERCASE
+        const createRes = await fetch(`${baseUrl}/api/v1/products`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                product_category_id: catId,
+                product_code: ` ${codeInitial.toLowerCase()} `,
+                name: `${TEST_PREFIX} Sourdough Code`,
+                retail_price: 16800,
+                hpp: 5900,
+            }),
+        });
+        assert.equal(createRes.status, 201);
+        const createdProd = (await createRes.json()).data.product;
+        createdProductIds.add(createdProd.id);
+        assert.equal(createdProd.product_code, codeInitial);
+
+        // 2. Duplikat case-insensitive -> 409 Conflict
+        const dupRes = await fetch(`${baseUrl}/api/v1/products`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                product_category_id: catId,
+                product_code: codeInitial.toLowerCase(),
+                name: `${TEST_PREFIX} Sourdough Duplikat`,
+                retail_price: 16800,
+                hpp: 5900,
+            }),
+        });
+        assert.equal(dupRes.status, 409);
+
+        // 3. Search berdasarkan product_code (ADMIN melihat product_code tanpa hpp)
+        const adminSearchRes = await fetch(
+            `${baseUrl}/api/v1/products?search=${encodeURIComponent(codeInitial)}`,
+            { headers: { Cookie: adminSession.cookieHeader } }
+        );
+        assert.equal(adminSearchRes.status, 200);
+        const adminSearchJson = await adminSearchRes.json();
+        assert.equal(adminSearchJson.data.products.length, 1);
+        assert.equal(adminSearchJson.data.products[0].id, createdProd.id);
+        assert.equal(adminSearchJson.data.products[0].product_code, codeInitial);
+        assert.equal('hpp' in adminSearchJson.data.products[0], false);
+
+        // 4. ADMIN dilarang mengubah product_code (403 pre-validation, termasuk payload invalid tanpa version)
+        const adminPatchRes = await fetch(`${baseUrl}/api/v1/products/${createdProd.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: adminSession.cookieHeader,
+            },
+            body: JSON.stringify({ product_code: codeUpdated, version: 1 }),
+        });
+        assert.equal(adminPatchRes.status, 403);
+
+        const adminInvalidPreValRes = await fetch(`${baseUrl}/api/v1/products/${createdProd.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: adminSession.cookieHeader,
+            },
+            body: JSON.stringify({ product_code: 'invalid!' }),
+        });
+        assert.equal(adminInvalidPreValRes.status, 403);
+
+        // 5. SUPERADMIN ubah product_code -> clear ke null -> tercatat di audit_logs
+        const updRes = await fetch(`${baseUrl}/api/v1/products/${createdProd.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ product_code: codeUpdated.toLowerCase(), version: 1 }),
+        });
+        assert.equal(updRes.status, 200);
+        const updProd = (await updRes.json()).data.product;
+        assert.equal(updProd.product_code, codeUpdated);
+        assert.equal(updProd.version, 2);
+
+        const clearRes = await fetch(`${baseUrl}/api/v1/products/${createdProd.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ product_code: null, version: 2 }),
+        });
+        assert.equal(clearRes.status, 200);
+        assert.equal((await clearRes.json()).data.product.product_code, null);
+
+        const { rows: pcAuditRows } = await pool.query(
+            `SELECT action, before_data, after_data
+             FROM public.audit_logs
+             WHERE entity_type = 'PRODUCT' AND entity_id = $1
+             ORDER BY created_at ASC, id ASC`,
+            [createdProd.id]
+        );
+        assert.equal(pcAuditRows.length, 3);
+        assert.equal(pcAuditRows[0].action, 'PRODUCT_CREATED');
+        assert.equal(pcAuditRows[0].after_data.product_code, codeInitial);
+        assert.equal(pcAuditRows[1].action, 'PRODUCT_UPDATED');
+        assert.equal(pcAuditRows[1].before_data.product_code, codeInitial);
+        assert.equal(pcAuditRows[1].after_data.product_code, codeUpdated);
+        assert.equal(pcAuditRows[2].action, 'PRODUCT_UPDATED');
+        assert.equal(pcAuditRows[2].before_data.product_code, codeUpdated);
+        assert.equal(pcAuditRows[2].after_data.product_code, null);
+
+        // 6. Race 2 POST paralel dengan product_code sama beda case -> tepat 1x 201 & 1x 409
+        const raceCode = `P_RACE_${Date.now().toString().slice(-6)}`;
+        const [raceResA, raceResB] = await Promise.all([
+            fetch(`${baseUrl}/api/v1/products`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    product_category_id: catId,
+                    product_code: raceCode.toLowerCase(),
+                    name: `${TEST_PREFIX} Race Code A`,
+                    retail_price: 15000,
+                    hpp: 6000,
+                }),
+            }),
+            fetch(`${baseUrl}/api/v1/products`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    product_category_id: catId,
+                    product_code: raceCode.toUpperCase(),
+                    name: `${TEST_PREFIX} Race Code B`,
+                    retail_price: 15000,
+                    hpp: 6000,
+                }),
+            }),
+        ]);
+        const raceBodyA = await raceResA.json();
+        const raceBodyB = await raceResB.json();
+        if (raceResA.status === 201 && raceBodyA?.data?.product?.id) {
+            createdProductIds.add(raceBodyA.data.product.id);
+        }
+        if (raceResB.status === 201 && raceBodyB?.data?.product?.id) {
+            createdProductIds.add(raceBodyB.data.product.id);
+        }
+        assert.deepEqual([raceResA.status, raceResB.status].sort((a, b) => a - b), [201, 409]);
+    });
 });

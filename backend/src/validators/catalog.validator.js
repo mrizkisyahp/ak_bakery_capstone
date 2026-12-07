@@ -4,6 +4,7 @@ const { isValidDateString } = require('../utils/wibDate.util');
 const { UUID_REGEX, DEFAULT_PAGE, DEFAULT_LIMIT, MAX_LIMIT } = require('../utils/query.util');
 
 const NO_NUL_BYTE_REGEX = /^[^\u0000]+$/;
+const PRODUCT_CODE_REGEX = /^[A-Z0-9][A-Z0-9_-]{0,31}$/;
 
 const versionField = Joi.number().integer().min(1).strict().messages({
     'number.base': 'Version wajib berupa angka bulat.',
@@ -65,6 +66,26 @@ const nullableTextField = (label, maxLen = 2000) =>
             'nullableText.max': `${label} maksimal ${maxLen} karakter.`,
             'nullableText.nul': `${label} mengandung karakter yang tidak diizinkan.`,
         });
+
+const productCodeField = Joi.any()
+    .custom((value, helpers) => {
+        if (value === null) return null;
+        if (typeof value !== 'string') {
+            return helpers.error('productCode.type');
+        }
+        const trimmed = value.trim();
+        if (trimmed.length === 0) return null;
+        const normalized = trimmed.toUpperCase();
+        if (!PRODUCT_CODE_REGEX.test(normalized)) {
+            return helpers.error('productCode.format');
+        }
+        return normalized;
+    })
+    .messages({
+        'productCode.type': 'Kode produk (product_code) wajib berupa teks atau null.',
+        'productCode.format':
+            'Kode produk (product_code) harus 1-32 karakter alfanumerik (A-Z, 0-9, -, _) diawali huruf atau angka, contoh P001.',
+    });
 
 const moneyField = (label) =>
     Joi.any()
@@ -159,6 +180,7 @@ const listProductCategoriesQuerySchema = Joi.object({
 
 const createProductSchema = Joi.object({
     product_category_id: uuidField('ID kategori produk').required(),
+    product_code: productCodeField.optional().default(null),
     name: nameField('Nama produk').required(),
     retail_price: moneyField('Harga jual (retail_price)').required(),
     hpp: moneyField('HPP').required(),
@@ -173,6 +195,7 @@ const createProductSchema = Joi.object({
 
 const updateProductSchema = Joi.object({
     product_category_id: uuidField('ID kategori produk').optional(),
+    product_code: productCodeField.optional(),
     name: nameField('Nama produk').optional(),
     retail_price: moneyField('Harga jual (retail_price)').optional(),
     hpp: moneyField('HPP').optional(),
@@ -185,6 +208,7 @@ const updateProductSchema = Joi.object({
 })
     .or(
         'product_category_id',
+        'product_code',
         'name',
         'retail_price',
         'hpp',
