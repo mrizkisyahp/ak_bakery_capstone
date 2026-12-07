@@ -13,3 +13,5 @@ daftar pertanyaan:
     3. Berapa estimasi laba kotor per unit (harga bersih Transmart dikurangi HPP) 
         dan estimasi laba kotor total (margin per unit dikali kuantitas terjual) untuk setiap produk, 
         dengan HPP diasumsikan tetap, sebagai dasar menentukan produk yang layak dipertahankan?
+    4. Event dengan rata-rata penjualan per hari terbaik + 3 produk terlaris per event (31 Agu – 30 Okt 20    26)
+    5. Kontribusi (%) tiap kategori produk terhadap total kuantitas dan omzet sepanjang 2026
