@@ -23,7 +23,7 @@
         "P023",
         "P024"
     ],
-    "non_eligible_fallback_count": 40,
+    "non_eligible_fallback_count": 54,
     "split_conformal_p10_p90": {
         "q10_log": -0.7755,
         "q90_log": 0.3806,
@@ -33,7 +33,7 @@
     "test_metrics": {
         "MAE": 3.2536,
         "WAPE (%)": 39.9674,
-        "RMSE": 4.1772,
-        "Bias": 1.153
+        "RMSE": 4.1774,
+        "Bias": 1.1531
     }
 }
