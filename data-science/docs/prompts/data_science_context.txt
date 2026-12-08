@@ -114,8 +114,8 @@ KONTEKS PROYEK:
         e. (K) Tahap 1 pekerjaan Data Science (paket serah-terima data ke Andra dan kesepakatan poin 9.4) dinyatakan pengguna sudah selesai.
         f. (K) Data HPP per produk sudah ada di tangan pengguna.
         g. Status waktu: per 7 Desember 2026, sisa waktu pengembangan sekitar 13 hari.
-        h. (T) Nama rekan Data Science dan pembagian kerja di antara keduanya belum diketahui.
-        i. (K) Per 7 Desember 2026, pengguna telah menyelesaikan pipeline pemecahan dataset 9 tabel relasional (01_dataset_processing.ipynb), analisis penuh untuk seluruh 4 pertanyaan bisnis Transmart (A1, A2, C2, dan A3 pada 02_transmart_sales_analysis.ipynb), serta perapihan struktur folder data-science.
+        h. (K 7 Des) Rekan Data Science di repo adalah Shidqi (shidqisep). Pembagian kerja analisis dashboard: Nugroho mengerjakan ETL 9 tabel (01_dataset_processing.ipynb) dan 4 pertanyaan Transmart (A1, A2, C2, A3 pada 02_transmart_sales_analysis.ipynb); Shidqi mengerjakan analisis Event dan kontribusi kategori (B1 dan C1 pada 03_event_sales_analysis.ipynb).
+        i. (K) Per 7 Desember 2026, seluruh 6 pertanyaan analisis dashboard (A1, A2, A3, C2, B1, C1) telah selesai dikerjakan tim Data Science, struktur folder data-science telah dirapikan, dan artefak model forecasting awal telah tersedia di ai-service/ (belum terintegrasi ke endpoint FastAPI).
 
 2. Profil dan Kondisi Bisnis Adiskirani Bakery
     2.1 Kondisi Operasional
@@ -481,11 +481,13 @@ KONTEKS PROYEK:
            5) B1: Event mana yang penjualannya terbaik, dan produk apa yang laku di event?
               Keputusan owner: memilih event dan stok yang dibawa.
               Batas data: data event hanya 31 Agustus - 29 Oktober 2026, jadi kesimpulan terbatas. Ini yang pertama dikorbankan jika waktu mepet.
-              Status: (T) Belum dikerjakan.
+              Status: (K 7 Des) SELESAI di notebooks/03_event_sales_analysis.ipynb (dikerjakan Shidqi, mendukung lokal & Colab).
+              Hasil utama: omzet rata-rata per hari transaksi tertinggi pada KEMENHUT (Rp 1.384.000, sampel 1 hari) dan MENARA MERDEKA (Rp 980.800/hari, 2 hari, 103 pcs - paling konsisten), diikuti DETOS (Rp 620.650), BRILIAN (Rp 608.533), WALKOT (Rp 519.133), BMS (Rp 447.700, 2 hari bertransaksi dari 4 hari jadwal), SMESCO (Rp 394.908, 3 hari dari 3 periode), dan ICE BSD (Rp 159.800, 3 transaksi). Event kantor/instansi didominasi Salt Bread (Original & Garlic Cheese), sedangkan BRILIAN & SMESCO condong ke Sourdough (Cranberry Cheese Sourdough).
            6) C1: Berapa kontribusi tiap kategori produk terhadap penjualan 2026 (kuantitas dan omzet)?
               Keputusan owner: komposisi produk.
               Catatan: tampilkan semua kategori, bukan hanya top 5.
-              Status: (T) Belum dikerjakan.
+              Status: (K 7 Des) SELESAI di notebooks/03_event_sales_analysis.ipynb (dikerjakan Shidqi, mendukung lokal & Colab).
+              Hasil utama: total gabungan 2026 (Transmart + Event) sebesar 6.451 unit dan Rp 98.553.749 pada seluruh 11 kategori. Top 4 omzet: sweet bread (72,0% qty / 46,3% omzet), white bread (12,3% qty / 20,2% omzet), hampers (1,1% qty / 8,2% omzet), sourdough (7,1% qty / 7,0% omzet -> 4 besar mencapai 81,6% omzet). Komposisi berbeda antarkanal: Transmart didominasi sweet bread (49,4% omzet), sedangkan Event didominasi white bread (31,7%), salt bread (27,0% - 0% di Transmart), dan sourdough (20,1%).
         c. Daftar tunda (tidak dikerjakan sekarang):
            1) Pertanyaan awal nomor 2 (5 sumber informasi yang paling banyak mendatangkan pelanggan dari data feedback 6 bulan). Datanya diduga belum ada karena fitur feedback baru dibangun. (T)
            2) Pertanyaan awal nomor 5 (3 instansi dengan pesanan terbanyak). Sumber data pesanan per instansi belum jelas. (T)
@@ -516,7 +518,7 @@ KONTEKS PROYEK:
         c. (T) Cara integrasi dashboard (poin 6.2.f)
         d. (T) Kontrak API forecasting secara tertulis antara Andra dan Full-Stack, termasuk nilai status prediksi
         e. (T) Pilihan alternatif tingkat cabang tanpa data sintetis: opsi A atau opsi B (poin 10.1.D.3)
-        f. (T) Siapa rekan Data Science dan pembagian kerja di antara keduanya
+        f. (K 7 Des - SEBAGIAN TERJAWAB) Rekan Data Science adalah Shidqi (shidqisep) dengan pembagian kerja analisis 6 pertanyaan yang kini seluruhnya selesai (poin 1.4.h). (T) Pembagian tugas lanjutan untuk tahap integrasi dashboard dan rekonsiliasi Maret - April masih terbuka.
         g. (T) Mekanisme pembaruan dataset, retraining, dan inference (sebagian dijawab poin 5.8, sisanya belum)
 
 7. Catatan Kritis dan Batasan Proyek
@@ -1338,8 +1340,8 @@ KONTEKS PROYEK:
                 g. Status:
                     - Data Preparation: Selesai untuk konfigurasi MVP saat ini.
                     - Feature Engineering: Selesai untuk kandidat feature awal.
-                    - Model Development: Dalam tahap eksperimen, dikerjakan tim AI Engineer (Andra). (K 5 Des)
-                    - Final Model Selection: Belum ditetapkan.
+                    - Model Development: Artefak model & metadata sudah di-commit di ai-service/models/sales_forecasting/ (commit 6b2679d, 7 Des 2026). (K 7 Des)
+                    - Final Model Selection: Adaptive50+Ridge(a=50.0) log1p versi 1.1.0 pada FS-02 (MAE test 3,25; WAPE 39,97%; RMSE 4,18; Bias 1,15; 12 produk eligible + 40 fallback), belum terintegrasi ke endpoint FastAPI. (K 7 Des)
                     - Paket serah-terima data ke Andra: selesai menurut pengguna (poin 1.4.e). (K 5 Des)
 
         D) Pembaruan Keputusan Forecasting per 5 Desember 2026 (ditambahkan pada versi 2):
@@ -1354,6 +1356,7 @@ KONTEKS PROYEK:
             6) (U) Fitur event_calendar hanya eksperimen tambahan. Fitur normal_price tidak dipakai (poin 7.6.d).
             7) Alur data daily sales, rekonsiliasi, celah data, dan riwayat awal: lihat poin 5.8.
             8) (K 7 Des) Skrip eksperimen forecasting lokal (models/consignment_forecasting_experiment.py) dan laporan hasilnya (models/consignment_forecasting_results.md) sudah tersedia di repo dengan sumber data di datasets/processed/forecasting/income_transmart_dataset.csv.
+            9) (K 7 Des) Artefak model forecasting produksi awal sudah tersedia di ai-service/ (models/sales_forecasting/adiskirani_forecast_bundle.joblib, model_metadata.json, dan notebooks/training_model_forecasting.ipynb): model Adaptive50+Ridge(a=50.0) log1p v1.1.0 memakai FS-02 (product_id, lag_2, lag_3, rolling_mean_4) pada 12 produk eligible + 40 SKU fallback, dengan evaluasi test MAE 3,25, WAPE 39,97%, RMSE 4,18, dan interval conformal p10-p90 (test coverage 82,8%). Status integrasi: belum terhubung ke endpoint FastAPI.
 
     10.2 Dataset Relasional 9 Tabel (ditambahkan pada versi 3 - 7 Desember 2026):
         a. (K) Pipeline ETL dibangun di notebooks/01_dataset_processing.ipynb (rencana kerja di docs/plans/plan_dataset_processing.md) dengan switch tunggal IS_COLAB (Google Drive untuk Colab; fallback lokal ke datasets/raw/).
@@ -1384,12 +1387,17 @@ KONTEKS PROYEK:
             5) Normalisasi A3 memakai jumlah pekan unik bertransaksi pada kalender W-TUE (active_weeks), diurutkan berdasarkan avg_qty_per_active_week dengan avg_revenue_per_active_week berdampingan, Top 5 produk per cabang, dan penanda sampel pendek < 10 pekan aktif (Bekasi Juanda & Cilandak).
             6) Visualisasi terdiri dari 6 grafik (Pareto Chart A1, Diverging Horizontal Bar A2, Top 10 vs Bottom 10 Laba Kotor C2, Peta Kuadran Kelayakan log-log simetris C2, Bar 2-Panel Performa Cabang A3a, serta Heatmap Monokrom Biru Kontribusi 10 Produk Unggulan per Cabang A3b).
 
-    10.4 Struktur Folder data-science Terbaru (ditambahkan pada versi 3 - 7 Desember 2026):
+    10.4 Notebook Analisis Event & Kontribusi Kategori (ditambahkan pada versi 3 - 7 Desember 2026):
+        a. (K) Dibangun oleh Shidqi (shidqisep) di notebooks/03_event_sales_analysis.ipynb (commit 4e8a0d3 & 8f385d8), sudah mendukung eksekusi lokal maupun Google Colab, serta memperbarui daftar pertanyaan di docs/analytical_questions.txt.
+        b. (K) Menjawab tuntas 2 pertanyaan bisnis: B1 (performa rata-rata omzet/hari transaksi 8 event & Top-3 produk per event, 31 Agu - 29 Okt 2026) dan C1 (kontribusi kuantitas & omzet seluruh 11 kategori produk sepanjang 2026 beserta perbandingan kanal Event vs Mitra Bisnis).
+        c. (K) Integritas data terverifikasi cocok 100% dengan output notebook 01 (613 sales, 2.281 items, 6.451 unit, Rp 98.553.749, 0 selisih subtotal & total_amount).
+
+    10.5 Struktur Folder data-science Terbaru (ditambahkan pada versi 3 - 7 Desember 2026):
         a. (K) Struktur folder data-science/ telah dirapikan dan disinkronkan dengan data-science/README.md:
             1) datasets/raw/: 3 CSV mentah sumber.
             2) datasets/processed/relational/: 9 CSV tabel relasional hasil notebook 01.
             3) datasets/processed/forecasting/: 2 CSV khusus eksperimen forecasting (income_transmart_dataset.csv dan transmart_weekly_forecast_training.csv).
-            4) notebooks/: 01_dataset_processing.ipynb dan 02_transmart_sales_analysis.ipynb (berurutan sesuai alur pipeline, tanpa file CSV atau dokumen teks di dalamnya).
+            4) notebooks/: 01_dataset_processing.ipynb, 02_transmart_sales_analysis.ipynb, dan 03_event_sales_analysis.ipynb (berurutan sesuai alur pipeline, tanpa file CSV atau dokumen teks di dalamnya).
             5) docs/: data_schema.txt, analytical_questions.txt, docs/plans/ (plan_dataset_processing.md, plan_transmart_analysis.md), dan docs/prompts/ (data_science_context.txt, prompt_dataset_processing.txt, prompt_transmart_analysis.txt).
             6) models/: consignment_forecasting_experiment.py dan consignment_forecasting_results.md.
             7) dashboard/: app.py (kerangka awal Streamlit).
@@ -1404,17 +1412,17 @@ KONTEKS PROYEK:
     11.2 Penting: fondasi analisis (8 - 12 Desember)
         5) Rekonsiliasi Maret - April (daily sales vs invoice, per produk-cabang-pekan). Tenggat 10 Desember.
         6) Pertanyaan A1. Tenggat 10 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
-        7) Pertanyaan C1. Tenggat 11 Desember.
+        7) Pertanyaan C1. Tenggat 11 Desember. Status: (K 7 Des) SELESAI di notebooks/03_event_sales_analysis.ipynb (dikerjakan Shidqi).
         8) Pertanyaan A3. Tenggat 12 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
     11.3 Setelahnya (11 - 16 Desember)
         9) Pertanyaan C2 (label estimasi). Tenggat 13 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
         10) Isi riwayat awal ke database dan tutup celah data Oktober - Desember (bergantung pada tugas 1). Tenggat 15 Desember.
         11) Pertanyaan A2. Tenggat 14 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
         12) Tampilkan hasil forecasting di dashboard (bergantung pada API Andra). Tenggat 16 Desember.
-        13) Pertanyaan B1 (yang pertama dikorbankan jika waktu mepet). Tenggat 16 Desember.
+        13) Pertanyaan B1 (yang pertama dikorbankan jika waktu mepet). Tenggat 16 Desember. Status: (K 7 Des) SELESAI di notebooks/03_event_sales_analysis.ipynb (dikerjakan Shidqi).
         14) Cek opsi B: berapa pasangan produk-cabang yang memenuhi eligibility, hasilnya ke Andra. Tenggat 12 Desember. Boleh dilewati jika tidak diminta.
     11.4 Penutupan (15 - 19 Desember)
-        15) Dokumentasi analisis: metode, hasil, interpretasi, keterbatasan, rekomendasi yang didukung data (poin 8.3.c dan 8.3.d). Dicatat bertahap setiap satu pertanyaan selesai, final 18 Desember. (Progres 7 Des: dokumentasi A1, A2, C2, dan A3 selesai di notebook 02 dan docs/plans/plan_transmart_analysis.md).
+        15) Dokumentasi analisis: metode, hasil, interpretasi, keterbatasan, rekomendasi yang didukung data (poin 8.3.c dan 8.3.d). Dicatat bertahap setiap satu pertanyaan selesai, final 18 Desember. (Progres 7 Des: seluruh 6 pertanyaan A1, A2, A3, C2, B1, dan C1 selesai dianalisis di notebook 02 & 03; tinggal finalisasi rangkuman lintas-notebook dan integrasi ke dashboard).
         16) Panduan rekonsiliasi untuk Adis Kirani, diserahkan ke Full-Stack untuk panduan penggunaan (poin 8.1.a.6). Tenggat 17 Desember.
         17) Dokumen data untuk tim (struktur, cara pakai, cara pembaruan) dan uji ulang pipeline. Tenggat 19 Desember. (Progres 7 Des: struktur folder data-science, README.md, docs/data_schema.txt, serta uji ulang penuh pipeline 01 & 02 sudah selesai).
         18) Cadangan 20 Desember: hanya perbaikan, bukan pekerjaan baru.
