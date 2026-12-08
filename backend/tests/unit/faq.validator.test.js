@@ -6,6 +6,7 @@ const {
     updateFaqSchema,
     deleteFaqQuerySchema,
     listFaqsQuerySchema,
+    listPublicFaqsQuerySchema,
     listSyncJobsQuerySchema,
     processSyncJobsSchema,
 } = require('../../src/validators/faq.validator');
@@ -117,5 +118,20 @@ describe('faq.validator', () => {
         assert.ok(processSyncJobsSchema.validate(undefined, { stripUnknown: false }).error);
         assert.ok(processSyncJobsSchema.validate({ limit: 51 }, { stripUnknown: false }).error);
         assert.ok(processSyncJobsSchema.validate({ limit: '10' }, { stripUnknown: false }).error);
+    });
+
+    it('listPublicFaqsQuerySchema memvalidasi limit 1..50 default 20 dan menolak parameter asing', () => {
+        const defaults = listPublicFaqsQuerySchema.validate({}, { stripUnknown: false });
+        assert.equal(defaults.error, undefined);
+        assert.equal(defaults.value.limit, 20);
+
+        const custom = listPublicFaqsQuerySchema.validate({ limit: '50' }, { stripUnknown: false });
+        assert.equal(custom.error, undefined);
+        assert.equal(custom.value.limit, 50);
+
+        assert.ok(listPublicFaqsQuerySchema.validate({ limit: 0 }, { stripUnknown: false }).error);
+        assert.ok(listPublicFaqsQuerySchema.validate({ limit: 51 }, { stripUnknown: false }).error);
+        assert.ok(listPublicFaqsQuerySchema.validate({ is_active: 'true' }, { stripUnknown: false }).error);
+        assert.ok(listPublicFaqsQuerySchema.validate({ extra: '1' }, { stripUnknown: false }).error);
     });
 });

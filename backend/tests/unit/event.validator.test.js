@@ -4,6 +4,7 @@ const {
     createEventSchema,
     updateEventSchema,
     listEventsQuerySchema,
+    listPublicEventsQuerySchema,
     createEventPeriodSchema,
     updateEventPeriodSchema,
     listEventPeriodsQuerySchema,
@@ -147,5 +148,22 @@ describe('event.validator', () => {
             active_only: 'false',
         });
         assert.equal(queryRes.error, undefined);
+    });
+
+    it('listPublicEventsQuerySchema memvalidasi status enum, page, limit, dan menolak parameter asing', () => {
+        const defaults = listPublicEventsQuerySchema.validate({});
+        assert.equal(defaults.error, undefined);
+        assert.equal(defaults.value.status, 'all');
+        assert.equal(defaults.value.page, 1);
+        assert.equal(defaults.value.limit, 20);
+
+        for (const status of ['all', 'active', 'ongoing', 'upcoming', 'completed']) {
+            const ok = listPublicEventsQuerySchema.validate({ status, page: 2, limit: 10 });
+            assert.equal(ok.error, undefined, `Status ${status} harus valid`);
+        }
+
+        assert.ok(listPublicEventsQuerySchema.validate({ status: 'draft' }).error);
+        assert.ok(listPublicEventsQuerySchema.validate({ limit: 101 }).error);
+        assert.ok(listPublicEventsQuerySchema.validate({ search: 'test' }).error);
     });
 });

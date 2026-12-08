@@ -550,6 +550,110 @@ const OPENAPI_BASE = {
                     submitted_at: timestampSchema(),
                 },
             },
+            PublicProduct: {
+                type: 'object',
+                required: ['id', 'category_id', 'category_name', 'name', 'retail_price', 'primary_image_url', 'images'],
+                properties: {
+                    id: uuidSchema(),
+                    category_id: uuidSchema(),
+                    category_name: { type: 'string', example: 'Roti Manis' },
+                    name: { type: 'string', example: 'Double Choco' },
+                    retail_price: moneySchema('12000.00'),
+                    description: { type: 'string', nullable: true },
+                    composition: { type: 'string', nullable: true },
+                    primary_image_url: { type: 'string', format: 'uri', nullable: true },
+                    images: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['id', 'url', 'position', 'is_primary'],
+                            properties: {
+                                id: uuidSchema(),
+                                url: { type: 'string', format: 'uri' },
+                                position: { type: 'integer', minimum: 0 },
+                                is_primary: { type: 'boolean' },
+                            },
+                        },
+                    },
+                },
+            },
+            PublicSnackboxItem: {
+                type: 'object',
+                required: ['id', 'category_id', 'category_name', 'name', 'primary_image_url', 'images'],
+                properties: {
+                    id: uuidSchema(),
+                    category_id: uuidSchema(),
+                    category_name: { type: 'string', example: 'Kue Basah' },
+                    name: { type: 'string', example: 'Lemper Ayam' },
+                    description: { type: 'string', nullable: true },
+                    composition: { type: 'string', nullable: true },
+                    primary_image_url: { type: 'string', format: 'uri', nullable: true },
+                    images: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['id', 'url', 'position', 'is_primary'],
+                            properties: {
+                                id: uuidSchema(),
+                                url: { type: 'string', format: 'uri' },
+                                position: { type: 'integer', minimum: 0 },
+                                is_primary: { type: 'boolean' },
+                            },
+                        },
+                    },
+                },
+            },
+            PublicEventPeriod: {
+                type: 'object',
+                required: ['id', 'starts_at', 'ends_at', 'location'],
+                properties: {
+                    id: uuidSchema(),
+                    starts_at: timestampSchema(),
+                    ends_at: timestampSchema(),
+                    location: { type: 'string', example: 'Gedung Smesco Lt. 3, Jakarta Selatan' },
+                },
+            },
+            PublicEventTopProduct: {
+                type: 'object',
+                required: ['id', 'name', 'primary_image_url'],
+                properties: {
+                    id: uuidSchema(),
+                    name: { type: 'string', example: 'Double Choco' },
+                    primary_image_url: { type: 'string', format: 'uri', nullable: true },
+                },
+            },
+            PublicEvent: {
+                type: 'object',
+                required: ['id', 'name', 'description', 'image_url', 'status', 'starts_at', 'ends_at', 'location', 'periods', 'top_products'],
+                properties: {
+                    id: uuidSchema(),
+                    name: { type: 'string', example: 'Bazar Smesco Jakarta' },
+                    description: { type: 'string', nullable: true },
+                    image_url: { type: 'string', format: 'uri', nullable: true },
+                    status: { type: 'string', enum: ['ongoing', 'upcoming', 'completed'] },
+                    starts_at: timestampSchema(),
+                    ends_at: timestampSchema(),
+                    location: { type: 'string', example: 'Gedung Smesco Lt. 3, Jakarta Selatan' },
+                    periods: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/PublicEventPeriod' },
+                    },
+                    top_products: {
+                        type: 'array',
+                        maxItems: 2,
+                        items: { $ref: '#/components/schemas/PublicEventTopProduct' },
+                    },
+                },
+            },
+            PublicFaq: {
+                type: 'object',
+                required: ['id', 'question', 'answer'],
+                properties: {
+                    id: uuidSchema(),
+                    question: { type: 'string', example: 'Apakah menerima pesanan snack box minimal 20 kotak?' },
+                    answer: { type: 'string', example: 'Ya, pemesanan snack box dilayani melalui WhatsApp resmi.' },
+                },
+            },
         },
     },
 };

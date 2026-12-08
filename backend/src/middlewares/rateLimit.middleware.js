@@ -243,6 +243,16 @@ function createDsReadRateLimiter(options) {
     });
 }
 
+function createPublicContentReadRateLimiter(options) {
+    return createDualRateLimiter({
+        namespace: 'public_content_read',
+        ...options,
+        getAccountKey: (req, ip) => `public_content_read:${ip}`,
+        accountBucketLabel: 'public_content_read',
+        errorMessage: 'Terlalu banyak permintaan konten publik. Coba lagi nanti.',
+    });
+}
+
 module.exports = {
     createDualRateLimiter,
     createLoginRateLimiter,
@@ -255,5 +265,6 @@ module.exports = {
     createPublicFeedbackReadRateLimiter,
     createPublicFeedbackLinkReadRateLimiter,
     createDsReadRateLimiter,
+    createPublicContentReadRateLimiter,
 };
 

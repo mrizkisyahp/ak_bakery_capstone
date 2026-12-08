@@ -7,6 +7,7 @@ const SYNC_ENTITY_TYPES = Object.freeze(['FAQ']);
 const SYNC_OPERATIONS = Object.freeze(['UPSERT', 'DELETE']);
 const SYNC_JOB_STATUSES = Object.freeze(['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED']);
 const FAQ_SORT_FIELDS = Object.freeze(['created_at', 'updated_at', 'is_active', 'question']);
+const PUBLIC_FAQ_MAX_LIMIT = 50;
 const SYNC_JOB_SORT_FIELDS = Object.freeze([
     'updated_at',
     'created_at',
@@ -211,17 +212,32 @@ const processSyncJobsSchema = Joi.object({
         'object.unknown': 'Field "{#label}" tidak diizinkan.',
     });
 
+const listPublicFaqsQuerySchema = Joi.object({
+    limit: Joi.number().integer().min(1).max(PUBLIC_FAQ_MAX_LIMIT).default(DEFAULT_LIMIT).messages({
+        'number.base': `Parameter limit wajib berupa angka bulat 1-${PUBLIC_FAQ_MAX_LIMIT}.`,
+        'number.integer': `Parameter limit wajib berupa angka bulat 1-${PUBLIC_FAQ_MAX_LIMIT}.`,
+        'number.min': 'Parameter limit minimal 1.',
+        'number.max': `Parameter limit maksimal ${PUBLIC_FAQ_MAX_LIMIT}.`,
+    }),
+})
+    .unknown(false)
+    .messages({
+        'object.unknown': 'Parameter query "{#label}" tidak diizinkan.',
+    });
+
 module.exports = {
     SYNC_ENTITY_TYPES,
     SYNC_OPERATIONS,
     SYNC_JOB_STATUSES,
     FAQ_SORT_FIELDS,
     SYNC_JOB_SORT_FIELDS,
+    PUBLIC_FAQ_MAX_LIMIT,
     emptyQuerySchema,
     createFaqSchema,
     updateFaqSchema,
     deleteFaqQuerySchema,
     listFaqsQuerySchema,
+    listPublicFaqsQuerySchema,
     listSyncJobsQuerySchema,
     processSyncJobsSchema,
 };

@@ -956,6 +956,297 @@
             "example": "2026-10-15T10:30:00.000Z"
           }
         }
+      },
+      "PublicProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "category_id",
+          "category_name",
+          "name",
+          "retail_price",
+          "primary_image_url",
+          "images"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category_name": {
+            "type": "string",
+            "example": "Roti Manis"
+          },
+          "name": {
+            "type": "string",
+            "example": "Double Choco"
+          },
+          "retail_price": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+            "example": "12000.00"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "composition": {
+            "type": "string",
+            "nullable": true
+          },
+          "primary_image_url": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "url",
+                "position",
+                "is_primary"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "position": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "is_primary": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PublicSnackboxItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "category_id",
+          "category_name",
+          "name",
+          "primary_image_url",
+          "images"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category_name": {
+            "type": "string",
+            "example": "Kue Basah"
+          },
+          "name": {
+            "type": "string",
+            "example": "Lemper Ayam"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "composition": {
+            "type": "string",
+            "nullable": true
+          },
+          "primary_image_url": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "url",
+                "position",
+                "is_primary"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "position": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "is_primary": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PublicEventPeriod": {
+        "type": "object",
+        "required": [
+          "id",
+          "starts_at",
+          "ends_at",
+          "location"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T10:30:00.000Z"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T10:30:00.000Z"
+          },
+          "location": {
+            "type": "string",
+            "example": "Gedung Smesco Lt. 3, Jakarta Selatan"
+          }
+        }
+      },
+      "PublicEventTopProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "primary_image_url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Double Choco"
+          },
+          "primary_image_url": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          }
+        }
+      },
+      "PublicEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "image_url",
+          "status",
+          "starts_at",
+          "ends_at",
+          "location",
+          "periods",
+          "top_products"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Bazar Smesco Jakarta"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "image_url": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ongoing",
+              "upcoming",
+              "completed"
+            ]
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T10:30:00.000Z"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T10:30:00.000Z"
+          },
+          "location": {
+            "type": "string",
+            "example": "Gedung Smesco Lt. 3, Jakarta Selatan"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicEventPeriod"
+            }
+          },
+          "top_products": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/components/schemas/PublicEventTopProduct"
+            }
+          }
+        }
+      },
+      "PublicFaq": {
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string",
+            "example": "Apakah menerima pesanan snack box minimal 20 kotak?"
+          },
+          "answer": {
+            "type": "string",
+            "example": "Ya, pemesanan snack box dilayani melalui WhatsApp resmi."
+          }
+        }
       }
     }
   },
@@ -5284,8 +5575,14 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
           }
         }
       }
@@ -5419,8 +5716,232 @@
           "400": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
+          }
+        }
+      }
+    },
+    "/api/v1/public/catalog/best-sellers": {
+      "get": {
+        "operationId": "listPublicBestSellers",
+        "tags": [
+          "Public Catalog"
+        ],
+        "summary": "Daftar produk terlaris terpublikasi berdasarkan penjualan POSTED dalam jendela hari bergulir tanpa angka omzet/qty/HPP (tanpa login)",
+        "security": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Jumlah maksimum produk terlaris (1-10).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "default": 4
+            }
+          },
+          {
+            "name": "window_days",
+            "in": "query",
+            "required": false,
+            "description": "Jendela hari bergulir (7-365) dihitung mundur dari tanggal transaksi POSTED terakhir.",
+            "schema": {
+              "type": "integer",
+              "minimum": 7,
+              "maximum": 365,
+              "default": 90
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar produk terlaris katalog publik.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ],
+                      "example": "success"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Berhasil."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PublicProduct"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
+          }
+        }
+      }
+    },
+    "/api/v1/public/catalog/snackbox-items": {
+      "get": {
+        "operationId": "listPublicSnackboxItems",
+        "tags": [
+          "Public Catalog"
+        ],
+        "summary": "Daftar item pilihan isian snackbox custom yang aktif & terpublikasi tanpa harga/HPP internal (tanpa login)",
+        "security": [],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Nomor halaman (1-10000).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Jumlah item per halaman (1-100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Kata kunci pencarian parsial (opsional).",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "description": "Kolom pengurutan yang diizinkan.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name"
+              ],
+              "default": "name"
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "required": false,
+            "description": "Arah pengurutan.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar item isian snackbox katalog publik.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ],
+                      "example": "success"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Berhasil."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PublicSnackboxItem"
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
           }
         }
       }
@@ -5489,8 +6010,14 @@
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
           }
         }
       }
@@ -5614,8 +6141,14 @@
           "400": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
           }
         }
       }
@@ -5684,8 +6217,14 @@
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
           }
         }
       }
@@ -9935,6 +10474,115 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/public/events": {
+      "get": {
+        "operationId": "listPublicEvents",
+        "tags": [
+          "Events & SPG"
+        ],
+        "summary": "Daftar event aktif publik beserta periode & maks 2 top produk terlaris tanpa data internal/omzet (tanpa login)",
+        "security": [],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Nomor halaman (1-10000).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Jumlah event per halaman (1-100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter status event publik.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "active",
+                "ongoing",
+                "upcoming",
+                "completed"
+              ],
+              "default": "all"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar event publik.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ],
+                      "example": "success"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Berhasil."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PublicEvent"
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
           }
         }
       }
@@ -17488,7 +18136,8 @@
               "whatsapp_order",
               "contact_info",
               "social_links",
-              "announcement_banner"
+              "announcement_banner",
+              "hero_slides"
             ]
           }
         }
@@ -18145,7 +18794,8 @@
               "whatsapp_order",
               "contact_info",
               "social_links",
-              "announcement_banner"
+              "announcement_banner",
+              "hero_slides"
             ]
           }
         }
@@ -18200,6 +18850,83 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/UpstreamUnavailableError"
+          }
+        }
+      }
+    },
+    "/api/v1/public/faqs": {
+      "get": {
+        "operationId": "listPublicFaqs",
+        "tags": [
+          "FAQ & AI Sync"
+        ],
+        "summary": "Daftar FAQ aktif untuk quick-question chips chatbot publik tanpa metadata sync internal (tanpa login)",
+        "security": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Jumlah maksimum FAQ aktif (1-50).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar FAQ publik.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ],
+                      "example": "success"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Berhasil."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "faqs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PublicFaq"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"

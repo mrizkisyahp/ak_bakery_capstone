@@ -25,6 +25,7 @@ const {
   createPublicFeedbackReadRateLimiter,
   createPublicFeedbackLinkReadRateLimiter,
   createDsReadRateLimiter,
+  createPublicContentReadRateLimiter,
 } = require('./middlewares/rateLimit.middleware');
 const { createMailProvider } = require('./services/mailProvider.service');
 const { createAuthService } = require('./services/auth.service');
@@ -97,6 +98,8 @@ const { createFeedbackLinksRouter } = require('./routes/feedbackLink.routes');
 const { createFeedbacksRouter } = require('./routes/feedback.routes');
 const { createWebsiteSettingsRouter } = require('./routes/websiteSetting.routes');
 const { createPublicFeedbackRouter } = require('./routes/publicFeedback.routes');
+const { createPublicEventsRouter } = require('./routes/publicEvent.routes');
+const { createPublicFaqsRouter } = require('./routes/publicFaq.routes');
 const { createServiceCredentialsRouter } = require('./routes/serviceCredential.routes');
 const { createDsRouter } = require('./routes/ds.routes');
 const { createForecastsRouter } = require('./routes/forecast.routes');
@@ -140,6 +143,7 @@ function createApp({
   publicFeedbackReadRateLimiter,
   publicFeedbackLinkReadRateLimiter,
   dsReadRateLimiter,
+  publicContentReadRateLimiter,
   onConfigureRoutes,
 } = {}) {
   if (aiConfig.chatCookieName === authConfig.sessionCookieName) {
@@ -282,6 +286,14 @@ function createApp({
       maxPerKey: dsConfig.rateLimitMax,
       maxPerIp: dsConfig.rateLimitIpMax,
     });
+  const contentReadLimiter =
+    publicContentReadRateLimiter ||
+    createPublicContentReadRateLimiter({
+      store: sharedRateLimitStore,
+      windowMs: feedbackConfig.readRateLimitWindowMs,
+      maxPerKey: feedbackConfig.readRateLimitMax,
+      maxPerIp: feedbackConfig.readRateLimitIpMax,
+    });
 
   const auditService = createAuditService({ db });
   const idempotencyService = createIdempotencyService({ db });
@@ -421,6 +433,9 @@ function createApp({
   app.use('/api/v1/feedbacks', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/website-settings', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/public/feedback-links', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/public/catalog', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/public/events', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/public/faqs', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/service-credentials', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/ds', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/forecasts', authMiddleware.noStoreAuthHeaders);
@@ -496,7 +511,10 @@ function createApp({
 
   app.use(
     '/api/v1/public/catalog',
-    createPublicCatalogRouter({ publicCatalogService })
+    createPublicCatalogRouter({
+      publicCatalogService,
+      publicContentReadRateLimiter: contentReadLimiter,
+    })
   );
 
   app.use(
@@ -747,6 +765,22 @@ function createApp({
   );
 
   app.use(
+    '/api/v1/public/events',
+    createPublicEventsRouter({
+      eventService,
+      publicContentReadRateLimiter: contentReadLimiter,
+    })
+  );
+
+  app.use(
+    '/api/v1/public/faqs',
+    createPublicFaqsRouter({
+      faqService,
+      publicContentReadRateLimiter: contentReadLimiter,
+    })
+  );
+
+  app.use(
     '/api/v1/public',
     createPublicFeedbackRouter({
       feedbackService,
@@ -854,6 +888,7 @@ function createApp({
       publicFeedbackReadRateLimiter: feedbackReadLimiter,
       publicFeedbackLinkReadRateLimiter: feedbackLinkReadLimiter,
       dsReadRateLimiter: dsLimiter,
+      publicContentReadRateLimiter: contentReadLimiter,
       rateLimitStore: sharedRateLimitStore,
       redisConfig,
     });
@@ -891,6 +926,7 @@ function createApp({
   app.locals.publicFeedbackReadRateLimiter = feedbackReadLimiter;
   app.locals.publicFeedbackLinkReadRateLimiter = feedbackLinkReadLimiter;
   app.locals.dsReadRateLimiter = dsLimiter;
+  app.locals.publicContentReadRateLimiter = contentReadLimiter;
   app.locals.feedbackConfig = feedbackConfig;
   app.locals.dsConfig = dsConfig;
   app.locals.serviceAuthMiddleware = serviceAuthMiddleware;

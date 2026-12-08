@@ -4,6 +4,13 @@ const { UUID_REGEX, DEFAULT_PAGE, DEFAULT_LIMIT, MAX_LIMIT } = require('../utils
 
 const NO_NUL_BYTE_REGEX = /^[^\u0000]+$/;
 const DATE_STRING_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const PUBLIC_EVENT_STATUSES = Object.freeze([
+    'all',
+    'active',
+    'ongoing',
+    'upcoming',
+    'completed',
+]);
 
 const versionField = Joi.number().integer().min(1).strict().messages({
     'number.base': 'Version wajib berupa angka bulat.',
@@ -210,6 +217,16 @@ const listEventsQuerySchema = Joi.object({
     sort_order: sortOrderQueryField('desc'),
 }).unknown(false);
 
+const listPublicEventsQuerySchema = Joi.object({
+    ...paginationQueryFields,
+    status: Joi.string()
+        .valid(...PUBLIC_EVENT_STATUSES)
+        .default('all')
+        .messages({
+            'any.only': `Parameter status harus salah satu dari ${PUBLIC_EVENT_STATUSES.join(', ')}.`,
+        }),
+}).unknown(false);
+
 const createEventPeriodSchema = Joi.object({
     event_id: uuidField('ID event').required(),
     starts_at: eventBoundaryField('Waktu mulai periode (starts_at)').required(),
@@ -291,9 +308,11 @@ const listEventAssignmentsQuerySchema = Joi.object({
 }).unknown(false);
 
 module.exports = {
+    PUBLIC_EVENT_STATUSES,
     createEventSchema,
     updateEventSchema,
     listEventsQuerySchema,
+    listPublicEventsQuerySchema,
     createEventPeriodSchema,
     updateEventPeriodSchema,
     listEventPeriodsQuerySchema,

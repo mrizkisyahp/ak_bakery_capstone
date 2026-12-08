@@ -30,6 +30,41 @@ const PERIOD_SORT_COLUMNS = Object.freeze({
     updated_at: 'p.updated_at',
 });
 
+const PUBLIC_EVENT_STATUS_SET = new Set(['all', 'active', 'ongoing', 'upcoming', 'completed']);
+
+function toIsoStringOrNull(value) {
+    if (value === null || value === undefined) return null;
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : value.toISOString();
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toISOString();
+}
+
+function formatPublicEvent(row, periods, topProducts) {
+    return {
+        id: row.id,
+        name: row.name,
+        description: row.description ? row.description : null,
+        image_url: row.image_url ? row.image_url : null,
+        status: row.status,
+        starts_at: toIsoStringOrNull(row.primary_starts_at),
+        ends_at: toIsoStringOrNull(row.primary_ends_at),
+        location: row.primary_location,
+        periods: periods.map((p) => ({
+            id: p.id,
+            starts_at: toIsoStringOrNull(p.starts_at),
+            ends_at: toIsoStringOrNull(p.ends_at),
+            location: p.location,
+        })),
+        top_products: topProducts.map((tp) => ({
+            id: tp.product_id,
+            name: tp.product_name,
+            primary_image_url: tp.primary_image_url || null,
+        })),
+    };
+}
+
 function formatEvent(row) {
     return {
         id: row.id,
@@ -327,6 +362,205 @@ function createEventService({
 
         return {
             events: rows.map(formatEvent),
+            pagination: buildPaginationMeta({ page, limit, total }),
+        };
+    }
+
+    async function listPublicEvents({
+        page = 1,
+        limit = 20,
+        status = 'all',
+    } = {}) {
+        if (!Number.isInteger(page) || page < 1 || page > 10000) {
+            throw new AppError('Parameter page wajib berupa bilangan bulat 1-10000.', 400);
+        }
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+            throw new AppError('Parameter limit wajib berupa bilangan bulat 1-100.', 400);
+        }
+        if (typeof status !== 'string' || !PUBLIC_EVENT_STATUS_SET.has(status)) {
+            throw new AppError(
+                'Parameter status harus salah satu dari all, active, ongoing, upcoming, completed.',
+                400
+            );
+        }
+
+        const classifiedCte = `
+            WITH ref_time AS (
+                SELECT NOW() AS ts
+            ),
+            event_classified AS (
+                SELECT
+                    e.id,
+                    e.name,
+                    e.description,
+                    e.image_url,
+                    primary_period.starts_at AS primary_starts_at,
+                    primary_period.ends_at AS primary_ends_at,
+                    primary_period.location AS primary_location,
+                    primary_period.computed_status AS status
+                FROM public.events e
+                CROSS JOIN ref_time rt
+                CROSS JOIN LATERAL (
+                    SELECT
+                        ep.id,
+                        ep.starts_at,
+                        ep.ends_at,
+                        ep.location,
+                        CASE
+                            WHEN ep.starts_at <= rt.ts AND ep.ends_at > rt.ts THEN 'ongoing'
+                            WHEN ep.starts_at > rt.ts THEN 'upcoming'
+                            ELSE 'completed'
+                        END AS computed_status,
+                        CASE
+                            WHEN ep.starts_at <= rt.ts AND ep.ends_at > rt.ts THEN 1
+                            WHEN ep.starts_at > rt.ts THEN 2
+                            ELSE 3
+                        END AS priority_rank
+                    FROM public.event_periods ep
+                    WHERE ep.event_id = e.id
+                    ORDER BY
+                        priority_rank ASC,
+                        CASE
+                            WHEN ep.starts_at > rt.ts OR (ep.starts_at <= rt.ts AND ep.ends_at > rt.ts)
+                                THEN ep.starts_at
+                        END ASC NULLS LAST,
+                        CASE WHEN ep.ends_at <= rt.ts THEN ep.ends_at END DESC NULLS LAST,
+                        CASE WHEN ep.ends_at <= rt.ts THEN ep.starts_at END DESC NULLS LAST,
+                        ep.id ASC
+                    LIMIT 1
+                ) primary_period
+                WHERE e.is_active = true
+            )
+        `;
+
+        const filterParams = [];
+        let statusWhere = '';
+        if (status === 'active') {
+            statusWhere = `WHERE status IN ('ongoing', 'upcoming')`;
+        } else if (status !== 'all') {
+            filterParams.push(status);
+            statusWhere = `WHERE status = $1`;
+        }
+
+        const { rows: [countRow] } = await db.query(
+            `${classifiedCte}
+             SELECT count(*)::int AS total
+             FROM event_classified
+             ${statusWhere}`,
+            filterParams
+        );
+        const total = countRow ? Number(countRow.total) : 0;
+
+        if (total === 0) {
+            return {
+                events: [],
+                pagination: buildPaginationMeta({ page, limit, total: 0 }),
+            };
+        }
+
+        const offset = (page - 1) * limit;
+        const orderClause =
+            status === 'completed'
+                ? 'primary_ends_at DESC, primary_starts_at DESC, id ASC'
+                : `CASE status WHEN 'ongoing' THEN 1 WHEN 'upcoming' THEN 2 ELSE 3 END ASC,
+                   CASE WHEN status IN ('ongoing', 'upcoming') THEN primary_starts_at END ASC NULLS LAST,
+                   CASE WHEN status = 'completed' THEN primary_ends_at END DESC NULLS LAST,
+                   id ASC`;
+
+        const dataParams = [...filterParams, limit, offset];
+        const { rows: eventRows } = await db.query(
+            `${classifiedCte}
+             SELECT id, name, description, image_url, primary_starts_at, primary_ends_at, primary_location, status
+             FROM event_classified
+             ${statusWhere}
+             ORDER BY ${orderClause}
+             LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
+            dataParams
+        );
+
+        if (eventRows.length === 0) {
+            return {
+                events: [],
+                pagination: buildPaginationMeta({ page, limit, total }),
+            };
+        }
+
+        const eventIds = eventRows.map((row) => row.id);
+        const [{ rows: periodRows }, { rows: topProductRows }] = await Promise.all([
+            db.query(
+                `SELECT id, event_id, starts_at, ends_at, location
+                 FROM public.event_periods
+                 WHERE event_id = ANY($1::uuid[])
+                 ORDER BY starts_at DESC, id ASC`,
+                [eventIds]
+            ),
+            db.query(
+                `WITH ranked AS (
+                    SELECT
+                        ep.event_id,
+                        p.id AS product_id,
+                        p.name AS product_name,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY ep.event_id
+                            ORDER BY SUM(si.quantity) DESC, p.name ASC, p.id ASC
+                        ) AS rn
+                    FROM public.event_periods ep
+                    INNER JOIN public.sales s
+                        ON s.period_id = ep.id
+                       AND s.status = 'POSTED'
+                    INNER JOIN public.sale_items si
+                        ON si.sale_id = s.id
+                       AND si.product_id IS NOT NULL
+                    INNER JOIN public.products p
+                        ON p.id = si.product_id
+                       AND p.is_active = true
+                       AND p.is_published = true
+                    WHERE ep.event_id = ANY($1::uuid[])
+                    GROUP BY ep.event_id, p.id, p.name
+                 )
+                 SELECT
+                    r.event_id,
+                    r.product_id,
+                    r.product_name,
+                    img.url AS primary_image_url
+                 FROM ranked r
+                 LEFT JOIN LATERAL (
+                    SELECT pi.url
+                    FROM public.product_images pi
+                    WHERE pi.product_id = r.product_id
+                    ORDER BY pi.is_primary DESC, pi.position ASC, pi.id ASC
+                    LIMIT 1
+                 ) img ON true
+                 WHERE r.rn <= 2
+                 ORDER BY r.event_id ASC, r.rn ASC`,
+                [eventIds]
+            ),
+        ]);
+
+        const periodsByEvent = new Map();
+        for (const pRow of periodRows) {
+            if (!periodsByEvent.has(pRow.event_id)) {
+                periodsByEvent.set(pRow.event_id, []);
+            }
+            periodsByEvent.get(pRow.event_id).push(pRow);
+        }
+
+        const topProductsByEvent = new Map();
+        for (const tpRow of topProductRows) {
+            if (!topProductsByEvent.has(tpRow.event_id)) {
+                topProductsByEvent.set(tpRow.event_id, []);
+            }
+            topProductsByEvent.get(tpRow.event_id).push(tpRow);
+        }
+
+        return {
+            events: eventRows.map((row) =>
+                formatPublicEvent(
+                    row,
+                    periodsByEvent.get(row.id) || [],
+                    topProductsByEvent.get(row.id) || []
+                )
+            ),
             pagination: buildPaginationMeta({ page, limit, total }),
         };
     }
@@ -876,6 +1110,7 @@ function createEventService({
 
     return {
         listEvents,
+        listPublicEvents,
         getEventById,
         createEvent,
         updateEvent,

@@ -819,6 +819,31 @@ const paths = {
             },
         }),
     },
+    '/api/v1/public/events': {
+        get: op({
+            operationId: 'listPublicEvents',
+            tags: ['Events & SPG'],
+            summary: 'Daftar event aktif publik beserta periode & maks 2 top produk terlaris tanpa data internal/omzet (tanpa login)',
+            security: [],
+            parameters: [
+                qParam('page', { type: 'integer', minimum: 1, maximum: 10000, default: 1 }, 'Nomor halaman (1-10000).'),
+                qParam('limit', { type: 'integer', minimum: 1, maximum: 100, default: 20 }, 'Jumlah event per halaman (1-100).'),
+                enumParam('status', ['all', 'active', 'ongoing', 'upcoming', 'completed'], 'Filter status event publik.', 'all'),
+            ],
+            errorCodes: [400, 500],
+            responses: {
+                200: okRes('Daftar event publik.', {
+                    type: 'object',
+                    properties: {
+                        events: { type: 'array', items: { $ref: '#/components/schemas/PublicEvent' } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+                429: { $ref: '#/components/responses/RateLimitError' },
+                503: { $ref: '#/components/responses/UpstreamUnavailableError' },
+            },
+        }),
+    },
     '/api/v1/stock-delivery-items/{id}/reschedule': {
         parameters: [pathUuidParam('id', 'UUID item pengiriman stok.')],
         post: op({

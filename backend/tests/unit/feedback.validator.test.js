@@ -140,13 +140,14 @@ describe('Slice 18 Validators & Config: feedback, website_settings, feedbackConf
         assert.equal(listAdmin.value.include_deleted, 'false');
     });
 
-    it('websiteSetting.validator memvalidasi whitelist 5 key publik & menolak secret/unknown/XSS URL', () => {
+    it('websiteSetting.validator memvalidasi whitelist 6 key publik & menolak secret/unknown/XSS URL', () => {
         assert.deepEqual(ALLOWED_WEBSITE_SETTING_KEYS, [
             'brand_profile',
             'whatsapp_order',
             'contact_info',
             'social_links',
             'announcement_banner',
+            'hero_slides',
         ]);
 
         assert.throws(() => validateWebsiteSettingKey('smtp_secret'), { statusCode: 400 });
@@ -231,6 +232,87 @@ describe('Slice 18 Validators & Config: feedback, website_settings, feedbackConf
                     default_message_template: 'Halo',
                     is_enabled: true,
                     api_secret: 'leaked',
+                },
+            })
+        );
+
+        const emptyHeroSlides = validateWebsiteSettingPayload('hero_slides', {
+            value: { slides: [] },
+        });
+        assert.deepEqual(emptyHeroSlides.value.slides, []);
+
+        const heroSlides = validateWebsiteSettingPayload('hero_slides', {
+            value: {
+                slides: [
+                    {
+                        id: 'poster-1',
+                        image_url: 'https://cdn.example.com/hero-1.webp',
+                        alt: 'Promo Snack Box AK Bakery',
+                    },
+                    {
+                        id: 'poster_2',
+                        image_url: 'http://localhost:3000/images/hero-2.webp',
+                        alt: 'Promo Roti Manis',
+                    },
+                ],
+            },
+        });
+        assert.equal(heroSlides.value.slides.length, 2);
+        assert.equal(heroSlides.value.slides[0].id, 'poster-1');
+
+        // Invalid hero_slides: duplicate id, >10 slides, javascript: URL, credentials in URL, unknown prop
+        assert.throws(() =>
+            validateWebsiteSettingPayload('hero_slides', {
+                value: {
+                    slides: [
+                        { id: 'dup', image_url: 'https://cdn.example.com/1.webp', alt: 'A' },
+                        { id: 'dup', image_url: 'https://cdn.example.com/2.webp', alt: 'B' },
+                    ],
+                },
+            })
+        );
+        assert.throws(() =>
+            validateWebsiteSettingPayload('hero_slides', {
+                value: {
+                    slides: Array.from({ length: 11 }, (_, idx) => ({
+                        id: `slide-${idx}`,
+                        image_url: `https://cdn.example.com/${idx}.webp`,
+                        alt: `Slide ${idx}`,
+                    })),
+                },
+            })
+        );
+        assert.throws(() =>
+            validateWebsiteSettingPayload('hero_slides', {
+                value: {
+                    slides: [{ id: 'bad-url', image_url: 'javascript:alert(1)', alt: 'XSS' }],
+                },
+            })
+        );
+        assert.throws(() =>
+            validateWebsiteSettingPayload('hero_slides', {
+                value: {
+                    slides: [
+                        {
+                            id: 'bad-cred',
+                            image_url: 'https://user:pass@example.com/1.webp',
+                            alt: 'Cred',
+                        },
+                    ],
+                },
+            })
+        );
+        assert.throws(() =>
+            validateWebsiteSettingPayload('hero_slides', {
+                value: {
+                    slides: [
+                        {
+                            id: 'extra-prop',
+                            image_url: 'https://cdn.example.com/1.webp',
+                            alt: 'Extra',
+                            title: 'Not allowed',
+                        },
+                    ],
                 },
             })
         );

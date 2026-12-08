@@ -124,9 +124,48 @@ const listPublicSnackboxesQuerySchema = Joi.object({
         }),
 }).unknown(false);
 
+const listPublicBestSellersQuerySchema = Joi.object({
+    limit: Joi.number().integer().min(1).max(10).default(4).messages({
+        'number.base': 'Parameter limit wajib berupa angka bulat 1-10.',
+        'number.integer': 'Parameter limit wajib berupa angka bulat 1-10.',
+        'number.min': 'Parameter limit minimal 1.',
+        'number.max': 'Parameter limit maksimal 10.',
+    }),
+    window_days: Joi.number().integer().min(7).max(365).default(90).messages({
+        'number.base': 'Parameter window_days wajib berupa angka bulat 7-365.',
+        'number.integer': 'Parameter window_days wajib berupa angka bulat 7-365.',
+        'number.min': 'Parameter window_days minimal 7.',
+        'number.max': 'Parameter window_days maksimal 365.',
+    }),
+}).unknown(false);
+
+const listPublicSnackboxItemsQuerySchema = Joi.object({
+    ...paginationQueryFields,
+    search: Joi.string().trim().max(100).pattern(NO_NUL_BYTE_REGEX).allow('').optional().messages({
+        'string.max': 'Parameter search maksimal 100 karakter.',
+        'string.pattern.base': 'Parameter search mengandung karakter yang tidak diizinkan.',
+    }),
+    sort_by: Joi.string()
+        .valid('name')
+        .default('name')
+        .messages({
+            'any.only': 'Parameter sort_by harus bernilai name.',
+        }),
+    sort_order: Joi.string()
+        .trim()
+        .lowercase()
+        .valid('asc', 'desc')
+        .default('asc')
+        .messages({
+            'any.only': 'Parameter sort_order harus bernilai "asc" atau "desc".',
+        }),
+}).unknown(false);
+
 module.exports = {
     uploadImageFieldsSchema,
     updateImageSchema,
     listPublicProductsQuerySchema,
     listPublicSnackboxesQuerySchema,
+    listPublicBestSellersQuerySchema,
+    listPublicSnackboxItemsQuerySchema,
 };

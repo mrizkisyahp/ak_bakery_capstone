@@ -13,7 +13,7 @@ const {
     timestampSchema,
 } = require('../components');
 
-const WEBSITE_SETTING_KEYS = ['brand_profile', 'whatsapp_order', 'contact_info', 'social_links', 'announcement_banner'];
+const WEBSITE_SETTING_KEYS = ['brand_profile', 'whatsapp_order', 'contact_info', 'social_links', 'announcement_banner', 'hero_slides'];
 
 const dsScopeParams = [
     qParam('from_date', wibDateSchema(), 'Filter tanggal awal WIB.'),
@@ -797,6 +797,28 @@ const paths = {
                 200: okRes('Detail pengaturan publik website.', {
                     type: 'object',
                     properties: { setting: { type: 'object', additionalProperties: true } },
+                }),
+                429: { $ref: '#/components/responses/RateLimitError' },
+                503: { $ref: '#/components/responses/UpstreamUnavailableError' },
+            },
+        }),
+    },
+    '/api/v1/public/faqs': {
+        get: op({
+            operationId: 'listPublicFaqs',
+            tags: ['FAQ & AI Sync'],
+            summary: 'Daftar FAQ aktif untuk quick-question chips chatbot publik tanpa metadata sync internal (tanpa login)',
+            security: [],
+            parameters: [
+                qParam('limit', { type: 'integer', minimum: 1, maximum: 50, default: 20 }, 'Jumlah maksimum FAQ aktif (1-50).'),
+            ],
+            errorCodes: [400, 500],
+            responses: {
+                200: okRes('Daftar FAQ publik.', {
+                    type: 'object',
+                    properties: {
+                        faqs: { type: 'array', items: { $ref: '#/components/schemas/PublicFaq' } },
+                    },
                 }),
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
