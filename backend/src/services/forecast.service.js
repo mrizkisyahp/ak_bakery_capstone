@@ -1,0 +1,347 @@
+const defaultDb = require('../config/db');
+const AppError = require('../utils/appError');
+const { normalizeUuid } = require('../utils/query.util');
+const { isValidDateString, getTodayWib } = require('../utils/wibDate.util');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function parseYmdUtc(dateStr) {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day));
+}
+
+function formatYmdUtc(utcDate) {
+    return utcDate.toISOString().slice(0, 10);
+}
+
+function addDaysYmd(dateStr, deltaDays) {
+    const dt = parseYmdUtc(dateStr);
+    dt.setUTCDate(dt.getUTCDate() + deltaDays);
+    return formatYmdUtc(dt);
+}
+
+/**
+ * Compute W-TUE (Wed-Tue) weekly windows anchored on asOfDate (W3).
+ * Excludes W3 (lag_1) from feature extraction to avoid target leakage.
+ */
+function computeWTueWindows(asOfDate) {
+    if (!isValidDateString(asOfDate)) {
+        throw new AppError('Format as_of_date harus YYYY-MM-DD yang valid.', 400);
+    }
+
+    const utcDate = parseYmdUtc(asOfDate);
+    const offsetFromWednesday = (utcDate.getUTCDay() + 4) % 7;
+    const originWeekStart = formatYmdUtc(new Date(utcDate.getTime() - offsetFromWednesday * DAY_MS));
+    const originWeekEnd = addDaysYmd(originWeekStart, 6);
+    const targetWeekStart = addDaysYmd(originWeekStart, 7);
+    const targetWeekEnd = addDaysYmd(originWeekStart, 13);
+    const lag2WeekStart = addDaysYmd(originWeekStart, -7);
+    const lag3WeekStart = addDaysYmd(originWeekStart, -14);
+    const lag4WeekStart = addDaysYmd(originWeekStart, -21);
+    const lag5WeekStart = addDaysYmd(originWeekStart, -28);
+
+    return {
+        as_of_date: asOfDate,
+        origin_week_start: originWeekStart,
+        origin_week_end: originWeekEnd,
+        target_week_start: targetWeekStart,
+        target_week_end: targetWeekEnd,
+        lag_2_week_start: lag2WeekStart,
+        lag_3_week_start: lag3WeekStart,
+        lag_4_week_start: lag4WeekStart,
+        lag_5_week_start: lag5WeekStart,
+        feature_window_start: lag5WeekStart,
+        feature_window_end: addDaysYmd(originWeekStart, -1),
+    };
+}
+
+/**
+ * Aggregate per-product lag_2, lag_3, and rolling_mean_4 across available W-TUE lags.
+ */
+function buildProductForecastFeatures(products, weeklyRows, windows) {
+    const byProduct = new Map();
+
+    for (const row of weeklyRows) {
+        const prodId = row.product_id;
+        let weekMap = byProduct.get(prodId);
+        if (!weekMap) {
+            weekMap = new Map();
+            byProduct.set(prodId, weekMap);
+        }
+        const qty = Number(row.weekly_qty);
+        weekMap.set(row.week_start, Number.isFinite(qty) && qty >= 0 ? qty : 0);
+    }
+
+    const featureMap = new Map();
+    for (const prod of products) {
+        const weekMap = byProduct.get(prod.id);
+        const lag2 = weekMap?.has(windows.lag_2_week_start) ? weekMap.get(windows.lag_2_week_start) : null;
+        const lag3 = weekMap?.has(windows.lag_3_week_start) ? weekMap.get(windows.lag_3_week_start) : null;
+        const lag4 = weekMap?.has(windows.lag_4_week_start) ? weekMap.get(windows.lag_4_week_start) : null;
+        const lag5 = weekMap?.has(windows.lag_5_week_start) ? weekMap.get(windows.lag_5_week_start) : null;
+
+        const observed = [lag2, lag3, lag4, lag5].filter((v) => v !== null);
+        const rollingMean4 =
+            observed.length > 0
+                ? Math.round((observed.reduce((sum, val) => sum + val, 0) / observed.length) * 10000) / 10000
+                : null;
+
+        featureMap.set(prod.id, {
+            lag_2: lag2,
+            lag_3: lag3,
+            rolling_mean_4: rollingMean4,
+        });
+    }
+
+    return featureMap;
+}
+
+function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
+    async function runReadOnlySnapshot(fn) {
+        const pool = db.pool || db;
+        let client = null;
+        let inTransaction = false;
+        let rollbackError;
+
+        try {
+            client = await pool.connect();
+            await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+            inTransaction = true;
+
+            const result = await fn(client);
+
+            await client.query('COMMIT');
+            inTransaction = false;
+            return result;
+        } catch (err) {
+            if (inTransaction && client) {
+                await client.query('ROLLBACK').catch((rbErr) => {
+                    rollbackError = rbErr;
+                });
+                inTransaction = false;
+            }
+            throw err;
+        } finally {
+            if (client) {
+                client.release(rollbackError);
+                client = null;
+            }
+        }
+    }
+
+    async function requestDemandForecast({ asOfDate, productIds, partnerId, horizonDays } = {}) {
+        if (!dsForecastClient || typeof dsForecastClient.assertConfigured !== 'function') {
+            throw new AppError('Layanan prediksi Data Science belum dikonfigurasi.', 503);
+        }
+        dsForecastClient.assertConfigured();
+
+        const resolvedAsOfDate = asOfDate || getTodayWib();
+        const windows = computeWTueWindows(resolvedAsOfDate);
+        const warnings = [];
+
+        if (horizonDays !== undefined && horizonDays !== null && horizonDays !== 14) {
+            warnings.push(
+                'Model forecasting produksi saat ini selalu memprediksi target pekan W4 (direct 2-step, lead time 6 hari).'
+            );
+        }
+
+        const normalizedPartnerId = partnerId ? normalizeUuid(partnerId) : null;
+        const normalizedProductIds =
+            Array.isArray(productIds) && productIds.length > 0
+                ? productIds.map((id) => normalizeUuid(id))
+                : null;
+
+        const { products, weeklyRows } = await runReadOnlySnapshot(async (client) => {
+            if (normalizedPartnerId) {
+                const partnerRes = await client.query(
+                    'SELECT id FROM public.consignment_partners WHERE id = $1',
+                    [normalizedPartnerId]
+                );
+                if (partnerRes.rows.length === 0) {
+                    throw new AppError('Mitra konsinyasi tidak ditemukan.', 404);
+                }
+            }
+
+            let targetProducts;
+            if (normalizedProductIds) {
+                const prodRes = await client.query(
+                    `SELECT id, product_code, name
+                     FROM public.products
+                     WHERE id = ANY($1::uuid[])`,
+                    [normalizedProductIds]
+                );
+                if (prodRes.rows.length !== normalizedProductIds.length) {
+                    throw new AppError('Sebagian produk yang diminta tidak ditemukan.', 404);
+                }
+                const byId = new Map(prodRes.rows.map((r) => [r.id, r]));
+                targetProducts = normalizedProductIds.map((id) => byId.get(id));
+            } else {
+                const prodRes = await client.query(
+                    `SELECT id, product_code, name
+                     FROM public.products
+                     WHERE is_active = true
+                       AND product_code IS NOT NULL
+                     ORDER BY product_code ASC, name ASC, id ASC
+                     LIMIT 100`
+                );
+                targetProducts = prodRes.rows;
+            }
+
+            const codedProductIds = targetProducts
+                .filter((p) => Boolean(p.product_code))
+                .map((p) => p.id);
+
+            if (codedProductIds.length === 0) {
+                return { products: targetProducts, weeklyRows: [] };
+            }
+
+            const params = [
+                windows.feature_window_start,
+                windows.feature_window_end,
+                codedProductIds,
+            ];
+            let partnerJoin = '';
+            let partnerClause = '';
+            if (normalizedPartnerId) {
+                params.push(normalizedPartnerId);
+                partnerJoin = 'INNER JOIN public.consignment_branches cb ON cb.id = s.branch_id';
+                partnerClause = 'AND cb.partner_id = $4::uuid';
+            }
+
+            const weeklyRes = await client.query(
+                `SELECT
+                    si.product_id,
+                    to_char(
+                        (s.transaction_date - (((EXTRACT(DOW FROM s.transaction_date)::int + 4) % 7)))::date,
+                        'YYYY-MM-DD'
+                    ) AS week_start,
+                    SUM(si.quantity)::bigint AS weekly_qty
+                 FROM public.sales s
+                 INNER JOIN public.sales_channels sc
+                     ON sc.id = s.channel_id
+                 INNER JOIN public.sale_items si
+                     ON si.sale_id = s.id
+                 ${partnerJoin}
+                 WHERE s.status = 'POSTED'
+                   AND sc.channel_kind = 'CONSIGNMENT'
+                   AND s.transaction_date >= $1::date
+                   AND s.transaction_date <= $2::date
+                   AND si.product_id = ANY($3::uuid[])
+                   ${partnerClause}
+                 GROUP BY
+                    si.product_id,
+                    (s.transaction_date - (((EXTRACT(DOW FROM s.transaction_date)::int + 4) % 7)))::date`,
+                params
+            );
+
+            return {
+                products: targetProducts,
+                weeklyRows: weeklyRes.rows,
+            };
+        });
+
+        const baseMeta = {
+            channel_kind: 'CONSIGNMENT',
+            week_definition: 'W-TUE',
+            lead_time_days: 6,
+            as_of_date: windows.as_of_date,
+            origin_week_start: windows.origin_week_start,
+            origin_week_end: windows.origin_week_end,
+            target_week_start: windows.target_week_start,
+            target_week_end: windows.target_week_end,
+            generated_at: new Date().toISOString(),
+        };
+
+        if (products.length === 0) {
+            warnings.push('Belum ada produk aktif dengan kode SKU untuk diprediksi.');
+            return {
+                model_name: null,
+                model_version: null,
+                ...baseMeta,
+                warnings,
+                predictions: [],
+            };
+        }
+
+        const featureMap = buildProductForecastFeatures(products, weeklyRows, windows);
+        const codedProducts = products.filter((p) => Boolean(p.product_code));
+        const uncodedCount = products.length - codedProducts.length;
+        if (uncodedCount > 0) {
+            warnings.push(`${uncodedCount} produk belum memiliki kode SKU Transmart sehingga dilewati dari inferensi model.`);
+        }
+
+        let upstreamResult = null;
+        if (codedProducts.length > 0) {
+            const records = codedProducts.map((p) => {
+                const feat = featureMap.get(p.id);
+                return {
+                    product_id: p.product_code,
+                    lag_2: feat.lag_2,
+                    lag_3: feat.lag_3,
+                    rolling_mean_4: feat.rolling_mean_4,
+                };
+            });
+            upstreamResult = await dsForecastClient.requestWeeklyForecast({ records });
+        }
+
+        const upstreamBySku = new Map(
+            (upstreamResult?.predictions || []).map((pred) => [pred.product_id, pred])
+        );
+
+        const predictions = products.map((prod) => {
+            const features = featureMap.get(prod.id);
+            if (!prod.product_code) {
+                return {
+                    product_id: prod.id,
+                    product_code: null,
+                    product_name: prod.name,
+                    forecast_date: windows.target_week_start,
+                    target_week_start: windows.target_week_start,
+                    target_week_end: windows.target_week_end,
+                    eligible: false,
+                    prediction_mode: 'not_supported_unknown_sku',
+                    predicted_weekly_qty_w4: null,
+                    lower_bound_p10: null,
+                    upper_bound_p90: null,
+                    note: 'Produk belum memiliki kode SKU Transmart untuk forecasting.',
+                    features,
+                };
+            }
+
+            const pred = upstreamBySku.get(prod.product_code);
+            return {
+                product_id: prod.id,
+                product_code: prod.product_code,
+                product_name: prod.name,
+                forecast_date: windows.target_week_start,
+                target_week_start: windows.target_week_start,
+                target_week_end: windows.target_week_end,
+                eligible: pred.eligible,
+                prediction_mode: pred.prediction_mode,
+                predicted_weekly_qty_w4: pred.predicted_weekly_qty_w4,
+                lower_bound_p10: pred.lower_bound_p10,
+                upper_bound_p90: pred.upper_bound_p90,
+                note: pred.note,
+                features,
+            };
+        });
+
+        return {
+            model_name: upstreamResult?.model_name || null,
+            model_version: upstreamResult?.model_version || null,
+            ...baseMeta,
+            warnings,
+            predictions,
+        };
+    }
+
+    return {
+        requestDemandForecast,
+    };
+}
+
+module.exports = {
+    computeWTueWindows,
+    buildProductForecastFeatures,
+    createForecastService,
+};

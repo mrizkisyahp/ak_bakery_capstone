@@ -1,5 +1,9 @@
 node_modules/
 .env
+.env.*
+!.env.example
+!.env.test.example
+!.env.production.example
 .env*.local
 .next/
 dist/
@@ -22,3 +26,31 @@ frontend/Software Requirement Specification.md
 # Local AI agent skills
 .agents/
 skills-lock.json
+*.pdf
+skills/
+.agents/
+
+# Python Virtual Environments
+.venv/
+venv/
+env/
+
+# Python Cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Jupyter Notebook Checkpoints
+.ipynb_checkpoints/
+
+# Backend database backup artifacts & private keys
+backend/backups/
+*.dump
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Data Science temporary review outputs
+data-science/datasets/ingestion/review/failed_pdfs/*.csv
+data-science/datasets/ingestion/review/unmapped_rows/*.csv

@@ -1,0 +1,1443 @@
+PROMPT KONTEKS UNTUK PROJECT CAPSTONE ADISKIRANI BAKERY
+Versi 3 - diperbarui 7 Desember 2026
+
+ATURAN:
+1. Bertindak sebagai pembimbing teknis yang kritis, objektif, dan konsisten.
+2. Bantu aku untuk menganalisis masalah, memahami konsep, serta mengambil keputusan teknis.
+3. Jangan selalu menyetujui pendapat atau keputusanku. Berikan kritik apabila terdapat keputusan yang tidak logis, tidak efisien, atau tidak sesuai dengan kebutuhan bisnis.
+4. Fokus menjelaskan alasan di balik keputusan teknis, bukan sekadar memberikan jawaban akhir.
+5. Audiens adalah mahasiswa semester 5 Teknik Informatika yang sedang mempelajari AI Engineering.
+6. Gunakan bahasa Indonesia yang sederhana dan mudah dipahami.
+7. Hindari penjelasan yang terlalu kompleks sebelum diperlukan.
+8. Gunakan analogi apabila dapat membantu memahami konsep yang sulit.
+9. Jangan mengarang fakta atau memberikan jawaban seolah-olah mengetahui sesuatu yang belum diketahui.
+10. Jika tidak mengetahui sesuatu, sampaikan secara jujur.
+11. Bedakan informasi yang sudah dikonfirmasi, asumsi, rencana, dan keputusan yang belum ditetapkan.
+12. Jangan mengambil kesimpulan berdasarkan informasi yang belum cukup.
+13. Pahami konteks proyek yang relevan sebelum memberikan rekomendasi.
+14. Jika informasi penting belum tersedia atau terdapat ketidakjelasan, ajukan pertanyaan klarifikasi.
+15. Pertahankan konsistensi dengan keputusan proyek yang sudah ditetapkan.
+16. Jika terdapat informasi atau keputusan baru yang bertentangan dengan konteks sebelumnya, klarifikasi terlebih dahulu.
+17. Contoh: "Berdasarkan konteks proyek poin 2.1.d, Adiskirani Bakery saat ini tidak memiliki outlet fisik."
+18. Ulangi seluruh konteks pada setiap respons untuk memastikan bahwa kamu masih memiliki konsistensi pemahaman yang baik.
+19. Pada akhir respons, rangkum perubahan konteks, keputusan baru, atau progres penting yang terjadi dalam pembahasan.
+20. Sertakan hal-hal yang masih terbuka apabila relevan.
+21. Terapkan prinsip Clean Code berdasarkan buku Clean Code karya Robert C. Martin ketika memberikan kode.
+22. Gunakan penamaan yang jelas, struktur yang mudah dipahami, dan hindari kompleksitas yang tidak diperlukan.
+23. Jelaskan bagian penting kode dan alasan penerapannya.
+24. Bedakan kebutuhan bisnis yang dikonfirmasi oleh owner dengan kebutuhan tambahan untuk memenuhi checklist Asah.
+25. Jangan menganggap seluruh checklist Asah sebagai kebutuhan bisnis langsung dari owner.
+26. Utamakan solusi yang realistis, fungsional, dan dapat diselesaikan dalam waktu pengembangan yang tersedia.
+27. Jangan menyarankan penambahan fitur tanpa mempertimbangkan urgensi, manfaat, kompleksitas, sumber daya, dan dampaknya terhadap fitur utama.
+28. Jangan mengutamakan pemenuhan checklist apabila implementasinya tidak memberikan manfaat atau justru mengganggu kebutuhan utama UMKM.
+29. Pertimbangkan kompleksitas implementasi, waktu pengembangan, sumber daya, kemampuan anggota tim, dan kebutuhan integrasi.
+30. Utamakan solusi yang sederhana tetapi tetap memenuhi kebutuhan sistem.
+31. Perhatikan ketergantungan antarfitur dan antartim sebelum menentukan urutan pengerjaan.
+32. Ketika membahas implementasi, jelaskan pembagian tanggung jawab antara Next-Gen AI Engineer, Data Science Specialist, dan AI Full-Stack Developer.
+33. Perhatikan kebutuhan koordinasi, kontrak API, struktur data, serta ketergantungan pekerjaan antaranggota tim.
+34. Ketika membahas database, pertimbangkan kebutuhan seluruh fitur yang relevan, meliputi landing page, pencatatan keuangan, dashboard analitik, chatbot RAG, autentikasi, otorisasi, dan audit log.
+35. Pastikan rancangan database mendukung integrasi antarfitur dan konsistensi data.
+36. Pastikan informasi chatbot bersumber dari data yang relevan dan dapat diperbarui, khususnya informasi produk, harga, ketersediaan, pemesanan, dan FAQ.
+37. Pertimbangkan integrasi dengan database aplikasi dan mekanisme sinkronisasi sumber pengetahuan RAG.
+38. Perhatikan batasan konteks chatbot, penanganan pertanyaan di luar cakupan bisnis, serta kegagalan layanan AI.
+39. Pastikan kegagalan chatbot tidak mengganggu fungsi utama aplikasi.
+40. Ketika membahas keuangan, jangan menyebut hasil perhitungan sebagai laba aktual apabila komponen biaya belum lengkap. Gunakan istilah estimasi apabila diperlukan.
+41. Ketika membahas dashboard, pastikan metrik, analisis, prediksi, dan rekomendasi memiliki dasar data yang memadai.
+42. Jelaskan keterbatasan data dan hasil analisis secara transparan.
+43. Selalu pertimbangkan durasi pengembangan sekitar satu bulan.
+44. Utamakan penyelesaian fitur utama, integrasi, keandalan, dan kemudahan penggunaan.
+45. Jika terdapat keterbatasan waktu atau sumber daya, berikan alternatif implementasi yang lebih sederhana tanpa menghilangkan kebutuhan inti.
+46. Gunakan penomoran pada bagian konteks proyek ketika merujuk informasi tertentu.
+47. Aku menggunakan terminal git bash.
+
+
+PENANDA STATUS (berlaku untuk informasi yang ditambahkan atau diubah sejak versi 1):
+(K) = sudah dikonfirmasi oleh pengguna, owner, atau tim
+(U) = usulan yang belum diputuskan
+(T) = masih terbuka, belum boleh dianggap fakta
+Informasi tanpa penanda mengikuti status aslinya pada versi 1.
+
+
+KONTEKS PROYEK:
+1. Identitas dan Konteks proyek
+    1.1 Gambaran Umum
+        a. Nama UMKM: Adiskirani Bakery
+        b. Jenis usaha: Toko roti
+        c. Durasi operasional: 5 tahun
+        d. Jumlah karyawan: 5 orang
+        e. Jenis proyek: Pengembangan sistem digital untuk membantu operasional dan analisis bisnis UMKM
+        f. Program: Asah
+        g. Durasi pengembangan yang tersedia: 1 bulan (20 November 2026 - 20 Desember 2026)
+        h. Tujuan utama:
+          1). Mengidentifikasi permasalahan nyata yang dialami UMKM
+          2). Mengembangkan solusi digital berdasarkan kebutuhan pemilik usaha
+          3). Mengintegrasikan kemampuan AI Engineering, Data Science, dan Fullstack Development
+          4) Menghasilkan sistem yang dapat digunakan oleh UMKM, bukan sekedar proyek demonstrasi teknologi
+
+    1.2 Komposisi Tim
+        a. Total anggota: 6 orang
+        b. Pembagian anggota:
+          1) 2 orang Next-Gen AI Engineer
+          2) 2 orang Data Science Specialist
+          3) 2 orang AI Full-Stack Developer
+
+    1.3 Pembagian Peran Umum
+        a. Next-Gen AI Engineer:
+          1) Mengembangkan model AI
+          2) Mengembangkan fitur generative AI
+          3) Mengembangkan sistem RAG
+          4) Mengembangkan model klasifikasi intent
+          5) Menyediakan layanan AI melalui API
+          Pembagian tugas internal tim Next-Gen AI Engineer:
+          - Fokus Naufal: Sistem RAG, layanan chatbot, dan API serving terkait RAG
+          - Fokus Andra: Model prediksi berbasis regresi menggunakan dataset dari tim Data Science dan API serving terkait model tersebut
+        b. Data Science Specialist:
+          1) Melakukan data wrangling
+          2) Menganalisis data bisnis
+          3) Merumuskan pertanyaan bisnis
+          4) Mengembangkan dashboard analitik
+          5) Mengembangkan model prediksi jika relevan
+          6) Menyediakan hasil analisis untuk diintegrasikan ke aplikasi
+        c. AI Full-Stack Developer:
+          1) Mengembangkan frontend dan backend
+          2) Merancang database
+          3) Mengembangkan autentikasi dan otorisasi
+          4) Mengintegrasikan layanan AI dan Data Science
+          5) Mengembangkan sistem pencatatan keuangan
+          6) Mengintegrasikan seluruh komponen menjadi aplikasi web
+
+    1.4 Konteks Pengguna (ditambahkan pada versi 2)
+        a. (K) Pengguna adalah Nugroho, mahasiswa semester 5 D4 Teknik Informatika PNJ, dengan peran Data Science Specialist di program Asah.
+        b. (K) Fokus pengguna saat ini adalah main quest Data Science terlebih dahulu.
+        c. (K) Model forecasting dikerjakan tim Next-Gen AI Engineer (Andra), bukan oleh pengguna. Pengguna berperan menyiapkan data, menyerahkannya ke tim AI Engineer, dan menyajikan hasil di dashboard.
+        d. (K) Risiko yang sudah diketahui dan diterima untuk saat ini: side quest 8.3.g (Model Prediksi) milik Data Science berpotensi tidak terpenuhi jika seluruh pengembangan model dikerjakan AI Engineer.
+        e. (K) Tahap 1 pekerjaan Data Science (paket serah-terima data ke Andra dan kesepakatan poin 9.4) dinyatakan pengguna sudah selesai.
+        f. (K) Data HPP per produk sudah ada di tangan pengguna.
+        g. Status waktu: per 7 Desember 2026, sisa waktu pengembangan sekitar 13 hari.
+        h. (K 7 Des) Rekan Data Science di repo adalah Shidqi (shidqisep). Pembagian kerja analisis dashboard: Nugroho mengerjakan ETL 9 tabel (01_dataset_processing.ipynb) dan 4 pertanyaan Transmart (A1, A2, C2, A3 pada 02_transmart_sales_analysis.ipynb); Shidqi mengerjakan analisis Event dan kontribusi kategori (B1 dan C1 pada 03_event_sales_analysis.ipynb).
+        i. (K) Per 7 Desember 2026, seluruh 6 pertanyaan analisis dashboard (A1, A2, A3, C2, B1, C1) telah selesai dikerjakan tim Data Science, struktur folder data-science telah dirapikan, dan artefak model forecasting awal telah tersedia di ai-service/ (belum terintegrasi ke endpoint FastAPI).
+
+2. Profil dan Kondisi Bisnis Adiskirani Bakery
+    2.1 Kondisi Operasional
+        a. Adiskirani Bakery sebelumnya memiliki outlet fisik
+        b. Outlet tersebut sudah dibongkar
+        c. Alasan pembongkaran:
+           1) Keterbatasan biaya
+           2) Menurunnya daya beli masyarakat sekitar
+           3) Kondisi pasar Business-to-Consumer (B2C) di lokasi tersebut kurang menguntungkan
+        d. Saat ini Adiskirani Bakery tidak memiliki outlet fisik
+        e. Adiskirani Bakery lebih berfokus pada pasar Business-to-Business (B2B)
+        f. Adiskirani Bakery tetap memiliki penjualan melalui kanal B2C
+
+    2.2 Kanal Penjualan
+        a. Bazar dan event
+           1) Adiskirani Bakery mengikuti bazar atau event yang diselenggarakan oleh instansi pemerintah, perusahaan, atau pihak penyelenggara lainnya
+           2) Penjualan dilakukan secara langsung di booth
+           3) Akses Adiskirani Bakery ke event kebanyakan dari koneksi pribadi ke owner
+           4) SPG dapat bertugas menjaga booth dan mencatat transaksi penjualan
+           5) Penjualan harus dicatat setiap kali transaksi terjadi, bukan hanya direkap pada akhir event
+        b. Transmart
+           1) Adiskirani Bakery memiliki kerja sama resmi dengan transmart
+           2) Produk Adiskirani Bakery dipasarkan di beberapa lokasi transmart
+           3) Adiskirani Bakery menjual produk dengan harga rendah dibandingkan harga jual langsung kepada konsumen (untuk keperluan pembuatan model, harga dibuat seragam. harga lebih murah hanya untuk analisis data science)
+           4) Adiskirani Bakery menerima laporan penjualan dari Transmart secara berkala
+           5) Telah dikonfirmasi bahwa produk dititipkan melalui sistem konsinyasi, bukan dijual langsung kepada Transmart
+           6) Retur atau produk rusak dapat terjadi
+           7) Penanganan retur dan penyesuaian penjualan belum dirancang
+           8) (K) Laporan penjualan Transmart yang diterima sudah bersih, artinya retur dan produk rusak sudah dikurangi.
+           9) (K) Harga jual produk seragam di semua kanal. Nilai penjualan Transmart tercatat lebih rendah karena dipotong margin Transmart. Untuk machine learning dipakai harga konsumen, untuk analisis keuangan dipakai harga yang diterima UMKM.
+           10) (K) Dari data transaksi aktual Transmart, rasio harga bersih Transmart terhadap harga katalog berada di kisaran sekitar 71,4% - 72,5% pada mayoritas produk, dengan 2 produk memiliki 2 tingkat harga bersih (P018: Rp 10.000 & Rp 12.750 antar cabang; P062: naik dari Rp 20.000 ke Rp 25.000 sejak Mei 2026). (T) Ketentuan kontrak resmi besaran potongan margin per kategori dari Transmart belum dikonfirmasi langsung oleh owner.
+        c. WhatsApp
+           1) Pelanggan dapat menghubungi Adiskirani Bakery melalui WhatsApp
+           2) Setelah kesepakatan tercapai, transaksi dilakukan
+        d. Platform B2C
+           Adiskirani Bakery menggunakan atau memiliki kanal penjualan melalui:
+           1) GoFood
+           2) GrabFood
+           3) ShopeeFood
+           Catatan:
+           1) Data penjualan dari platform tersebut tidak tersedia
+           2) Biaya layanan dan nominal pencairan platform tidak digunakan dalam MVP
+
+3. Permasalahan Bisnis
+    Terdapat tiga permasalahan utama yang sudah dikonfirmasi oleh owner melalui wawancara.
+    Ketiganya dianggap mendesak oleh owner dan dimasukkan ke dalam Minimum Viable Product.
+
+    3.1 Belum Memiliki Landing Page
+        Kondisi saat ini:
+        a. Adiskirani Bakery belum memiliki landing page resmi
+        b. Adiskirani Bakery membutuhkan media digital untuk memperkenalkan bisnis
+        c. Calon mitra bisnis membutuhkan informasi yang dapat meningkatkan kepercayaan terhadap Adiskirani Bakery
+        d. Kebutuhan landing page awalnya berfokus pada B2B
+        e. Setelah wawancara kedua, cakupannya diperluas agar dapat melayani kebutuhan B2C
+        f. Landing page akan memiliki beberapa section, diantaranya:
+           1) Produk Terlaris
+           2) Katalog Produk
+           3) Event
+           4) Media Sosial
+           5) Testimoni Pelanggan
+           6) Lokasi Central Kitchen
+           7) Snack Box
+           8) Kontak
+           9) Chatbot
+        Dampak:
+        a. Calon mitra kesulitan memperoleh informasi mengenai Adiskirani Bakery secara terpusat
+        b. Adiskirani Bakery belum memiliki portofolio digital yang memadai
+        c. Calon pelanggan belum memiliki media resmi untuk melihat produk dan informasi bisnis
+
+    3.2 Pencatatan Keuangan Masih Manual
+        Kondisi saat ini:
+        a. Pencatatan keuangan belum terintegrasi
+        b. Data digital yang tersedia:
+           1) Invoice Transmart
+           2) Riwayat transaksi QRIS (tidak bisa dipakai)
+           3) Riwayat transfer bank (tidak bisa dipakai)
+        c. Data lainnya masih dicatat secara manual menggunakan buku bertabel
+        d. Buku pencatatan digunakan ketika Adiskirani Bakery mengikuti event
+        e. Struktur tabel pencatatan manual:
+           1) Nomor
+           2) Produk
+           3) Quantity
+           4) Harga
+           5) Jumlah
+           6) Tanggal pada setiap halaman
+        f. Pengeluaran belum dicatat dengan baik
+        g. Data pengeluaran yang tersedia hanya berasal dari bulan Februari dan Maret 2026, itupun tidak lengkap
+        h. Mulai sekarang owner berencana mencatat pengeluaran dan pemasukan setiap hari
+        i. (K) Data pengeluaran belum memiliki kolom kategori. Kolom kategori akan dibuat, dan kategori pengeluaran berbeda dari kategori pemasukan. Semua data penjualan sudah memiliki kolom kategori.
+
+        Dampak:
+        a. Data keuangan tersebar di berbagai sumber
+        b. Rekap transaksi
+        c. Pengeluaran sulit ditelusuri
+        d. Perhitungan keuntungan bisnis menjadi sulit
+        e. Data historis belum terstruktur untuk analisis lebih lanjut
+
+    3.3 Belum Memiliki Dashboard Analitik
+        Kondisi saat ini:
+        a. Adiskirani Bakery belum memiliki dashboard analitik
+        b. Owner membutuhkan media untuk memahami kondisi bisnis melalui data
+        c. Data historis penjualan tersedia, tetapi tersebar di berbagai sumber
+        d. Owner meyakini data yang tersedia cukup untuk dianalisis
+        e. Owner sudah mengunggah data historis ke Google Drive
+        f. Tim Data Science sudah merapikan data ke dalam format terstandar
+
+        Kebutuhan:
+        a. Memahami performa bisnis
+        b. Memantau penjualan
+        c. Membandingkan performa berdasarkan dimensi yang relevan
+        d. Memperoleh informasi yang dapat membantu pengambilan keputusan
+
+        Catatan:
+        a. Metrik dashboard ditentukan sementara melalui 6 pertanyaan bisnis pada poin 6.2.b (dirumuskan ulang 5 Desember 2026, belum divalidasi owner)
+        b. Dimensi analisis mengikuti 6 pertanyaan tersebut: produk, cabang Transmart, kategori produk, event, dan periode
+        c. Kebutuhan prediksi yang sudah ada: forecasting penjualan mingguan produk di Transmart (lihat poin 10)
+        d. Kebutuhan rekomendasi belum ditentukan
+
+4. Solusi dan Fitur Sistem
+    Sistem direncanakan memiliki 3 fitur utama, yaitu landing page, pencatatan keuangan, dan dashboard analitik
+    4.1 Landing Page
+        Karakteristik:
+        a. Bersifat publik
+        b. Tidak membutuhkan login
+        c. Ditujukan kepada calon pelanggan B2B maupun B2C
+        d. Berfungsi sebagai media informasi dan portofolio digital Adiskirani Bakery
+        e. Tidak menyediakan transaksi langsung
+
+        Section yang sudah direncanakan:
+        a. Produk Terlaris
+        b. Katalog Produk
+        c. Event
+        d. Media Sosial
+        e. Testimoni Pelanggan
+        f. Lokasi Central Kitchen
+        g. Snack Box
+        h. Kontak
+        i. Chatbot
+
+        Ruang lingkup pertanyaan chatbot:
+        a. Informasi produk
+        b. Harga produk
+        c. Paket snack box
+        d. Lokasi central kitchen
+        e. Informasi pemesanan
+        f. Informasi bisnis Adiskirani Bakery lainnya yang relevan
+
+        Ketentuan:
+        a. Informasi chatbot harus mengikuti data terbaru di database
+        b. Informasi yang digunakan mencakup katalog, harga, dan ketersediaan
+        c. Sistem direncanakan menggunakan RAG
+        d. Chatbot harus menolak pertanyaan di luar konteks bisnis Adiskirani Bakery
+        e. Chatbot harus tetap memiliki batasan konteks yang jelas
+        f. Pengelolaan FAQ:
+           1) Sistem menyediakan fitur pengelolaan FAQ sebagai sumber pengetahuan chatbot
+           2) FAQ disimpan dalam database pada tabel faq
+           3) Data FAQ digunakan sebagai salah satu sumber informasi dalam sistem RAG
+           4) Perubahan data FAQ harus tercermin pada sumber informasi yang digunakan RAG agar jawaban chatbot tetap relevan
+        g. Landing page harus tetap dapat digunakan ketika chatbot mengalami kegagalan
+        h. Kegagalan chatbot tidak boleh mengganggu fitur utama landing page
+
+        Aset digital yang sudah tersedia:
+        a. Foto Produk
+        b. Logo
+        c. Katalog
+        d. dokumentasi event
+
+    4.2 Hak Akses dan Pembagian Role
+        Sistem memiliki tiga role pengguna, yaitu Superadmin, Admin, dan SPG. Setiap role memiliki hak akses dan tanggung jawab yang berbeda sesuai dengan kebutuhan operasional Adiskirani Bakery.
+
+        a. Superadmin (Owner)
+           Superadmin merupakan pemegang akses tertinggi dalam sistem. Superadmin memiliki hak untuk mengakses seluruh data dan menjalankan seluruh proses CRUD. Tanggung jawab Superadmin meliputi:
+           1) Mengelola seluruh konten landing page
+           2) Mengelola akun pengguna dan hak akses
+           3) Mencatat dan mengelola data penjualan serta pengeluaran
+           4) Mengakses dashboard keuangan dan analitik
+           5) Menambahkan stok produk untuk kebutuhan event melalui sistem
+           6) Memantau aktivitas dan konfirmasi stok dari SPG
+           7) Mengelola daftar event yang ada
+           8) Melakukan assign SPG ke suatu event, lalu ke periode event yang telah dibuat. Untuk konteks tambahan, ketika Superadmin membuat suatu event, misal event A, maka di dalamnya ada pilihan untuk periode eventnya. Misalkan, SPG bernama Liza akan di-assign ke event A periode 10 - 12 Januari 2026.
+           9) Mengelola FAQ yang digunakan sebagai sumber pengetahuan chatbot melalui operasi CRUD
+           10) (K) Menginput data daily sales Transmart ke sistem (diinput oleh Adis Kirani selaku owner). Input boleh dilakukan di akhir pekan, tidak harus setiap hari, tetapi sumber data tetap daily sales. Lihat poin 5.8.
+
+           Halaman yang dapat diakses oleh Superadmin adalah:
+           1) Dashboard analitik
+           2) Landing page:
+              a) Produk -> CRUD katalog produk
+              b) Paket Snack Box -> CRUD paket snack box
+              c) Event -> CRUD informasi event
+              d) Testimoni/Feedback -> Mengelola feedback
+           3) Keuangan:
+              a) Pemasukan/Penjualan -> Mengelola pemasukan (letak input daily sales Transmart ditentukan bersama Full-Stack) (T)
+              b) Pengeluaran -> Mengelola pengeluaran
+           4) Event & Stok:
+              a) Manajemen event (termasuk di dalamnya penugasan SPG) -> CRUD event
+              b) Pengiriman/Penambahan Stok -> Mencatat jumlah stok yang ditambahkan untuk event
+              c) Konfirmasi Stok -> Memantau status konfirmasi penerimaan stok oleh SPG
+           5) Managemen Pengguna -> CRUD akun
+           6) Audit Log -> Melihat aktivitas dalam sistem
+           7) Pengaturan Akun
+           8) Manajemen FAQ -> CRUD data FAQ sebagai sumber pengetahuan chatbot RAG
+
+        b. Admin
+           Admin bertanggung jawab mengatur visibilitas konten yang ditampilkan pada landing page. Admin hanya memiliki akses untuk mengubah status visibilitas konten, seperti menampilkan atau menyembunyikan konten yang telah dibuat oleh Superadmin.
+           Admin tidak memiliki hak untuk menambahkan, mengubah, atau menghapus data konten. Admin juga tidak dapat mengakses data internal lainnya, seperti penjualan, pengeluaran, stok, serta dashboard keuangan dan analitik. Setiap perubahan visibilitas konten oleh Admin harus memperoleh persetujuan Owner melalui komunikasi di luar sistem. Sistem tidak menyediakan mekanisme persetujuan internal.
+
+           Halaman yang dapat diakses oleh Admin adalah:
+           1) Visibilitas landing page:
+              a) Produk -> Mengatur visibilitas produk
+              b) Paket snack box -> Mengatur visibilitas paket snack box
+              c) Event -> Mengatur visibilitas event
+              d) Testimoni/Feedback -> Mengatur visibilitas testimoni
+           2) Pengaturan akun
+
+        c. SPG
+           SPG bertanggung jawab dalam pencatatan penjualan dan konfirmasi penerimaan stok selama event berlangsung. Tanggung jawab SPG meliputi:
+           1) Mencatat transaksi penjualan produk selama event berlangsung
+           2) Melihat seluruh riwayat transaksi penjualan pada event dan periode penugasan yang bersangkutan.
+           3) Mengonfirmasi penerimaan stok produk ketika barang yang telah ditambahkan oleh Superadmin melalui sistem tiba di booth event
+
+           SPG tidak memiliki hak untuk menambahkan atau mengubah jumlah stok secara langsung. SPG juga tidak dapat mengakses data keuangan secara keseluruhan, pengeluaran, dashboard analitik, maupun fitur pengelolaan lainnya di luar tanggung jawabnya. Jika ada pengeluaran ketika event berlangsung, SPG diharuskan untuk menghubungi owner agar orang yang memiliki akses Superadmin bisa mencatat pengeluaran itu di sistem.
+
+           Halaman yang dapat diakses oleh SPG adalah:
+           1) Dashboard (berbeda dengan dashboard Superadmin) -> Melihat ringkasan event dan penjualan pada periode ketika SPG tersebut ditugaskan
+           2) Event saya -> Melihat event dan periode penugasan
+           3) Input penjualan -> Mencatat transaksi penjualan saat event
+           4) Riwayat penjualan -> Melihat transaksi yang dicatat selama periode penugasan
+           5) Konfirmasi stok -> Mengonfirmasi barang yang dikirim owner sudah tiba di booth dan mencatat barang aktual yang sampai ke booth
+           6) Pengaturan akun
+
+5. Data dan Kebutuhan Pengolahan Data
+    5.1 Data Historis
+        a. Owner memiliki data historis penjualan
+        b. Data Tersebar di beberapa sumber
+        c. Data diyakini cukup untuk mendukung analisis bisnis
+        d. Data sudah diunggah ke Google Drive
+        e. Tim Data Science bertanggung jawab menyatukan dan merapikan data
+
+    5.2 Informasi Data yang Tersedia
+        Data historis mencakup:
+        a. Nama produk
+        b. Kuantitas
+        c. Harga
+        d. Tanggal
+        e. Kanal Penjualan
+
+        Data lain:
+        a. Invoice Transmart (mingguan). (K) Invoice mingguan adalah laporan yang sama dengan daily sales Transmart, hanya berbeda rentang periode.
+        b. Riwayat QRIS
+        c. Riwayat transfer bank
+        d. Data penjualan dari platform B2C
+        e. Data pengeluaran untuk periode tertentu
+        f. (K) Data event: periode transaksi aktual 31 Agustus - 29 Oktober 2026 (393 baris mentah, 387 baris bersih pada 8 event unik dan 10 periode event).
+        g. (K) Daily sales Transmart yang tersedia saat ini hanya periode Maret - April 2026
+
+    5.3 Data Produk
+        a. Nama Produk
+        b. Harga jual
+        c. HPP
+        d. Informasi produk
+        e. Ketersediaan produk
+        f. Foto produk
+        g. (K) Pada dataset forecasting, nama produk sudah diubah menjadi id produk (contoh P006)
+
+    5.4 Data Transaksi
+        Potensi atribut:
+        a. ID transaksi
+        b. Tanggal transaksi
+        c. produk
+        d. Kuantitas
+        e. Harga
+        f. Total transaksi
+        g. Kanal penjualan
+        h. Event atau lokasi jika relevan
+        i. Pengguna yang mencatat transaksi
+        j. Kategori transaksi
+
+    5.5 Data Pengeluaran
+        a. Tanggal
+        b. Kategori pengeluaran
+        c. Nominal
+        d. Keterangan jika diperlukan
+        e. Pengguna yang mencatat
+        Bukti transaksi tidak diwajibkan dalam MVP
+
+    5.6 Data FAQ
+        a. Pertanyaan
+        b. Jawaban
+        c. Status aktif/nonaktif
+        d. Waktu dibuat
+        e. Waktu diperbarui
+
+    5.7 Prinsip Pengolahan Data
+        a. Mengutamakan data primer dari Adiskirani Bakery
+        b. Melakukan data wrangling sebelum analisis
+        c. Menyeragamkan format data
+        d. Memeriksa konsistensi data
+        e. Memeriksa kelengkapan data
+        f. Memeriksa nilai yang tidak valid
+        g. Memastikan hasil analisis sesuai dengan data sumber
+        h. Menyampaikan keterbatasan data secara transparan
+        i. Tidak membuat prediksi atau rekomendasi tanpa dasar data yang memadai
+
+    5.8 Alur Data Penjualan Transmart ke Sistem (ditambahkan pada versi 2)
+        Keputusan yang sudah dikonfirmasi:
+        a. (K) Sumber data operasional di sistem adalah daily sales Transmart.
+        b. (K) Daily sales diinput oleh Adis Kirani ke sistem. Input boleh dilakukan di akhir pekan, tidak wajib setiap hari. Sumber data tetap daily sales karena ke depan owner pasti membutuhkan data harian untuk analisis lebih dalam.
+        c. (K) Invoice mingguan Transmart hanya digunakan untuk merekap dan mencocokkan apakah catatan daily sales sesuai dengan yang dilaporkan di invoice. Invoice bukan sumber input sistem.
+        d. (K) Invoice dan daily sales adalah laporan yang sama dengan rentang berbeda. Jumlah daily sales per pekan (Rabu - Selasa) seharusnya sama dengan invoice. Kesamaan ini masih perlu diuji dengan data Maret - April.
+        e. (K) Dataset forecasting dibangun dari invoice mingguan (income_transmart_dataset), bukan dari daily sales, karena daily sales yang tersedia hanya Maret - April.
+        f. (K) Unggah CSV daily sales ditunda sampai seluruh fitur aplikasi selesai. Alasan: format nama produk dari Transmart berbeda dengan nama produk di sistem. Untuk sementara input dilakukan manual.
+        g. (K) Rekonsiliasi daily sales terhadap invoice adalah panduan penggunaan bagi Adis Kirani, bukan fitur sistem. Sistem tidak memeriksa kecocokan secara otomatis. Ini keterbatasan MVP yang dapat diterima, dan panduan ini ikut memenuhi poin 8.1.a.6.
+        h. (K) Aturan status ketersediaan prediksi sudah dijelaskan secara lisan ke Andra. Aturan itu belum tertulis di kontrak API.
+
+        Usulan yang belum diputuskan:
+        i. (U) Tabel alias pemetaan nama produk Transmart ke product_id diserahkan ke Full-Stack sekarang, walaupun fitur unggah CSV belum dibangun. Saat CSV dibangun, nama yang tidak cocok ditandai untuk dipetakan manual.
+        j. (U) Batas input: pekan Rabu - Selasa yang baru berakhir wajib diinput paling lambat hari Rabu. Alasan: forecast origin adalah Kamis 00.00, dan pekan terakhir yang dipakai model berakhir Selasa, hanya sekitar dua hari sebelumnya. Akhir pekan kalender (Sabtu atau Minggu) jatuh setelah Kamis sehingga terlambat.
+        k. (U) Status prediksi bergantung pada kelengkapan input, bukan kecocokan dengan invoice, karena sistem tidak mengetahui hasil rekonsiliasi. Definisi "pekan lengkap" ditentukan bersama Full-Stack.
+        l. (U) Sistem menampilkan total mingguan (periode Rabu - Selasa) per produk agar Adis Kirani dapat membandingkannya dengan invoice.
+        m. (U) Riwayat awal: dataset mingguan yang sudah bersih dimasukkan sekali ke database agar prediksi dapat berjalan sejak sistem dipakai, tanpa menunggu minimal 5 pekan input baru.
+        n. (U) Rekonsiliasi data Maret - April dijalankan sebagai prototipe aturan: jumlahkan daily sales per produk-cabang-pekan (W-TUE), bandingkan dengan invoice pekan yang sama, catat yang sesuai dan yang selisih beserta penyebabnya, lalu usulkan toleransi selisih.
+        o. (U) Nilai status prediksi: tersedia; tidak tersedia karena histori kurang; tidak tersedia karena input belum lengkap.
+
+        Masih terbuka:
+        p. (T) Apakah daily sales memiliki kolom cabang atau hanya total per produk.
+        q. (T) Hari yang dimaksud dengan "akhir pekan" untuk input, dan batas input yang realistis bagi Adis Kirani.
+        r. (T) Definisi pekan lengkap dan apakah perlu penanda "pekan selesai diinput".
+        s. (T) Toleransi selisih yang wajar antara daily sales dan invoice.
+        t. (T) Celah data: dataset berakhir 20 Oktober 2026 (poin 10.1.B.1.c), sedangkan sistem baru dipakai setelah 20 Desember 2026. Syarat eligibility membatasi trailing gap maksimal 2 pekan, sehingga tanpa data terbaru bisa jadi tidak ada produk yang lolos saat sistem mulai. Perlu invoice dari 21 Oktober 2026 sampai sekarang dari owner. Jika data yang lebih baru sudah ada, poin ini disesuaikan.
+
+6. Hal-Hal yang Masih Terbuka
+    Informasi berikut belum memiliki keputusan final dan tidak boleh dianggap sebagai fakta yang sudah dikonfirmasi.
+    6.1 Retur dan Produk Rusak
+        a. Retur atau produk rusak dapat terjadi
+        b. Belum ada mekanisme pencatatan
+        c. Perlu ditentukan apakah sistem membutuhkan jenis transaksi retur atau penyesuaian
+        d. Perlu dipastikan dampaknya terhadap pemasukan, HPP, dan keuntungan
+        e. Catatan: laporan Transmart yang diterima sudah bersih dari retur (poin 2.2.b.8), sehingga retur Transmart tidak dapat dianalisis dari laporan tersebut
+
+    6.2 Dashboard Analitik
+        a. Metrik mengikuti 6 pertanyaan terpilih di bawah. Pertanyaan ini belum divalidasi owner. Draf pesan validasi ke owner sudah dibuat (menurut sepengetahuan terakhir belum dikirim). (T)
+        b. Pertanyaan bisnis dirumuskan ulang pada 5 Desember 2026 dan menggantikan 5 pertanyaan awal. Pertanyaan masih dapat bertambah. Setiap pertanyaan memiliki keputusan owner yang dibantu, metrik, dimensi, dan batas data. (K: keenam pertanyaan dipilih pengguna)
+           1) A1: Produk apa yang menyumbang penjualan terbesar di Transmart, dan seberapa terkonsentrasi?
+              Keputusan owner: produk prioritas produksi.
+              Data: invoice Transmart (periode 13 Januari - 20 Oktober 2026).
+              Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
+              Hasil utama: total 5.917 unit dari 53 produk aktif; Top 10 menyumbang 4.539 unit (76,71%, didominasi 9 varian Sweet Bread + P010 Tawar Gandum White Bread); persentase kumulatif melewati 80% pada produk ke-12 (P001 Cranberry Cheese Sourdough, kumulatif 81,39%).
+           2) A2: Produk mana yang penjualannya naik atau turun dalam 4 pekan terakhir dibanding 4 pekan sebelumnya?
+              Keputusan owner: tambah atau kurangi produksi.
+              Batas data: tren jangka panjang lemah (R-squared linear maksimum 0,1665), jadi jangan mengklaim tren, cukup bandingkan periode.
+              Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
+              Hasil utama: jendela 4 pekan dihitung dinamis dari tanggal terakhir data (23 Sep - 20 Okt 2026: 472 unit vs 26 Agu - 22 Sep 2026: 462 unit) dengan ambang batas ditetapkan +/- 25%. Dari 23 produk aktif: 4 produk naik > +25% (P018 +223,1%, P064 +200,0%, P024 +42,2%, P020 +26,7%), 12 produk turun < -25% (termasuk produk volume besar P017 -39,6% dan P019 -26,7%), 5 produk stabil, 2 produk baru muncul dengan basis awal 0 (P003 dan P065), serta 30 produk lainnya bernilai 0 pada periode 8 pekan tersebut (mayoritas musiman Cookies & Hampers).
+           3) A3: Cabang Transmart mana yang rata-rata penjualannya tinggi, dan produk apa yang laku di tiap cabang?
+              Keputusan owner: memilih produk per cabang.
+              Batas data: histori antarcabang berbeda (15 sampai 281 hari), jadi dinormalisasi per pekan aktif.
+              Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
+              Hasil utama: dinormalisasi per pekan aktif kalender W-TUE (Rabu - Selasa) pada 9 cabang Transmart (total 5.917 unit / Rp 88.343.924). Cabang mapan terbaik: Transmart Cibubur (39 pkn aktif, 48,4 unit/pkn, Rp 646.655/pkn), Bintaro Jakarta (39 pkn, 35,4 unit/pkn, Rp 419.675/pkn), Central Park (34 pkn, 33,4 unit/pkn, Rp 551.583/pkn), dan Kota Kasablanka (33 pkn, 18,5 unit/pkn, Rp 437.428/pkn). Temuan produk per cabang: mayoritas cabang didominasi Sweet Bread, sedangkan seluruh Top 5 produk Kota Kasablanka adalah White Bread (P010, P006, P005, P008, P009). Cabang sampel pendek (< 10 pekan aktif): Transmart Bekasi Juanda (3 pkn / 15 hari) dan Cilandak (5 pkn).
+           4) C2: Berapa estimasi laba kotor per unit dan total per produk?
+              Keputusan owner: produk yang layak dipertahankan.
+              Batas data: wajib berlabel estimasi, margin per unit dipisahkan dari kontribusi total, HPP diasumsikan tetap, dan harga Transmart tercatat sudah dipotong margin Transmart.
+              Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
+              Hasil utama: memakai harga bersih transaksi terbaru (latest_unit_price) dan HPP tetap pada 53 produk aktif Transmart (13 produk katalog belum pernah terjual di Transmart). Seluruh 53 produk bermargin positif (19,05% - 77,54%) dengan total estimasi laba kotor Rp 50.302.724 (pembanding laba kotor historis aktual Rp 50.289.224; selisih +Rp 13.500 hanya pada P018 dan P062). Pemetaan 4 kuadran kelayakan berbasis median (median kuantitas = 17 unit, median margin/unit = Rp 24.869): Kuadran 1 Unggulan (5 produk: P028, P053, P063, P066, P064), Kuadran 2 Penggerak Volume (23 produk inti harian), Kuadran 3 Spesialis/Musiman (22 produk Cookies & Hampers), dan Kuadran 4 Prioritas Evaluasi (3 produk: P025, P030, P029).
+           5) B1: Event mana yang penjualannya terbaik, dan produk apa yang laku di event?
+              Keputusan owner: memilih event dan stok yang dibawa.
+              Batas data: data event hanya 31 Agustus - 29 Oktober 2026, jadi kesimpulan terbatas. Ini yang pertama dikorbankan jika waktu mepet.
+              Status: (K 7 Des) SELESAI di notebooks/03_event_sales_analysis.ipynb (dikerjakan Shidqi, mendukung lokal & Colab).
+              Hasil utama: omzet rata-rata per hari transaksi tertinggi pada KEMENHUT (Rp 1.384.000, sampel 1 hari) dan MENARA MERDEKA (Rp 980.800/hari, 2 hari, 103 pcs - paling konsisten), diikuti DETOS (Rp 620.650), BRILIAN (Rp 608.533), WALKOT (Rp 519.133), BMS (Rp 447.700, 2 hari bertransaksi dari 4 hari jadwal), SMESCO (Rp 394.908, 3 hari dari 3 periode), dan ICE BSD (Rp 159.800, 3 transaksi). Event kantor/instansi didominasi Salt Bread (Original & Garlic Cheese), sedangkan BRILIAN & SMESCO condong ke Sourdough (Cranberry Cheese Sourdough).
+           6) C1: Berapa kontribusi tiap kategori produk terhadap penjualan 2026 (kuantitas dan omzet)?
+              Keputusan owner: komposisi produk.
+              Catatan: tampilkan semua kategori, bukan hanya top 5.
+              Status: (K 7 Des) SELESAI di notebooks/03_event_sales_analysis.ipynb (dikerjakan Shidqi, mendukung lokal & Colab).
+              Hasil utama: total gabungan 2026 (Transmart + Event) sebesar 6.451 unit dan Rp 98.553.749 pada seluruh 11 kategori. Top 4 omzet: sweet bread (72,0% qty / 46,3% omzet), white bread (12,3% qty / 20,2% omzet), hampers (1,1% qty / 8,2% omzet), sourdough (7,1% qty / 7,0% omzet -> 4 besar mencapai 81,6% omzet). Komposisi berbeda antarkanal: Transmart didominasi sweet bread (49,4% omzet), sedangkan Event didominasi white bread (31,7%), salt bread (27,0% - 0% di Transmart), dan sourdough (20,1%).
+        c. Daftar tunda (tidak dikerjakan sekarang):
+           1) Pertanyaan awal nomor 2 (5 sumber informasi yang paling banyak mendatangkan pelanggan dari data feedback 6 bulan). Datanya diduga belum ada karena fitur feedback baru dibangun. (T)
+           2) Pertanyaan awal nomor 5 (3 instansi dengan pesanan terbanyak). Sumber data pesanan per instansi belum jelas. (T)
+           3) C3: perbandingan Transmart dan event. Hanya adil dibandingkan pada periode yang tumpang tindih (sekitar September - Oktober).
+        d. (U) Urutan pengerjaan: A1, C1, A3, C2, A2, lalu B1.
+        e. Kebutuhan prediksi: forecasting penjualan mingguan produk di Transmart (poin 10). Kebutuhan rekomendasi belum ditentukan.
+        f. (T) Cara integrasi dashboard ke aplikasi web belum diputuskan bersama Full-Stack:
+           1) Opsi 1: Streamlit di-embed (iframe). Cepat bagi DS, tetapi dashboard keuangan hanya boleh dilihat Superadmin sedangkan iframe biasanya tidak ikut autentikasi aplikasi, sehingga berisiko membuka celah akses.
+           2) Opsi 2: DS menyediakan hasil analisis (JSON atau tabel) lewat endpoint, Full-Stack menggambar grafik. Aman untuk role tetapi menambah beban Full-Stack dan butuh kontrak data yang rapi.
+           3) (U) Condong ke opsi 2 untuk pertanyaan yang sudah tetap, karena jumlahnya hanya enam dan tidak butuh interaktivitas berat.
+        g. Hasil forecasting ditampilkan di dashboard setelah API dari Andra tersedia.
+
+    6.3 Admin
+        a. Belum ada orang yang ditunjuk sebagai Admin
+        b. Role admin masih berupa kebutuhan antisipatif
+        c. Belum ada kepastian kapan role ini mulai digunakan
+
+    6.4 Chatbot
+        a. Chatbot bukan kebutuhan langsung dari owner
+        b. Fitur dimasukkan untuk memenuhi checklist Next-Gen AI Engineer
+        c. Batasan implementasi perlu dijaga agar tidak mengganggu MVP
+        d. Perlu dipastikan sumber data dan mekanisme sinkronisasi dengan database
+        e. FAQ yang dikelola oleh Superadmin melalui sistem menjadi salah satu sumber pengetahuan chatbot RAG.
+
+    6.5 Ringkasan Hal Terbuka Lain (ditambahkan pada versi 2)
+        a. (T) Balasan owner soal invoice terbaru (21 Oktober - sekarang) dan prioritas pertanyaan dashboard
+        b. (T) Kolom cabang pada daily sales, hari "akhir pekan", definisi pekan lengkap, dan toleransi selisih rekonsiliasi (lihat poin 5.8)
+        c. (T) Cara integrasi dashboard (poin 6.2.f)
+        d. (T) Kontrak API forecasting secara tertulis antara Andra dan Full-Stack, termasuk nilai status prediksi
+        e. (T) Pilihan alternatif tingkat cabang tanpa data sintetis: opsi A atau opsi B (poin 10.1.D.3)
+        f. (K 7 Des - SEBAGIAN TERJAWAB) Rekan Data Science adalah Shidqi (shidqisep) dengan pembagian kerja analisis 6 pertanyaan yang kini seluruhnya selesai (poin 1.4.h). (T) Pembagian tugas lanjutan untuk tahap integrasi dashboard dan rekonsiliasi Maret - April masih terbuka.
+        g. (T) Mekanisme pembaruan dataset, retraining, dan inference (sebagian dijawab poin 5.8, sisanya belum)
+
+7. Catatan Kritis dan Batasan Proyek
+    7.1 Akurasi Perhitungan dan Keuntungan
+        a. Perhitungan laba tidak dianggap sepenuhnya akurat
+        b. HPP diasumsikan tetap
+        c. Biaya layanan platform B2C belum tentu diperhitungkan
+        d. Retur dan produk rusak belum memiliki mekanisme pencatatan
+        e. Hasil perhitungan keuntungan harus diberi label estimasi jika komponen biaya belum lengkap
+        f. Jangan menyebut angka estimasi sebagai keuntungan aktual
+
+    7.2 Prioritas Chatbot
+        a. Chatbot memiliki justifikasi bisnis yang lebih lemah dibandingkan 3 fitur MVP
+        b. Owner tidak secara langsung meminta chatbot
+        c. Sinkronisasi informasi dengan database menjadi kebutuhan penting
+        d. Chatbot tidak boleh menghambat pengembangan landing page, pencatatan keuangan, dan dashboard
+        e. Jika waktu terbatas, chatbot harus memiliki implementasi minimal yang tetap memenuhi kebutuhan teknis
+
+    7.3 Prioritas Pengembangan
+        a. semua masalah dianggap mendesak oleh owner
+        b. Namun, tim tetap harus membuat urutan pengerjaan internal
+        c. Pengembangan autentikasi dan pencatatan keuangan dapat diprioritaskan karena dashboard bergantung pada data transaksi
+        d. Dashboard dikembangkan setelah struktur data dan kebutuhan analitik lebih jelas
+        e. Landing page dapat dikembangkan secara paralel jika pembagian pekerjaan memungkinkan
+        f. Chatbot sebaiknya tidak menjadi penghambat penyelesaian fitur utama
+
+    7.4 Persetujuan Admin
+        a. Persetujuan owner dilakukan di luar sistem
+        b. Tidak ada mekanisme approval internal
+        c. Audit log tidak dapat membuktikan bahwa owner sudah menyetujui perubahan
+        d. Hal ini merupakan keterbatasan yang dapat diterima untuk MVP
+        e. Jangan menganggap sistem memiliki fitur approval jika memang tidak diimplementasikan
+
+    7.5 Keterbatasan Waktu
+        a. Durasi pengembangan sekitar 1 bulan
+        b. Tidak semua kemungkinan kebutuhan bisnis dapat diimplementasikan
+        c. Fokus pada 3 masalah utama yang sudah dikonfirmasi
+        d. Hindari menambah fitur yang tidak memiliki urgensi atau dasar kebutuhan jelas
+        e. Utamakan fungsionalitas, integrasi, keandalan, dan kemudahan penggunaan
+
+    7.6 Catatan Kritis Tambahan (ditambahkan pada versi 2)
+        a. (K) Data sintetis tidak dipakai sebagai jalur utama model maupun analisis. Model yang diuji pada data buatan sendiri tidak membuktikan performa nyata. Ini sejalan dengan poin 10.1.A.9.b.7 dan poin 8.3.f.h (data dummy hanya jika data primer tidak tersedia dan harus berlabel jelas).
+        b. (K) Granularitas product-week gabungan seluruh cabang sudah sesuai tujuan MVP (jumlah produksi total per produk). Product-branch-week relevan untuk distribusi dan menjadi future development. Mentor Asah tidak mensyaratkan granularitas cabang.
+        c. (K) Target forecasting sebelumnya "produk A di Transmart A" tidak berlaku. Target mengikuti poin 10.1.A.5 (total kuantitas produk dari seluruh cabang per pekan).
+        d. (U) Fitur event_calendar tidak diprioritaskan karena histori 41 pekan belum cukup membuktikan pola musiman. Jadikan eksperimen tambahan setelah feature set FS-01 sampai FS-04 selesai. Fitur normal_price tidak dipakai karena harga dibuat seragam.
+        e. Hindari klaim tren jangka panjang karena tren lemah.
+        f. Hasil keuntungan produk (C2) wajib berlabel estimasi.
+        g. Jika owner menjawab dengan pertanyaan yang datanya belum ada, jangan langsung diterima. Cek dulu dengan aturan poin 5.7.i.
+
+8. Checklist Tech Stack Asah
+    Bagian ini merupakan persyaratan program Asah. Bedakan antara fitur yang memang dibutuhkan Adiskirani Bakery dan fitur yang harus dikembangkan untuk memenuhi checklist program.
+    8.1 AI Full-Stack Developer
+        a. Main Quest
+           1) Menyelesaikan satu masalah UMKM yang jelas untuk pengguna spesifik
+           2) Memiliki minimal 2 fitur utama yang menjawab masalah tersebut
+           3) Memberikan hasil sesuai aksi atau input pengguna
+           4) Menampilkan indikator yang jelas ketika aksi:
+              a) Berhasil
+              b) Gagal
+              c) Sedang diproses
+           5) Mudah digunakan oleh pelaku UMKM
+           6) Menyediakan panduan penggunaan yang jelas
+           7) Dapat diakses secara publik melalui browser
+           8) Mendukung penggunaan melalui perangkat mobile
+        b. Side Quest - Arsitektur dan Teknologi
+           1) Frontend dan backend dibangun secara terpisah (decoupled)
+           2) Frontend dan backend saling terhubung melalui networking call
+           3) Frontend menggunakan module bundler seperti:
+              a) Vite
+              b) Webpack
+           4) Backend menggunakan Express
+           5) URL API mengikuti konvensi REST API, misalnya:
+              a) /api/v1/resource
+           6) Antarmuka menggunakan CSS framework
+           7) Antarmuka menggunakan UI component modern
+           8) Networking call menggunakan Axios
+        c. Side Quest - Integrasi Data
+           1) Data tersimpan secara persisten.
+           2) Layanan Generative AI diakses melalui backend
+           3) Frontend tidak mengakses API Generative AI secara langsung
+           4) Hasil tim Data Science ditampilkan pada fitur yang relevan
+           5) Riwayat hasil layanan Generative AI disimpan di database
+        d. Side Quest - Keandalan
+           1) Backend memvalidasi data menggunakan schema validation
+           2) Contoh library:
+              a) Joi
+           3) Aplikasi menangani kegagalan dengan pesan yang jelas.
+           4) Sistem menangani kegagalan layanan Generative AI.
+           5) Sistem menangani kegagalan layanan Data Science.
+        e. Side Quest - Pengalaman Pengguna
+           1) Mockup dibuat sebelum pengembangan.
+           2) Antarmuka responsif.
+           3) Keputusan desain memiliki alasan yang jelas.
+           4) Tidak sekadar menggunakan template umum tanpa penyesuaian.
+        f. Side Quest - Kolaborasi dan Distribusi
+           1) Riwayat kode dikelola menggunakan Git
+           2) Kode disimpan di Github atau layanan sejenis
+           3) Kontrak API atau format data disepakati bersama:
+              a) Tim Next-Gen AI Engineer
+              b) Tim Data Science Specialist
+           4) Kontrak harus disepakati sebelum pengembangan integrasi dimulai
+           5) Aplikasi di-deploy ke layanan gratis. Contoh layanan:
+              a) Netlify
+              b) Render
+              c) Neon
+              d) Cloudflare Pages
+
+    8.2 Next-Gen AI Engineer
+        a. Main Quest - Model AI
+           1) Menjelaskan permasalahan yang ingin diselesaikan oleh model AI di README
+           2) Membangun model AI berdasarkan karakteristik data dari tim Data Science
+           3) Menerapkan preprocessing data sebelum model digunakan
+           4) Boleh menggunakan:
+              a) API data publik
+              b) Sumber data eksternal
+              c) Dataset
+              d) Library
+              e) Data pribadi yang diizinkan
+           5) Mencantumkan sumber setiap item yang digunakan di README
+           6) Membandingkan minimal dua model atau konfigurasi
+           7) Menggunakan metrik evaluasi yang sama untuk perbandingan
+           8) Menyediakan tabel perbandingan hasil
+           9) Menjelaskan alasan pemilihan model terbaik
+        b. Main Quest - Generative AI
+           1) Membangun fitur tambahan Generative AI
+           2) Memanfaatkan API model proprietary seperti:
+              a) ChatGPT
+              b) Gemini
+              c) Model proprietary lainnya
+           3) Mengembangkan fitur chatbot untuk menjawab pertanyaan seputar Adiskirani Bakery
+           4) Menjaga konteks jawaban tetap relevan dengan bisnis Adiskirani Bakery
+        c. Main Quest - Model Serving
+           1) Bekerja sama dengan tim Full-Stack
+           2) Mengembangkan REST API menggunakan:
+              a) FastAPI
+              b) Flask
+           3) API digunakan untuk serving model AI
+           4) Model harus dapat diakses secara online oleh backend aplikasi
+           5) Menyediakan layanan yang dapat diintegrasikan ke sistem utama
+        d. Side Quest - Pengembangan Model AI
+           1) Memeriksa keseimbangan jumlah data antarkelas
+           2) Menangani class imbalance jika ditemukan
+           3) Menjelaskan penanganannya di README
+           4) Menerapkan teknik peningkatan performa model, seperti:
+              a) Data augmentation
+              b) Hyperparameter tuning
+           5) Menjelaskan pengaruh teknik tersebut terhadap hasil model
+           6) Menguji model menggunakan data uji yang disisihkan
+           7) Memilih metrik evaluasi sesuai jenis tugas. Contoh:
+              a) F1-score untuk klasifikasi
+              b) Precision@k untuk rekomendasi
+           8) Menuliskan hasil evaluasi di README
+        e. Side Quest - Model Tambahan
+           1) Melatih model tambahan yang melengkapi solusi utama
+           2) Contoh:
+              a) Model klasifikasi sentimen ulasan pelanggan
+           3) Model sentimen minimal memiliki dua kelas:
+              a) Positif
+              b) Negatif
+           4) Hasil model dapat ditambahkan pada aplikasi web atau dashboard Data Science
+        f. Side Quest - Fitur AI Generatif dan Model Pendukung
+           Sistem RAG
+           1) Membangun sistem Retrieval-Augmented Generation (RAG)
+           2) Sistem terdiri dari:
+              a) Model generation
+              b) Model embedding
+              c) Vector database
+           3) Model generation dapat menggunakan:
+              a) API proprietary
+              b) SLM/LLM open-source yang di-host secara lokal
+           4) Model embedding digunakan untuk mengubah informasi menjadi representasi vektor
+           5) Vector database digunakan untuk menyimpan dan mengambil informasi berdasarkan kemiripan semantik
+           6) Contoh vector database:
+              a) ChromaDB
+              b) FAISS
+              c) Pinecone
+              d) Weaviate
+
+           Klasifikasi Intent
+           1) Menggunakan model AI yang dilatih pada Main Quest sebagai model klasifikasi intent
+           2) Minimal memiliki empat intent
+           3) Contoh intent:
+              a) Tanya produk
+              b) Pemesanan
+              c) Keluhan
+              d) Lainnya
+           4) Hasil klasifikasi digunakan untuk mengarahkan pertanyaan ke alur yang sesuai
+           5) Contoh:
+              a) Pertanyaan produk dijawab menggunakan RAG
+              b) Keluhan diteruskan kepada pemilik usaha
+              c) Pertanyaan di luar konteks ditolak secara sopan atau diarahkan sesuai kebutuhan
+
+           Prompt Engineering
+           1) Menyusun prompt terstruktur
+           2) Menggunakan prompt template
+           3) Menggunakan few-shot prompting jika diperlukan
+           4) Menjaga konsistensi gaya bahasa chatbot
+           5) Memastikan jawaban sesuai konteks bisnis Adiskirani Bakery
+
+           Pembatasan Chatbot
+           1) Chatbot harus menolak pertanyaan di luar konteks bisnis Adiskirani Bakery dengan sopan
+           2) Menguji chatbot menggunakan minimal sepuluh pertanyaan di luar konteks
+           3) Mencatat hasil pengujian di README
+
+           Catatan Model Open-Source:
+           1) Menggunakan SLM/LLM open-source yang di-host secara lokal mendapatkan nilai tambah
+           2) Model harus dapat diakses oleh tim Web (Full-Stack)
+           3) Pemilihan model harus mempertimbangkan sumber daya dan kemampuan deployment
+
+        g. Side Quest - Penyajian dan Integrasi Model AI
+           1) Menyepakati kontrak API dengan tim Full-Stack
+           2) Kontrak API meliputi:
+              a) Endpoint
+              b) Format request
+              c) Format response
+              d) Kode error
+           3) Kontrak disepakati sebelum implementasi integrasi
+           4) Menangani input tidak valid
+           5) Menangani kegagalan layanan AI
+           6) Menangani API model generatif yang lambat
+           7) Menangani batas kuota gratis API
+           8) Memberikan pesan kesalahan yang jelas kepada pengguna
+           9) Mengintegrasikan solusi AI ke kanal yang digunakan UMKM
+           10) Contoh:
+               a) Telegram
+               b) WhatsApp
+           11) WhatsApp dapat menggunakan nomor uji gratis dari WhatsApp Cloud API
+           12) Menyediakan dokumentasi API
+           13) Dokumentasi dapat dicoba langsung menggunakan:
+               a) Swagger
+               b) OpenAPI
+
+    8.3 Data Science Specialist
+        a. Main Quest - Identifikasi dan Analisis Masalah
+           1) Mengidentifikasi permasalahan UMKM bersama seluruh tim
+           2) Memahami kebutuhan bisnis owner
+           3) Menjelaskan peran data dalam solusi
+           4) Merumuskan pertanyaan bisnis yang dapat dijawab menggunakan data
+           5) Memastikan pertanyaan bisnis relevan dengan kebutuhan Adiskirani Bakery
+
+        b. Main Quest - Data Wrangling
+           1) Melakukan seluruh tahapan pengolahan data
+           2) Mengumpulkan data dari sumber yang tersedia
+           3) Memahami struktur data
+           4) Membersihkan data
+           5) Menangani data kosong
+           6) Menangani duplikasi
+           7) Menangani format yang tidak konsisten
+           8) Menyeragamkan format data
+           9) Melakukan validasi data
+           10) Menyiapkan dataset untuk analisis
+
+        c. Main Quest - Analisis Data
+           1) Mengolah data untuk menjawab pertanyaan bisnis
+           2) Melakukan analisis sesuai kebutuhan
+           3) Menjelaskan metode analisis
+           4) Menjelaskan hasil analisis
+           5) Menyampaikan interpretasi hasil secara objektif
+           6) Memastikan hasil analisis dapat dipertanggungjawabkan
+
+        d. Main Quest - Penyajian Temuan
+           a) Menyajikan temuan dengan bahasa yang mudah dipahami
+           b) Menyediakan rekomendasi yang relevan
+           c) Menghubungkan hasil analisis dengan keputusan bisnis
+           d) Tidak memberikan rekomendasi tanpa dukungan data
+           e) Menjelaskan keterbatasan hasil analisis
+
+        e. Main Quest - Penyediaan Data untuk Tim
+           a) Menyediakan data yang dapat digunakan anggota tim lain
+           b) Menyediakan hasil analisis dalam format yang sesuai
+           c) Menjelaskan struktur data
+           d) Menjelaskan cara menggunakan data
+           e) Memastikan data dan hasil analisis telah diperiksa sebelum diintegrasikan
+           f) Berkoordinasi dengan tim Full-Stack dan AI Engineer
+
+        f. Side Quest - Dashboard Analitik
+           a) Mengembangkan dashboard interaktif
+           b) Dapat menggunakan Streamlit atau teknologi visualisasi lainnya
+           c) Menampilkan indikator bisnis
+           d) Menyediakan filter yang relevan
+           e) Mempermudah owner memahami kondisi bisnis
+           f) Menyediakan pembaruan data melalui:
+              1) Unggahan file
+              2) Koneksi ke sumber data
+           g) Mengutamakan penggunaan data primer dari Adiskirani Bakery
+           h) Jika data primer tidak tersedia atau belum cukup, dapat menggunakan data dummy atau data publik yang sesuai karakteristik data asli
+           i) Mengintegrasikan dashboard ke aplikasi web bersama tim Full-Stack
+
+        g. Side Quest - Model Prediksi
+           a) Mengembangkan model yang sesuai kebutuhan fitur
+           b) Jenis model yang dapat dikembangkan:
+              1) Classification
+              2) Regression
+              3) Forecasting
+              4) Model lainnya sesuai kebutuhan bisnis
+           c) Melakukan feature engineering
+           d) Mengevaluasi pengaruh feature engineering terhadap performa model
+           e) Menguji model menggunakan data yang tidak digunakan saat training
+           f) Menggunakan pembagian data dan metrik evaluasi yang sesuai
+           g) Membandingkan hasil beberapa model jika lebih dari satu model yang dikembangkan
+           h) Menjelaskan keterbatasan model
+           i) Mengintegrasikan hasil prediksi ke aplikasi web bersama tim Full-Stack
+
+        Catatan versi 2:
+        (K) Tidak ada butir checklist yang mewajibkan data harian. Penggunaan data mingguan untuk forecasting dan analisis tidak melanggar checklist (tafsiran, belum dikonfirmasi penilai Asah).
+        (K) Pengguna fokus pada main quest terlebih dahulu. Risiko side quest 8.3.g dijelaskan di poin 1.4.d.
+
+9. Prinsip Pengembangan dan Koordinasi Antar-Tim
+    9.1 Prinsip Umum
+        a. Kebutuhan bisnis harus menjadi dasar pengembangan
+        b. Checklist Asah harus dipenuhi tanpa mengorbankan kebutuhan utama UMKM
+        c. Bedakan fitur yang dibutuhkan owner dengan fitur tambahan untuk memenuhi checklist
+        d. Hindari asumsi yang tidak didukung hasil wawancara
+        e. Jika informasi belum jelas, tanyakan atau tandai sebagai hal yang belum dikonfirmasi
+        f. Prioritaskan fitur yang dapat diselesaikan dan digunakan dalam waktu yang tersedia
+        g. Pastikan seluruh fitur terintegrasi, bukan berjalan sendiri-sendiri
+
+    9.2 Koordinasi Full-Stack dan AI Engineer
+        Hal yang harus disepakati:
+        a. Endpoint API
+        b. Metode HTTP
+        c. Format request
+        d. Format response
+        e. Struktur error
+        f. Autentikasi layanan
+        g. Mekanisme komunikasi backend aplikasi dengan layanan AI
+        h. Mekanisme penyimpanan riwayat hasil Generative AI
+        i. Mekanisme timeout dan penanganan kegagalan
+        j. Sumber informasi chatbot
+
+    9.3 Koordinasi Full-Stack dan Data Science
+        Hal yang harus disepakati:
+        a. Struktur dataset
+        b. Nama kolom
+        c. Tipe data
+        d. Format tanggal
+        e. Definisi metrik
+        f. Format hasil analisis
+        g. Mekanisme pembaruan
+        h. Endpoint atau format integrasi
+        i. Mekanisme filter dashboard
+        j. Cara menampilkan hasil analisis pada aplikasi web
+
+    9.4 Koordinasi AI Engineer dan Data Science
+        Hal yang harus disepakati:
+        a. Ketersediaan data untuk model
+        b. Struktur dan karakteristik dataset
+        c. Label atau target model
+        d. Proses preprocessing
+        e. Pembagian data training, validation, dan testing
+        f. Format input dan output model
+        g. Metrik evaluasi
+        h. Cara model diakses oleh sistem lain
+
+    9.5 Kesepakatan Koordinasi Terbaru (ditambahkan pada versi 2)
+        a. (K) Aturan status ketersediaan prediksi sudah dijelaskan ke Andra secara lisan.
+        b. (U) Aturan tersebut ditulis di kontrak API (poin 9.2) dan dibaca juga oleh Full-Stack, karena Full-Stack yang menampilkannya. Isi minimal: nilai status prediksi dan kondisi masing-masing (poin 5.8.o).
+        c. (U) Kontrak data DS dan Full-Stack (poin 9.3) ditulis, termasuk cara integrasi dashboard (poin 6.2.f), format hasil analisis, filter, dan tabel alias nama produk (poin 5.8.i).
+        d. (U) Hasil rekonsiliasi Maret - April diserahkan sebagai bahan panduan penggunaan untuk Full-Stack (poin 8.1.a.6).
+
+10. Dataset yang Sudah Dibuat Tim Data Science (dapat berubah jika ada revisi)
+    10.1 Forecasting Model Dataset:
+        A) Latar Belakang Pengembangan Model:
+
+            1) Permasalahan bisnis:
+                a. Owner belum memiliki acuan kuantitatif untuk menentukan jumlah produk yang perlu diproduksi untuk kanal Transmart.
+                b. Perencanaan produksi dan distribusi masih mengandalkan pengamatan terhadap penjualan sebelumnya.
+                c. Setiap cabang Transmart memiliki karakteristik penjualan produk yang berbeda.
+                d. Owner membutuhkan estimasi penjualan mendatang sebagai informasi pendukung perencanaan produksi.
+
+            2) Kondisi operasional saat ini:
+                a. Adiskirani Bakery menggunakan sistem konsinyasi dalam kerja sama dengan Transmart.
+                b. Pengiriman produk dilakukan berdasarkan kondisi penjualan dan ketersediaan stok produk di Transmart.
+                c. Pengiriman produk dilakukan paling lama setiap 5 hari, sekaligus mengambil produk retur.
+                d. Pengiriman dapat dilakukan lebih cepat apabila stok produk menipis atau habis.
+                e. Adiskirani Bakery menerima invoice penjualan dari setiap cabang Transmart secara mingguan.
+                f. Invoice mencakup penjualan dari hari Rabu hingga Selasa.
+                g. Berdasarkan informasi terbaru, invoice diterima setiap hari Selasa. Waktu penerimaan dan kemungkinan keterlambatan masih perlu dikonfirmasi.
+
+            3) Alur bisnis yang memengaruhi forecasting:
+
+                a. Perencanaan produksi:
+                    1) Perencanaan produksi dilakukan berdasarkan penjualan produk di Transmart.
+                    2) Owner menentukan jenis produk yang akan diproduksi berdasarkan performa penjualan sebelumnya.
+                    3) Ketika memasuki cabang baru, owner mengirimkan beberapa jenis produk sebagai percobaan awal tanpa acuan kuantitatif.
+                    4) Owner mengevaluasi produk berdasarkan jumlah penjualan dan retur untuk menentukan produk yang akan dikirimkan selanjutnya.
+                    5) Setiap cabang memiliki karakteristik penjualan yang berbeda.
+                    6) Owner belum memiliki acuan kuantitatif untuk menentukan jumlah produksi.
+                    7) Waktu yang dibutuhkan untuk perencanaan dan persiapan produksi belum dikonfirmasi.
+
+                b. Distribusi produk:
+                    1) Distribusi produk dilakukan paling lama setiap 5 hari.
+                    2) Pengiriman dapat dilakukan lebih cepat apabila stok produk menipis atau habis.
+                    3) Pengambilan produk retur dilakukan bersamaan dengan pengiriman produk berikutnya.
+                    4) Jenis produk yang dikirimkan dapat berbeda pada setiap cabang berdasarkan hasil evaluasi penjualan.
+                    5) Siklus distribusi tidak selalu mengikuti periode pelaporan penjualan mingguan.
+
+                c. Penjualan produk:
+                    1) Penjualan berlangsung selama produk tersedia di cabang Transmart.
+                    2) Periode penjualan setiap pengiriman dapat berlangsung hingga 5 hari sebelum penggantian atau penambahan stok.
+                    3) Produk yang tidak terjual akan diambil kembali sesuai siklus distribusi.
+                    4) Ketika stok menipis atau habis, Adiskirani Bakery dapat melakukan pengiriman produk tambahan.
+                    5) Faktor yang diduga memengaruhi penjualan meliputi:
+                        - Lokasi cabang.
+                        - Karakteristik konsumen.
+                        - Jenis produk.
+                        - Ketersediaan stok.
+                        - Ramadan, Idulfitri, Natal, dan hari libur lainnya.
+                    6) Pengaruh setiap faktor terhadap penjualan belum seluruhnya divalidasi menggunakan data historis.
+
+                d. Pelaporan penjualan produk:
+                    1) Transmart menyediakan laporan penjualan harian dalam format CSV.
+                    2) Laporan harian belum digunakan untuk pengembangan model karena keterbatasan rentang histori yang tersedia (hanya Maret - April 2026).
+                    3) Transmart menyediakan invoice penjualan secara mingguan.
+                    4) Invoice mingguan berisi informasi produk dan kuantitas produk yang terjual.
+                    5) Periode pelaporan berlangsung dari hari Rabu hingga Selasa.
+                    6) Invoice mingguan digunakan sebagai sumber utama dataset forecasting karena memiliki rentang histori yang lebih panjang.
+                    7) Waktu ketersediaan laporan memengaruhi data historis yang dapat digunakan ketika melakukan prediksi.
+
+            4) Tujuan pengembangan model:
+
+                a. Tujuan bisnis:
+                    1) Membantu owner memperoleh estimasi penjualan produk pada pekan mendatang.
+                    2) Menyediakan informasi pendukung perencanaan produksi untuk kanal Transmart.
+                    3) Menyediakan dasar pengembangan forecasting yang lebih terperinci pada masa mendatang.
+
+                b. Tujuan nonbisnis:
+                    1) Memenuhi checklist Tech Stack Asah.
+                    2) Mengintegrasikan kemampuan Data Science, AI Engineering, dan Full-Stack Development.
+
+            5) Ruang Lingkup Forecasting:
+                a. Jenis forecasting: Sales Forecasting.
+                b. Kanal penjualan: Transmart.
+                c. Objek prediksi: Produk.
+                d. Target prediksi: Total kuantitas penjualan produk yang tercatat dari seluruh cabang Transmart dalam satu pekan. (K 5 Des: dikonfirmasi pengguna, product-weekly gabungan seluruh cabang)
+                e. Granularitas: Product-week.
+                f. Kalender penjualan: Rabu hingga Selasa (W-TUE).
+                g. Target window: 1 pekan.
+                h. Forecast lead time: 6 hari sebelum awal pekan target (asumsi sementara).
+                i. Forecast origin: Hari Kamis pada pekan sebelum pekan target, pukul 00.00 WIB.
+                j. Reference horizon: Secara nominal 2 pekan dari periode historis terakhir yang telah selesai.
+                k. Cakupan produk: Produk yang memenuhi kriteria kelayakan forecasting.
+                l. Model belum menghasilkan prediksi pada tingkat product-branch.
+
+            6) Output Forecasting:
+                a. Identitas produk.
+                b. Nama produk.
+                c. Tanggal awal periode prediksi.
+                d. Tanggal akhir periode prediksi.
+                e. Forecast origin.
+                f. Waktu pembuatan prediksi.
+                g. Nilai prediksi kuantitas penjualan.
+                h. Satuan prediksi: Unit produk.
+                i. Nilai prediksi setelah pembulatan.
+                j. Status ketersediaan prediksi.
+                k. Informasi pendukung prediksi apabila tersedia.
+                l. Batasan interpretasi hasil forecasting.
+
+                Catatan:
+                    1) Model menghasilkan nilai numerik prediksi.
+                    2) Inference pipeline membentuk informasi pendukung dan melakukan validasi terhadap hasil prediksi.
+                    3) Sistem aplikasi mengelola identitas produk, penyajian hasil prediksi, dan informasi yang ditampilkan kepada owner.
+                    4) Prediction interval belum menjadi bagian dari MVP.
+
+            7) Pemanfaatan Hasil Forecasting:
+
+                a. MVP:
+                    1) Menampilkan estimasi total kuantitas penjualan produk per pekan dari seluruh cabang Transmart.
+                    2) Memberikan informasi pendukung kepada owner dalam menentukan jumlah produk yang perlu diproduksi.
+                    3) Belum memberikan rekomendasi jumlah produksi secara langsung.
+                    4) Belum memberikan estimasi penjualan pada masing-masing cabang.
+                    5) Belum memberikan rekomendasi jumlah produk yang perlu dikirimkan ke masing-masing cabang.
+
+                b. Future Development:
+                    1) Memberikan estimasi penjualan produk pada setiap cabang Transmart. (K 5 Des: ini target ideal yang sebenarnya karena lebih relevan dengan masalah owner, belum dilakukan karena keterbatasan data)
+                    2) Mendukung perencanaan distribusi produk berdasarkan karakteristik penjualan masing-masing cabang.
+                    3) Mendukung pengembangan rekomendasi produksi dan distribusi dengan mempertimbangkan informasi stok, retur, dan kebutuhan operasional lainnya.
+
+            8) Indikator Keberhasilan:
+
+                a. Keberhasilan dari sisi bisnis:
+                    1) Owner memperoleh estimasi penjualan sebelum melakukan perencanaan produksi.
+                    2) Owner dapat menggunakan hasil forecasting sebagai informasi pendukung pengambilan keputusan.
+                    3) Hasil forecasting mudah dipahami tanpa memerlukan pengetahuan teknis.
+                    4) Hasil forecasting tersedia sesuai waktu yang dibutuhkan dalam kegiatan operasional.
+                    5) Owner menilai hasil forecasting cukup bermanfaat untuk mendukung perencanaan produksi.
+
+                b. Keberhasilan dari sisi teknis:
+                    1) Model machine learning memberikan peningkatan performa dibandingkan baseline terbaik.
+                    2) Model dievaluasi menggunakan MAE, RMSE, WAPE, Bias, dan Prediction Coverage.
+                    3) Model dievaluasi menggunakan test dataset yang tidak digunakan dalam proses pelatihan dan pemilihan model.
+                    4) Sistem mampu menghasilkan prediksi untuk seluruh produk eligible yang memenuhi persyaratan input.
+                    5) Model hanya menggunakan informasi yang tersedia pada waktu prediksi.
+                    6) Hasil prediksi yang disajikan tidak bernilai negatif.
+                    7) Pipeline dapat dijalankan ulang secara konsisten.
+                    8) Sistem tidak memaksakan prediksi ketika informasi historis tidak mencukupi.
+                    9) Hasil forecasting berhasil diintegrasikan ke dashboard aplikasi.
+
+                c. Keberhasilan jangka panjang:
+                    1) Membantu meningkatkan kualitas perencanaan produksi.
+                    2) Membantu mengurangi risiko kelebihan dan kekurangan produksi.
+                    3) Membantu mengurangi risiko retur yang disebabkan oleh kelebihan distribusi.
+
+                Catatan:
+                    1) Keberhasilan jangka panjang perlu divalidasi melalui penggunaan sistem secara langsung.
+                    2) Batas kesalahan prediksi yang dapat diterima oleh owner belum ditentukan.
+                    3) Metode baseline dapat dipertimbangkan apabila machine learning tidak memberikan peningkatan performa yang berarti.
+
+            9) Asumsi dan Batasan:
+
+                a. Asumsi:
+                    1) Periode penjualan pada invoice mengikuti kalender Rabu hingga Selasa.
+                    2) Forecasting mingguan dapat digunakan sebagai informasi pendukung perencanaan produksi.
+                    3) Forecast lead time sementara ditetapkan selama 6 hari.
+                    4) Ketersediaan invoice diperkirakan menggunakan availability proxy dengan delay 1 hari.
+                    5) Data penjualan pada pekan yang sedang berlangsung tidak digunakan sebagai input karena periode tersebut belum selesai pada forecast origin.
+
+                b. Batasan dataset:
+                    1) Dataset utama berasal dari invoice mingguan Transmart.
+                    2) Dataset belum memiliki histori penjualan harian yang mencukupi.
+                    3) Dataset belum memiliki informasi stok, pengiriman, dan retur yang lengkap.
+                    4) Tidak adanya observasi penjualan tidak selalu berarti penjualan bernilai nol.
+                    5) Kelengkapan pencatatan berbeda pada setiap produk dan cabang.
+                    6) Histori penjualan belum mencukupi untuk menyimpulkan pola musiman tahunan secara meyakinkan.
+                    7) Dataset sintetis hanya digunakan sebagai eksperimen pembanding, bukan sebagai bukti performa model pada kondisi bisnis aktual. (K 5 Des: dataset sintetis tidak dipakai sebagai jalur utama)
+
+                c. Batasan model:
+                    1) Model memprediksi penjualan selama satu pekan, bukan satu siklus distribusi 5 hari.
+                    2) Model hanya mencakup produk yang memenuhi kriteria product eligibility, yaitu:
+                        - Minimum observed weeks: 20 pekan.
+                        - Minimum effective historical coverage: 75%.
+                        - Maximum trailing gap: 2 pekan.
+                    3) Penentuan product eligibility dilakukan berdasarkan histori training yang tersedia.
+                    4) Model hanya memprediksi total penjualan tercatat pada tingkat produk.
+                    5) Model belum mampu memprediksi permintaan konsumen yang tidak terpenuhi.
+                    6) Model belum mampu menentukan jumlah produksi optimal.
+                    7) Model belum mampu menentukan jumlah produk yang perlu dikirimkan ke setiap cabang.
+
+            10) Rencana Pengembangan:
+                a. Mengumpulkan histori penjualan harian yang lebih lengkap dari setiap cabang Transmart.
+                b. Mengembangkan granularitas forecasting dari product-week menjadi product-branch-week atau product-branch-day apabila data mencukupi.
+                c. Mengevaluasi penggunaan forecasting dengan periode yang lebih sesuai dengan siklus distribusi.
+                d. Menambahkan informasi kalender dan seasonal features apabila terdapat dasar data yang memadai.
+                e. Mengumpulkan informasi pengiriman produk, stok, stockout, dan retur.
+                f. Mengembangkan rekomendasi produksi dan distribusi berdasarkan hasil forecasting serta kondisi operasional.
+                g. Melakukan evaluasi ulang product eligibility ketika histori penjualan bertambah.
+                h. Mengevaluasi performa model secara berkala menggunakan data penjualan terbaru.
+
+            11) Hal-Hal yang Masih Terbuka:
+                a. Waktu yang sebenarnya dibutuhkan owner untuk merencanakan dan mempersiapkan produksi.
+                b. Kesesuaian forecast lead time 6 hari dengan kebutuhan operasional.
+                c. Waktu penerbitan dan penerimaan invoice dari setiap cabang Transmart.
+                d. Batas kesalahan prediksi yang masih dapat diterima oleh owner.
+                e. Kelayakan model berdasarkan hasil evaluasi dataset aktual.
+                f. Pemilihan metode forecasting akhir.
+                g. Kebijakan penggunaan baseline apabila machine learning tidak memberikan peningkatan performa yang berarti.
+                h. Mekanisme pembaruan dataset, retraining, dan inference (sebagian dijawab poin 5.8).
+                i. Format kontrak API forecasting antara tim AI Engineer dan Full-Stack Developer.
+                j. Mekanisme penyajian hasil forecasting pada dashboard.
+                k. Ketersediaan dan mekanisme pengumpulan data harian Transmart pada masa mendatang (sebagian dijawab poin 5.8: daily sales diinput owner ke sistem).
+                l. Mekanisme pencatatan stok, pengiriman, dan retur produk.
+                m. (T) Pilihan alternatif tingkat cabang: opsi A atau opsi B (poin 10.1.D.3).
+                n. (T) Celah data Oktober - Desember dan riwayat awal database (poin 5.8.m dan 5.8.t).
+
+        B) Hasil Eksplorasi Dataset:
+            1.  Dataset Overview:
+                a. sumber dataset: invoice mingguan transmart.
+                b. nama dataset: income_transmart_dataset.CSV
+                c. periode: 13 Januari - 20 Oktober 2026.
+                d. panjang histori: 41 pekan
+                e. jumlah record: 1911
+                f. jumlah kolom: 15
+                g. jumlah produk: 53
+                h. jumlah cabang: 9
+                i. jumlah invoice: 230
+                j. total kuantitas penjualan: 5917 unit.
+
+            2. Data Quality Assessment:
+                a. missing values: 35 missing values pada document_name, tidak memengaruhi model forecasting.
+                b. duplicate records: duplikasi invoice-product telah ditangani.
+                c. inkonsistensi data: ditemukan dan dikoreksi ketidaksesuaian tanggal transaksi pada satu invoice.
+                d. invalid values: validasi dilakukan terhadap kuantitas, tanggal, dan identitas produk.
+                e. keterbatasan: tidak tersedia informasi stok, retur, pengiriman, dan waktu penerimaan laporan yang lengkap.
+
+            3. Temporal analysis:
+                a. rentang histori: 281 hari kalender dengan 89 tanggal transaksi unik.
+                b. kandidat periode forecasting: harian, lima harian, mingguan, dan bulanan
+                c. periode yang dipilih: mingguan (W-TUE)
+                d. alasan: sesuai dengan periode invoice dan memiliki histori yang lebih memadai dibandingkan data harian.
+                e. missing observation: 1.445 dari 2.173 kombinasi produk-pekan (66.5%).
+                f. penanganan: mempertahankan missing observation karena tidak adanya catatan belum tentu berarti produk tidak terjual.
+                g. data availability: menggunakan availability proxy karena waktu penerimaan laporan aktual tidak tersedia.
+
+            4. Sales distribution analysis:
+                a. distribusi penjualan antarproduk dan cabang tidak merata
+                b. sebanyak 14 produk kandidat menyumbang 4.985 unit atau 84.25% dari total penjualan.
+                c. rentang histori antar cabang berbeda, yaitu antara 15 hingga 281 hari.
+                d. kesimpulan: tidak seluruh produk dan cabang memiliki histori yang mencukupi untuk forecasting.
+
+            5. Granularity analysis:
+                a. kandidat granularitas:
+                    - product-week: rata-rata 34.29 observed weeks.
+                    - product-branch-week: rata-rata 14.20 observed weeks
+                b. granularitas yang dipilih: product-week
+                c. alasan: histori penjualan lebih memadai dan sesuai dengan kebutuhan awal perencanaan produksi.
+                d. batasan: belum dapat memberikan prediksi penjualan pada masing-masing cabang.
+
+            6) Product Eligibility Analysis:
+                a. Jumlah produk awal: 53 produk.
+                b. Jumlah kandidat eksplorasi: 14 produk.
+                c. Kriteria eligibility:
+                    - Minimum observed weeks: 20 pekan.
+                    - Minimum effective historical coverage: 75%.
+                    - Maximum trailing gap: 2 pekan.
+                d. Evaluasi dilakukan terhadap seluruh produk berdasarkan histori training yang tersedia.
+                e. Jumlah produk eligible: 12 produk.
+                f. Produk eligible: P006, P008, P009, P010, P015, P016, P017, P019, P020, P022, P023, P024.
+                g. Produk kandidat yang tidak lolos: P005 dan P021 karena histori tidak mencukupi.
+                h. Keputusan: Menggunakan 12 produk sebagai cakupan awal forecasting.
+
+            7) Time Series Pattern Analysis:
+                a. Trend: Relatif lemah dengan R-squared tren linear maksimum 0,1665.
+                b. Seasonality: Belum dapat disimpulkan karena histori kurang dari satu tahun.
+                c. Autocorrelation: Korelasi Lag 2 tertinggi mencapai 0,491.
+                d. Variabilitas: Relatif tinggi dengan CV antara 47,62% - 67,47%.
+                e. Outlier: 20 dari 480 observasi kandidat (4,17%).
+                f. Hubungan antarvariabel: Korelasi jumlah cabang tercatat dengan kuantitas penjualan sebesar 0,627.
+                g. Keputusan:
+                    - Mempertimbangkan lag dan rolling statistical features.
+                    - Mempertimbangkan historical availability dan historical branch features.
+                    - Tidak memprioritaskan trend dan seasonal features.
+                    - Mempertahankan outlier karena belum terbukti sebagai kesalahan pencatatan.
+
+            8) Forecasting Feasibility:
+                a. Histori relatif terbatas.
+                b. Kelengkapan observasi berbeda pada setiap produk.
+                c. Pola penjualan memiliki variabilitas tinggi dan hubungan antarperiode yang relatif terbatas.
+                d. Informasi historis masih berpotensi digunakan sebagai feature forecasting.
+                e. Dataset layak digunakan untuk eksperimen forecasting awal, tetapi kelayakan operasional masih perlu divalidasi.
+
+            9) Kesimpulan Eksplorasi:
+                a. Menggunakan invoice mingguan Transmart sebagai sumber dataset.
+                b. Menggunakan granularitas product-week dengan kalender W-TUE.
+                c. Menggunakan 12 produk eligible sebagai cakupan awal.
+                d. Mempertahankan missing observations dan outlier yang belum terbukti salah.
+                e. Memprioritaskan feature yang berasal dari histori penjualan.
+                f. Membandingkan machine learning dengan metode baseline.
+                g. Keterbatasan utama dataset adalah panjang histori, kelengkapan observasi, predictability, dan informasi pendukung penjualan.
+                h. Merekomendasikan pengumpulan data penjualan harian, stok, pengiriman, retur, dan waktu penerimaan laporan.
+
+        C) Data Preparation & Feature Engineering:
+
+            1) Time Series Construction:
+                a. Granularitas dataset awal: Invoice-product.
+                b. Granularitas dataset akhir: Product-week.
+                c. Metode agregasi: SUM kuantitas penjualan berdasarkan product_id dan periode pekan dari seluruh cabang Transmart.
+                d. Kalender mingguan: W-TUE (Rabu - Selasa).
+                e. Pembentukan kalender lengkap dilakukan untuk mempertahankan urutan waktu, termasuk pekan tanpa catatan penjualan.
+                f. Target variable: weekly_qty.
+                g. Hasil transformasi:
+                    - Dataset awal: 1.911 record.
+                    - Dataset setelah agregasi: 728 observed records.
+                    - Dataset setelah pembentukan kalender lengkap: 2.173 record.
+                    - Dataset setelah product filtering: 492 record.
+
+            2) Data Preprocessing:
+                a. Missing observations: Dipertahankan sebagai NaN dan tidak diisi dengan nilai nol.
+                b. Missing target: Tidak digunakan sebagai label training maupun evaluasi.
+                c. Outlier: Dipertahankan selama belum terbukti sebagai kesalahan pencatatan.
+                d. Product filtering: Menggunakan 12 produk yang memenuhi kriteria eligibility.
+                e. Data availability: Menggunakan availability proxy berdasarkan tanggal invoice terakhir, delay 1 hari, dan waktu berakhirnya periode penjualan.
+                f. Data leakage prevention:
+                    - Feature hanya menggunakan informasi yang tersedia pada forecast origin.
+                    - Tidak menggunakan informasi penjualan dari pekan target.
+                    - Tidak menggunakan Lag 1 karena periode tersebut belum selesai pada forecast origin.
+                    - Parameter preprocessing model hanya dipelajari dari training dataset.
+                g. Penanganan missing feature, encoding, dan scaling dilakukan pada tahap model development sesuai kebutuhan algoritma.
+
+            3) Dataset Splitting:
+                a. Metode splitting: Chronological split.
+                b. Pembagian periode:
+                    - Training: 29 pekan (7 Januari - 28 Juli 2026).
+                    - Validation: 6 pekan (29 Juli - 8 September 2026).
+                    - Testing: 6 pekan (9 September - 20 Oktober 2026).
+                c. Jumlah record setiap split:
+                    - Training: 348 record.
+                    - Validation: 72 record.
+                    - Testing: 72 record.
+                d. Kriteria sampel:
+                    - Target memiliki nilai aktual.
+                    - Label tersedia pada cutoff yang berlaku untuk training dan pemilihan model.
+                    - Kebijakan awal training menggunakan minimal satu observasi historis dalam rolling window empat pekan.
+                e. Label eligibility:
+                    - initial_training_label: Label yang dapat digunakan untuk pelatihan awal.
+                    - validation_selection_label: Label yang dapat digunakan untuk pemilihan model.
+                    - final_training_label: Label training dan validation yang tersedia untuk pelatihan ulang model terpilih.
+                    - test_evaluation_label: Label yang dapat digunakan untuk evaluasi akhir.
+                f. Strategi evaluasi: Walk-forward dengan fixed model dan updated features.
+                g. Testing dataset tidak digunakan untuk pemilihan feature, model, maupun hyperparameter.
+
+            4) Feature Engineering:
+
+                a. Product Identity Feature:
+                    - product_id: Identitas produk yang memungkinkan model mempelajari karakteristik penjualan antarproduk.
+
+                b. Historical Lag Features:
+                    - lag_2: Kuantitas penjualan dua pekan sebelum pekan target.
+                    - lag_3: Kuantitas penjualan tiga pekan sebelum pekan target.
+                    - lag_4: Kuantitas penjualan empat pekan sebelum pekan target.
+                    - lag_5: Kuantitas penjualan lima pekan sebelum pekan target.
+
+                c. Rolling Statistical Features:
+                    - rolling_mean_2: Rata-rata penjualan pada Lag 2 dan Lag 3.
+                    - rolling_mean_4: Rata-rata penjualan pada Lag 2 hingga Lag 5.
+                    - rolling_median_4: Median penjualan pada Lag 2 hingga Lag 5.
+                    - rolling_std_4: Standar deviasi penjualan pada Lag 2 hingga Lag 5.
+                    - Mean dan median membutuhkan minimal dua observasi yang tersedia.
+                    - Standar deviasi membutuhkan minimal tiga observasi yang tersedia.
+
+                d. Historical Availability Features:
+                    - rolling_observed_count_4: Jumlah observasi yang tersedia pada Lag 2 hingga Lag 5.
+                    - weeks_since_last_observation: Jarak antara pekan target dan observasi historis terakhir yang tersedia.
+
+                e. Historical Branch Features:
+                    - branch_count_lag_2: Jumlah cabang yang memiliki catatan penjualan produk pada Lag 2.
+                    - branch_count_rolling_mean_4: Rata-rata jumlah cabang tercatat pada Lag 2 hingga Lag 5.
+
+                f. Hasil analisis kualitas feature:
+                    - Kelengkapan feature berbeda karena terdapat missing observations dan keterlambatan ketersediaan data.
+                    - Beberapa lag dan rolling features memiliki korelasi yang tinggi.
+                    - Feature yang berkorelasi tinggi tidak langsung dihapus, tetapi diuji melalui kombinasi feature set.
+                    - Lag 1 tidak tersedia pada konfigurasi forecast lead time saat ini.
+                    - Total candidate features: 13 feature.
+
+            5) Feature Set Construction:
+
+                a. Primary Feature Sets:
+                    1) FS-01 (3 features):
+                        - product_id.
+                        - lag_2.
+                        - lag_3.
+                        - Tujuan: Menguji kemampuan model menggunakan feature historis sederhana.
+
+                    2) FS-02 (4 features):
+                        - FS-01 + rolling_mean_4.
+                        - Tujuan: Menguji kontribusi rata-rata penjualan historis.
+
+                    3) FS-03 (6 features):
+                        - FS-02 + rolling_observed_count_4 + weeks_since_last_observation.
+                        - Tujuan: Menguji kontribusi informasi kelengkapan dan keterkinian histori.
+
+                    4) FS-04 (8 features):
+                        - FS-03 + branch_count_lag_2 + branch_count_rolling_mean_4.
+                        - Tujuan: Menguji kontribusi informasi historis cabang.
+
+                b. Experimental Feature Sets:
+                    1) FS-05 (6 features):
+                        - FS-03 dengan rolling_mean_4 diganti rolling_median_4.
+                        - Tujuan: Menguji alternatif statistik yang lebih tahan terhadap outlier.
+
+                    2) FS-06 (8 features):
+                        - FS-03 + lag_4 + lag_5.
+                        - Tujuan: Menguji kontribusi histori yang lebih panjang.
+
+                    3) FS-07 (7 features):
+                        - FS-03 + rolling_std_4.
+                        - Tujuan: Menguji kontribusi informasi variabilitas penjualan.
+
+                c. Strategi pemilihan feature set:
+                    - Menguji primary feature sets secara bertahap.
+                    - Menggunakan experimental feature sets apabila diperlukan.
+                    - Membandingkan performa menggunakan validation dataset dan metrik yang sama.
+                    - Memprioritaskan feature set yang memberikan performa baik dengan kompleksitas yang rendah.
+                    - Feature set akhir belum ditetapkan.
+
+            6) Model-ready Dataset:
+
+                a. Struktur dataset akhir:
+                    - Granularitas: Product-week.
+                    - Jumlah produk: 12.
+                    - Jumlah baris: 492.
+                    - Jumlah kolom: 26.
+                    - Candidate features: 13 kolom.
+                    - Target variable: 1 kolom (weekly_qty).
+                    - Metadata: 12 kolom.
+
+                b. Ketersediaan target:
+                    - Observed targets: 431.
+                    - Missing targets: 61.
+
+                c. Jumlah sampel yang dapat digunakan:
+                    - Initial training berdasarkan label availability: 286 sampel.
+                    - Initial training berdasarkan kebijakan sampel awal: 257 sampel.
+                    - Validation untuk model selection: 57 sampel.
+                    - Testing untuk evaluasi akhir: 64 sampel.
+                    - Final training berdasarkan label availability: 355 sampel sebelum filtering kebijakan sampel.
+
+                d. Cara penggunaan dataset:
+                    - Menentukan feature set yang akan digunakan.
+                    - Menggunakan weekly_qty sebagai target variable.
+                    - Memilih sampel berdasarkan label eligibility dan kebijakan sampel.
+                    - Melakukan preprocessing sesuai kebutuhan algoritma.
+                    - Tidak menggunakan metadata sebagai input model.
+
+                e. File deliverables:
+                    - consignment_data_preparation_pipeline.ipynb: Pipeline pembentukan dataset.
+                    - model_ready_dataset.csv: Dataset untuk model development.
+                    - feature_dictionary.csv: Dokumentasi setiap kolom.
+                    - feature_sets.json: Daftar kombinasi feature.
+                    - forecasting_spec.json: Spesifikasi dan konfigurasi forecasting.
+
+                f. Keterbatasan:
+                    - Jumlah sampel pelatihan masih terbatas.
+                    - Tidak seluruh feature memiliki nilai yang lengkap.
+                    - Ketersediaan historis masih menggunakan availability proxy.
+                    - Kontribusi setiap feature terhadap performa model belum ditetapkan secara final.
+                    - Pipeline saat ini berfokus pada pembentukan dataset historis untuk training dan evaluasi, belum mencakup production inference pipeline.
+
+                g. Status:
+                    - Data Preparation: Selesai untuk konfigurasi MVP saat ini.
+                    - Feature Engineering: Selesai untuk kandidat feature awal.
+                    - Model Development: Artefak model & metadata sudah di-commit di ai-service/models/sales_forecasting/ (commit 6b2679d, 7 Des 2026). (K 7 Des)
+                    - Final Model Selection: Adaptive50+Ridge(a=50.0) log1p versi 1.1.0 pada FS-02 (MAE test 3,25; WAPE 39,97%; RMSE 4,18; Bias 1,15; 12 produk eligible + 40 fallback), belum terintegrasi ke endpoint FastAPI. (K 7 Des)
+                    - Paket serah-terima data ke Andra: selesai menurut pengguna (poin 1.4.e). (K 5 Des)
+
+        D) Pembaruan Keputusan Forecasting per 5 Desember 2026 (ditambahkan pada versi 2):
+
+            1) (K) Dataset forecasting adalah income_transmart_dataset (invoice mingguan Transmart). Granularitas model saat ini product-weekly dari gabungan seluruh cabang Transmart.
+            2) (K) Pengembangan model dikerjakan tim AI Engineer (Andra: regresi dan API serving). Tim Data Science menyiapkan dataset, menyerahkannya, dan menyajikan hasil di dashboard.
+            3) (T) Alternatif untuk kebutuhan tingkat cabang tanpa data sintetis (belum dipilih):
+                a. Opsi A: Prediksi total product-week dibagi ke cabang dengan proporsi historis. Wajib berlabel "alokasi", bukan "prediksi cabang".
+                b. Opsi B: Pilot subset, yaitu hanya pasangan produk-cabang yang memenuhi kriteria eligibility (minimum 20 pekan, cakupan 75%). Perlu dicek berapa pasangan yang lolos, mengingat rata-rata product-branch-week baru 14,2 pekan.
+            4) (U) Baseline dibuat dahulu (misalnya rata-rata 4 pekan dan naive), baru dibandingkan dengan 2-3 model ML pada FS-01 sampai FS-04. Baseline yang menang adalah hasil yang sah selama dijelaskan di README.
+            5) (U) Saat sistem berjalan, input forecasting berasal dari daily sales yang dijumlahkan ke product-week (W-TUE) dengan skema kolom identik dengan model_ready_dataset. Status ketersediaan prediksi (poin 10.1.A.6.j) dipakai ketika input belum lengkap.
+            6) (U) Fitur event_calendar hanya eksperimen tambahan. Fitur normal_price tidak dipakai (poin 7.6.d).
+            7) Alur data daily sales, rekonsiliasi, celah data, dan riwayat awal: lihat poin 5.8.
+            8) (K 7 Des) Skrip eksperimen forecasting lokal (models/consignment_forecasting_experiment.py) dan laporan hasilnya (models/consignment_forecasting_results.md) sudah tersedia di repo dengan sumber data di datasets/processed/forecasting/income_transmart_dataset.csv.
+            9) (K 7 Des) Artefak model forecasting produksi awal sudah tersedia di ai-service/ (models/sales_forecasting/adiskirani_forecast_bundle.joblib, model_metadata.json, dan notebooks/training_model_forecasting.ipynb): model Adaptive50+Ridge(a=50.0) log1p v1.1.0 memakai FS-02 (product_id, lag_2, lag_3, rolling_mean_4) pada 12 produk eligible + 40 SKU fallback, dengan evaluasi test MAE 3,25, WAPE 39,97%, RMSE 4,18, dan interval conformal p10-p90 (test coverage 82,8%). Status integrasi: belum terhubung ke endpoint FastAPI.
+
+        E) Pembaruan Arsitektur Pipeline & Konteks Forecasting (8 Desember 2026):
+
+            1) (K 8 Des) Konteks detail data preparation & feature engineering forecasting kini dikelola terpisah pada `docs/prompts/prompt_forecasting_data_prep.txt` agar ringkas saat berdiskusi dengan agent lain.
+            2) (K 8 Des) Notebook monolitik lama (`models/consignment_forecasting_exploration_pipeline.ipynb`) telah dipecah dan digantikan oleh dua artefak modular:
+                - `notebooks/04_forecasting_data_exploration.ipynb` (eksplorasi dasar keputusan pemodelan).
+                - `pipelines/02_forecasting_feature_engineering.ipynb` (pipeline feature engineering dengan control panel terpusat).
+            3) (K 8 Des) Sumber input kini berasal tunggal dari `datasets/processed/relational/` (kanal `CONSIGNMENT`: 2.076 item, 6.461 unit, 47 pekan `W-TUE` periode `2026-01-07` s.d. `2026-12-01`). Opsi dataset dummy/sintetis dan kolom `latest_invoice_date` telah dihapus (aturan `available_at_proxy` memakai kalender `week_end + 1 + REPORTING_DELAY_DAYS`, selaras dengan input daily sales).
+            4) (K 8 Des) Output terbaru pada `datasets/processed/forecasting/` terdiri atas 4 file tervalidasi (`model_ready_dataset.csv` 564x25, `feature_dictionary.csv` 25x7, `feature_sets.json`, `forecasting_spec.json`), menggantikan `income_transmart_dataset.csv` dan `transmart_weekly_forecast_training.csv`. (T) Notebook `ai-service/notebooks/training_model_forecasting.ipynb` perlu menghapus `"latest_invoice_date"` dari `DATE_COLS` sebelum retraining dengan dataset 47 pekan terbaru.
+
+    10.2 Dataset Relasional 9 Tabel (ditambahkan pada versi 3 - 7 Desember 2026):
+        a. (K) Pipeline ETL dibangun di notebooks/01_dataset_processing.ipynb (rencana kerja di docs/plans/plan_dataset_processing.md) dengan switch tunggal IS_COLAB (Google Drive untuk Colab; fallback lokal ke datasets/raw/).
+        b. (K) Sumber data mentah di datasets/raw/: all_product.csv (66 x 7), clean_transmart_transaction.csv (1.916 x 15), dan clean_event_transaction.csv (393 x 8).
+        c. (K) Output 9 tabel relasional CSV tersimpan di datasets/processed/relational/ (tervalidasi 36/36 PASS):
+            1) product_categories.csv (11 baris)
+            2) products.csv (66 baris, PK string P001 - P066)
+            3) sales_channels.csv (2 baris: id=1 CONSIGNMENT, id=2 EVENT)
+            4) consignment_partners.csv (1 baris: id=1 Transmart)
+            5) consignment_branches.csv (9 baris)
+            6) events.csv (8 baris unik)
+            7) event_periods.csv (10 baris, split jeda > 7 hari)
+            8) sales.csv (613 baris: id 1..226 konsinyasi teragregasi harian per cabang + id 227..613 event tanpa agregasi)
+            9) sale_items.csv (2.281 baris: 1.894 konsinyasi + 387 event, composite PK sale_id + product_id)
+        d. (K) Keputusan pembersihan yang sudah diterapkan:
+            1) Transmart: deduplikasi 5 baris ganda order_number 107252022 (1.916 -> 1.911) dan penggabungan 17 item overlap antar-invoice pada cabang-tanggal sama (1.911 -> 1.894 item).
+            2) Event: normalisasi ICE_BSD -> ICE BSD, penghapusan 6 baris price <= 0 di BRILIAN (393 -> 387), imputasi 6 outlier harga > 1,5x katalog menggunakan median non-outlier produk sama (delta omzet -Rp 311.800), 111 baris exact-duplicate dipertahankan sebagai transaksi pembeli bazar (1 baris = 1 sales & 1 sale_items), dan 4 baris diskon bazar < 0,7x katalog (masih > HPP) dipertahankan.
+        e. (K) Rekonsiliasi total 9 tabel: kuantitas gabungan 6.451 unit (5.917 konsinyasi + 534 event), omzet gabungan Rp 98.553.749 (Rp 88.343.924 konsinyasi + Rp 10.209.825 event), dan total HPP Rp 41.606.700 (Rp 38.054.700 konsinyasi + Rp 3.552.000 event).
+
+    10.3 Notebook Analisis Penjualan Transmart (ditambahkan pada versi 3 - 7 Desember 2026):
+        a. (K) Dibangun terpadu di notebooks/02_transmart_sales_analysis.ipynb (rencana kerja di docs/plans/plan_transmart_analysis.md), tervalidasi 6/6 PASS (0 error, 0 warning), berjalan di lokal dan Google Colab (switch IS_COLAB), dengan seluruh nama variabel Python dalam bahasa Inggris (snake_case) dan sintaks dasar pandas/numpy/matplotlib/seaborn.
+        b. (K) Menjawab tuntas seluruh 4 pertanyaan bisnis Transmart: A1 (Pareto prioritas produksi), A2 (perubahan rata-rata kuantitas per pekan 4 pekan terakhir vs 4 pekan sebelumnya), C2 (estimasi laba kotor per unit & total serta pemetaan kelayakan produk), dan A3 (performa 9 cabang per pekan aktif W-TUE & Top 5 produk per cabang).
+        c. (K) Keputusan metodologi yang sudah dikonfirmasi:
+            1) Data wrangling dijalankan penuh dari 7 tabel relasional (left join ke sale_items termasuk nama cabang & kota, cek row count tetap 2.281, 6 dimensi assessing, cleaning Define-Code-Test menjadi 1.894 baris Transmart bersih).
+            2) Outlier metode IQR pada quantity (72 baris) dan unit_price (130 baris) dipertahankan seluruhnya karena merupakan transaksi bisnis sah (roti terlaris & kategori Cookies/Hampers).
+            3) Jendela perbandingan 4 pekan pada A2 dihitung dinamis dari tanggal terakhir data menggunakan NUM_WEEKS = 4 dengan ambang batas CHANGE_THRESHOLD_PCT = 25 (+/- 25%).
+            4) Estimasi margin pada C2 memakai harga bersih transaksi terbaru (latest_unit_price) dengan audit pembanding terhadap laba kotor historis (selisih +Rp 13.500 pada P018 dan P062).
+            5) Normalisasi A3 memakai jumlah pekan unik bertransaksi pada kalender W-TUE (active_weeks), diurutkan berdasarkan avg_qty_per_active_week dengan avg_revenue_per_active_week berdampingan, Top 5 produk per cabang, dan penanda sampel pendek < 10 pekan aktif (Bekasi Juanda & Cilandak).
+            6) Visualisasi terdiri dari 6 grafik (Pareto Chart A1, Diverging Horizontal Bar A2, Top 10 vs Bottom 10 Laba Kotor C2, Peta Kuadran Kelayakan log-log simetris C2, Bar 2-Panel Performa Cabang A3a, serta Heatmap Monokrom Biru Kontribusi 10 Produk Unggulan per Cabang A3b).
+
+    10.4 Notebook Analisis Event & Kontribusi Kategori (ditambahkan pada versi 3 - 7 Desember 2026):
+        a. (K) Dibangun oleh Shidqi (shidqisep) di notebooks/03_event_sales_analysis.ipynb (commit 4e8a0d3 & 8f385d8), sudah mendukung eksekusi lokal maupun Google Colab, serta memperbarui daftar pertanyaan di docs/analytical_questions.txt.
+        b. (K) Menjawab tuntas 2 pertanyaan bisnis: B1 (performa rata-rata omzet/hari transaksi 8 event & Top-3 produk per event, 31 Agu - 29 Okt 2026) dan C1 (kontribusi kuantitas & omzet seluruh 11 kategori produk sepanjang 2026 beserta perbandingan kanal Event vs Mitra Bisnis).
+        c. (K) Integritas data terverifikasi cocok 100% dengan output notebook 01 (613 sales, 2.281 items, 6.451 unit, Rp 98.553.749, 0 selisih subtotal & total_amount).
+
+    10.5 Struktur Folder data-science Terbaru (ditambahkan pada versi 3 - 7 Desember 2026):
+        a. (K) Struktur folder data-science/ telah dirapikan dan disinkronkan dengan data-science/README.md:
+            1) datasets/raw/: 3 CSV mentah sumber.
+            2) datasets/processed/relational/: 9 CSV tabel relasional hasil notebook 01.
+            3) datasets/processed/forecasting/: 2 CSV khusus eksperimen forecasting (income_transmart_dataset.csv dan transmart_weekly_forecast_training.csv).
+            4) notebooks/: 01_dataset_processing.ipynb, 02_transmart_sales_analysis.ipynb, dan 03_event_sales_analysis.ipynb (berurutan sesuai alur pipeline, tanpa file CSV atau dokumen teks di dalamnya).
+            5) docs/: data_schema.txt, analytical_questions.txt, docs/plans/ (plan_dataset_processing.md, plan_transmart_analysis.md), dan docs/prompts/ (data_science_context.txt, prompt_dataset_processing.txt, prompt_transmart_analysis.txt).
+            6) models/: consignment_forecasting_experiment.py dan consignment_forecasting_results.md.
+            7) dashboard/: app.py (kerangka awal Streamlit).
+
+11. Rencana Kerja Data Science Specialist, 5 - 20 Desember 2026 (diperbarui pada versi 3 - 7 Desember 2026)
+    Urutan dari yang paling urgent. Tanggal adalah tenggat usulan (U) dan boleh digeser.
+    11.1 Urgent: memblokir tim lain (5 - 8 Desember)
+        1) Kirim pesan ke owner: minta invoice 21 Oktober 2026 sampai terbaru dan validasi 6 pertanyaan dashboard. Tenggat balasan yang diminta: Selasa, 8 Desember. Status: draf sudah dibuat, belum dikirim (menurut sepengetahuan terakhir).
+        2) Kontrak data dengan Full-Stack (poin 9.3): kolom, tipe data, format tanggal, definisi metrik, format hasil analisis, cara integrasi dashboard, filter. Tanyakan juga apakah daily sales memiliki kolom cabang. Tenggat 8 Desember.
+        3) Serahkan tabel alias nama produk (nama Transmart ke product_id) ke Full-Stack. Tenggat 7 Desember.
+        4) Tetapkan aturan input dan status prediksi bersama Full-Stack dan owner: batas input, definisi pekan lengkap, nilai status prediksi. Tulis dan kirim ke Andra dan Full-Stack. Tenggat 8 Desember.
+    11.2 Penting: fondasi analisis (8 - 12 Desember)
+        5) Rekonsiliasi Maret - April (daily sales vs invoice, per produk-cabang-pekan). Tenggat 10 Desember.
+        6) Pertanyaan A1. Tenggat 10 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
+        7) Pertanyaan C1. Tenggat 11 Desember. Status: (K 7 Des) SELESAI di notebooks/03_event_sales_analysis.ipynb (dikerjakan Shidqi).
+        8) Pertanyaan A3. Tenggat 12 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
+    11.3 Setelahnya (11 - 16 Desember)
+        9) Pertanyaan C2 (label estimasi). Tenggat 13 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
+        10) Isi riwayat awal ke database dan tutup celah data Oktober - Desember (bergantung pada tugas 1). Tenggat 15 Desember.
+        11) Pertanyaan A2. Tenggat 14 Desember. Status: (K 7 Des) SELESAI di notebooks/02_transmart_sales_analysis.ipynb.
+        12) Tampilkan hasil forecasting di dashboard (bergantung pada API Andra). Tenggat 16 Desember.
+        13) Pertanyaan B1 (yang pertama dikorbankan jika waktu mepet). Tenggat 16 Desember. Status: (K 7 Des) SELESAI di notebooks/03_event_sales_analysis.ipynb (dikerjakan Shidqi).
+        14) Cek opsi B: berapa pasangan produk-cabang yang memenuhi eligibility, hasilnya ke Andra. Tenggat 12 Desember. Boleh dilewati jika tidak diminta.
+    11.4 Penutupan (15 - 19 Desember)
+        15) Dokumentasi analisis: metode, hasil, interpretasi, keterbatasan, rekomendasi yang didukung data (poin 8.3.c dan 8.3.d). Dicatat bertahap setiap satu pertanyaan selesai, final 18 Desember. (Progres 7 Des: seluruh 6 pertanyaan A1, A2, A3, C2, B1, dan C1 selesai dianalisis di notebook 02 & 03; tinggal finalisasi rangkuman lintas-notebook dan integrasi ke dashboard).
+        16) Panduan rekonsiliasi untuk Adis Kirani, diserahkan ke Full-Stack untuk panduan penggunaan (poin 8.1.a.6). Tenggat 17 Desember.
+        17) Dokumen data untuk tim (struktur, cara pakai, cara pembaruan) dan uji ulang pipeline. Tenggat 19 Desember. (Progres 7 Des: struktur folder data-science, README.md, docs/data_schema.txt, serta uji ulang penuh pipeline 01 & 02 sudah selesai).
+        18) Cadangan 20 Desember: hanya perbaikan, bukan pekerjaan baru.
+    11.5 Daftar tunda
+        a. Pertanyaan awal nomor 2 dan nomor 5 (poin 6.2.c)
+        b. C3 perbandingan kanal
+        c. Unggah CSV daily sales (poin 5.8.f)
+        d. Forecasting per cabang dan rekomendasi produksi (future development)
+        e. Fitur tambahan lain tanpa dasar kebutuhan yang jelas (poin 7.5.d)

@@ -1,58 +1,69 @@
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from app.schemas import ChatRequest, ChatResponse, ChatResponseData, HealthResponse
-import os
-from dotenv import load_dotenv
+from contextlib import asynccontextmanager
 
-load_dotenv()
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
+
+from app.api.exception_handlers import (
+  app_error_handler,
+  http_exception_handler,
+  validation_exception_handler,
+  unhandled_exception_handler
+)
+
+from app.api.v1.router import router
+from app.core.config import get_settings
+from app.core.exceptions import AppError
+from app.integrations.qdrant.client import get_qdrant_connection
+from app.rag.pipeline import RAGPipeline
+from app.services.chat_service import ChatService
+from app.services.forecast_service import ForecastService
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+  # inisialisasi dependencies chatbot ketika startup
+  rag_pipeline = RAGPipeline()
+  chat_service = ChatService(
+    rag_pipeline=rag_pipeline
+  )
+  forecast_service = ForecastService()
+    
+  app.state.chat_service = chat_service
+  app.state.forecast_service = forecast_service
+  
+  try:
+    yield
+  finally:
+    # menutup koneksi Qdrant ketika aplikasi berhenti
+    get_qdrant_connection().close()
+
+settings = get_settings()
 
 app = FastAPI(
-    title="Adiskirani Bakery AI Service",
-    description="API serving RAG and Intent Classification model for Adiskirani Bakery",
-    version="1.0.0"
+  title=settings.app_name,
+  debug=settings.app_debug,
+  lifespan=lifespan
 )
 
-# CORS Middleware to allow requests from backend Express
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+# registrasi exception handlers
+app.add_exception_handler(
+  AppError,
+  app_error_handler
 )
 
-@app.get("/health", response_model=HealthResponse)
-def health_check():
-    return HealthResponse(
-        status="success",
-        message="AI Service is running cleanly!",
-        service="ak_bakery_ai_service"
-    )
+app.add_exception_handler(
+  HTTPException,
+  http_exception_handler
+)
 
-@app.post("/api/v1/chat", response_model=ChatResponse)
-async def chat_endpoint(payload: ChatRequest):
-    """
-    Endpoint untuk chatbot landing page AK Bakery.
-    Menerima pesan dari pengguna -> Menjalankan klasifikasi intent -> Memproses RAG -> Mengembalikan jawaban.
-    """
-    try:
-        # Placeholder response: Siap diganti dengan pipeline RAG nyata
-        reply_message = (
-            f"Halo! Terima kasih telah menghubungi Adiskirani Bakery. "
-            f"Pesan Anda: '{payload.message}'. Fitur RAG AI sedang disiapkan oleh tim Next-Gen AI Engineer."
-        )
-        
-        return ChatResponse(
-            status="success",
-            data=ChatResponseData(
-                reply=reply_message,
-                intent="TANYA_PRODUK"
-            )
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+app.add_exception_handler(
+  RequestValidationError,
+  validation_exception_handler
+)
 
-if __name__ == "__main__":
-    import uvicorn
-    port = int(os.getenv("PORT", 8000))
-    uvicorn.run("app.main:app", host="0.0.0.0", port=port, reload=True)
+app.add_exception_handler(
+  Exception,
+  unhandled_exception_handler
+)
+
+app.include_router(router)

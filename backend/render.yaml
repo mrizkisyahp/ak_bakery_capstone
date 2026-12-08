@@ -1,0 +1,104 @@
+services:
+  - type: web
+    name: ak-bakery-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: APP_NAME
+        value: AK_Bakery
+      - key: APP_ENV
+        value: production
+      - key: NODE_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: info
+      - key: HOST
+        value: 0.0.0.0
+      - key: SHUTDOWN_TIMEOUT_MS
+        value: "10000"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAME_SITE
+        value: lax
+      - key: SESSION_COOKIE_NAME
+        value: __Host-ak_session
+      - key: SESSION_TTL_DAYS
+        value: "7"
+      - key: CHAT_COOKIE_NAME
+        value: __Host-ak_chat_session
+      - key: CHAT_SESSION_TTL_DAYS
+        value: "30"
+      - key: CHAT_RETENTION_DAYS
+        value: "30"
+      - key: MAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_BASE_URL
+        value: https://api.brevo.com/v3
+      - key: MAIL_FROM_NAME
+        value: Adis Kirani Bakery
+      - key: PASSWORD_RESET_PATH
+        value: /reset-password
+      - key: MEDIA_PROVIDER
+        value: cloudinary
+      - key: CLOUDINARY_FOLDER
+        value: ak-bakery
+      - key: RATE_LIMIT_STORE
+        value: upstash_rest
+      - key: RATE_LIMIT_KEY_PREFIX
+        value: ak_bakery:rl
+      - key: RATE_LIMIT_FAILURE_MODE
+        value: fallback_memory
+      - key: REDIS_COMMAND_TIMEOUT_MS
+        value: "2000"
+      - key: DB_SSL
+        value: "true"
+      - key: DB_SSL_REJECT_UNAUTHORIZED
+        value: "true"
+      - key: DB_POOL_MAX
+        value: "10"
+      - key: DATABASE_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: FRONTEND_BASE_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM_ADDRESS
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: SYNC_JOB_CRON_SECRET
+        sync: false
+      - key: PROXY_SHARED_SECRET
+        sync: false
+      - key: AI_SERVICE_BASE_URL
+        sync: false
+      - key: AI_SERVICE_API_KEY
+        sync: false
+      - key: DS_SERVICE_BASE_URL
+        sync: false
+      - key: DS_SERVICE_API_KEY
+        sync: false
+      - key: AUTH_RATE_LIMIT_WINDOW_MS
+        value: "900000"
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "10"
+      - key: AUTH_RATE_LIMIT_IP_MAX
+        value: "50"

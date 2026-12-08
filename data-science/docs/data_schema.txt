@@ -1,0 +1,59 @@
+Data Schema For Datascience:
+    1. product_categories:
+        a. id -> PK (int, increment)
+        b. category_name
+
+    2. products:
+        a. id -> PK (string, P001 - P066)
+        b. product_category_id -> FK (product_categories.id, nullable)
+        c. product_name
+        d. price
+        e. hpp
+        f. description (nullable)
+        g. composition (nullable)
+
+    3. sales_channels:
+        a. id -> PK (int)
+        b. sales_channel_name
+        c. channel_kind: EVENT, CONSIGNMENT, ONLINE, DIRECT
+
+    4. consignment_partners:
+        a. id -> PK (int)
+        b. consignment_partner_name
+
+    5. consignment_branches:
+        a. id -> PK (int, increment)
+        b. partner_id -> FK (consignment_partners.id)
+        c. consignment_branch_name
+        d. address (nullable)
+        e. city
+        f. branch_code
+
+    6. events:
+        a. id -> PK (int, increment)
+        b. event_name
+        c. description (nullable)
+
+    7. event_periods:
+        a. id -> PK (int, increment)
+        b. event_id -> FK (events.id)
+        c. starts_at
+        d. ends_at
+        e. location
+
+    8. sales:
+        a. id -> PK (int, increment)
+        b. channel_id -> FK (sales_channels.id)
+        c. branch_id -> FK (consignment_branches.id, nullable)
+        d. event_period_id -> FK (event_periods.id, nullable)
+        e. transaction_date
+        f. total_amount
+
+    9. sale_items:
+        a. sale_id -> PK, FK (sales.id)
+        b. product_id -> PK, FK (products.id, string P001 - P066)
+        c. quantity
+        d. unit_price
+        e. unit_hpp
+        f. subtotal
+        g. hpp_total

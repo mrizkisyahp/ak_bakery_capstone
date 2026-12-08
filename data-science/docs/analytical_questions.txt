@@ -1,0 +1,17 @@
+file ini berisi pertanyaan yang nantinya akan menjadi dasar analisis bisnis dari dataset yang sudah ada.
+
+daftar pertanyaan:
+    1. Dari penjualan Transmart periode 13 Januari-20 Oktober 2026, 
+        produk apa saja yang termasuk 10 penyumbang kuantitas terbesar, 
+        berapa persen total kuantitas yang mereka sumbangkan, 
+        dan pada produk ke berapa persentase kumulatif melewati 80%, 
+        sebagai dasar menetapkan produk prioritas produksi?
+    2. Berapa persentase perubahan rata-rata kuantitas penjualan per pekan tiap produk di Transmart 
+        pada 4 pekan terakhir data (Rabu 23 September-Selasa 20 Oktober 2026) dibanding 4 pekan sebelumnya (Rabu 26 Agustus-Selasa 22 September 2026), 
+        dan produk mana yang berubah melebihi ambang X%, 
+        sebagai indikasi untuk menambah atau mengurangi produksi?
+    3. Berapa estimasi laba kotor per unit (harga bersih Transmart dikurangi HPP) 
+        dan estimasi laba kotor total (margin per unit dikali kuantitas terjual) untuk setiap produk, 
+        dengan HPP diasumsikan tetap, sebagai dasar menentukan produk yang layak dipertahankan?
+    4. Event dengan rata-rata penjualan per hari terbaik + 3 produk terlaris per event (31 Agu – 30 Okt 20    26)
+    5. Kontribusi (%) tiap kategori produk terhadap total kuantitas dan omzet sepanjang 2026

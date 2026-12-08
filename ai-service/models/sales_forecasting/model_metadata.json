@@ -1,0 +1,39 @@
+{
+    "model_version": "1.1.0",
+    "model_name": "Adaptive50+Ridge(a=50.0) log1p",
+    "dataset_kind": "actual",
+    "feature_set": "FS-02",
+    "required_features": [
+        "product_id",
+        "lag_2",
+        "lag_3",
+        "rolling_mean_4"
+    ],
+    "eligible_products": [
+        "P006",
+        "P008",
+        "P009",
+        "P010",
+        "P015",
+        "P016",
+        "P017",
+        "P019",
+        "P020",
+        "P022",
+        "P023",
+        "P024"
+    ],
+    "non_eligible_fallback_count": 40,
+    "split_conformal_p10_p90": {
+        "q10_log": -0.7755,
+        "q90_log": 0.3806,
+        "val_cov_pct": 86.0,
+        "test_cov_pct": 82.8
+    },
+    "test_metrics": {
+        "MAE": 3.2536,
+        "WAPE (%)": 39.9674,
+        "RMSE": 4.1774,
+        "Bias": 1.1531
+    }
+}

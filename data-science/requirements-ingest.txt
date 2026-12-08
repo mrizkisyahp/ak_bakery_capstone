@@ -1,0 +1,4 @@
+# Dependency khusus Stage 1: Scanner PDF invoice Transmart (extract_transmart_pdf.py)
+# Dipisahkan dari requirements.txt utama agar environment analisis/ML tetap ringan.
+pymupdf>=1.24.0
+pandas>=2.0.0
