@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import sys
+from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -16,6 +18,18 @@ from services.data_loader import (  # noqa: E402
     build_upload_template_csv,
     load_local_transmart_data,
     parse_uploaded_transmart_csv,
+)
+from services.transmart_metrics import (  # noqa: E402
+    SEASONAL_CATEGORIES,
+    apply_global_filters,
+    compute_branch_drilldown,
+    compute_branch_performance,
+    compute_gross_profit,
+    compute_pareto,
+    compute_product_drilldown,
+    compute_pulse_kpis,
+    compute_pulse_timeline,
+    compute_weekly_trend,
 )
 
 
@@ -99,3 +113,119 @@ def test_parse_uploaded_csv_rejects_invalid_inputs():
         ).encode("utf-8")
         with pytest.raises(DataValidationError, match=expected_col):
             parse_uploaded_transmart_csv(bad_num, f"bad_{expected_col}.csv")
+
+
+def test_metrics_pareto_a1_reconciles_with_notebook_02():
+    ds = load_local_transmart_data()
+    res = compute_pareto(ds.df_transmart, threshold_pct=80.0)
+    df_p = res["df_pareto"]
+    assert res["total_qty"] == 6461
+    assert res["top10_qty"] == 4945
+    assert res["top10_share_pct"] == pytest.approx(76.54, abs=0.01)
+    assert res["threshold_rank"] == 12
+    assert res["threshold_row"]["product_id"] == "P001"
+    assert res["threshold_row"]["cumulative_pct"] == pytest.approx(81.04, abs=0.01)
+    assert df_p["cumulative_pct"].iloc[-1] == pytest.approx(100.0, abs=1e-6)
+    drill = compute_product_drilldown(ds.df_transmart, "P016")
+    assert int(drill["weekly"]["qty"].sum()) == 666
+    assert int(drill["by_branch"]["qty"].sum()) == 666
+
+
+def test_metrics_weekly_trend_a2_reconciles_with_notebook_02():
+    ds = load_local_transmart_data()
+    res = compute_weekly_trend(ds.df_transmart, num_weeks=4, threshold_pct=25.0)
+    assert res["is_window_valid"] is True
+    assert res["prev_total_qty"] == 343
+    assert res["last_total_qty"] == 403
+    assert res["overall_pct_change"] == pytest.approx(17.49, abs=0.05)
+    assert len(res["df_active"]) == 20
+    assert len(res["df_new_products"]) == 1
+    assert res["df_new_products"].iloc[0]["product_id"] == "P065"
+    assert res["inactive_count"] == 33
+    status_counts = res["df_compared"]["trend_status"].value_counts().to_dict()
+    assert status_counts["Naik Signifikan"] == 8
+    assert status_counts["Turun Signifikan"] == 2
+    assert status_counts["Stabil"] == 9
+    assert not np.isinf(res["df_compared"]["pct_change"]).any()
+
+
+def test_metrics_gross_profit_c2_reconciles_with_notebook_02():
+    ds = load_local_transmart_data()
+    res = compute_gross_profit(ds.df_transmart, ds.df_catalog_products)
+    assert res["total_est_profit"] == 53968746
+    assert res["total_hist_profit"] == 53996496
+    assert res["diff_vs_historical"] == -27750
+    assert set(res["df_price_reconciliation"]["product_id"]) == {"P018", "P062"}
+    assert res["median_qty"] == pytest.approx(17.0, abs=1e-6)
+    assert res["median_unit_margin"] == pytest.approx(24869.0, abs=1e-6)
+    quad_counts = res["df_quadrant_summary"].set_index("quadrant")["product_count"].to_dict()
+    assert sum(quad_counts.values()) == 53
+    assert list(quad_counts.values()) == [5, 23, 22, 3]
+    k4_ids = set(
+        res["df_profit"][res["df_profit"]["quadrant"].str.startswith("Kuadran 4")]["product_id"]
+    )
+    assert k4_ids == {"P025", "P030", "P029"}
+    assert len(res["df_unsold_catalog"]) == 13
+
+
+def test_metrics_branch_performance_a3_reconciles_with_notebook_02():
+    ds = load_local_transmart_data()
+    res = compute_branch_performance(
+        ds.df_transmart, min_active_weeks=10, top_n=5, include_short_sample=True
+    )
+    df_b = res["df_branches"]
+    assert len(df_b) == 9
+    assert int(df_b["total_qty"].sum()) == 6461
+    assert int(df_b["total_revenue"].sum()) == 94979796
+    top_row = df_b.iloc[0]
+    assert top_row["consignment_branch_name"] == "Transmart Cibubur"
+    assert int(top_row["active_weeks"]) == 45
+    assert top_row["avg_qty_per_active_week"] == pytest.approx(46.98, abs=0.01)
+    assert top_row["avg_revenue_per_active_week"] == pytest.approx(609233.93, abs=0.1)
+    assert set(res["short_sample_branches"]) == {"Transmart Bekasi Juanda", "Cilandak"}
+    kokas_top5 = res["df_branch_top_products"][
+        res["df_branch_top_products"]["consignment_branch_name"] == "Kota Kasablanka"
+    ]
+    assert len(kokas_top5) == 5
+    assert (kokas_top5["category_name"] == "white bread").all()
+    assert res["df_heatmap_matrix"].shape == (9, 10)
+    drill = compute_branch_drilldown(ds.df_transmart, "Transmart Cibubur", top_n=5)
+    assert len(drill["top_products"]) == 5
+    assert int(drill["weekly"]["qty"].sum()) == 2114
+
+
+def test_metrics_pulse_and_filters_edge_cases():
+    ds = load_local_transmart_data()
+    kpis = compute_pulse_kpis(ds.df_transmart, ds.df_catalog_products)
+    assert kpis["total_qty"] == 6461
+    assert kpis["total_revenue"] == 94979796
+    assert kpis["est_gross_profit"] == 53968746
+    assert kpis["top_branch_name"] == "Transmart Cibubur"
+    assert len(compute_pulse_timeline(ds.df_transmart, "M")) == 12
+
+    df_daily = apply_global_filters(ds.df_transmart, category_mode="daily")
+    assert not df_daily["category_name"].isin(SEASONAL_CATEGORIES).any()
+
+    df_empty = apply_global_filters(
+        ds.df_transmart, date_range=(date(2025, 1, 1), date(2025, 1, 5))
+    )
+    assert df_empty.empty
+    assert compute_pulse_kpis(df_empty, ds.df_catalog_products)["total_qty"] == 0
+    assert compute_pareto(df_empty)["df_pareto"].empty
+    assert compute_weekly_trend(df_empty)["is_window_valid"] is False
+    assert compute_gross_profit(df_empty, ds.df_catalog_products)["df_profit"].empty
+    assert compute_branch_performance(df_empty)["df_branches"].empty
+
+    df_short = apply_global_filters(
+        ds.df_transmart, date_range=(date(2026, 11, 10), date(2026, 11, 30))
+    )
+    short_trend = compute_weekly_trend(df_short, num_weeks=4)
+    assert short_trend["is_window_valid"] is False
+    assert short_trend["required_span_days"] == 56
+
+    df_jan_apr = apply_global_filters(
+        ds.df_transmart, date_range=(date(2026, 1, 13), date(2026, 4, 30))
+    )
+    profit_jan_apr = compute_gross_profit(df_jan_apr, ds.df_catalog_products)
+    p062_row = profit_jan_apr["df_profit"][profit_jan_apr["df_profit"]["product_id"] == "P062"]
+    assert int(p062_row.iloc[0]["latest_unit_price"]) == 20000
