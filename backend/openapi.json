@@ -1247,6 +1247,212 @@
             "example": "Ya, pemesanan snack box dilayani melalui WhatsApp resmi."
           }
         }
+      },
+      "DemandForecastFeatureSummary": {
+        "type": "object",
+        "required": [
+          "lag_2",
+          "lag_3",
+          "rolling_mean_4"
+        ],
+        "properties": {
+          "lag_2": {
+            "type": "number",
+            "nullable": true,
+            "example": 6
+          },
+          "lag_3": {
+            "type": "number",
+            "nullable": true,
+            "example": 10
+          },
+          "rolling_mean_4": {
+            "type": "number",
+            "nullable": true,
+            "example": 7.5
+          }
+        }
+      },
+      "DemandForecastPredictionItem": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "product_code",
+          "product_name",
+          "forecast_date",
+          "target_week_start",
+          "target_week_end",
+          "eligible",
+          "prediction_mode",
+          "predicted_weekly_qty_w4",
+          "lower_bound_p10",
+          "upper_bound_p90",
+          "note",
+          "features"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID produk di database AK Bakery."
+          },
+          "product_code": {
+            "type": "string",
+            "nullable": true,
+            "example": "P015"
+          },
+          "product_name": {
+            "type": "string",
+            "example": "Bolen Coklat Keju"
+          },
+          "forecast_date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "Tanggal awal pekan target W4 (sama dengan target_week_start)."
+          },
+          "target_week_start": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "Tanggal mulai pekan target W4 (Rabu)."
+          },
+          "target_week_end": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "Tanggal selesai pekan target W4 (Selasa)."
+          },
+          "eligible": {
+            "type": "boolean",
+            "example": true
+          },
+          "prediction_mode": {
+            "type": "string",
+            "enum": [
+              "ml_adaptive_ridge_fs02",
+              "historical_median_fallback",
+              "not_supported_unknown_sku"
+            ],
+            "example": "ml_adaptive_ridge_fs02"
+          },
+          "predicted_weekly_qty_w4": {
+            "type": "number",
+            "nullable": true,
+            "example": 8.69
+          },
+          "lower_bound_p10": {
+            "type": "number",
+            "nullable": true,
+            "example": 3.46
+          },
+          "upper_bound_p90": {
+            "type": "number",
+            "nullable": true,
+            "example": 13.19
+          },
+          "note": {
+            "type": "string"
+          },
+          "features": {
+            "$ref": "#/components/schemas/DemandForecastFeatureSummary"
+          }
+        }
+      },
+      "DemandForecastData": {
+        "type": "object",
+        "required": [
+          "model_name",
+          "model_version",
+          "channel_kind",
+          "week_definition",
+          "lead_time_days",
+          "as_of_date",
+          "origin_week_start",
+          "origin_week_end",
+          "target_week_start",
+          "target_week_end",
+          "generated_at",
+          "warnings",
+          "predictions"
+        ],
+        "properties": {
+          "model_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Adaptive50+Ridge(a=50.0) log1p"
+          },
+          "model_version": {
+            "type": "string",
+            "nullable": true,
+            "example": "1.1.0"
+          },
+          "channel_kind": {
+            "type": "string",
+            "enum": [
+              "CONSIGNMENT"
+            ],
+            "example": "CONSIGNMENT"
+          },
+          "week_definition": {
+            "type": "string",
+            "enum": [
+              "W-TUE"
+            ],
+            "example": "W-TUE"
+          },
+          "lead_time_days": {
+            "type": "integer",
+            "example": 6
+          },
+          "as_of_date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "Tanggal acuan analisis WIB."
+          },
+          "origin_week_start": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "Tanggal mulai pekan asal W3 (Rabu)."
+          },
+          "origin_week_end": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "Tanggal selesai pekan asal W3 (Selasa)."
+          },
+          "target_week_start": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "Tanggal mulai pekan target W4 (Rabu)."
+          },
+          "target_week_end": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "Tanggal selesai pekan target W4 (Selasa)."
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T10:30:00.000Z"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "predictions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemandForecastPredictionItem"
+            }
+          }
+        }
       }
     }
   },
@@ -20193,7 +20399,7 @@
         "tags": [
           "Data Science & Forecast"
         ],
-        "summary": "Proxy prediksi permintaan produk ke service Python DS (SUPERADMIN)",
+        "summary": "Hitung fitur mingguan W-TUE Transmart dan ambil prediksi permintaan mingguan dari service Python AI/DS (SUPERADMIN)",
         "security": [
           {
             "cookieAuth": []
@@ -20205,15 +20411,13 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "horizon_days"
-                ],
                 "additionalProperties": false,
                 "properties": {
                   "horizon_days": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 90,
+                    "default": 14,
                     "example": 14
                   },
                   "as_of_date": {
@@ -20235,21 +20439,10 @@
                   "channel_kind": {
                     "type": "string",
                     "enum": [
-                      "EVENT",
-                      "CONSIGNMENT",
-                      "ONLINE",
-                      "DIRECT"
+                      "CONSIGNMENT"
                     ]
                   },
-                  "event_id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
                   "partner_id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "branch_id": {
                     "type": "string",
                     "format": "uuid"
                   }
@@ -20283,8 +20476,7 @@
                       "example": "Berhasil."
                     },
                     "data": {
-                      "type": "object",
-                      "additionalProperties": true
+                      "$ref": "#/components/schemas/DemandForecastData"
                     }
                   }
                 }
@@ -20299,6 +20491,9 @@
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
           },
           "415": {
             "$ref": "#/components/responses/GenericError"

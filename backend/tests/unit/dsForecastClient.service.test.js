@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
     MAX_UPSTREAM_RESPONSE_BYTES,
+    MAX_FORECAST_RECORDS,
     createDsForecastClient,
 } = require('../../src/services/dsForecastClient.service');
 const { loadDsConfig } = require('../../src/config/ds.config');
@@ -14,6 +15,12 @@ describe('DS Forecast Client Unit Tests', () => {
         DS_SERVICE_FORECAST_TIMEOUT_MS: '5000',
     });
 
+    const sampleRecords = [
+        { product_id: 'P015', lag_2: 11, lag_3: 7, rolling_mean_4: 12.5 },
+        { product_id: 'P001', lag_2: null, lag_3: null, rolling_mean_4: null },
+        { product_id: 'P999', lag_2: null, lag_3: null, rolling_mean_4: null },
+    ];
+
     it('fails closed with 503 when DS service is unconfigured', async () => {
         const client = createDsForecastClient({
             dsConfig: loadDsConfig({}),
@@ -22,13 +29,38 @@ describe('DS Forecast Client Unit Tests', () => {
             },
         });
 
+        assert.throws(() => client.assertConfigured(), (err) => err.statusCode === 503);
         await assert.rejects(
-            () => client.requestDemandForecast({ horizon_days: 7 }),
+            () => client.requestWeeklyForecast({ records: sampleRecords }),
             (err) => err.statusCode === 503
         );
     });
 
-    it('sends redirect=error + X-API-Key and returns normalized whitelisted forecast', async () => {
+    it('validates local batch bounds (1..100 records)', async () => {
+        const client = createDsForecastClient({
+            dsConfig: baseConfig,
+            fetchFn: async () => {
+                throw new Error('should not be called');
+            },
+        });
+
+        await assert.rejects(
+            () => client.requestWeeklyForecast({ records: [] }),
+            (err) => err.statusCode === 400
+        );
+        const tooMany = Array.from({ length: MAX_FORECAST_RECORDS + 1 }, (_, i) => ({
+            product_id: `P${i}`,
+            lag_2: null,
+            lag_3: null,
+            rolling_mean_4: null,
+        }));
+        await assert.rejects(
+            () => client.requestWeeklyForecast({ records: tooMany }),
+            (err) => err.statusCode === 400
+        );
+    });
+
+    it('calls POST /api/v1/forecast with redirect=error + X-API-Key and returns normalized whitelisted v1.4 predictions', async () => {
         let capturedUrl;
         let capturedInit;
         const client = createDsForecastClient({
@@ -42,19 +74,36 @@ describe('DS Forecast Client Unit Tests', () => {
                     text: async () =>
                         JSON.stringify({
                             success: true,
-                            model_name: 'XGBoost-Demand',
-                            model_version: 'v1.0.0',
-                            generated_at: '2026-12-06T12:00:00Z',
-                            warnings: ['Limited event history for new SKU'],
+                            model_name: 'Adaptive50+Ridge(a=50.0) log1p',
+                            model_version: '1.1.0',
                             predictions: [
                                 {
-                                    product_id: '11111111-1111-4111-8111-111111111111',
-                                    product_name: 'Roti Cokelat',
-                                    forecast_date: '2026-12-07',
-                                    predicted_quantity: 42.5,
-                                    lower_bound: 35,
-                                    upper_bound: 50,
+                                    product_id: 'P015',
+                                    eligible: true,
+                                    prediction_mode: 'ml_adaptive_ridge_fs02',
+                                    predicted_weekly_qty_w4: 12.91,
+                                    lower_bound_p10: 5.4,
+                                    upper_bound_p90: 19.35,
+                                    note: 'Estimasi penjualan tercatat pekan W4.',
                                     internal_debug: 'should-strip',
+                                },
+                                {
+                                    product_id: 'P001',
+                                    eligible: false,
+                                    prediction_mode: 'historical_median_fallback',
+                                    predicted_weekly_qty_w4: 7.0,
+                                    lower_bound_p10: 2.68,
+                                    upper_bound_p90: 10.71,
+                                    note: 'SKU di luar cakupan ML (19 pekan histori).',
+                                },
+                                {
+                                    product_id: 'P999',
+                                    eligible: false,
+                                    prediction_mode: 'not_supported_unknown_sku',
+                                    predicted_weekly_qty_w4: null,
+                                    lower_bound_p10: null,
+                                    upper_bound_p90: null,
+                                    note: 'Produk belum memiliki histori Transmart yang memadai.',
                                 },
                             ],
                             extra_internal_field: 'secret',
@@ -63,15 +112,18 @@ describe('DS Forecast Client Unit Tests', () => {
             },
         });
 
-        const result = await client.requestDemandForecast({ horizon_days: 7 });
-        assert.equal(capturedUrl, 'https://ds-service.internal.example/api/v1/forecasts/demand');
+        const result = await client.requestWeeklyForecast({ records: sampleRecords });
+        assert.equal(capturedUrl, 'https://ds-service.internal.example/api/v1/forecast');
         assert.equal(capturedInit.method, 'POST');
         assert.equal(capturedInit.redirect, 'error');
         assert.equal(capturedInit.headers['X-API-Key'], 'super-secret-ds-key');
-        assert.equal(result.model_name, 'XGBoost-Demand');
-        assert.equal(result.predictions.length, 1);
+        assert.deepEqual(JSON.parse(capturedInit.body), { records: sampleRecords });
+        assert.equal(result.model_name, 'Adaptive50+Ridge(a=50.0) log1p');
+        assert.equal(result.model_version, '1.1.0');
+        assert.equal(result.predictions.length, 3);
         assert.equal('internal_debug' in result.predictions[0], false);
         assert.equal('extra_internal_field' in result, false);
+        assert.equal(result.predictions[2].predicted_weekly_qty_w4, null);
     });
 
     it('maps TimeoutError to 504 and network errors to sanitized 502', async () => {
@@ -85,7 +137,7 @@ describe('DS Forecast Client Unit Tests', () => {
         });
 
         await assert.rejects(
-            () => timeoutClient.requestDemandForecast({ horizon_days: 7 }),
+            () => timeoutClient.requestWeeklyForecast({ records: sampleRecords }),
             (err) => err.statusCode === 504 && !err.message.includes('ds-service.internal.example')
         );
 
@@ -97,12 +149,12 @@ describe('DS Forecast Client Unit Tests', () => {
         });
 
         await assert.rejects(
-            () => netClient.requestDemandForecast({ horizon_days: 7 }),
+            () => netClient.requestWeeklyForecast({ records: sampleRecords }),
             (err) => err.statusCode === 502 && !err.message.includes('super-secret-ds-key')
         );
     });
 
-    it('maps upstream HTTP statuses, oversized responses, and malformed bounds safely', async () => {
+    it('maps upstream HTTP statuses, oversized responses, order/SKU mismatch, and malformed modes safely', async () => {
         for (const [status, expectedStatus] of [
             [429, 503],
             [503, 503],
@@ -120,54 +172,85 @@ describe('DS Forecast Client Unit Tests', () => {
                 }),
             });
             await assert.rejects(
-                () => c.requestDemandForecast({ horizon_days: 7 }),
+                () => c.requestWeeklyForecast({ records: sampleRecords.slice(0, 1) }),
                 (err) => err.statusCode === expectedStatus && !err.message.includes('stack-trace')
             );
         }
 
-        const oversizedClient = createDsForecastClient({
-            dsConfig: baseConfig,
-            fetchFn: async () => ({
-                status: 200,
-                headers: { get: (k) => (k === 'content-length' ? String(MAX_UPSTREAM_RESPONSE_BYTES + 1) : null) },
-                text: async () => '{}',
-            }),
-        });
-        await assert.rejects(
-            () => oversizedClient.requestDemandForecast({ horizon_days: 7 }),
-            (err) => err.statusCode === 502
-        );
+        const badResponses = [
+            // Mismatched SKU order
+            {
+                success: true,
+                model_name: 'M',
+                model_version: '1.0',
+                predictions: [
+                    {
+                        product_id: 'P001',
+                        eligible: true,
+                        prediction_mode: 'ml_adaptive_ridge_fs02',
+                        predicted_weekly_qty_w4: 10,
+                        lower_bound_p10: 5,
+                        upper_bound_p90: 15,
+                        note: 'ok',
+                    },
+                ],
+            },
+            // Lower > upper bound
+            {
+                success: true,
+                model_name: 'M',
+                model_version: '1.0',
+                predictions: [
+                    {
+                        product_id: 'P015',
+                        eligible: true,
+                        prediction_mode: 'ml_adaptive_ridge_fs02',
+                        predicted_weekly_qty_w4: 10,
+                        lower_bound_p10: 20,
+                        upper_bound_p90: 5,
+                        note: 'bad bounds',
+                    },
+                ],
+            },
+            // not_supported_unknown_sku with non-null quantity
+            {
+                success: true,
+                model_name: 'M',
+                model_version: '1.0',
+                predictions: [
+                    {
+                        product_id: 'P015',
+                        eligible: false,
+                        prediction_mode: 'not_supported_unknown_sku',
+                        predicted_weekly_qty_w4: 5,
+                        lower_bound_p10: null,
+                        upper_bound_p90: null,
+                        note: 'invalid non-null',
+                    },
+                ],
+            },
+        ];
 
-        const badBoundsClient = createDsForecastClient({
-            dsConfig: baseConfig,
-            fetchFn: async () => ({
-                status: 200,
-                headers: { get: () => null },
-                text: async () =>
-                    JSON.stringify({
-                        predictions: [
-                            {
-                                product_id: 'p1',
-                                forecast_date: '2026-12-07',
-                                predicted_quantity: 10,
-                                lower_bound: 20,
-                                upper_bound: 5,
-                            },
-                        ],
-                    }),
-            }),
-        });
-        await assert.rejects(
-            () => badBoundsClient.requestDemandForecast({ horizon_days: 7 }),
-            (err) => err.statusCode === 502
-        );
+        for (const badPayload of badResponses) {
+            const badClient = createDsForecastClient({
+                dsConfig: baseConfig,
+                fetchFn: async () => ({
+                    status: 200,
+                    headers: { get: () => null },
+                    text: async () => JSON.stringify(badPayload),
+                }),
+            });
+            await assert.rejects(
+                () => badClient.requestWeeklyForecast({ records: sampleRecords.slice(0, 1) }),
+                (err) => err.statusCode === 502
+            );
+        }
     });
 
     it('enforces streaming 2MB body limit via reader.cancel(), cancels non-200 bodies, and maps body timeouts to 504', async () => {
-        // 1. Streaming chunked response without Content-Length cancels immediately on >2MB
         let pulls = 0;
         let readerCancelled = false;
-        const hugeChunk = Buffer.alloc(1024 * 1024 + 1, 97); // 1MB + 1B -> 2 pulls exceed 2MB
+        const hugeChunk = Buffer.alloc(1024 * 1024 + 1, 97);
         const streamOverflowClient = createDsForecastClient({
             dsConfig: baseConfig,
             fetchFn: async () => ({
@@ -190,13 +273,12 @@ describe('DS Forecast Client Unit Tests', () => {
             }),
         });
         await assert.rejects(
-            () => streamOverflowClient.requestDemandForecast({ horizon_days: 7 }),
+            () => streamOverflowClient.requestWeeklyForecast({ records: sampleRecords.slice(0, 1) }),
             (err) => err.statusCode === 502
         );
         assert.equal(pulls, 2);
         assert.equal(readerCancelled, true);
 
-        // 2. Non-200 status and Content-Length > 2MB both cancel response.body
         let non200Cancelled = false;
         const non200Client = createDsForecastClient({
             dsConfig: baseConfig,
@@ -211,7 +293,7 @@ describe('DS Forecast Client Unit Tests', () => {
             }),
         });
         await assert.rejects(
-            () => non200Client.requestDemandForecast({ horizon_days: 7 }),
+            () => non200Client.requestWeeklyForecast({ records: sampleRecords.slice(0, 1) }),
             (err) => err.statusCode === 502
         );
         assert.equal(non200Cancelled, true);
@@ -232,12 +314,11 @@ describe('DS Forecast Client Unit Tests', () => {
             }),
         });
         await assert.rejects(
-            () => contentLenClient.requestDemandForecast({ horizon_days: 7 }),
+            () => contentLenClient.requestWeeklyForecast({ records: sampleRecords.slice(0, 1) }),
             (err) => err.statusCode === 502
         );
         assert.equal(contentLenCancelled, true);
 
-        // 3. Body-phase TimeoutError (both stream reader and .text fallback) maps to 504
         let streamTimeoutCancelled = false;
         const streamTimeoutClient = createDsForecastClient({
             dsConfig: baseConfig,
@@ -259,7 +340,7 @@ describe('DS Forecast Client Unit Tests', () => {
             }),
         });
         await assert.rejects(
-            () => streamTimeoutClient.requestDemandForecast({ horizon_days: 7 }),
+            () => streamTimeoutClient.requestWeeklyForecast({ records: sampleRecords.slice(0, 1) }),
             (err) => err.statusCode === 504
         );
         assert.equal(streamTimeoutCancelled, true);
@@ -277,7 +358,7 @@ describe('DS Forecast Client Unit Tests', () => {
             }),
         });
         await assert.rejects(
-            () => textTimeoutClient.requestDemandForecast({ horizon_days: 7 }),
+            () => textTimeoutClient.requestWeeklyForecast({ records: sampleRecords.slice(0, 1) }),
             (err) => err.statusCode === 504
         );
     });

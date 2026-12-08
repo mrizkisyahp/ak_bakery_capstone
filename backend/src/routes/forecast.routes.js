@@ -11,7 +11,7 @@ function requireJsonContentType(req, res, next) {
     return next();
 }
 
-function createForecastsRouter({ dsForecastClient, authMiddleware, originCheck }) {
+function createForecastsRouter({ forecastService, authMiddleware, originCheck }) {
     const router = express.Router();
     const { requireAuth, requireRole } = authMiddleware;
 
@@ -26,7 +26,12 @@ function createForecastsRouter({ dsForecastClient, authMiddleware, originCheck }
         validate(demandForecastBodySchema, { stripUnknown: false }),
         async (req, res, next) => {
             try {
-                const forecast = await dsForecastClient.requestDemandForecast(req.body);
+                const forecast = await forecastService.requestDemandForecast({
+                    asOfDate: req.body.as_of_date,
+                    productIds: req.body.product_ids,
+                    partnerId: req.body.partner_id,
+                    horizonDays: req.body.horizon_days,
+                });
                 return successResponse(
                     res,
                     200,

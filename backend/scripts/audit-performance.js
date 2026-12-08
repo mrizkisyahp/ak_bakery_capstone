@@ -386,6 +386,7 @@ async function seedRepresentativeBenchmarkData(client) {
         toDate: '2026-10-15',
         stockFromDate: '2026-09-10',
         stockToDate: '2026-09-24',
+        codedProductIds: productIds.slice(0, 66),
     };
 }
 
@@ -760,6 +761,30 @@ function buildBenchmarkQueries(ctx) {
                     id ASC
                   LIMIT $1 OFFSET $2`,
             params: [20, 0],
+        },
+        {
+            name: 'Q10_forecast_weekly_features',
+            sql: `SELECT
+                    si.product_id,
+                    to_char(
+                        (s.transaction_date - (((EXTRACT(DOW FROM s.transaction_date)::int + 4) % 7)))::date,
+                        'YYYY-MM-DD'
+                    ) AS week_start,
+                    SUM(si.quantity)::bigint AS weekly_qty
+                  FROM public.sales s
+                  INNER JOIN public.sales_channels sc
+                      ON sc.id = s.channel_id
+                  INNER JOIN public.sale_items si
+                      ON si.sale_id = s.id
+                  WHERE s.status = 'POSTED'
+                    AND sc.channel_kind = 'CONSIGNMENT'
+                    AND s.transaction_date >= $1::date
+                    AND s.transaction_date <= $2::date
+                    AND si.product_id = ANY($3::uuid[])
+                  GROUP BY
+                    si.product_id,
+                    (s.transaction_date - (((EXTRACT(DOW FROM s.transaction_date)::int + 4) % 7)))::date`,
+            params: [ctx.fromDate, ctx.toDate, ctx.codedProductIds],
         },
     ];
 }

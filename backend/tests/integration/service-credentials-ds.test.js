@@ -1120,121 +1120,246 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
         assert.equal(collectObjectKeys(catRes.json).has('changed_by'), false);
     });
 
-    it('5. Proxies POST /api/v1/forecasts/demand securely (200/503/504/502 sanitized)', async () => {
-        const goodApp = appModule.createApp({
-            dsForecastClient: createDsForecastClient({
-                dsConfig: loadDsConfig({
-                    DS_SERVICE_BASE_URL: 'https://ds.internal.local',
-                    DS_SERVICE_API_KEY: 'secret-key',
-                }),
-                fetchFn: async () => ({
-                    status: 200,
-                    headers: { get: () => null },
-                    text: async () =>
-                        JSON.stringify({
-                            model_name: 'Prophet',
-                            model_version: '2.1',
-                            generated_at: '2026-12-06T12:00:00Z',
-                            warnings: [],
-                            predictions: [
-                                {
-                                    product_id: prodAId,
-                                    product_name: 'Roti Satuan',
-                                    forecast_date: '2026-12-07',
-                                    predicted_quantity: 25,
-                                    lower_bound: 20,
-                                    upper_bound: 30,
-                                },
-                            ],
-                        }),
-                }),
-            }),
-        });
-        const goodServer = await new Promise((resolve) => {
-            const s = goodApp.listen(0, '127.0.0.1', () => resolve(s));
-        });
-        activeRaceCleanupFns.push(async () => closeServer(goodServer));
-        const goodUrl = `http://127.0.0.1:${goodServer.address().port}`;
+    it('5. Computes W-TUE Transmart features and proxies POST /api/v1/forecasts/demand securely (200/404/503/504/502)', async () => {
+        const p015Id = randomUUID();
+        const extraSaleIds = [];
+        let p015PriceHistoryId;
+        const cSeed = await pool.connect();
+        try {
+            await cSeed.query('BEGIN');
+            await cSeed.query(`SELECT set_config('app.current_actor_id', $1, true)`, [ownerUserId]);
+            await cSeed.query(
+                `INSERT INTO public.products (
+                    id, product_category_id, product_code, name, retail_price, hpp, is_active, can_sell_individually, is_published
+                 )
+                 VALUES ($1, $2, 'P015', $3, 15000.00, 6000.00, true, true, true)`,
+                [p015Id, productCategoryId, `${TEST_PREFIX}_Bolen Forecast`]
+            );
+            const ph = await cSeed.query(
+                `SELECT id FROM public.product_price_histories WHERE product_id = $1`,
+                [p015Id]
+            );
+            p015PriceHistoryId = ph.rows[0].id;
+            await cSeed.query('COMMIT');
+        } catch (err) {
+            await cSeed.query('ROLLBACK').catch(() => {});
+            throw err;
+        } finally {
+            cSeed.release();
+        }
 
-        const okRes = await apiJson('/api/v1/forecasts/demand', {
-            method: 'POST',
-            cookie: ownerCookie,
-            targetUrl: goodUrl,
-            body: { horizon_days: 7, product_ids: [prodAId] },
-        });
-        assert.equal(okRes.res.status, 200);
-        assert.equal(okRes.res.headers.get('cache-control'), 'no-store');
-        assert.equal(okRes.json.data.predictions[0].predicted_quantity, 25);
+        // Seed CONSIGNMENT sales across W-TUE lags for as_of_date = 2026-12-08 (W3 = Dec 2..8):
+        // lag_2 (Nov 25..Dec 1): 6, lag_3 (Nov 18..24): 10, lag_4 (Nov 11..17): 6, lag_5 (Nov 4..10): 8
+        // Plus noise to exclude: VOID consignment sale (99) & W3/lag_1 consignment sale (77)
+        const seededSales = [
+            { channel: consignmentChannelId, branch: branchId, period: null, date: '2026-11-26', qty: 6, status: 'POSTED' },
+            { channel: consignmentChannelId, branch: branchId, period: null, date: '2026-11-20', qty: 10, status: 'POSTED' },
+            { channel: consignmentChannelId, branch: branchId, period: null, date: '2026-11-12', qty: 6, status: 'POSTED' },
+            { channel: consignmentChannelId, branch: branchId, period: null, date: '2026-11-05', qty: 8, status: 'POSTED' },
+            { channel: consignmentChannelId, branch: branchId, period: null, date: '2026-11-27', qty: 99, status: 'VOID' },
+            { channel: consignmentChannelId, branch: branchId, period: null, date: '2026-12-05', qty: 77, status: 'POSTED' },
+            { channel: eventChannelId, branch: null, period: periodId, date: '2026-11-26', qty: 55, status: 'POSTED' },
+        ];
+        for (const s of seededSales) {
+            const sId = randomUUID();
+            extraSaleIds.push(sId);
+            await pool.query(
+                `INSERT INTO public.sales (
+                    id, entry_mode, channel_id, branch_id, period_id, transaction_date, transaction_at,
+                    timing_basis, payment_method, total_amount, status, created_by, voided_by, voided_at, void_reason
+                 )
+                 VALUES ($1, 'MANUAL', $2, $3, $4, $5::date, NULL, 'DATE_ONLY', 'TRANSFER',
+                         $6, $7::public.financial_status, $8, $9, $10, $11)`,
+                [
+                    sId,
+                    s.channel,
+                    s.branch,
+                    s.period,
+                    s.date,
+                    s.qty * 15000,
+                    s.status,
+                    ownerUserId,
+                    s.status === 'VOID' ? ownerUserId : null,
+                    s.status === 'VOID' ? '2026-11-27T05:00:00Z' : null,
+                    s.status === 'VOID' ? 'Void forecast fixture' : null,
+                ]
+            );
+            await pool.query(
+                `INSERT INTO public.sale_items (
+                    sale_id, product_id, quantity, unit_price, unit_hpp, packaging_cost_per_package,
+                    subtotal, hpp_total, product_price_history_id, hpp_basis
+                 )
+                 VALUES ($1, $2, $3, 15000.00, 6000.00, 0.00, $4, $5, $6, 'CURRENT_PRODUCT')`,
+                [sId, p015Id, s.qty, s.qty * 15000, s.qty * 6000, p015PriceHistoryId]
+            );
+        }
 
-        // Unconfigured isolated app (independent of .env) -> 503
-        const unconfApp = appModule.createApp({
-            dsConfig: loadDsConfig({}),
-        });
-        const unconfServer = await new Promise((resolve) => {
-            const s = unconfApp.listen(0, '127.0.0.1', () => resolve(s));
-        });
-        activeRaceCleanupFns.push(async () => closeServer(unconfServer));
-        const unconfRes = await apiJson('/api/v1/forecasts/demand', {
-            method: 'POST',
-            cookie: ownerCookie,
-            targetUrl: `http://127.0.0.1:${unconfServer.address().port}`,
-            body: { horizon_days: 7 },
-        });
-        assert.equal(unconfRes.res.status, 503);
-
-        // Timeout -> 504
-        const timeoutApp = appModule.createApp({
-            dsForecastClient: createDsForecastClient({
-                dsConfig: loadDsConfig({
-                    DS_SERVICE_BASE_URL: 'https://ds.internal.local',
-                    DS_SERVICE_API_KEY: 'secret-key',
+        try {
+            let capturedBody = null;
+            const goodApp = appModule.createApp({
+                dsForecastClient: createDsForecastClient({
+                    dsConfig: loadDsConfig({
+                        DS_SERVICE_BASE_URL: 'https://ds.internal.local',
+                        DS_SERVICE_API_KEY: 'secret-key',
+                    }),
+                    fetchFn: async (_url, init) => {
+                        capturedBody = JSON.parse(init.body);
+                        return {
+                            status: 200,
+                            headers: { get: () => null },
+                            text: async () =>
+                                JSON.stringify({
+                                    success: true,
+                                    model_name: 'Adaptive50+Ridge(a=50.0) log1p',
+                                    model_version: '1.1.0',
+                                    predictions: [
+                                        {
+                                            product_id: 'P015',
+                                            eligible: true,
+                                            prediction_mode: 'ml_adaptive_ridge_fs02',
+                                            predicted_weekly_qty_w4: 10.5,
+                                            lower_bound_p10: 4.3,
+                                            upper_bound_p90: 15.8,
+                                            note: 'Estimasi penjualan tercatat pekan W4.',
+                                        },
+                                        {
+                                            product_id: 'P001',
+                                            eligible: false,
+                                            prediction_mode: 'historical_median_fallback',
+                                            predicted_weekly_qty_w4: 7,
+                                            lower_bound_p10: 2.68,
+                                            upper_bound_p90: 10.71,
+                                            note: 'SKU di luar cakupan ML (19 pekan histori).',
+                                        },
+                                    ],
+                                }),
+                        };
+                    },
                 }),
-                fetchFn: async () => {
-                    const err = new Error('timeout https://ds.internal.local');
-                    err.name = 'TimeoutError';
-                    throw err;
+            });
+            const goodServer = await new Promise((resolve) => {
+                const s = goodApp.listen(0, '127.0.0.1', () => resolve(s));
+            });
+            activeRaceCleanupFns.push(async () => closeServer(goodServer));
+            const goodUrl = `http://127.0.0.1:${goodServer.address().port}`;
+
+            const okRes = await apiJson('/api/v1/forecasts/demand', {
+                method: 'POST',
+                cookie: ownerCookie,
+                targetUrl: goodUrl,
+                body: {
+                    as_of_date: '2026-12-08',
+                    product_ids: [p015Id, prodBId, prodAId],
+                    partner_id: partnerId,
                 },
-            }),
-        });
-        const timeoutServer = await new Promise((resolve) => {
-            const s = timeoutApp.listen(0, '127.0.0.1', () => resolve(s));
-        });
-        activeRaceCleanupFns.push(async () => closeServer(timeoutServer));
-        const timeoutRes = await apiJson('/api/v1/forecasts/demand', {
-            method: 'POST',
-            cookie: ownerCookie,
-            targetUrl: `http://127.0.0.1:${timeoutServer.address().port}`,
-            body: { horizon_days: 7 },
-        });
-        assert.equal(timeoutRes.res.status, 504);
-        assert.equal(timeoutRes.json.message.includes('ds.internal.local'), false);
+            });
+            assert.equal(okRes.res.status, 200);
+            assert.equal(okRes.res.headers.get('cache-control'), 'no-store');
+            assert.deepEqual(capturedBody, {
+                records: [
+                    { product_id: 'P015', lag_2: 6, lag_3: 10, rolling_mean_4: 7.5 },
+                    { product_id: 'P001', lag_2: null, lag_3: null, rolling_mean_4: null },
+                ],
+            });
+            assert.equal(okRes.json.data.target_week_start, '2026-12-09');
+            assert.equal(okRes.json.data.target_week_end, '2026-12-15');
+            assert.equal(okRes.json.data.predictions.length, 3);
+            assert.equal(okRes.json.data.predictions[0].product_id, p015Id);
+            assert.equal(okRes.json.data.predictions[0].product_code, 'P015');
+            assert.equal(okRes.json.data.predictions[0].predicted_weekly_qty_w4, 10.5);
+            assert.equal(okRes.json.data.predictions[1].product_id, prodBId);
+            assert.equal(okRes.json.data.predictions[1].product_code, null);
+            assert.equal(okRes.json.data.predictions[1].prediction_mode, 'not_supported_unknown_sku');
+            assert.equal(okRes.json.data.predictions[2].product_id, prodAId);
+            assert.equal(okRes.json.data.predictions[2].predicted_weekly_qty_w4, 7);
 
-        // Upstream 500 -> sanitized 502
-        const errApp = appModule.createApp({
-            dsForecastClient: createDsForecastClient({
-                dsConfig: loadDsConfig({
-                    DS_SERVICE_BASE_URL: 'https://ds.internal.local',
-                    DS_SERVICE_API_KEY: 'secret-key',
+            // Unknown product UUID -> 404
+            const notFoundRes = await apiJson('/api/v1/forecasts/demand', {
+                method: 'POST',
+                cookie: ownerCookie,
+                targetUrl: goodUrl,
+                body: {
+                    as_of_date: '2026-12-08',
+                    product_ids: ['99999999-9999-4999-8999-999999999999'],
+                },
+            });
+            assert.equal(notFoundRes.res.status, 404);
+
+            // Unconfigured isolated app (independent of .env) -> 503
+            const unconfApp = appModule.createApp({
+                dsConfig: loadDsConfig({}),
+            });
+            const unconfServer = await new Promise((resolve) => {
+                const s = unconfApp.listen(0, '127.0.0.1', () => resolve(s));
+            });
+            activeRaceCleanupFns.push(async () => closeServer(unconfServer));
+            const unconfRes = await apiJson('/api/v1/forecasts/demand', {
+                method: 'POST',
+                cookie: ownerCookie,
+                targetUrl: `http://127.0.0.1:${unconfServer.address().port}`,
+                body: { as_of_date: '2026-12-08' },
+            });
+            assert.equal(unconfRes.res.status, 503);
+
+            // Timeout -> 504
+            const timeoutApp = appModule.createApp({
+                dsForecastClient: createDsForecastClient({
+                    dsConfig: loadDsConfig({
+                        DS_SERVICE_BASE_URL: 'https://ds.internal.local',
+                        DS_SERVICE_API_KEY: 'secret-key',
+                    }),
+                    fetchFn: async () => {
+                        const err = new Error('timeout https://ds.internal.local');
+                        err.name = 'TimeoutError';
+                        throw err;
+                    },
                 }),
-                fetchFn: async () => ({
-                    status: 500,
-                    headers: { get: () => null },
-                    text: async () => 'Traceback secret-key',
+            });
+            const timeoutServer = await new Promise((resolve) => {
+                const s = timeoutApp.listen(0, '127.0.0.1', () => resolve(s));
+            });
+            activeRaceCleanupFns.push(async () => closeServer(timeoutServer));
+            const timeoutRes = await apiJson('/api/v1/forecasts/demand', {
+                method: 'POST',
+                cookie: ownerCookie,
+                targetUrl: `http://127.0.0.1:${timeoutServer.address().port}`,
+                body: { as_of_date: '2026-12-08', product_ids: [p015Id] },
+            });
+            assert.equal(timeoutRes.res.status, 504);
+            assert.equal(timeoutRes.json.message.includes('ds.internal.local'), false);
+
+            // Upstream 500 -> sanitized 502
+            const errApp = appModule.createApp({
+                dsForecastClient: createDsForecastClient({
+                    dsConfig: loadDsConfig({
+                        DS_SERVICE_BASE_URL: 'https://ds.internal.local',
+                        DS_SERVICE_API_KEY: 'secret-key',
+                    }),
+                    fetchFn: async () => ({
+                        status: 500,
+                        headers: { get: () => null },
+                        text: async () => 'Traceback secret-key',
+                    }),
                 }),
-            }),
-        });
-        const errServer = await new Promise((resolve) => {
-            const s = errApp.listen(0, '127.0.0.1', () => resolve(s));
-        });
-        activeRaceCleanupFns.push(async () => closeServer(errServer));
-        const errRes = await apiJson('/api/v1/forecasts/demand', {
-            method: 'POST',
-            cookie: ownerCookie,
-            targetUrl: `http://127.0.0.1:${errServer.address().port}`,
-            body: { horizon_days: 7 },
-        });
-        assert.equal(errRes.res.status, 502);
-        assert.equal(errRes.json.message.includes('secret-key'), false);
+            });
+            const errServer = await new Promise((resolve) => {
+                const s = errApp.listen(0, '127.0.0.1', () => resolve(s));
+            });
+            activeRaceCleanupFns.push(async () => closeServer(errServer));
+            const errRes = await apiJson('/api/v1/forecasts/demand', {
+                method: 'POST',
+                cookie: ownerCookie,
+                targetUrl: `http://127.0.0.1:${errServer.address().port}`,
+                body: { as_of_date: '2026-12-08', product_ids: [p015Id] },
+            });
+            assert.equal(errRes.res.status, 502);
+            assert.equal(errRes.json.message.includes('secret-key'), false);
+        } finally {
+            await pool.query(`DELETE FROM public.sale_items WHERE sale_id = ANY($1::uuid[])`, [extraSaleIds]);
+            await pool.query(`DELETE FROM public.sales WHERE id = ANY($1::uuid[])`, [extraSaleIds]);
+            await pool.query(`DELETE FROM public.product_price_histories WHERE product_id = $1`, [p015Id]);
+            await pool.query(`DELETE FROM public.products WHERE id = $1`, [p015Id]);
+        }
     });
 
     it('6. Passes deterministic real PostgreSQL races (revoke, revoke vs auth, 23505 retry, REPEATABLE READ)', async () => {

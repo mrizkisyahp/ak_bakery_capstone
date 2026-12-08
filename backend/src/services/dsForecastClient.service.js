@@ -1,10 +1,14 @@
 const { loadDsConfig } = require('../config/ds.config');
 const AppError = require('../utils/appError');
-const { isValidDateString, normalizeInstantForSql } = require('../utils/wibDate.util');
 
 const MAX_UPSTREAM_RESPONSE_BYTES = 2 * 1024 * 1024;
-const MAX_PREDICTIONS = 5000;
-const MAX_WARNINGS = 20;
+const MAX_FORECAST_RECORDS = 100;
+const PREDICTION_MODES = Object.freeze([
+    'ml_adaptive_ridge_fs02',
+    'historical_median_fallback',
+    'not_supported_unknown_sku',
+]);
+const PREDICTION_MODE_SET = new Set(PREDICTION_MODES);
 
 function normalizeCleanString(value, maxLen) {
     if (typeof value !== 'string' || /[\u0000\r\n]/.test(value)) {
@@ -17,60 +21,77 @@ function normalizeCleanString(value, maxLen) {
     return trimmed;
 }
 
-function normalizePredictionItem(item) {
+function isNonNegativeFiniteNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function normalizeWeeklyPredictionItem(item, expectedProductCode) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
         throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
     }
 
     const productId = normalizeCleanString(item.product_id, 64);
-    if (!productId) {
+    if (!productId || productId !== expectedProductCode) {
         throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
     }
 
-    let productName = null;
-    if (item.product_name !== undefined && item.product_name !== null) {
-        productName = normalizeCleanString(item.product_name, 200);
-        if (!productName) {
-            throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
-        }
-    }
-
-    if (typeof item.forecast_date !== 'string' || !isValidDateString(item.forecast_date.trim())) {
-        throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
-    }
-    const forecastDate = item.forecast_date.trim();
-
-    if (typeof item.predicted_quantity !== 'number' || !Number.isFinite(item.predicted_quantity) || item.predicted_quantity < 0) {
+    if (typeof item.eligible !== 'boolean') {
         throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
     }
 
-    let lowerBound = null;
-    if (item.lower_bound !== undefined && item.lower_bound !== null) {
-        if (typeof item.lower_bound !== 'number' || !Number.isFinite(item.lower_bound) || item.lower_bound < 0) {
-            throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
-        }
-        lowerBound = item.lower_bound;
+    const mode = typeof item.prediction_mode === 'string' ? item.prediction_mode.trim() : '';
+    if (!PREDICTION_MODE_SET.has(mode)) {
+        throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
     }
 
-    let upperBound = null;
-    if (item.upper_bound !== undefined && item.upper_bound !== null) {
-        if (typeof item.upper_bound !== 'number' || !Number.isFinite(item.upper_bound) || item.upper_bound < 0) {
-            throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
-        }
-        upperBound = item.upper_bound;
+    const note = normalizeCleanString(item.note, 500);
+    if (!note) {
+        throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
     }
 
-    if (lowerBound !== null && upperBound !== null && upperBound < lowerBound) {
+    const qty = item.predicted_weekly_qty_w4;
+    const lower = item.lower_bound_p10;
+    const upper = item.upper_bound_p90;
+
+    if (mode === 'not_supported_unknown_sku') {
+        if (item.eligible !== false || qty !== null || lower !== null || upper !== null) {
+            throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
+        }
+        return {
+            product_id: productId,
+            eligible: false,
+            prediction_mode: mode,
+            predicted_weekly_qty_w4: null,
+            lower_bound_p10: null,
+            upper_bound_p90: null,
+            note,
+        };
+    }
+
+    if (mode === 'ml_adaptive_ridge_fs02' && item.eligible !== true) {
+        throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
+    }
+    if (mode === 'historical_median_fallback' && item.eligible !== false) {
+        throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
+    }
+
+    if (
+        !isNonNegativeFiniteNumber(qty) ||
+        !isNonNegativeFiniteNumber(lower) ||
+        !isNonNegativeFiniteNumber(upper) ||
+        upper < lower
+    ) {
         throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
     }
 
     return {
         product_id: productId,
-        product_name: productName,
-        forecast_date: forecastDate,
-        predicted_quantity: item.predicted_quantity,
-        lower_bound: lowerBound,
-        upper_bound: upperBound,
+        eligible: item.eligible,
+        prediction_mode: mode,
+        predicted_weekly_qty_w4: qty,
+        lower_bound_p10: lower,
+        upper_bound_p90: upper,
+        note,
     };
 }
 
@@ -187,19 +208,23 @@ function createDsForecastClient({ dsConfig = loadDsConfig(), fetchFn = globalThi
         }
     }
 
-    async function requestDemandForecast(payload = {}) {
+    async function requestWeeklyForecast({ records } = {}) {
         assertConfigured();
+
+        if (!Array.isArray(records) || records.length < 1 || records.length > MAX_FORECAST_RECORDS) {
+            throw new AppError(`Daftar records forecast wajib berisi 1-${MAX_FORECAST_RECORDS} item.`, 400);
+        }
 
         let response;
         try {
-            response = await fetchFn(`${dsConfig.baseUrl}/api/v1/forecasts/demand`, {
+            response = await fetchFn(`${dsConfig.baseUrl}/api/v1/forecast`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     Accept: 'application/json',
                     'X-API-Key': dsConfig.apiKey,
                 },
-                body: JSON.stringify(payload),
+                body: JSON.stringify({ records }),
                 redirect: 'error',
                 signal: AbortSignal.timeout(dsConfig.forecastTimeoutMs),
             });
@@ -244,67 +269,40 @@ function createDsForecastClient({ dsConfig = loadDsConfig(), fetchFn = globalThi
         if (!json || typeof json !== 'object' || Array.isArray(json)) {
             throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
         }
-        if (json.success === false) {
+        if (json.success !== true) {
             throw new AppError('Layanan prediksi Data Science gagal memproses prediksi.', 502);
         }
-        if (json.success !== undefined && typeof json.success !== 'boolean') {
+
+        const modelName = normalizeCleanString(json.model_name, 120);
+        const modelVersion = normalizeCleanString(json.model_version, 64);
+        if (!modelName || !modelVersion) {
             throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
         }
-        if (!Array.isArray(json.predictions) || json.predictions.length > MAX_PREDICTIONS) {
+
+        if (!Array.isArray(json.predictions) || json.predictions.length !== records.length) {
             throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
         }
 
-        const predictions = json.predictions.map(normalizePredictionItem);
-
-        const modelName =
-            json.model_name === undefined || json.model_name === null
-                ? null
-                : normalizeCleanString(json.model_name, 120);
-        const modelVersion =
-            json.model_version === undefined || json.model_version === null
-                ? null
-                : normalizeCleanString(json.model_version, 64);
-
-        let generatedAt = null;
-        if (json.generated_at !== undefined && json.generated_at !== null) {
-            try {
-                generatedAt = normalizeInstantForSql(json.generated_at);
-            } catch {
-                throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
-            }
-        }
-
-        let warnings = [];
-        if (json.warnings !== undefined && json.warnings !== null) {
-            if (!Array.isArray(json.warnings) || json.warnings.length > MAX_WARNINGS) {
-                throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
-            }
-            warnings = json.warnings.map((w) => {
-                const clean = normalizeCleanString(w, 300);
-                if (!clean) {
-                    throw new AppError('Respons layanan prediksi Data Science tidak valid.', 502);
-                }
-                return clean;
-            });
-        }
+        const predictions = json.predictions.map((item, idx) =>
+            normalizeWeeklyPredictionItem(item, records[idx].product_id)
+        );
 
         return {
             model_name: modelName,
             model_version: modelVersion,
-            generated_at: generatedAt,
-            warnings,
             predictions,
         };
     }
 
     return {
-        requestDemandForecast,
+        assertConfigured,
+        requestWeeklyForecast,
     };
 }
 
 module.exports = {
     MAX_UPSTREAM_RESPONSE_BYTES,
-    MAX_PREDICTIONS,
-    MAX_WARNINGS,
+    MAX_FORECAST_RECORDS,
+    PREDICTION_MODES,
     createDsForecastClient,
 };

@@ -58,6 +58,7 @@ const { createWebsiteSettingService } = require('./services/websiteSetting.servi
 const { createServiceCredentialService } = require('./services/serviceCredential.service');
 const { createDsDatasetService } = require('./services/dsDataset.service');
 const { createDsForecastClient } = require('./services/dsForecastClient.service');
+const { createForecastService } = require('./services/forecast.service');
 const { createAuthMiddleware } = require('./middlewares/auth.middleware');
 const { createServiceAuthMiddleware } = require('./middlewares/serviceAuth.middleware');
 const { createEventAssignmentMiddleware } = require('./middlewares/eventAssignment.middleware');
@@ -128,6 +129,7 @@ function createApp({
   aiSyncClient: customAiSyncClient,
   aiChatClient: customAiChatClient,
   dsForecastClient: customDsForecastClient,
+  forecastService: customForecastService,
   checkChannelReferencedInFinance,
   checkBranchReferencedInFinance,
   checkPeriodExternalDependencies,
@@ -380,6 +382,7 @@ function createApp({
   });
   const dsDatasetService = createDsDatasetService({ db });
   const dsForecastClient = customDsForecastClient || createDsForecastClient({ dsConfig });
+  const forecastService = customForecastService || createForecastService({ db, dsForecastClient });
 
   const mailProvider = customMailProvider || createMailProvider({ mailConfig });
   const authService = createAuthService({
@@ -815,7 +818,7 @@ function createApp({
   app.use(
     '/api/v1/forecasts',
     createForecastsRouter({
-      dsForecastClient,
+      forecastService,
       authMiddleware,
       originCheck,
     })
@@ -878,6 +881,7 @@ function createApp({
       serviceCredentialService,
       dsDatasetService,
       dsForecastClient,
+      forecastService,
       serviceAuthMiddleware,
       mailProvider,
       forgotPasswordRateLimiter: fpLimiter,
@@ -959,6 +963,7 @@ function createApp({
   app.locals.serviceCredentialService = serviceCredentialService;
   app.locals.dsDatasetService = dsDatasetService;
   app.locals.dsForecastClient = dsForecastClient;
+  app.locals.forecastService = forecastService;
 
   return app;
 }
