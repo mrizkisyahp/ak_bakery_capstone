@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import pytest
+from streamlit.testing.v1 import AppTest
 
 DASHBOARD_DIR = Path(__file__).resolve().parents[1] / "dashboard"
 if str(DASHBOARD_DIR) not in sys.path:
@@ -60,6 +61,12 @@ from components.transmart_charts import (  # noqa: E402
     build_quadrant_scatter_chart,
     build_quadrant_summary_chart,
     build_top_bottom_profit_chart,
+)
+from components.sidebar import (  # noqa: E402
+    PAGE_EVENT_CATEGORY,
+    PAGE_FORECASTING,
+    PAGE_TRANSMART,
+    resolve_uploaded_dataset,
 )
 
 
@@ -407,3 +414,41 @@ def test_all_plotly_charts_handle_empty_dataframes_safely():
     for fig in empty_figs:
         assert isinstance(fig, go.Figure)
         assert len(fig.layout.annotations) >= 1
+
+
+def test_resolve_uploaded_dataset_falls_back_cleanly_on_invalid_csv():
+    class _FakeUpload:
+        def __init__(self, name: str, data: bytes) -> None:
+            self.name = name
+            self._data = data
+
+        def getvalue(self) -> bytes:
+            return self._data
+
+    default_ds = load_local_transmart_data()
+    resolved, err = resolve_uploaded_dataset(
+        _FakeUpload("rusak.csv", b"bad,cols\n1,2\n"), default_ds
+    )
+    assert resolved is default_ds
+    assert err is not None and "Kolom wajib" in err
+
+
+def test_app_navigation_and_placeholder_pages_have_no_dummy_data():
+    at = AppTest.from_file(str(DASHBOARD_DIR / "app.py"), default_timeout=20).run()
+    assert not at.exception
+    assert any(r.key == "nav_page" for r in at.sidebar.radio)
+
+    at.sidebar.radio(key="nav_page").set_value(PAGE_EVENT_CATEGORY).run()
+    assert not at.exception
+    titles_text = " ".join(h.value for h in at.title) + " " + " ".join(m.value for m in at.markdown)
+    assert "Event & Kategori" in titles_text
+    assert "18.450.000" not in titles_text
+    assert "6.820.000" not in titles_text
+    assert not any(ms.key == "filter_branches" for ms in at.sidebar.multiselect)
+
+    at.sidebar.radio(key="nav_page").set_value(PAGE_FORECASTING).run()
+    assert not at.exception
+    fc_text = " ".join(h.value for h in at.title) + " " + " ".join(m.value for m in at.markdown)
+    assert "Forecasting Mingguan" in fc_text
+    assert "Adaptive50+Ridge" in fc_text
+    assert "18.450.000" not in fc_text
