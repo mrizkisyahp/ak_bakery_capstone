@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import MutableMapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -53,27 +54,50 @@ def resolve_uploaded_dataset(
         return default_dataset, str(exc)
 
 
-def _reset_filter_state(min_date: date, max_date: date) -> None:
-    st.session_state["filter_date_range"] = (min_date, max_date)
-    st.session_state["filter_branches"] = []
-    st.session_state["filter_category_mode"] = CATEGORY_MODE_ALL
-    st.session_state.pop("filter_categories", None)
-    for local_key in (
-        "pulse_granularity",
-        "pulse_metric",
-        "a1_top_n",
-        "a1_threshold_pct",
-        "a2_threshold_pct",
-        "a2_num_weeks",
-        "a2_status_filter",
-        "a2_hide_small",
-        "c2_quadrant_filter",
-        "c2_sort_metric",
-        "c2_scale_mode",
-        "a3_include_short",
-        "a3_top_n",
-    ):
-        st.session_state.pop(local_key, None)
+_RESETTABLE_WIDGET_KEYS: tuple[str, ...] = (
+    "filter_date_range",
+    "filter_branches",
+    "filter_category_mode",
+    "filter_categories",
+    "pulse_granularity",
+    "pulse_metric",
+    "a1_top_n",
+    "a1_threshold_pct",
+    "a2_threshold_pct",
+    "a2_num_weeks",
+    "a2_status_filter",
+    "a2_hide_small",
+    "c2_quadrant_filter",
+    "c2_sort_metric",
+    "c2_scale_mode",
+    "a3_include_short",
+    "a3_top_n",
+)
+
+
+def _clear_filter_widgets(state_store: MutableMapping[str, Any]) -> None:
+    for widget_key in _RESETTABLE_WIDGET_KEYS:
+        state_store.pop(widget_key, None)
+
+
+def sync_dataset_filter_state(
+    state_store: MutableMapping[str, Any],
+    dataset_signature: tuple[Any, ...],
+    min_date: date,
+    max_date: date,
+) -> bool:
+    """Clear stale filter state whenever the active dataset source changes."""
+    del min_date, max_date
+    previous_sig = state_store.get("_active_dataset_signature")
+    state_store["_active_dataset_signature"] = dataset_signature
+    if previous_sig is not None and previous_sig != dataset_signature:
+        _clear_filter_widgets(state_store)
+        return True
+    return False
+
+
+def _reset_filter_state() -> None:
+    _clear_filter_widgets(st.session_state)
 
 
 def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
@@ -132,6 +156,8 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
     df_active = active_dataset.df_transmart
     active_min = df_active["transaction_date"].min().date()
     active_max = df_active["transaction_date"].max().date()
+    dataset_signature = (active_dataset.source_label, active_dataset.row_count, active_min, active_max)
+    sync_dataset_filter_state(st.session_state, dataset_signature, active_min, active_max)
 
     st.sidebar.divider()
     st.sidebar.subheader("🔍 Filter Global")
@@ -184,7 +210,6 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
     st.sidebar.button(
         "Reset Semua Filter",
         on_click=_reset_filter_state,
-        args=(active_min, active_max),
         key="reset_filters_btn",
         width="stretch",
     )

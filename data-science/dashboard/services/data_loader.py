@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
+import numpy as np
 import pandas as pd
 
 CANONICAL_COLUMNS: tuple[str, ...] = (
@@ -93,8 +94,10 @@ def resolve_relational_dir(base_dir: Path | None = None) -> Path:
     )
 
 
-def extract_branch_name(raw_branch_code: str) -> str:
+def extract_branch_name(raw_branch_code: object) -> str:
     """Extract clean branch name from strings like '417 - Bintaro Jakarta - ZC'."""
+    if raw_branch_code is None or pd.isna(raw_branch_code):
+        return ""
     text = str(raw_branch_code).strip()
     if not text:
         return ""
@@ -256,10 +259,19 @@ def parse_uploaded_transmart_csv(
         raise DataValidationError(f"File '{filename}' tidak memiliki baris transaksi.")
 
     df = _strip_string_columns(df_raw)
-    rename_map = {col: _COLUMN_ALIASES[col] for col in df.columns if col in _COLUMN_ALIASES}
+    rename_map = {
+        col: target
+        for col, target in _COLUMN_ALIASES.items()
+        if col in df.columns and target not in df.columns
+    }
     df = df.rename(columns=rename_map)
 
     if "consignment_branch_name" not in df.columns and "branch_code" in df.columns:
+        blank_code_mask = df["branch_code"].isna() | (df["branch_code"].astype(str).str.strip() == "")
+        if blank_code_mask.any():
+            raise DataValidationError(
+                f"Kolom 'branch_code' mengandung nilai kosong pada {int(blank_code_mask.sum())} baris."
+            )
         df["consignment_branch_name"] = df["branch_code"].map(extract_branch_name)
         if "branch_id" not in df.columns:
             df["branch_id"] = df["branch_code"].astype(str)
@@ -284,14 +296,16 @@ def parse_uploaded_transmart_csv(
         raise DataValidationError(
             f"Kolom 'transaction_date' gagal diparsing pada {bad_date_count} baris (gunakan format YYYY-MM-DD)."
         )
-    df["transaction_date"] = parsed_dates
+    df["transaction_date"] = parsed_dates.dt.normalize()
 
     for num_col in ("quantity", "unit_price", "unit_hpp"):
         numeric_series = pd.to_numeric(df[num_col], errors="coerce")
-        invalid_mask = numeric_series.isna() | (numeric_series <= 0)
+        invalid_mask = numeric_series.isna() | (~np.isfinite(numeric_series)) | (numeric_series <= 0)
+        if num_col == "quantity":
+            invalid_mask = invalid_mask | (numeric_series.round() <= 0)
         if invalid_mask.any():
             raise DataValidationError(
-                f"Kolom '{num_col}' harus berupa angka > 0 tanpa nilai kosong "
+                f"Kolom '{num_col}' harus berupa angka hingga (finite) > 0 tanpa nilai kosong "
                 f"(ditemukan {int(invalid_mask.sum())} baris tidak valid)."
             )
         df[num_col] = numeric_series

@@ -550,9 +550,9 @@ def compute_branch_performance(
     work = df.copy()
     work["week_period"] = work["transaction_date"].dt.to_period("W-TUE")
 
-    df_all_branches = work.groupby(
-        ["branch_id", "consignment_branch_name", "city"], as_index=False
-    ).agg(
+    df_all_branches = work.groupby("consignment_branch_name", as_index=False).agg(
+        branch_id=("branch_id", "first"),
+        city=("city", "first"),
         first_date=("transaction_date", "min"),
         last_date=("transaction_date", "max"),
         active_weeks=("week_period", "nunique"),

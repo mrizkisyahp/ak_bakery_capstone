@@ -488,3 +488,118 @@ def test_transmart_page_default_render_and_interactions():
     assert not at.exception
     reset_metric_blob = " ".join(f"{m.label} {m.value}" for m in at.metric)
     assert "6.461" in reset_metric_blob
+
+
+def test_parse_uploaded_csv_handles_blank_branch_code_duplicate_aliases_and_inf_dates():
+    # Critical #1: blank/NaN branch_code must raise DataValidationError, not turn into "nan"
+    blank_branch = (
+        b"transaction_date,product_id,product_name,category,qty,price,hpp,branch_code\n"
+        b"2026-06-01,P016,Double Choco Sweet Bread,sweet bread,5,10000,4000,\n"
+    )
+    with pytest.raises(DataValidationError, match="branch_code|consignment_branch_name"):
+        parse_uploaded_transmart_csv(blank_branch, "blank_branch.csv")
+
+    # Critical #2: canonical + alias columns present simultaneously (e.g. unit_price + price)
+    both_cols = (
+        b"transaction_date,product_id,product_name,category_name,consignment_branch_name,"
+        b"quantity,unit_price,price,unit_hpp,hpp\n"
+        b"2026-06-01 14:30:00,P016,Double Choco Sweet Bread,sweet bread,Transmart Cibubur,"
+        b"4,10000,14000,4000,4000\n"
+    )
+    ds = parse_uploaded_transmart_csv(both_cols, "both_cols.csv")
+    assert ds.row_count == 1
+    assert int(ds.df_transmart.iloc[0]["unit_price"]) == 10000
+    assert ds.df_transmart.iloc[0]["transaction_date"] == pd.Timestamp("2026-06-01")
+
+    # Important #3: +inf and sub-0.5 fractional quantity must be rejected
+    inf_csv = (
+        b"transaction_date,product_id,product_name,category_name,consignment_branch_name,"
+        b"quantity,unit_price,unit_hpp\n"
+        b"2026-06-01,P016,Roti,sweet bread,Transmart Cibubur,inf,10000,4000\n"
+    )
+    with pytest.raises(DataValidationError, match="quantity"):
+        parse_uploaded_transmart_csv(inf_csv, "inf_qty.csv")
+
+    small_qty_csv = (
+        b"transaction_date,product_id,product_name,category_name,consignment_branch_name,"
+        b"quantity,unit_price,unit_hpp\n"
+        b"2026-06-01,P016,Roti,sweet bread,Transmart Cibubur,0.4,10000,4000\n"
+    )
+    with pytest.raises(DataValidationError, match="quantity"):
+        parse_uploaded_transmart_csv(small_qty_csv, "small_qty.csv")
+
+
+def test_branch_performance_handles_inconsistent_city_for_same_branch():
+    # Important #2: inconsistent city / branch_id for same branch name must not crash .pivot()
+    df_dup_city = pd.DataFrame(
+        [
+            {
+                "sale_id": "S1",
+                "transaction_date": pd.Timestamp("2026-06-01"),
+                "product_id": "P016",
+                "product_name": "Double Choco Sweet Bread",
+                "category_name": "sweet bread",
+                "branch_id": 1,
+                "consignment_branch_name": "Transmart Cibubur",
+                "city": "Depok",
+                "quantity": 10,
+                "unit_price": 10000,
+                "unit_hpp": 4000,
+                "subtotal": 100000,
+                "hpp_total": 40000,
+            },
+            {
+                "sale_id": "S2",
+                "transaction_date": pd.Timestamp("2026-06-08"),
+                "product_id": "P024",
+                "product_name": "Double Cheese Sweet Bread",
+                "category_name": "sweet bread",
+                "branch_id": 99,
+                "consignment_branch_name": "Transmart Cibubur",
+                "city": "Tidak diketahui",
+                "quantity": 6,
+                "unit_price": 10000,
+                "unit_hpp": 4000,
+                "subtotal": 60000,
+                "hpp_total": 24000,
+            },
+            {
+                "sale_id": "S3",
+                "transaction_date": pd.Timestamp("2026-06-08"),
+                "product_id": "P006",
+                "product_name": "Milk Cheese White Bread",
+                "category_name": "white bread",
+                "branch_id": 5,
+                "consignment_branch_name": "Kota Kasablanka",
+                "city": "Jakarta Selatan",
+                "quantity": 8,
+                "unit_price": 25000,
+                "unit_hpp": 9900,
+                "subtotal": 200000,
+                "hpp_total": 79200,
+            },
+        ]
+    )
+    res = compute_branch_performance(df_dup_city)
+    assert len(res["df_branches"]) == 2
+    assert not res["df_heatmap_matrix"].empty
+
+
+def test_sidebar_resets_date_range_when_dataset_source_changes():
+    # Important #1: switching back from a 1-day range/source to full local dataset must not keep stale date bounds
+    from components.sidebar import sync_dataset_filter_state
+
+    state_dict: dict = {"filter_date_range": (date(2026, 12, 1), date(2026, 12, 1))}
+    sync_dataset_filter_state(
+        state_dict,
+        dataset_signature=("CSV Unggahan: template.csv", 2, date(2026, 12, 1), date(2026, 12, 1)),
+        min_date=date(2026, 12, 1),
+        max_date=date(2026, 12, 1),
+    )
+    sync_dataset_filter_state(
+        state_dict,
+        dataset_signature=("Dataset Lokal (datasets/processed/relational/)", 2076, date(2026, 1, 13), date(2026, 12, 1)),
+        min_date=date(2026, 1, 13),
+        max_date=date(2026, 12, 1),
+    )
+    assert "filter_date_range" not in state_dict
