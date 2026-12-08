@@ -1,0 +1,555 @@
+"use client";
+
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Info,
+  PackageCheck,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useId, useMemo, useState } from "react";
+import { cn } from "@/lib/cn";
+import { useSpgStore } from "../context/spg-store";
+import { formatWibTime } from "../lib/format-spg";
+import type { DeliveryStatus, SpgDelivery } from "../types";
+
+type DeliveryCardState = "IN_TRANSIT" | "NEEDS_REVIEW" | "RECEIVED";
+
+function getDeliveryCardState(delivery: SpgDelivery): DeliveryCardState {
+  if (delivery.items.some((item) => item.status === "IN_TRANSIT")) {
+    return "IN_TRANSIT";
+  }
+  if (delivery.items.some((item) => item.status === "NEEDS_REVIEW")) {
+    return "NEEDS_REVIEW";
+  }
+  return "RECEIVED";
+}
+
+function getStatusBadge(state: DeliveryCardState): {
+  label: string;
+  className: string;
+} {
+  switch (state) {
+    case "IN_TRANSIT":
+      return {
+        label: "Menunggu Konfirmasi",
+        className: "bg-warning text-ink",
+      };
+    case "NEEDS_REVIEW":
+      return {
+        label: "Perlu Tinjauan Owner",
+        className: "bg-warning/35 text-ink border border-warning",
+      };
+    case "RECEIVED":
+      return {
+        label: "Sudah Diterima",
+        className: "bg-cream/20 text-cream",
+      };
+  }
+}
+
+export function SpgNotificationsView() {
+  const {
+    deliveries,
+    confirmDeliveryReceived,
+    reportDeliveryDiscrepancy,
+  } = useSpgStore();
+  const baseId = useId();
+
+  const [busyDeliveryId, setBusyDeliveryId] = useState<string | null>(null);
+  const [reportingDeliveryId, setReportingDeliveryId] = useState<string | null>(
+    null,
+  );
+  const [reportedQuantities, setReportedQuantities] = useState<
+    Record<string, string>
+  >({});
+  const [reviewNote, setReviewNote] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{
+    type: "success" | "warning";
+    message: string;
+  } | null>(null);
+
+  const sortedDeliveries = useMemo(
+    () =>
+      [...deliveries].sort(
+        (a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime(),
+      ),
+    [deliveries],
+  );
+
+  function openReportForm(delivery: SpgDelivery) {
+    const initialMap: Record<string, string> = {};
+    for (const item of delivery.items) {
+      initialMap[item.id] = String(item.quantity);
+    }
+    setReportedQuantities(initialMap);
+    setReviewNote("");
+    setFormError(null);
+    setReportingDeliveryId(delivery.id);
+  }
+
+  function closeReportForm() {
+    setReportingDeliveryId(null);
+    setFormError(null);
+    setReviewNote("");
+  }
+
+  async function handleConfirmReceived(deliveryId: string) {
+    setBusyDeliveryId(deliveryId);
+    setBanner(null);
+    const result = await confirmDeliveryReceived(deliveryId);
+    setBusyDeliveryId(null);
+
+    if (result.ok) {
+      if (reportingDeliveryId === deliveryId) {
+        closeReportForm();
+      }
+      setBanner({ type: "success", message: result.message });
+    } else {
+      setBanner({ type: "warning", message: result.message });
+    }
+  }
+
+  async function handleSubmitDiscrepancy(delivery: SpgDelivery) {
+    const trimmed = reviewNote.trim();
+    if (!trimmed) {
+      setFormError(
+        "Tuliskan catatan ketidaksesuaian agar Owner dapat meninjau.",
+      );
+      return;
+    }
+
+    const itemReports = delivery.items
+      .filter((item) => item.status === "IN_TRANSIT")
+      .map((item) => {
+        const parsed = Number.parseInt(
+          reportedQuantities[item.id] ?? String(item.quantity),
+          10,
+        );
+        return {
+          itemId: item.id,
+          reportedQuantity: Number.isNaN(parsed) || parsed < 0 ? 0 : parsed,
+        };
+      });
+
+    setBusyDeliveryId(delivery.id);
+    setFormError(null);
+    setBanner(null);
+
+    const result = await reportDeliveryDiscrepancy({
+      deliveryId: delivery.id,
+      itemReports,
+      reviewNote: trimmed,
+    });
+
+    setBusyDeliveryId(null);
+
+    if (!result.ok) {
+      setFormError(result.message);
+      return;
+    }
+
+    closeReportForm();
+    setBanner({ type: "warning", message: result.message });
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header & Back link */}
+      <div>
+        <Link
+          href="/spg"
+          className="inline-flex items-center gap-1.5 type-secondary font-bold text-primary hover:underline"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          Dashboard
+        </Link>
+        <h1 className="mt-1 type-section-title text-ink">Konfirmasi Stok</h1>
+        <p className="mt-1 type-secondary text-ink-muted">
+          Konfirmasi tambahan stok dari Owner saat barang fisik sudah tiba di
+          booth, atau laporkan bila jumlah tidak sesuai.
+        </p>
+      </div>
+
+      {/* Feedback banner */}
+      {banner && (
+        <div
+          role="status"
+          className={cn(
+            "flex items-start justify-between gap-3 rounded-panel border px-4 py-3 text-ink",
+            banner.type === "success"
+              ? "border-secondary/40 bg-secondary/10"
+              : "border-warning bg-surface-warm/70",
+          )}
+        >
+          <p className="inline-flex items-start gap-2 type-secondary font-bold">
+            {banner.type === "success" ? (
+              <CheckCircle2
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-secondary"
+              />
+            ) : (
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-primary"
+              />
+            )}
+            <span>{banner.message}</span>
+          </p>
+          <button
+            type="button"
+            onClick={() => setBanner(null)}
+            aria-label="Tutup pemberitahuan"
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-card hover:text-ink"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Daftar Pengiriman */}
+      {sortedDeliveries.length === 0 ? (
+        <section className="rounded-panel border border-ink/15 bg-surface-card p-8 text-center">
+          <PackageCheck
+            aria-hidden="true"
+            className="mx-auto mb-3 size-8 text-ink-subtle"
+          />
+          <h2 className="type-card-title text-ink">
+            Belum ada kiriman stok hari ini
+          </h2>
+          <p className="mt-1 type-body text-ink-muted">
+            Jika Owner mengirimkan tambahan stok ke booth, pemberitahuan akan
+            muncul di sini untuk Anda konfirmasi.
+          </p>
+        </section>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {sortedDeliveries.map((delivery) => {
+            const cardState = getDeliveryCardState(delivery);
+            const badge = getStatusBadge(cardState);
+            const totalSent = delivery.items.reduce(
+              (sum, item) => sum + item.quantity,
+              0,
+            );
+            const isBusy = busyDeliveryId === delivery.id;
+            const isReporting = reportingDeliveryId === delivery.id;
+            const isLightCard = cardState === "NEEDS_REVIEW";
+            const reviewNoteDisplay = delivery.items.find(
+              (item) => item.reviewNote,
+            )?.reviewNote;
+
+            return (
+              <article
+                key={delivery.id}
+                className={cn(
+                  "flex flex-col gap-4 rounded-panel p-5",
+                  cardState === "IN_TRANSIT" &&
+                    "bg-primary text-cream shadow-sm",
+                  cardState === "RECEIVED" &&
+                    "bg-secondary text-cream shadow-sm",
+                  cardState === "NEEDS_REVIEW" &&
+                    "border-2 border-warning bg-surface-card text-ink",
+                )}
+              >
+                {/* Header kartu pengiriman */}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-bold",
+                        badge.className,
+                      )}
+                    >
+                      {cardState === "IN_TRANSIT" && (
+                        <Clock aria-hidden="true" className="size-3.5" />
+                      )}
+                      {cardState === "NEEDS_REVIEW" && (
+                        <AlertTriangle aria-hidden="true" className="size-3.5" />
+                      )}
+                      {cardState === "RECEIVED" && (
+                        <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                      )}
+                      {badge.label}
+                    </span>
+                    <h2
+                      className={cn(
+                        "type-card-title",
+                        isLightCard ? "text-ink" : "text-cream",
+                      )}
+                    >
+                      {delivery.sentByName} Mengirim Barang
+                    </h2>
+                  </div>
+
+                  <time
+                    dateTime={delivery.sentAt}
+                    className={cn(
+                      "type-secondary font-bold tabular-nums",
+                      isLightCard ? "text-ink-muted" : "text-cream/85",
+                    )}
+                  >
+                    {formatWibTime(delivery.sentAt)}
+                  </time>
+                </div>
+
+                {delivery.dispatchNote && (
+                  <p
+                    className={cn(
+                      "rounded-control px-3 py-2 type-secondary",
+                      isLightCard
+                        ? "bg-surface-app text-ink-muted"
+                        : "bg-cream/10 text-cream/90",
+                    )}
+                  >
+                    Catatan pengiriman: {delivery.dispatchNote}
+                  </p>
+                )}
+
+                {/* Daftar item kiriman */}
+                <ul
+                  className={cn(
+                    "space-y-2 border-y py-3",
+                    isLightCard ? "border-ink/10" : "border-cream/20",
+                  )}
+                >
+                  {delivery.items.map((item) => {
+                    const status: DeliveryStatus = item.status;
+                    return (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-baseline justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={cn(
+                              "type-body font-bold",
+                              isLightCard ? "text-ink" : "text-cream",
+                            )}
+                          >
+                            {item.productName}
+                          </p>
+                          {status === "NEEDS_REVIEW" &&
+                            item.reportedQuantity !== null && (
+                              <p className="type-caption font-bold text-primary tabular-nums">
+                                Dilaporkan aktual: {item.reportedQuantity} pcs
+                              </p>
+                            )}
+                        </div>
+                        <span
+                          className={cn(
+                            "shrink-0 type-body font-bold tabular-nums",
+                            isLightCard ? "text-ink" : "text-cream",
+                          )}
+                        >
+                          {item.quantity} pcs
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {/* Total */}
+                <div className="flex items-center justify-between">
+                  <span
+                    className={cn(
+                      "type-body font-bold",
+                      isLightCard ? "text-ink" : "text-cream",
+                    )}
+                  >
+                    Total
+                  </span>
+                  <span
+                    className={cn(
+                      "type-body font-bold tabular-nums",
+                      isLightCard ? "text-ink" : "text-cream",
+                    )}
+                  >
+                    {totalSent} pcs
+                  </span>
+                </div>
+
+                {/* Catatan bila status NEEDS_REVIEW */}
+                {cardState === "NEEDS_REVIEW" && (
+                  <div className="rounded-control border border-warning bg-surface-warm/70 px-3.5 py-2.5 text-ink">
+                    {reviewNoteDisplay && (
+                      <p className="type-secondary">
+                        <strong>Laporan Anda:</strong> {reviewNoteDisplay}
+                      </p>
+                    )}
+                    <p className="mt-1 type-caption text-ink-muted">
+                      Stok booth belum ditambahkan hingga Owner menyelesaikan
+                      peninjauan.
+                    </p>
+                  </div>
+                )}
+
+                {/* Aksi untuk kiriman IN_TRANSIT */}
+                {cardState === "IN_TRANSIT" && (
+                  <div className="space-y-3 pt-1">
+                    {!isReporting ? (
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmReceived(delivery.id)}
+                          disabled={isBusy}
+                          aria-busy={isBusy}
+                          className="hit-target flex-1 rounded-control bg-warning px-4 py-2.5 type-body font-bold text-ink transition-colors duration-150 hover:bg-surface-warm disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {isBusy ? "Mengonfirmasi…" : "Konfirmasi Sesuai"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openReportForm(delivery)}
+                          disabled={isBusy}
+                          className="hit-target rounded-control border border-cream/50 bg-cream/10 px-4 py-2.5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-cream/20 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Lapor Selisih
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 rounded-control bg-surface-card p-4 text-ink">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="type-body font-bold text-ink">
+                            Laporkan Jumlah Aktual
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={closeReportForm}
+                            aria-label="Batal lapor selisih"
+                            className="inline-flex size-7 items-center justify-center rounded-full text-ink-muted hover:bg-surface-app hover:text-ink"
+                          >
+                            <X aria-hidden="true" className="size-4" />
+                          </button>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          {delivery.items
+                            .filter((item) => item.status === "IN_TRANSIT")
+                            .map((item) => {
+                              const inputId = `${baseId}-qty-${item.id}`;
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="flex items-center justify-between gap-3"
+                                >
+                                  <label
+                                    htmlFor={inputId}
+                                    className="min-w-0 flex-1 type-secondary font-bold text-ink"
+                                  >
+                                    {item.productName}{" "}
+                                    <span className="font-normal text-ink-muted tabular-nums">
+                                      (kirim {item.quantity})
+                                    </span>
+                                  </label>
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      id={inputId}
+                                      type="text"
+                                      inputMode="numeric"
+                                      value={
+                                        reportedQuantities[item.id] ??
+                                        String(item.quantity)
+                                      }
+                                      onChange={(e) => {
+                                        const cleaned = e.target.value.replace(
+                                          /\D/g,
+                                          "",
+                                        );
+                                        setReportedQuantities((prev) => ({
+                                          ...prev,
+                                          [item.id]: cleaned,
+                                        }));
+                                      }}
+                                      className="hit-target w-20 rounded-control border border-ink/20 bg-surface-app px-2.5 text-right type-body font-bold text-ink tabular-nums"
+                                    />
+                                    <span className="type-caption text-ink-muted">
+                                      pcs
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor={`${baseId}-note-${delivery.id}`}
+                            className="mb-1 block type-secondary font-bold text-ink"
+                          >
+                            Catatan ketidaksesuaian{" "}
+                            <span className="text-danger">*</span>
+                          </label>
+                          <textarea
+                            id={`${baseId}-note-${delivery.id}`}
+                            rows={2}
+                            value={reviewNote}
+                            onChange={(e) => {
+                              setReviewNote(e.target.value);
+                              if (formError) setFormError(null);
+                            }}
+                            placeholder="Contoh: Double Choco yang sampai hanya 7 pcs, kurang 2 pcs."
+                            className="w-full rounded-control border border-ink/20 bg-surface-app p-2.5 type-secondary text-ink placeholder:text-ink-subtle"
+                          />
+                        </div>
+
+                        {formError && (
+                          <p
+                            role="alert"
+                            className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2 type-secondary font-bold text-danger"
+                          >
+                            {formError}
+                          </p>
+                        )}
+
+                        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                          <button
+                            type="button"
+                            onClick={closeReportForm}
+                            disabled={isBusy}
+                            className="hit-target rounded-control border border-ink/15 bg-surface-app px-4 type-secondary font-bold text-ink hover:bg-surface-warm/50"
+                          >
+                            Batal
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSubmitDiscrepancy(delivery)}
+                            disabled={isBusy}
+                            aria-busy={isBusy}
+                            className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {isBusy
+                              ? "Mengirim laporan…"
+                              : "Kirim Laporan ke Owner"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Banner bantuan kontak Owner */}
+      <aside
+        aria-label="Informasi ketidaksesuaian kiriman"
+        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm/70 px-4 py-3.5 text-ink"
+      >
+        <Info
+          aria-hidden="true"
+          className="mt-0.5 size-5 shrink-0 text-primary"
+        />
+        <p className="type-secondary text-ink">
+          Menemukan ketidaksesuaian barang yang dikirimkan? Hubungi Owner segera
+          untuk ditindaklanjuti.
+        </p>
+      </aside>
+    </div>
+  );
+}

@@ -56,10 +56,10 @@ export const NAV_ROLE: Record<Role, NavItem[]> = {
   ],
   spg: [
     { label: "Dashboard", href: "/spg", icon: LayoutDashboard, group: "Operasional" },
-    { label: "Event Saya", href: "/spg/event", icon: CalendarDays, group: "Operasional" },
-    { label: "Input Penjualan", href: "/spg/penjualan", icon: ShoppingCart, group: "Operasional" },
-    { label: "Riwayat Penjualan", href: "/spg/riwayat", icon: History, group: "Operasional" },
-    { label: "Konfirmasi Stok", href: "/spg/stok", icon: ClipboardCheck, group: "Operasional" },
-    { label: "Pengaturan Akun", href: "/spg/pengaturan", icon: Settings, group: "Sistem" },
+    { label: "Transaksi", href: "/spg/transaksi", icon: History, group: "Operasional" },
+    { label: "Catat Transaksi", href: "/spg/penjualan", icon: ShoppingCart, group: "Operasional" },
+    { label: "Stok", href: "/spg/stok", icon: Package, group: "Operasional" },
+    { label: "Jadwal Event", href: "/spg/jadwal", icon: CalendarDays, group: "Operasional" },
+    { label: "Notifikasi Stok", href: "/spg/notifikasi", icon: ClipboardCheck, group: "Operasional" },
   ],
 };
