@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from app.api.endpoints import chat, faq
+from app.api.endpoints import chat, faq, forecast
 from app.core.security import verify_api_key
 
 router = APIRouter(
@@ -17,4 +17,10 @@ router.include_router(
   faq.router,
   prefix="/api/v1",
   tags=["FAQ"]
+)
+
+router.include_router(
+  forecast.router,
+  prefix="/api/v1",
+  tags=["forecast"]
 )

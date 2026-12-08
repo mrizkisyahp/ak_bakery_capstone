@@ -17,6 +17,7 @@ from app.core.exceptions import AppError
 from app.integrations.qdrant.client import get_qdrant_connection
 from app.rag.pipeline import RAGPipeline
 from app.services.chat_service import ChatService
+from app.services.forecast_service import ForecastService
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -25,8 +26,10 @@ async def lifespan(app: FastAPI):
   chat_service = ChatService(
     rag_pipeline=rag_pipeline
   )
-  
+  forecast_service = ForecastService()
+    
   app.state.chat_service = chat_service
+  app.state.forecast_service = forecast_service
   
   try:
     yield
