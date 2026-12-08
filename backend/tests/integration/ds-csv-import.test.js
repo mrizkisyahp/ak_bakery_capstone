@@ -325,5 +325,194 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
         assert.equal(summary.sales_gross_profit.total_revenue, '72000.00');
         assert.equal(summary.sales_gross_profit.total_hpp, '25700.00');
         assert.equal(summary.sales_gross_profit.gross_profit, '46300.00');
+
+        // Run #4: snapshot-drift protection rejects mismatched sales or sale_items on existing IDs
+        const driftDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak_ds_imp_drift_'));
+        try {
+            fs.cpSync(fixtureDir, driftDir, { recursive: true });
+
+            // 4a. Sale header total_amount drift on existing sale 101
+            fs.writeFileSync(
+                path.join(driftDir, 'sales.csv'),
+                [
+                    'id,channel_id,branch_id,event_period_id,transaction_date,total_amount',
+                    '101,1,1,,2026-10-01,36000',
+                    '102,2,,1,2026-10-02,32000',
+                    '103,3,,,2026-10-02,16000',
+                ].join('\n'),
+                'utf8'
+            );
+            fs.writeFileSync(
+                path.join(driftDir, 'sale_items.csv'),
+                [
+                    'sale_id,product_id,quantity,unit_price,unit_hpp,subtotal,hpp_total',
+                    '101,P901,3,12000,5900,36000,17700',
+                    '102,P901,1,16800,5900,16800,5900',
+                    '102,P902,1,15200,4000,15200,4000',
+                    '103,P902,1,16000,4000,16000,4000',
+                ].join('\n'),
+                'utf8'
+            );
+            await assert.rejects(
+                () =>
+                    importDsRelationalDataset({
+                        pool,
+                        datasetDir: driftDir,
+                        actorEmail: `${TEST_PREFIX}@example.invalid`,
+                    }),
+                /Konflik snapshot dataset DS/i
+            );
+
+            // 4b. Sale item drift with identical sales.total_amount (swapped product P901 -> P902)
+            fs.cpSync(fixtureDir, driftDir, { recursive: true });
+            fs.writeFileSync(
+                path.join(driftDir, 'sale_items.csv'),
+                [
+                    'sale_id,product_id,quantity,unit_price,unit_hpp,subtotal,hpp_total',
+                    '101,P902,2,12000,4000,24000,8000',
+                    '102,P901,1,16800,5900,16800,5900',
+                    '102,P902,1,15200,4000,15200,4000',
+                    '103,P902,1,16000,4000,16000,4000',
+                ].join('\n'),
+                'utf8'
+            );
+            await assert.rejects(
+                () =>
+                    importDsRelationalDataset({
+                        pool,
+                        datasetDir: driftDir,
+                        actorEmail: `${TEST_PREFIX}@example.invalid`,
+                    }),
+                /Konflik snapshot dataset DS/i
+            );
+
+            const summaryAfterDriftRes = await fetch(
+                `${baseUrl}/api/v1/reports/financial-summary?from_date=2026-10-01&to_date=2026-10-02`,
+                { headers: { Cookie: ownerCookie } }
+            );
+            assert.equal(summaryAfterDriftRes.status, 200);
+            const summaryAfterDrift = (await summaryAfterDriftRes.json()).data;
+            assert.equal(summaryAfterDrift.sales_gross_profit.total_revenue, '72000.00');
+            assert.equal(summaryAfterDrift.sales_gross_profit.total_hpp, '25700.00');
+
+            // 4c. Same (sale_id, product_id) field drift (qty/unit_price/hpp_total) + master-row rollback proof
+            fs.cpSync(fixtureDir, driftDir, { recursive: true });
+            const rollbackCatUuid = deriveImportUuid('product_categories', '3');
+            importedIds.categoryIds.push(rollbackCatUuid);
+            fs.writeFileSync(
+                path.join(driftDir, 'product_categories.csv'),
+                `id,category_name\n1,${TEST_PREFIX}_Cat1\n2,${TEST_PREFIX}_Cat2\n3,${TEST_PREFIX}_RollbackCat\n`,
+                'utf8'
+            );
+            fs.writeFileSync(
+                path.join(driftDir, 'sale_items.csv'),
+                [
+                    'sale_id,product_id,quantity,unit_price,unit_hpp,subtotal,hpp_total',
+                    '101,P901,1,24000,5900,24000,5900',
+                    '102,P901,1,16800,5900,16800,5900',
+                    '102,P902,1,15200,4000,15200,4000',
+                    '103,P902,1,16000,4000,16000,4000',
+                ].join('\n'),
+                'utf8'
+            );
+            await assert.rejects(
+                () =>
+                    importDsRelationalDataset({
+                        pool,
+                        datasetDir: driftDir,
+                        actorEmail: `${TEST_PREFIX}@example.invalid`,
+                    }),
+                /Konflik snapshot dataset DS pada sale_items \(101:P901\)/i
+            );
+            const { rows: [rolledBackCat] } = await pool.query(
+                `SELECT count(*)::int AS cnt FROM public.product_categories WHERE id = $1`,
+                [rollbackCatUuid]
+            );
+            assert.equal(rolledBackCat.cnt, 0);
+
+            // 4d. event_periods snapshot drift
+            fs.cpSync(fixtureDir, driftDir, { recursive: true });
+            fs.writeFileSync(
+                path.join(driftDir, 'event_periods.csv'),
+                'id,event_id,starts_at,ends_at,location\n1,1,2026-10-02,2026-10-02,Bogor\n',
+                'utf8'
+            );
+            await assert.rejects(
+                () =>
+                    importDsRelationalDataset({
+                        pool,
+                        datasetDir: driftDir,
+                        actorEmail: `${TEST_PREFIX}@example.invalid`,
+                    }),
+                /Konflik snapshot dataset DS pada event_periods\.id=1/i
+            );
+
+            // 5a. Append-only new sale 104 on top of existing snapshot succeeds cleanly
+            fs.cpSync(fixtureDir, driftDir, { recursive: true });
+            importedIds.saleIds.push(deriveImportUuid('sales', '104'));
+            importedIds.itemIds.push(
+                deriveImportUuid('sale_items', '104:P902'),
+                deriveImportUuid('sale_items', '104:P901')
+            );
+            fs.writeFileSync(
+                path.join(driftDir, 'sales.csv'),
+                [
+                    'id,channel_id,branch_id,event_period_id,transaction_date,total_amount',
+                    '101,1,1,,2026-10-01,24000',
+                    '102,2,,1,2026-10-02,32000',
+                    '103,3,,,2026-10-02,16000',
+                    '104,3,,,2026-10-02,16000',
+                ].join('\n'),
+                'utf8'
+            );
+            fs.writeFileSync(
+                path.join(driftDir, 'sale_items.csv'),
+                [
+                    'sale_id,product_id,quantity,unit_price,unit_hpp,subtotal,hpp_total',
+                    '101,P901,2,12000,5900,24000,11800',
+                    '102,P901,1,16800,5900,16800,5900',
+                    '102,P902,1,15200,4000,15200,4000',
+                    '103,P902,1,16000,4000,16000,4000',
+                    '104,P902,1,16000,4000,16000,4000',
+                    '104,P901,1,0,0,0,0',
+                ].join('\n'),
+                'utf8'
+            );
+            const appendRun = await importDsRelationalDataset({
+                pool,
+                datasetDir: driftDir,
+                actorEmail: `${TEST_PREFIX}@example.invalid`,
+            });
+            assert.equal(appendRun.tables.sales.inserted, 1);
+            assert.equal(appendRun.tables.sales.reused, 3);
+            assert.equal(appendRun.tables.sale_items.inserted, 2);
+            assert.equal(appendRun.tables.sale_items.reused, 4);
+            assert.equal(appendRun.tables.products.inserted, 0);
+
+            // 5b. Item count mismatch on reused sale 104 (missing 0-price item row while total_amount matches)
+            fs.writeFileSync(
+                path.join(driftDir, 'sale_items.csv'),
+                [
+                    'sale_id,product_id,quantity,unit_price,unit_hpp,subtotal,hpp_total',
+                    '101,P901,2,12000,5900,24000,11800',
+                    '102,P901,1,16800,5900,16800,5900',
+                    '102,P902,1,15200,4000,15200,4000',
+                    '103,P902,1,16000,4000,16000,4000',
+                    '104,P902,1,16000,4000,16000,4000',
+                ].join('\n'),
+                'utf8'
+            );
+            await assert.rejects(
+                () =>
+                    importDsRelationalDataset({
+                        pool,
+                        datasetDir: driftDir,
+                        actorEmail: `${TEST_PREFIX}@example.invalid`,
+                    }),
+                /Konflik snapshot dataset DS pada sales\.id=104 .* jumlah item di database berbeda dengan CSV/i
+            );
+        } finally {
+            fs.rmSync(driftDir, { recursive: true, force: true });
+        }
     });
 });
