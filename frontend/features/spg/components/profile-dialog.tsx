@@ -1,0 +1,323 @@
+"use client";
+
+import { KeyRound, LogOut, Mail, MapPin, Phone, User, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { cn } from "@/lib/cn";
+import { useSpgStore } from "../context/spg-store";
+
+interface ProfileDialogProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
+  const { profile } = useSpgStore();
+  const router = useRouter();
+  const baseId = useId();
+  const profileDialogRef = useRef<HTMLDialogElement>(null);
+  const logoutDialogRef = useRef<HTMLDialogElement>(null);
+
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordFeedback, setPasswordFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  useEffect(() => {
+    const dialog = profileDialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const dialog = logoutDialogRef.current;
+    if (!dialog) return;
+    if (showLogoutConfirm && !dialog.open) {
+      dialog.showModal();
+    } else if (!showLogoutConfirm && dialog.open) {
+      dialog.close();
+    }
+  }, [showLogoutConfirm]);
+
+  function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setPasswordFeedback({
+        type: "error",
+        text: "Lengkapi seluruh kolom kata sandi terlebih dahulu.",
+      });
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordFeedback({
+        type: "error",
+        text: "Kata sandi baru minimal 8 karakter.",
+      });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordFeedback({
+        type: "error",
+        text: "Konfirmasi kata sandi baru tidak cocok.",
+      });
+      return;
+    }
+
+    setIsSavingPassword(true);
+    setPasswordFeedback(null);
+    setTimeout(() => {
+      setIsSavingPassword(false);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordFeedback({
+        type: "success",
+        text: "Kata sandi berhasil diperbarui (mode simulasi mock).",
+      });
+    }, 300);
+  }
+
+  function handleConfirmLogout() {
+    setShowLogoutConfirm(false);
+    onClose();
+    router.push("/");
+  }
+
+  return (
+    <>
+      <dialog
+        ref={profileDialogRef}
+        aria-labelledby={`${baseId}-title`}
+        onCancel={(event) => {
+          event.preventDefault();
+          onClose();
+        }}
+        onClick={(event) => {
+          if (event.target === profileDialogRef.current) onClose();
+        }}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-panel border border-ink/15 bg-surface-card p-0 text-ink shadow-xl backdrop:bg-ink/45"
+      >
+        <div className="flex items-center justify-between border-b border-ink/12 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 place-items-center rounded-full bg-primary text-cream">
+              <User aria-hidden="true" className="size-5" />
+            </span>
+            <div>
+              <h2 id={`${baseId}-title`} className="type-heading">
+                {profile.fullName}
+              </h2>
+              <p className="type-meta text-muted">
+                @{profile.username} · {profile.role}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup profil"
+            className="hit-target grid place-items-center rounded-control text-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-ink"
+          >
+            <X aria-hidden="true" className="size-5" />
+          </button>
+        </div>
+
+        <div className="space-y-5 p-5">
+          {/* Informasi akun dari tabel users */}
+          <dl className="space-y-3 rounded-control border border-ink/12 bg-surface-app p-4 type-secondary">
+            <div className="flex items-start gap-2.5">
+              <Mail aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+              <div className="min-w-0">
+                <dt className="type-meta text-muted">Email</dt>
+                <dd className="break-all font-bold text-ink">{profile.email}</dd>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <Phone aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+              <div className="min-w-0">
+                <dt className="type-meta text-muted">Nomor telepon</dt>
+                <dd className="font-bold tabular-nums text-ink">
+                  {profile.phoneNumber}
+                </dd>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+              <div className="min-w-0">
+                <dt className="type-meta text-muted">Alamat</dt>
+                <dd className="text-ink">{profile.address}</dd>
+              </div>
+            </div>
+          </dl>
+
+          {/* Ubah kata sandi (SRS AU-09) */}
+          <div className="border-t border-ink/12 pt-4">
+            <button
+              type="button"
+              aria-expanded={showPasswordForm}
+              onClick={() => {
+                setShowPasswordForm((prev) => !prev);
+                setPasswordFeedback(null);
+              }}
+              className="hit-target flex w-full items-center justify-between rounded-control border border-ink/15 bg-surface-app px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+            >
+              <span className="inline-flex items-center gap-2">
+                <KeyRound aria-hidden="true" className="size-4 text-primary" />
+                Ubah kata sandi
+              </span>
+              <span className="type-meta text-muted">
+                {showPasswordForm ? "Tutup" : "Buka"}
+              </span>
+            </button>
+
+            {showPasswordForm && (
+              <form
+                onSubmit={handlePasswordSubmit}
+                className="mt-3 space-y-3 rounded-control border border-ink/12 bg-surface-app p-4"
+              >
+                <div>
+                  <label
+                    htmlFor={`${baseId}-cur-pwd`}
+                    className="block type-meta font-bold text-ink"
+                  >
+                    Kata sandi saat ini
+                  </label>
+                  <input
+                    id={`${baseId}-cur-pwd`}
+                    type="password"
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`${baseId}-new-pwd`}
+                    className="block type-meta font-bold text-ink"
+                  >
+                    Kata sandi baru (minimal 8 karakter)
+                  </label>
+                  <input
+                    id={`${baseId}-new-pwd`}
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                    className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`${baseId}-cnf-pwd`}
+                    className="block type-meta font-bold text-ink"
+                  >
+                    Ulangi kata sandi baru
+                  </label>
+                  <input
+                    id={`${baseId}-cnf-pwd`}
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body"
+                  />
+                </div>
+
+                {passwordFeedback && (
+                  <p
+                    role={passwordFeedback.type === "error" ? "alert" : "status"}
+                    className={cn(
+                      "type-secondary font-bold",
+                      passwordFeedback.type === "error"
+                        ? "text-danger"
+                        : "text-success",
+                    )}
+                  >
+                    {passwordFeedback.text}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSavingPassword}
+                  aria-busy={isSavingPassword}
+                  className="hit-target w-full rounded-control bg-secondary px-4 type-label text-cream transition-colors duration-150 hover:bg-secondary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
+                >
+                  {isSavingPassword ? "Menyimpan…" : "Simpan kata sandi"}
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* Logout */}
+          <div className="border-t border-ink/12 pt-4">
+            <button
+              type="button"
+              onClick={() => setShowLogoutConfirm(true)}
+              className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control border-2 border-danger px-4 type-label text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
+            >
+              <LogOut aria-hidden="true" className="size-4" />
+              Keluar dari akun
+            </button>
+          </div>
+        </div>
+      </dialog>
+
+      {/* Dialog Konfirmasi Logout */}
+      <dialog
+        ref={logoutDialogRef}
+        aria-labelledby={`${baseId}-logout-title`}
+        onCancel={(event) => {
+          event.preventDefault();
+          setShowLogoutConfirm(false);
+        }}
+        onClick={(event) => {
+          if (event.target === logoutDialogRef.current) {
+            setShowLogoutConfirm(false);
+          }
+        }}
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-xl backdrop:bg-ink/55"
+      >
+        <h2 id={`${baseId}-logout-title`} className="type-heading">
+          Keluar dari akun SPG?
+        </h2>
+        <p className="mt-2 type-secondary text-muted">
+          Anda perlu masuk kembali untuk mencatat transaksi dan mengonfirmasi
+          stok booth.
+        </p>
+
+        <div className="mt-5 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => setShowLogoutConfirm(false)}
+            className="hit-target rounded-control border border-ink/20 bg-surface-app px-4 type-label text-ink transition-colors duration-150 hover:bg-surface-subtle"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirmLogout}
+            className="hit-target rounded-control bg-danger px-4 type-label text-cream transition-colors duration-150 hover:opacity-90"
+          >
+            Ya, keluar
+          </button>
+        </div>
+      </dialog>
+    </>
+  );
+}

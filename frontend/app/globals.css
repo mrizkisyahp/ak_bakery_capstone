@@ -1,26 +1,269 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Tier 1 — nilai mentah; "static" agar semua variabel CSS selalu dikeluarkan */
+@theme static {
+  --color-cream: #fffbe6;
+  --color-canvas: #faf9f5;
+  --color-white: #ffffff;
+  --color-maroon: #9a1d22;
+  --color-maroon-hover: #7f161b;
+  --color-maroon-deep: #800000;
+  --color-teal: #355d67;
+  --color-teal-hover: #294952;
+  --color-gold: #e0a03f;
+  --color-butter: #fff4b3;
+  --color-mist: #efefef;
+  --color-ink: oklch(0.2 0 0);
+  --color-ink-muted: #525252;
+  --color-forest: #1f6f4a;
+  --color-crimson: #b42318;
+
+  --radius-control: 0.5rem;
+  --radius-panel: 0.75rem;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-base: 240ms;
 }
 
+/* Tier 2 — semantik; dipakai di komponen Surface A (Landing) & Surface B (Dashboard) */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--color-cream);
+  --color-surface-app: var(--color-canvas);
+  --color-surface-card: var(--color-white);
+  --color-surface-subtle: var(--color-mist);
+  --color-surface-warm: var(--color-butter);
+
+  --color-primary: var(--color-maroon);
+  --color-primary-hover: var(--color-maroon-hover);
+  --color-secondary: var(--color-teal);
+  --color-secondary-hover: var(--color-teal-hover);
+
+  --color-success: var(--color-forest);
+  --color-warning: var(--color-gold);
+  --color-danger: var(--color-crimson);
+  --color-info: var(--color-teal);
+  --color-muted: var(--color-ink-muted);
+
+  --font-display: var(--font-display-face);
+  --font-heading: var(--font-body-face);
+  --font-script: var(--font-script-face);
+  --font-sans: var(--font-body-face);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Bentuk & bantuan */
+@utility shape-seal {
+  -webkit-mask: url("/shapes/seal.svg") center / contain no-repeat;
+  mask: url("/shapes/seal.svg") center / contain no-repeat;
+}
+
+@utility shape-brush {
+  -webkit-mask: url("/shapes/brush.svg") center / 100% 100% no-repeat;
+  mask: url("/shapes/brush.svg") center / 100% 100% no-repeat;
+}
+
+@utility hit-target {
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+}
+
+@utility shadow-tag {
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.07));
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Peran tipografi (3 keluarga: Cinzel display, Lato UI/heading/body, Caveat aksen) */
+@utility type-hero {
+  font-family: var(--font-display-face), Georgia, serif;
+  font-weight: 600;
+  font-size: 1.75rem;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+  @media (min-width: 48rem) {
+    font-size: 2.5rem;
+  }
+}
+
+@utility type-display {
+  font-family: var(--font-display-face), Georgia, serif;
+  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  @media (min-width: 48rem) {
+    font-size: 1.625rem;
+  }
+}
+
+@utility type-heading {
+  font-family: var(--font-body-face), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 1.125rem;
+  line-height: 1.3;
+  @media (min-width: 48rem) {
+    font-size: 1.25rem;
+  }
+}
+
+@utility type-label {
+  font-family: var(--font-body-face), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  @media (min-width: 48rem) {
+    font-size: 1rem;
+  }
+}
+
+@utility type-script {
+  font-family: var(--font-script-face), cursive;
+  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  @media (min-width: 48rem) {
+    font-size: 1.375rem;
+  }
+}
+
+@utility type-body {
+  font-family: var(--font-body-face), system-ui, sans-serif;
+  font-weight: 400;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+@utility type-secondary {
+  font-family: var(--font-body-face), system-ui, sans-serif;
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+@utility type-meta {
+  font-family: var(--font-body-face), system-ui, sans-serif;
+  font-weight: 400;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  @media (min-width: 48rem) {
+    font-size: 0.8125rem;
+  }
+}
+
+@layer base {
+  html {
+    scroll-padding-block: 5rem;
+    overflow-x: clip;
+  }
+
+  body {
+    line-height: 1.5;
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--color-maroon) 20%, transparent);
+    color: var(--color-ink);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :where(a, button, select, input, textarea, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-teal);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .site-menu {
+    position: fixed;
+    inset: calc(4rem + env(safe-area-inset-top, 0px)) 1rem auto 1rem;
+    margin: 0;
+    padding: 0.5rem;
+    list-style: none;
+    border: 1px solid color-mix(in oklab, var(--color-ink) 12%, transparent);
+    border-radius: var(--radius-panel);
+    background: var(--color-cream);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+    max-height: calc(100dvh - 5rem);
+    overflow-y: auto;
+  }
+
+  @media (min-width: 48rem) {
+    .site-menu {
+      display: flex;
+      position: static;
+      inset: auto;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      max-height: none;
+      overflow: visible;
+    }
+  }
+
+  .chat-panel {
+    inset: 0;
+    margin: 0;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border: 1px solid color-mix(in oklab, var(--color-ink) 12%, transparent);
+    background: var(--color-cream);
+    color: var(--color-ink);
+  }
+
+  .chat-panel:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+
+  @media (min-width: 48rem) {
+    .chat-panel {
+      inset: auto 1rem 1rem auto;
+      padding: 0;
+      width: 24rem;
+      height: min(36rem, calc(100dvh - 2rem));
+      border-radius: var(--radius-panel);
+      box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+    }
+  }
+
+  [role="tab"] {
+    position: relative;
+  }
+
+  [role="tab"][aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0.75rem 0.25rem;
+    border-block-end: 3px solid var(--color-maroon);
+  }
+}
+
+@media (forced-colors: active) {
+  .shape-seal,
+  .shape-brush {
+    -webkit-mask: none;
+    mask: none;
+    border: 1px solid ButtonText;
+    border-radius: var(--radius-control);
+  }
 }
