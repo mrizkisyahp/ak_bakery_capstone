@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 import pytest
 
 DASHBOARD_DIR = Path(__file__).resolve().parents[1] / "dashboard"
@@ -43,6 +44,22 @@ from components.theme import (  # noqa: E402
     format_idr,
     format_int,
     format_pct,
+)
+from components.transmart_charts import (  # noqa: E402
+    build_branch_performance_chart,
+    build_branch_product_heatmap,
+    build_branch_top_products_chart,
+    build_branch_weekly_chart,
+    build_category_share_chart,
+    build_diverging_trend_chart,
+    build_dumbbell_volume_chart,
+    build_pareto_chart,
+    build_product_branch_chart,
+    build_product_weekly_chart,
+    build_pulse_timeline_chart,
+    build_quadrant_scatter_chart,
+    build_quadrant_summary_chart,
+    build_top_bottom_profit_chart,
 )
 
 
@@ -284,3 +301,109 @@ def test_dynamic_insights_reflect_default_and_empty_states():
     )
     assert len(empty_items) == 4
     assert all(item["detail"] for item in empty_items)
+
+
+def test_all_plotly_charts_build_on_default_data():
+    ds = load_local_transmart_data()
+    df = ds.df_transmart
+    timeline = compute_pulse_timeline(df, granularity="W-TUE")
+    pareto = compute_pareto(df)
+    p_drill = compute_product_drilldown(df, "P016")
+    trend = compute_weekly_trend(df)
+    profit = compute_gross_profit(df, ds.df_catalog_products)
+    branch = compute_branch_performance(df)
+    b_drill = compute_branch_drilldown(df, "Transmart Cibubur")
+
+    pulse_fig = build_pulse_timeline_chart(timeline, metric="qty", granularity="W-TUE")
+    assert isinstance(pulse_fig, go.Figure)
+    assert len(pulse_fig.data) == 1
+
+    scatter_fig, fell_back = build_quadrant_scatter_chart(
+        profit["df_profit"], profit["median_qty"], profit["median_unit_margin"], use_log_scale=True
+    )
+    assert isinstance(scatter_fig, go.Figure)
+    assert fell_back is False
+    assert scatter_fig.layout.xaxis.type == "log"
+    assert scatter_fig.layout.yaxis.type == "log"
+
+    other_figs = [
+        build_pareto_chart(pareto["df_pareto"], top_n=15, threshold_pct=80.0, threshold_row=pareto["threshold_row"]),
+        build_category_share_chart(pareto["df_categories"]),
+        build_product_weekly_chart(p_drill["weekly"], "P016 - Double Choco Sweet Bread"),
+        build_product_branch_chart(p_drill["by_branch"], "P016 - Double Choco Sweet Bread"),
+        build_diverging_trend_chart(trend["df_compared"], threshold_pct=25.0),
+        build_dumbbell_volume_chart(trend["df_compared"], num_weeks=4),
+        build_top_bottom_profit_chart(profit["df_profit"]),
+        build_quadrant_summary_chart(profit["df_quadrant_summary"]),
+        build_branch_performance_chart(branch["df_branches"], min_active_weeks=10),
+        build_branch_product_heatmap(branch["df_heatmap_matrix"], branch["df_heatmap_qty_matrix"]),
+        build_branch_top_products_chart(b_drill["top_products"], "Transmart Cibubur"),
+        build_branch_weekly_chart(b_drill["weekly"], "Transmart Cibubur"),
+    ]
+    for fig in other_figs:
+        assert isinstance(fig, go.Figure)
+        assert len(fig.data) >= 1
+
+
+def test_quadrant_scatter_falls_back_to_linear_when_non_positive_values():
+    df_neg = pd.DataFrame(
+        [
+            {
+                "product_id": "P999",
+                "product_name": "Promo Rugi",
+                "category_name": "sweet bread",
+                "total_qty": 10,
+                "latest_unit_price": 4000,
+                "unit_hpp": 4500,
+                "est_unit_gross_profit": -500,
+                "margin_pct": -12.5,
+                "est_total_gross_profit": -5000,
+                "quadrant": "Kuadran 4: Perlu Evaluasi (Volume Rendah, Margin Lebih Rendah)",
+            }
+        ]
+    )
+    fig, fell_back = build_quadrant_scatter_chart(
+        df_neg, median_qty=10.0, median_unit_margin=-500.0, use_log_scale=True
+    )
+    assert isinstance(fig, go.Figure)
+    assert fell_back is True
+    assert fig.layout.xaxis.type == "linear"
+    assert fig.layout.yaxis.type == "linear"
+
+
+def test_all_plotly_charts_handle_empty_dataframes_safely():
+    ds = load_local_transmart_data()
+    df_empty = ds.df_transmart.iloc[0:0]
+    timeline = compute_pulse_timeline(df_empty)
+    pareto = compute_pareto(df_empty)
+    p_drill = compute_product_drilldown(df_empty, "P016")
+    trend = compute_weekly_trend(df_empty)
+    profit = compute_gross_profit(df_empty, ds.df_catalog_products)
+    branch = compute_branch_performance(df_empty)
+    b_drill = compute_branch_drilldown(df_empty, "Transmart Cibubur")
+
+    scatter_fig, fell_back = build_quadrant_scatter_chart(
+        profit["df_profit"], 0.0, 0.0, use_log_scale=True
+    )
+    assert isinstance(scatter_fig, go.Figure)
+    assert fell_back is False
+    assert len(scatter_fig.layout.annotations) >= 1
+
+    empty_figs = [
+        build_pulse_timeline_chart(timeline),
+        build_pareto_chart(pareto["df_pareto"]),
+        build_category_share_chart(pareto["df_categories"]),
+        build_product_weekly_chart(p_drill["weekly"], "P016"),
+        build_product_branch_chart(p_drill["by_branch"], "P016"),
+        build_diverging_trend_chart(trend["df_compared"]),
+        build_dumbbell_volume_chart(trend["df_compared"]),
+        build_top_bottom_profit_chart(profit["df_profit"]),
+        build_quadrant_summary_chart(profit["df_quadrant_summary"]),
+        build_branch_performance_chart(branch["df_branches"]),
+        build_branch_product_heatmap(branch["df_heatmap_matrix"], branch["df_heatmap_qty_matrix"]),
+        build_branch_top_products_chart(b_drill["top_products"], "Transmart Cibubur"),
+        build_branch_weekly_chart(b_drill["weekly"], "Transmart Cibubur"),
+    ]
+    for fig in empty_figs:
+        assert isinstance(fig, go.Figure)
+        assert len(fig.layout.annotations) >= 1
