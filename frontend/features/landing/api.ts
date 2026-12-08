@@ -178,6 +178,17 @@ export async function getSnackItems(): Promise<SnackItem[]> {
   return fetchOrMock(mock.SNACK_ITEMS, "/snackboxes/items");
 }
 
+export async function getTodayJakartaDateKey(): Promise<string> {
+  "use cache";
+  cacheLife("minutes");
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 function paginate<T>(items: T[], page: number, perPage: number): Paginated<T> {
   const totalPages = Math.max(1, Math.ceil(items.length / perPage));
   const safePage = Math.min(Math.max(1, page), totalPages);

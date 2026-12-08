@@ -1,29 +1,32 @@
 "use client";
 
-import { useState } from "react";
 import { SafeImage } from "@/components/ui/safe-image";
-import { siteConfig } from "@/config/site";
 import type { SnackItem } from "@/features/landing/types";
 import { cn } from "@/lib/cn";
 import {
   MAX_ITEMS_PER_BOX,
-  changeQuantity,
   countItems,
   type BoxSelection,
 } from "../lib/custom-box";
-import { buildCustomBoxMessage, buildWhatsAppUrl } from "../lib/whatsapp";
 
-export function CustomBoxBuilder({ items }: { items: SnackItem[] }) {
-  const [selection, setSelection] = useState<BoxSelection>({});
+interface CustomBoxBuilderProps {
+  items: SnackItem[];
+  selection: BoxSelection;
+  disabled?: boolean;
+  onAdjust: (itemId: string, delta: number) => void;
+}
+
+export function CustomBoxBuilder({
+  items,
+  selection,
+  disabled = false,
+  onAdjust,
+}: CustomBoxBuilderProps) {
   const total = countItems(selection);
   const isFull = total >= MAX_ITEMS_PER_BOX;
 
-  function adjust(itemId: string, delta: number) {
-    setSelection((current) => changeQuantity(current, itemId, delta));
-  }
-
   return (
-    <div>
+    <div className={cn(disabled && "opacity-60")}>
       <ul className="grid grid-cols-3 gap-x-2 gap-y-6 md:grid-cols-4 xl:grid-cols-8">
         {items.map((item) => {
           const quantity = selection[item.id] ?? 0;
@@ -58,15 +61,15 @@ export function CustomBoxBuilder({ items }: { items: SnackItem[] }) {
                 <StepperButton
                   label={`Kurangi ${item.name}`}
                   symbol="−"
-                  disabled={quantity === 0}
-                  onClick={() => adjust(item.id, -1)}
+                  disabled={disabled || quantity === 0}
+                  onClick={() => onAdjust(item.id, -1)}
                 />
 
                 <StepperButton
                   label={`Tambah ${item.name}`}
                   symbol="+"
-                  disabled={isFull}
-                  onClick={() => adjust(item.id, 1)}
+                  disabled={disabled || isFull}
+                  onClick={() => onAdjust(item.id, 1)}
                 />
               </div>
             </li>
@@ -77,29 +80,6 @@ export function CustomBoxBuilder({ items }: { items: SnackItem[] }) {
       <p aria-live="polite" className="mt-4 text-right tabular-nums">
         Maksimal item per box: {total}/{MAX_ITEMS_PER_BOX}
       </p>
-
-      {total === 0 ? (
-        <button
-          type="button"
-          disabled
-          className="hit-target mt-3 w-full cursor-not-allowed rounded-control bg-surface-subtle px-6 type-label text-muted md:w-auto"
-        >
-          Pilih minimal 1 item
-        </button>
-      ) : (
-        <a
-          href={buildWhatsAppUrl(
-            siteConfig.whatsappNumber,
-            buildCustomBoxMessage(selection, items),
-          )}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hit-target mt-3 inline-grid w-full place-items-center rounded-control bg-secondary px-6 type-label text-cream transition-colors duration-150 hover:bg-secondary-hover motion-safe:active:scale-[0.98] md:w-auto"
-        >
-          Pesan snack box via WhatsApp
-          <span className="sr-only"> (buka di tab baru)</span>
-        </a>
-      )}
     </div>
   );
 }
