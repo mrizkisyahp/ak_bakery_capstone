@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock
 from types import SimpleNamespace
 
+from app.core.exceptions import InvalidExternalResponseError
 from app.domain.checker import DomainChecker
 from app.domain.schemas import DomainCheckResult
 
@@ -80,7 +81,7 @@ class TestDomainChecker(unittest.TestCase):
     )
     
     with self.assertRaisesRegex(
-      RuntimeError,
+      InvalidExternalResponseError,
       "LLM returned an empty response"
     ):
       self.checker.check("Apakah Adiskirani menyediakan snack box?")
@@ -93,7 +94,7 @@ class TestDomainChecker(unittest.TestCase):
     )
     
     with self.assertRaisesRegex(
-      RuntimeError,
+      InvalidExternalResponseError,
       "LLM returned an invalid domain check response"
     ):
       self.checker.check("Apakah Adiskirani menyediakan snack box?")
@@ -106,11 +107,11 @@ class TestDomainChecker(unittest.TestCase):
     )
     
     with self.assertRaisesRegex(
-      RuntimeError,
-      
+      InvalidExternalResponseError,
       "LLM returned an invalid domain check response"
     ):
       self.checker.check("Apakah Adiskirani menyediakan snack box?")
+  
   def test_check_invalid_confidence_raises_error(self):
     self.mock_llm_client.create_chat_completion.return_value = (
       self._create_llm_response(
@@ -119,16 +120,28 @@ class TestDomainChecker(unittest.TestCase):
     )
     
     with self.assertRaisesRegex(
-      RuntimeError,
+      InvalidExternalResponseError,
       "LLM returned an invalid domain check response"
     ):
       self.checker.check("Apakah Adiskirani menyediakan snack box?")
-      
+
   def test_dependency_injection(self):
     self.assertIs(
       self.checker.llm_client,
       self.mock_llm_client
     )
+
+  def test_check_markdown_fenced_json_success(self):
+    self.mock_llm_client.create_chat_completion.return_value = (
+      self._create_llm_response(
+        '```json\n{"is_in_domain": false, "confidence": 0.92}\n```'
+      )
+    )  
+    
+    result = self.checker.check("Siapa presiden Indonesia?")
+    
+    self.assertFalse(result.is_in_domain)
+    self.assertEqual(result.confidence, 0.92)
   
 if __name__ == "__main__":
   unittest.main()

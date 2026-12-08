@@ -1,7 +1,12 @@
 import json
+import logging
+import re
 
+from app.core.exceptions import InvalidExternalResponseError
 from app.domain.schemas import DomainCheckResult
 from app.integrations.gonka.llm_client import GonkaLLMClient
+
+logger = logging.getLogger(__name__)
 
 class DomainChecker:
   
@@ -30,26 +35,53 @@ class DomainChecker:
           "content": message.strip()
         }
       ],
-      max_tokens=256
+      max_tokens=1024
     )
     
-    content = response.choices[0].message.content
-    
+    choice = response.choices[0]
+    content = choice.message.content
+    finish_reason = getattr(choice, "finish_reason", None)
     
     if not content or not content.strip():
-      raise RuntimeError(
+      logger.warning(
+        "DomainChecker received empty LLM response (finish_reason=%s).",
+        finish_reason
+      )
+      raise InvalidExternalResponseError(
         "LLM returned an empty response"
       )
+    
+    cleaned_content = self._extract_json_text(content)
       
     try:
-      result = json.loads(content)
+      result = json.loads(cleaned_content)
       return DomainCheckResult.model_validate(result)
     
     except (json.JSONDecodeError, ValueError) as error:
-      raise RuntimeError(
+      logger.warning(
+        "DomainChecker received invalid JSON (finish_reason=%s, content=%r).",
+        finish_reason,
+        content
+      )
+      raise InvalidExternalResponseError(
         "LLM returned an invalid domain check response"
       ) from error
     
+  @staticmethod
+  def _extract_json_text(raw_content: str) -> str:
+    text = raw_content.strip()
+    
+    fenced_match = re.match(
+      r"^```(?:json)?\s*(.*?)\s*```$",
+      text,
+      flags=re.DOTALL | re.IGNORECASE
+    )
+    
+    if fenced_match:
+      return fenced_match.group(1).strip()
+
+    return text
+  
   @staticmethod
   def _build_system_prompt() -> str:
     return (
