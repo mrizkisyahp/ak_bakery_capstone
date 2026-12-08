@@ -19,6 +19,7 @@ from pages_view.placeholder_pages import (  # noqa: E402
     render_event_category_placeholder,
     render_forecasting_placeholder,
 )
+from pages_view.transmart_page import render_transmart_page  # noqa: E402
 from services.data_loader import DataValidationError, LoadedDataset, load_local_transmart_data  # noqa: E402
 
 
@@ -44,8 +45,7 @@ def main() -> None:
     state = render_sidebar(default_dataset)
 
     if state.active_page == PAGE_TRANSMART:
-        st.title("🍞 Dashboard Analitik Konsinyasi Transmart")
-        st.info("Kerangka modul aktif; halaman lengkap Konsinyasi Transmart disiapkan pada tahap berikutnya.")
+        render_transmart_page(state)
     elif state.active_page == PAGE_EVENT_CATEGORY:
         render_event_category_placeholder()
     elif state.active_page == PAGE_FORECASTING:

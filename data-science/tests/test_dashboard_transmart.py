@@ -452,3 +452,39 @@ def test_app_navigation_and_placeholder_pages_have_no_dummy_data():
     assert "Forecasting Mingguan" in fc_text
     assert "Adaptive50+Ridge" in fc_text
     assert "18.450.000" not in fc_text
+
+
+def test_transmart_page_default_render_and_interactions():
+    at = AppTest.from_file(str(DASHBOARD_DIR / "app.py"), default_timeout=25).run()
+    assert not at.exception
+    assert not at.error
+
+    metric_blob = " ".join(f"{m.label} {m.value} {m.delta}" for m in at.metric)
+    text_blob = " ".join(m.value for m in at.markdown) + " " + " ".join(s.value for s in at.subheader)
+    assert "6.461" in metric_blob
+    assert "Rp 94.979.796" in metric_blob
+    assert "Rp 53.968.746" in metric_blob
+    assert "Estimasi Laba Kotor" in metric_blob
+    assert "Transmart Cibubur" in metric_blob
+    assert "Sorotan Aksi Cepat" in text_blob
+
+    at.sidebar.radio(key="filter_category_mode").set_value("Produk Harian Saja").run()
+    assert not at.exception
+    daily_metric_blob = " ".join(f"{m.label} {m.value}" for m in at.metric)
+    assert "6.461" not in daily_metric_blob
+
+    at.sidebar.multiselect(key="filter_branches").set_value(["Kota Kasablanka"]).run()
+    assert not at.exception
+    info_blob = " ".join(i.value for i in at.info)
+    assert "minimal 2 cabang" in info_blob
+
+    at.sidebar.date_input(key="filter_date_range").set_value(
+        (date(2026, 11, 10), date(2026, 11, 30))
+    ).run()
+    assert not at.exception
+    assert len(at.warning) >= 1
+
+    at.sidebar.button(key="reset_filters_btn").click().run()
+    assert not at.exception
+    reset_metric_blob = " ".join(f"{m.label} {m.value}" for m in at.metric)
+    assert "6.461" in reset_metric_blob
