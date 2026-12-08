@@ -113,9 +113,10 @@ def _render_pulse_section(
     st.plotly_chart(
         build_pulse_timeline_chart(df_timeline, metric=metric_code, granularity=gran_code),
         width="stretch",
+        theme=None,
     )
 
-    st.subheader("⚡ Sorotan Aksi Cepat")
+    st.subheader(":material/bolt: Sorotan Aksi Cepat")
     insights = generate_quick_action_insights(
         pareto_res=pareto_res,
         trend_res=trend_res,
@@ -162,11 +163,16 @@ def _render_tab_pareto(df_filtered: pd.DataFrame) -> None:
             threshold_row=pareto_res["threshold_row"],
         ),
         width="stretch",
+        theme=None,
     )
 
     col_cat, col_tbl = st.columns([1, 1])
     with col_cat:
-        st.plotly_chart(build_category_share_chart(pareto_res["df_categories"]), width="stretch")
+        st.plotly_chart(
+            build_category_share_chart(pareto_res["df_categories"]),
+            width="stretch",
+            theme=None,
+        )
     with col_tbl:
         st.markdown("**Ringkasan Konsentrasi Pareto**")
         thr_rank = pareto_res["threshold_rank"]
@@ -195,8 +201,16 @@ def _render_tab_pareto(df_filtered: pd.DataFrame) -> None:
         selected_pid = selected_label.split(" · ")[0]
         drill = compute_product_drilldown(df_filtered, selected_pid)
         d1, d2 = st.columns(2)
-        d1.plotly_chart(build_product_weekly_chart(drill["weekly"], selected_label), width="stretch")
-        d2.plotly_chart(build_product_branch_chart(drill["by_branch"], selected_label), width="stretch")
+        d1.plotly_chart(
+            build_product_weekly_chart(drill["weekly"], selected_label),
+            width="stretch",
+            theme=None,
+        )
+        d2.plotly_chart(
+            build_product_branch_chart(drill["by_branch"], selected_label),
+            width="stretch",
+            theme=None,
+        )
 
     st.dataframe(df_pareto, width="stretch", hide_index=True)
     st.download_button(
@@ -204,6 +218,7 @@ def _render_tab_pareto(df_filtered: pd.DataFrame) -> None:
         data=_df_to_csv_bytes(df_pareto),
         file_name="transmart_a1_pareto.csv",
         mime="text/csv",
+        icon=":material/download:",
         width="stretch",
     )
 
@@ -260,10 +275,12 @@ def _render_tab_weekly_trend(df_filtered: pd.DataFrame) -> None:
     left_ch.plotly_chart(
         build_diverging_trend_chart(df_comp, threshold_pct=float(threshold_pct)),
         width="stretch",
+        theme=None,
     )
     right_ch.plotly_chart(
         build_dumbbell_volume_chart(df_comp, num_weeks=int(num_weeks)),
         width="stretch",
+        theme=None,
     )
 
     p1, p2 = st.columns(2)
@@ -293,6 +310,7 @@ def _render_tab_weekly_trend(df_filtered: pd.DataFrame) -> None:
         data=_df_to_csv_bytes(df_export),
         file_name="transmart_a2_momentum.csv",
         mime="text/csv",
+        icon=":material/download:",
         width="stretch",
     )
 
@@ -343,15 +361,23 @@ def _render_tab_profit(df_filtered: pd.DataFrame, df_catalog: pd.DataFrame) -> N
             "Terdapat produk dengan kuantitas atau estimasi margin/unit <= 0 sehingga skala sumbu "
             "otomatis dialihkan ke Linear."
         )
-    st.plotly_chart(fig_scatter, width="stretch")
+    st.plotly_chart(fig_scatter, width="stretch", theme=None)
 
     st.plotly_chart(
         build_top_bottom_profit_chart(df_profit_view, sort_col=sort_options[sort_label]),
         width="stretch",
+        theme=None,
     )
-    st.plotly_chart(build_quadrant_summary_chart(profit_res["df_quadrant_summary"]), width="stretch")
+    st.plotly_chart(
+        build_quadrant_summary_chart(profit_res["df_quadrant_summary"]),
+        width="stretch",
+        theme=None,
+    )
 
-    with st.expander("Audit Transparansi: 2 SKU Beda Harga & Produk Katalog Belum Terjual"):
+    with st.expander(
+        "Audit Transparansi: 2 SKU Beda Harga & Produk Katalog Belum Terjual",
+        icon=":material/fact_check:",
+    ):
         st.markdown(
             f"- **Total Estimasi Laba Kotor (harga terbaru):** {format_idr(profit_res['total_est_profit'])}\n"
             f"- **Total Laba Kotor Historis (aktual transaksi):** {format_idr(profit_res['total_hist_profit'])}\n"
@@ -387,6 +413,7 @@ def _render_tab_profit(df_filtered: pd.DataFrame, df_catalog: pd.DataFrame) -> N
         data=_df_to_csv_bytes(df_profit_view),
         file_name="transmart_c2_estimasi_laba.csv",
         mime="text/csv",
+        icon=":material/download:",
         width="stretch",
     )
 
@@ -417,6 +444,7 @@ def _render_tab_branches(df_filtered: pd.DataFrame) -> None:
     st.plotly_chart(
         build_branch_performance_chart(df_branches, min_active_weeks=10),
         width="stretch",
+        theme=None,
     )
 
     if len(df_branches) < 2:
@@ -428,6 +456,7 @@ def _render_tab_branches(df_filtered: pd.DataFrame) -> None:
                 branch_res["df_heatmap_qty_matrix"],
             ),
             width="stretch",
+            theme=None,
         )
 
     st.divider()
@@ -445,10 +474,12 @@ def _render_tab_branches(df_filtered: pd.DataFrame) -> None:
         b1.plotly_chart(
             build_branch_top_products_chart(drill["top_products"], selected_branch),
             width="stretch",
+            theme=None,
         )
         b2.plotly_chart(
             build_branch_weekly_chart(drill["weekly"], selected_branch),
             width="stretch",
+            theme=None,
         )
 
     st.dataframe(df_branches, width="stretch", hide_index=True)
@@ -457,13 +488,14 @@ def _render_tab_branches(df_filtered: pd.DataFrame) -> None:
         data=_df_to_csv_bytes(df_branches),
         file_name="transmart_a3_cabang.csv",
         mime="text/csv",
+        icon=":material/download:",
         width="stretch",
     )
 
 
 def render_transmart_page(state: SidebarState) -> None:
     """Render the full Analysis 02 Transmart dashboard page."""
-    st.title("🍞 Dashboard Analitik Konsinyasi Transmart")
+    st.title(":material/analytics: Dashboard Analitik Konsinyasi Transmart")
 
     if state.upload_error:
         st.error(
@@ -538,6 +570,6 @@ def render_transmart_page(state: SidebarState) -> None:
         _render_tab_branches(df_filtered)
 
     st.divider()
-    with st.expander("Catatan Metodologi & Keterbatasan Data"):
+    with st.expander("Catatan Metodologi & Keterbatasan Data", icon=":material/info:"):
         for idx, note in enumerate(DATA_LIMITATIONS_NOTES, start=1):
             st.markdown(f"{idx}. {note}")

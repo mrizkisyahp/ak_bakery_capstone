@@ -102,7 +102,7 @@ def _reset_filter_state() -> None:
 
 def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
     """Render top modular navigation and conditional Transmart global filters."""
-    st.sidebar.title("🍞 Adiskirani Bakery")
+    st.sidebar.title(":material/storefront: Adiskirani Bakery")
     st.sidebar.caption("Dashboard Analitik Bisnis")
 
     active_page = st.sidebar.radio(
@@ -129,7 +129,7 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
         )
 
     st.sidebar.divider()
-    st.sidebar.subheader("📂 Sumber Data")
+    st.sidebar.subheader(":material/database: Sumber Data")
     source_mode = st.sidebar.radio(
         "Pilih sumber data:",
         options=["Dataset Lokal (Default)", "Unggah File CSV"],
@@ -144,6 +144,7 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
             data=build_upload_template_csv(),
             file_name="template_transmart_adiskirani.csv",
             mime="text/csv",
+            icon=":material/download:",
             width="stretch",
         )
         uploaded_file = st.sidebar.file_uploader(
@@ -160,7 +161,7 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
     sync_dataset_filter_state(st.session_state, dataset_signature, active_min, active_max)
 
     st.sidebar.divider()
-    st.sidebar.subheader("🔍 Filter Global")
+    st.sidebar.subheader(":material/filter_alt: Filter Global")
 
     raw_date_val = st.sidebar.date_input(
         "Rentang Tanggal",
@@ -211,6 +212,7 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
         "Reset Semua Filter",
         on_click=_reset_filter_state,
         key="reset_filters_btn",
+        icon=":material/restart_alt:",
         width="stretch",
     )
 

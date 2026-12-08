@@ -603,3 +603,50 @@ def test_sidebar_resets_date_range_when_dataset_source_changes():
         max_date=date(2026, 12, 1),
     )
     assert "filter_date_range" not in state_dict
+
+
+def test_dashboard_has_zero_emoticons_and_forces_light_mode():
+    import ast
+    import re
+
+    emoji_pattern = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]")
+    for py_file in sorted(DASHBOARD_DIR.rglob("*.py")):
+        content = py_file.read_text(encoding="utf-8")
+        assert not emoji_pattern.search(content), f"Ditemukan emotikon pada {py_file}"
+
+    repo_root = DASHBOARD_DIR.parents[1]
+    for cfg_path in (
+        repo_root / ".streamlit" / "config.toml",
+        DASHBOARD_DIR.parent / ".streamlit" / "config.toml",
+    ):
+        assert cfg_path.exists(), f"Config Streamlit tidak ditemukan: {cfg_path}"
+        cfg_text = cfg_path.read_text(encoding="utf-8")
+        assert 'base = "light"' in cfg_text
+        assert 'backgroundColor = "#FFFFFF"' in cfg_text
+
+    fig = apply_standard_layout(go.Figure(), "Judul Uji")
+    assert fig.layout.paper_bgcolor == "#FFFFFF"
+    assert fig.layout.plot_bgcolor == "#FFFFFF"
+    assert fig.layout.font.size >= 13
+    assert fig.layout.title.font.size >= 16
+
+    transmart_page_src = (DASHBOARD_DIR / "pages_view" / "transmart_page.py").read_text(
+        encoding="utf-8"
+    )
+    tree = ast.parse(transmart_page_src)
+    plotly_calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "plotly_chart"
+    ]
+    assert len(plotly_calls) >= 10
+    for call in plotly_calls:
+        has_theme_none = any(
+            kw.arg == "theme"
+            and isinstance(kw.value, ast.Constant)
+            and kw.value.value is None
+            for kw in call.keywords
+        )
+        assert has_theme_none, f"st.plotly_chart baris {call.lineno} wajib memakai theme=None"

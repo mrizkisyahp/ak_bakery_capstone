@@ -15,6 +15,7 @@ from components.sidebar import (  # noqa: E402
     PAGE_TRANSMART,
     render_sidebar,
 )
+from components.theme import get_light_theme_css  # noqa: E402
 from pages_view.placeholder_pages import (  # noqa: E402
     render_event_category_placeholder,
     render_forecasting_placeholder,
@@ -32,9 +33,10 @@ def main() -> None:
     """Entry point for the modular Adiskirani Bakery analytics dashboard."""
     st.set_page_config(
         page_title="Dashboard Analitik Adiskirani Bakery",
-        page_icon="🍞",
+        page_icon=":material/analytics:",
         layout="wide",
     )
+    st.markdown(get_light_theme_css(), unsafe_allow_html=True)
 
     try:
         default_dataset = _cached_local_dataset()
