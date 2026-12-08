@@ -3,38 +3,42 @@ from qdrant_client import QdrantClient
 
 from app.core.config import get_settings
 
+
 def check_environment(settings):
   print("\n[1] Environment Configuration")
 
   required_values = {
-    "AI_SERVICE_API_KEY": settings.ai_service_api_key,
-    "GONKA_API_KEY": settings.gonka_api_key,
-    "QDRANT_URL": settings.qdrant_url,
-    "QDRANT_API_KEY": settings.qdrant_api_key,
+    "AI_SERVICE_API_KEY": settings.ai_service_api_key.get_secret_value(),
+    "GONKA_API_KEY": settings.gonka_api_key.get_secret_value(),
+    "LLM_API_KEY (or fallback)": settings.get_llm_api_key(),
+    "LLM_BASE_URL (or fallback)": settings.get_llm_base_url(),
     "LLM_MODEL": settings.llm_model,
+    "QDRANT_URL": settings.qdrant_url,
+    "QDRANT_API_KEY": settings.qdrant_api_key.get_secret_value(),
   }
 
   failed = False
 
   for name, value in required_values.items():
-    is_filled = bool(value.get_secret_value()) if hasattr(
-      value, "get_secret_value"
-    )else bool(value)
-
+    is_filled = bool(value)
     status = "OK" if is_filled else "KOSONG"
     print(f"{name}: {status}")
 
     if not is_filled:
       failed = True
-  
-  print(f"Embedding model: {settings.embedding_model}")
-  print(f"Embedding dimension: {settings.embedding_dimension}")
+
+  print(f"Embedding provider  : {settings.embedding_provider}")
+  print(f"Embedding model     : {settings.embedding_model}")
+  print(f"Embedding dimension : {settings.embedding_dimension}")
+  print(f"LLM provider        : {settings.llm_provider}")
+  print(f"LLM model           : {settings.llm_model}")
 
   if failed:
     raise ValueError("Ada konfigurasi wajib yang belum diisi.")
 
-def check_gonka(settings):
-  print("\n[2] Gonka API")
+
+def check_embedding(settings):
+  print("\n[2] Embedding API")
 
   client = OpenAI(
     api_key=settings.gonka_api_key.get_secret_value(),
@@ -42,7 +46,6 @@ def check_gonka(settings):
     timeout=60.0,
   )
 
-  # test embedding
   embedding_response = client.embeddings.create(
     model=settings.embedding_model,
     input="Informasi produk Adiskirani Bakery",
@@ -55,29 +58,42 @@ def check_gonka(settings):
 
   if len(vector) != settings.embedding_dimension:
     raise ValueError("Dimensi embedding tidak sesuai konfigurasi.")
-  
-  # test LLM
-  chat_response = client.chat.completions.create(
-    model=settings.llm_model,
-    messages=[
+
+
+def check_llm(settings):
+  print(f"\n[3] LLM API ({settings.llm_provider})")
+
+  client = OpenAI(
+    api_key=settings.get_llm_api_key(),
+    base_url=settings.get_llm_base_url(),
+    timeout=60.0,
+  )
+
+  request_kwargs = {
+    "model": settings.llm_model,
+    "messages": [
       {
         "role": "user",
-        "content": "Jawab singkat: Apa itu RAG"
+        "content": "Jawab singkat: Apa itu RAG?"
       }
     ],
-    max_tokens=1024,
-    reasoning_effort="none",
-  )
+    "max_tokens": 512,
+  }
+
+  if settings.llm_reasoning_effort.strip():
+    request_kwargs["reasoning_effort"] = settings.llm_reasoning_effort.strip()
+
+  chat_response = client.chat.completions.create(**request_kwargs)
 
   message = chat_response.choices[0].message
 
   print("Chat Completion API: OK")
   print(f"Response model: {message.content}")
   print(f"Finish reason: {chat_response.choices[0].finish_reason}")
-  # print(chat_response.model_dump(exclude_none=True))
+
 
 def check_qdrant(settings):
-  print("\n[3] Qdrant")
+  print("\n[4] Qdrant")
 
   client = QdrantClient(
     url=settings.qdrant_url,
@@ -95,23 +111,26 @@ def check_qdrant(settings):
       print(f"- {collection.name}")
   else:
     print("- Belum ada collection")
-  
+
   client.close()
+
 
 def main():
   settings = get_settings()
 
   try:
     check_environment(settings)
-    check_gonka(settings)
+    check_embedding(settings)
+    check_llm(settings)
     check_qdrant(settings)
 
     print("\nSemua pemeriksaan berhasil.")
-  
+
   except Exception as error:
     print(f"\nPemeriksaan gagal: {type(error).__name__}")
     print(f"Detail: {error}")
     raise
+
 
 if __name__ == "__main__":
   main()
