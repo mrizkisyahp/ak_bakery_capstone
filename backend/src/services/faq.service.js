@@ -12,6 +12,7 @@ const {
     resolveWhitelistedSort,
 } = require('../utils/query.util');
 const { SYNC_JOB_STATUSES, formatSyncJob } = require('./syncJob.service');
+const { PUBLIC_FAQ_MAX_LIMIT } = require('../validators/faq.validator');
 
 const FAQ_SORT_MAP = Object.freeze({
     created_at: 'f.created_at',
@@ -221,6 +222,32 @@ function createFaqService({ db = defaultDb, auditService, syncJobService } = {})
         return {
             faqs: rows.map((row) => formatFaqRow(row)),
             pagination: buildPaginationMeta({ page, limit, total }),
+        };
+    }
+
+    async function listPublicFaqs({ limit = DEFAULT_LIMIT } = {}) {
+        if (!Number.isInteger(limit) || limit < 1 || limit > PUBLIC_FAQ_MAX_LIMIT) {
+            throw new AppError(
+                `Parameter limit wajib berupa bilangan bulat 1-${PUBLIC_FAQ_MAX_LIMIT}.`,
+                400
+            );
+        }
+
+        const { rows } = await db.query(
+            `SELECT id, question, answer
+             FROM public.faqs
+             WHERE is_active = true
+             ORDER BY created_at ASC, id ASC
+             LIMIT $1`,
+            [limit]
+        );
+
+        return {
+            faqs: rows.map((row) => ({
+                id: row.id,
+                question: row.question,
+                answer: row.answer,
+            })),
         };
     }
 
@@ -576,6 +603,7 @@ function createFaqService({ db = defaultDb, auditService, syncJobService } = {})
 
     return {
         listFaqs,
+        listPublicFaqs,
         getFaqById,
         createFaq,
         updateFaq,

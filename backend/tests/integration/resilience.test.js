@@ -396,7 +396,31 @@ describe('Slice 22 Integration: Upstream Degradation & DB Timeout Resilience', (
 
         const customApp = createApp({ dsConfig });
         const srv = await startTestServer(customApp);
+        const resCatId = randomUUID();
+        const resProdId = randomUUID();
         try {
+            const cSeed = await pool.connect();
+            try {
+                await cSeed.query('BEGIN');
+                await cSeed.query(`SELECT set_config('app.current_actor_id', $1, true)`, [ownerId]);
+                await cSeed.query(
+                    `INSERT INTO public.product_categories (id, name, is_active) VALUES ($1, $2, true)`,
+                    [resCatId, `${TEST_PREFIX}_Forecast_Cat`]
+                );
+                await cSeed.query(
+                    `INSERT INTO public.products (
+                        id, product_category_id, product_code, name, retail_price, hpp, is_active, can_sell_individually, is_published
+                     ) VALUES ($1, $2, 'P015', $3, 15000.00, 6000.00, true, true, true)`,
+                    [resProdId, resCatId, `${TEST_PREFIX}_Forecast_Prod`]
+                );
+                await cSeed.query('COMMIT');
+            } catch (err) {
+                await cSeed.query('ROLLBACK').catch(() => {});
+                throw err;
+            } finally {
+                cSeed.release();
+            }
+
             const cookie = await loginOwner(srv.baseUrl);
             const headers = {
                 'Content-Type': 'application/json',
@@ -409,7 +433,7 @@ describe('Slice 22 Integration: Upstream Degradation & DB Timeout Resilience', (
             const r1 = await fetch(`${srv.baseUrl}/api/v1/forecasts/demand`, {
                 method: 'POST',
                 headers,
-                body: JSON.stringify({ horizon_days: 7 }),
+                body: JSON.stringify({ as_of_date: '2026-12-08', product_ids: [resProdId] }),
             });
             const b1 = await r1.json();
             assert.equal(r1.status, 504);
@@ -424,7 +448,7 @@ describe('Slice 22 Integration: Upstream Degradation & DB Timeout Resilience', (
             const r2 = await fetch(`${srv.baseUrl}/api/v1/forecasts/demand`, {
                 method: 'POST',
                 headers,
-                body: JSON.stringify({ horizon_days: 7 }),
+                body: JSON.stringify({ as_of_date: '2026-12-08', product_ids: [resProdId] }),
             });
             const b2 = await r2.json();
             assert.equal(r2.status, 502);
@@ -444,10 +468,13 @@ describe('Slice 22 Integration: Upstream Degradation & DB Timeout Resilience', (
             const r3 = await fetch(`${srv.baseUrl}/api/v1/forecasts/demand`, {
                 method: 'POST',
                 headers,
-                body: JSON.stringify({ horizon_days: 7 }),
+                body: JSON.stringify({ as_of_date: '2026-12-08', product_ids: [resProdId] }),
             });
             assert.equal(r3.status, 502);
         } finally {
+            await pool.query(`DELETE FROM public.product_price_histories WHERE product_id = $1`, [resProdId]).catch(() => {});
+            await pool.query(`DELETE FROM public.products WHERE id = $1`, [resProdId]).catch(() => {});
+            await pool.query(`DELETE FROM public.product_categories WHERE id = $1`, [resCatId]).catch(() => {});
             await customApp.shutdown?.();
             await srv.close();
             await dsStub.close();

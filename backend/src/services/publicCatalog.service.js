@@ -19,10 +19,37 @@ const PUBLIC_SNACKBOX_SORT_COLUMNS = Object.freeze({
     created_at: 's.created_at',
 });
 
+const PUBLIC_SNACKBOX_ITEM_SORT_COLUMNS = Object.freeze({
+    name: 'p.name',
+});
+
 const PUBLIC_PRODUCT_WHERE = `
     p.is_active = true
     AND p.is_published = true
     AND p.can_sell_individually = true
+`;
+
+const PUBLIC_SNACKBOX_ITEM_WHERE = `
+    p.is_active = true
+    AND p.is_published = true
+    AND (
+        p.can_sell_individually = false
+        OR EXISTS (
+            SELECT 1
+            FROM public.snackbox_items si
+            INNER JOIN public.snackboxes s ON s.id = si.snackbox_id
+            WHERE si.product_id = p.id
+              AND s.is_active = true
+              AND s.is_published = true
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM public.snackbox_items si2
+                  INNER JOIN public.products p2 ON p2.id = si2.product_id
+                  WHERE si2.snackbox_id = s.id
+                    AND p2.is_active = false
+              )
+        )
+    )
 `;
 
 const PUBLIC_SNACKBOX_WHERE = `
@@ -59,6 +86,20 @@ function formatPublicProduct(row, images) {
         category_name: row.category_name,
         name: row.name,
         retail_price: String(row.retail_price),
+        description: row.description,
+        composition: row.composition,
+        primary_image_url: primary ? primary.url : null,
+        images,
+    };
+}
+
+function formatPublicSnackboxItem(row, images) {
+    const primary = images.find((img) => img.is_primary) || images[0] || null;
+    return {
+        id: row.id,
+        category_id: row.category_id,
+        category_name: row.category_name,
+        name: row.name,
         description: row.description,
         composition: row.composition,
         primary_image_url: primary ? primary.url : null,
@@ -387,12 +428,150 @@ function createPublicCatalogService({ db = defaultDb } = {}) {
         );
     }
 
+    async function listPublicBestSellers({ limit = 4, windowDays = 90 } = {}) {
+        if (!Number.isInteger(limit) || limit < 1 || limit > 10) {
+            throw new AppError('Parameter limit wajib berupa bilangan bulat 1-10.', 400);
+        }
+        if (!Number.isInteger(windowDays) || windowDays < 7 || windowDays > 365) {
+            throw new AppError('Parameter window_days wajib berupa bilangan bulat 7-365.', 400);
+        }
+
+        const { rows } = await db.query(
+            `WITH latest_sale AS (
+                SELECT MAX(transaction_date) AS max_date
+                FROM public.sales
+                WHERE status = 'POSTED'
+             ),
+             recent_sales AS (
+                SELECT s.id
+                FROM public.sales s
+                CROSS JOIN latest_sale ls
+                WHERE s.status = 'POSTED'
+                  AND ls.max_date IS NOT NULL
+                  AND s.transaction_date >= (ls.max_date - ($2::int - 1))
+             )
+             SELECT
+                p.id,
+                p.product_category_id AS category_id,
+                c.name AS category_name,
+                p.name,
+                p.retail_price,
+                p.description,
+                p.composition
+             FROM recent_sales rs
+             INNER JOIN public.sale_items si
+                 ON si.sale_id = rs.id
+                AND si.product_id IS NOT NULL
+             INNER JOIN public.products p
+                 ON p.id = si.product_id
+             INNER JOIN public.product_categories c
+                 ON c.id = p.product_category_id
+             WHERE ${PUBLIC_PRODUCT_WHERE}
+             GROUP BY
+                p.id,
+                p.product_category_id,
+                c.name,
+                p.name,
+                p.retail_price,
+                p.description,
+                p.composition
+             ORDER BY SUM(si.quantity) DESC, p.name ASC, p.id ASC
+             LIMIT $1`,
+            [limit, windowDays]
+        );
+
+        const productIds = rows.map((r) => r.id);
+        const imagesMap = await loadPublicImagesMap(db, {
+            imageTable: 'public.product_images',
+            fkColumn: 'product_id',
+            parentIds: productIds,
+        });
+
+        return {
+            products: rows.map((row) => formatPublicProduct(row, imagesMap.get(row.id) || [])),
+        };
+    }
+
+    async function listPublicSnackboxItems({
+        page = 1,
+        limit = 20,
+        search,
+        sortBy = 'name',
+        sortOrder = 'ASC',
+    } = {}) {
+        if (!Number.isInteger(page) || page < 1 || page > 10000) {
+            throw new AppError('Parameter page wajib berupa bilangan bulat 1-10000.', 400);
+        }
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+            throw new AppError('Parameter limit wajib berupa bilangan bulat 1-100.', 400);
+        }
+
+        const normalizedDir = String(sortOrder || 'ASC').toUpperCase();
+        const sort = resolveWhitelistedSort({
+            sortBy,
+            sortOrder,
+            allowedColumns: PUBLIC_SNACKBOX_ITEM_SORT_COLUMNS,
+            defaultSortBy: 'name',
+            defaultSortOrder: 'ASC',
+            tieBreakerSql: normalizedDir === 'ASC' ? 'p.id ASC' : 'p.id DESC',
+        });
+
+        const conditions = [PUBLIC_SNACKBOX_ITEM_WHERE];
+        const params = [];
+
+        if (typeof search === 'string' && search.trim().length > 0) {
+            params.push(`%${escapeLikePattern(search.trim())}%`);
+            const pIdx = params.length;
+            conditions.push(
+                `(p.name ILIKE $${pIdx} ESCAPE '\\' OR COALESCE(p.description, '') ILIKE $${pIdx} ESCAPE '\\')`
+            );
+        }
+
+        const whereClause = `WHERE ${conditions.join(' AND ')}`;
+        const countSql = `SELECT count(*)::int AS total FROM public.products p ${whereClause}`;
+        const { rows: [countRow] } = await db.query(countSql, params);
+        const total = countRow ? countRow.total : 0;
+
+        const offset = (page - 1) * limit;
+        const dataParams = [...params, limit, offset];
+
+        const { rows } = await db.query(
+            `SELECT
+                p.id,
+                p.product_category_id AS category_id,
+                c.name AS category_name,
+                p.name,
+                p.description,
+                p.composition
+             FROM public.products p
+             INNER JOIN public.product_categories c ON c.id = p.product_category_id
+             ${whereClause}
+             ORDER BY ${sort.orderClause}
+             LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
+            dataParams
+        );
+
+        const productIds = rows.map((r) => r.id);
+        const imagesMap = await loadPublicImagesMap(db, {
+            imageTable: 'public.product_images',
+            fkColumn: 'product_id',
+            parentIds: productIds,
+        });
+
+        return {
+            items: rows.map((row) => formatPublicSnackboxItem(row, imagesMap.get(row.id) || [])),
+            pagination: buildPaginationMeta({ page, limit, total }),
+        };
+    }
+
     return {
         listPublicCategories,
         listPublicProducts,
         getPublicProductById,
+        listPublicBestSellers,
         listPublicSnackboxes,
         getPublicSnackboxById,
+        listPublicSnackboxItems,
     };
 }
 

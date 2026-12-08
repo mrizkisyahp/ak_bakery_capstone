@@ -386,6 +386,7 @@ async function seedRepresentativeBenchmarkData(client) {
         toDate: '2026-10-15',
         stockFromDate: '2026-09-10',
         stockToDate: '2026-09-24',
+        codedProductIds: productIds.slice(0, 66),
     };
 }
 
@@ -656,6 +657,134 @@ function buildBenchmarkQueries(ctx) {
                   ORDER BY stock_date ASC, fs.period_id ASC, fs.product_id ASC, fs.daily_stock_id ASC
                   LIMIT 100 OFFSET 0`,
             params: [ctx.stockFromDate, ctx.stockToDate],
+        },
+        {
+            name: 'Q8_public_best_sellers',
+            sql: `WITH latest_sale AS (
+                    SELECT MAX(transaction_date) AS max_date
+                    FROM public.sales
+                    WHERE status = 'POSTED'
+                  ),
+                  recent_sales AS (
+                    SELECT s.id
+                    FROM public.sales s
+                    CROSS JOIN latest_sale ls
+                    WHERE s.status = 'POSTED'
+                      AND ls.max_date IS NOT NULL
+                      AND s.transaction_date >= (ls.max_date - ($2::int - 1))
+                  )
+                  SELECT
+                    p.id,
+                    p.product_category_id AS category_id,
+                    c.name AS category_name,
+                    p.name,
+                    p.retail_price,
+                    p.description,
+                    p.composition
+                  FROM recent_sales rs
+                  INNER JOIN public.sale_items si
+                      ON si.sale_id = rs.id
+                     AND si.product_id IS NOT NULL
+                  INNER JOIN public.products p
+                      ON p.id = si.product_id
+                  INNER JOIN public.product_categories c
+                      ON c.id = p.product_category_id
+                  WHERE p.is_active = true
+                    AND p.is_published = true
+                    AND p.can_sell_individually = true
+                  GROUP BY
+                    p.id,
+                    p.product_category_id,
+                    c.name,
+                    p.name,
+                    p.retail_price,
+                    p.description,
+                    p.composition
+                  ORDER BY SUM(si.quantity) DESC, p.name ASC, p.id ASC
+                  LIMIT $1`,
+            params: [4, 30],
+        },
+        {
+            name: 'Q9_public_events_listing',
+            sql: `WITH ref_time AS (
+                    SELECT NOW() AS ts
+                  ),
+                  event_classified AS (
+                    SELECT
+                        e.id,
+                        e.name,
+                        e.description,
+                        e.image_url,
+                        primary_period.starts_at AS primary_starts_at,
+                        primary_period.ends_at AS primary_ends_at,
+                        primary_period.location AS primary_location,
+                        primary_period.computed_status AS status
+                    FROM public.events e
+                    CROSS JOIN ref_time rt
+                    CROSS JOIN LATERAL (
+                        SELECT
+                            ep.id,
+                            ep.starts_at,
+                            ep.ends_at,
+                            ep.location,
+                            CASE
+                                WHEN ep.starts_at <= rt.ts AND ep.ends_at > rt.ts THEN 'ongoing'
+                                WHEN ep.starts_at > rt.ts THEN 'upcoming'
+                                ELSE 'completed'
+                            END AS computed_status,
+                            CASE
+                                WHEN ep.starts_at <= rt.ts AND ep.ends_at > rt.ts THEN 1
+                                WHEN ep.starts_at > rt.ts THEN 2
+                                ELSE 3
+                            END AS priority_rank
+                        FROM public.event_periods ep
+                        WHERE ep.event_id = e.id
+                        ORDER BY
+                            priority_rank ASC,
+                            CASE
+                                WHEN ep.starts_at > rt.ts OR (ep.starts_at <= rt.ts AND ep.ends_at > rt.ts)
+                                    THEN ep.starts_at
+                            END ASC NULLS LAST,
+                            CASE WHEN ep.ends_at <= rt.ts THEN ep.ends_at END DESC NULLS LAST,
+                            CASE WHEN ep.ends_at <= rt.ts THEN ep.starts_at END DESC NULLS LAST,
+                            ep.id ASC
+                        LIMIT 1
+                    ) primary_period
+                    WHERE e.is_active = true
+                  )
+                  SELECT id, name, description, image_url, primary_starts_at, primary_ends_at, primary_location, status
+                  FROM event_classified
+                  ORDER BY
+                    CASE status WHEN 'ongoing' THEN 1 WHEN 'upcoming' THEN 2 ELSE 3 END ASC,
+                    CASE WHEN status IN ('ongoing', 'upcoming') THEN primary_starts_at END ASC NULLS LAST,
+                    CASE WHEN status = 'completed' THEN primary_ends_at END DESC NULLS LAST,
+                    id ASC
+                  LIMIT $1 OFFSET $2`,
+            params: [20, 0],
+        },
+        {
+            name: 'Q10_forecast_weekly_features',
+            sql: `SELECT
+                    si.product_id,
+                    to_char(
+                        (s.transaction_date - (((EXTRACT(DOW FROM s.transaction_date)::int + 4) % 7)))::date,
+                        'YYYY-MM-DD'
+                    ) AS week_start,
+                    SUM(si.quantity)::bigint AS weekly_qty
+                  FROM public.sales s
+                  INNER JOIN public.sales_channels sc
+                      ON sc.id = s.channel_id
+                  INNER JOIN public.sale_items si
+                      ON si.sale_id = s.id
+                  WHERE s.status = 'POSTED'
+                    AND sc.channel_kind = 'CONSIGNMENT'
+                    AND s.transaction_date >= $1::date
+                    AND s.transaction_date <= $2::date
+                    AND si.product_id = ANY($3::uuid[])
+                  GROUP BY
+                    si.product_id,
+                    (s.transaction_date - (((EXTRACT(DOW FROM s.transaction_date)::int + 4) % 7)))::date`,
+            params: [ctx.fromDate, ctx.toDate, ctx.codedProductIds],
         },
     ];
 }

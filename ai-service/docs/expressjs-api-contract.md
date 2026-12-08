@@ -1,17 +1,17 @@
-# API Contract — FAQ Synchronization & AI Service Integration
+# API Contract — AI Service Integration (FAQ Sync, Chat, and Sales Forecasting)
 
 **Project:** Adiskirani Bakery  
 **Service:** FastAPI AI Service  
 **Consumer:** Express.js Backend  
-**Version:** 1.3
-**Status:** Draft — Menyesuaikan Keputusan Backend & Desain DB v1.2
-**Tanggal:** 4 Desember 2026
+**Version:** 1.4  
+**Status:** Draft — Menambahkan Kontrak Consignment Sales Forecasting  
+**Tanggal:** 8 Desember 2026  
 
 ---
 
 ## 1. Overview
 
-Dokumen ini menjelaskan kontrak komunikasi antara Express.js Backend dan FastAPI AI Service untuk pemrosesan chatbot serta sinkronisasi data FAQ dari PostgreSQL ke Qdrant.
+Dokumen ini menjelaskan kontrak komunikasi antara Express.js Backend dan FastAPI AI Service untuk pemrosesan chatbot, sinkronisasi data FAQ dari PostgreSQL ke Qdrant, serta prediksi penjualan konsinyasi Transmart (Sales Forecasting).
 
 PostgreSQL tetap menjadi **single source of truth** untuk data FAQ. Qdrant hanya digunakan untuk menyimpan embedding dan payload FAQ yang diperlukan oleh proses retrieval.
 
@@ -20,31 +20,30 @@ Sinkronisasi FAQ dilakukan secara incremental menggunakan pola **hybrid synchron
 ### 1.1 Arsitektur
 
 ```text
-                    PostgreSQL
-                   /          \
-                  /            \
-             faqs table      sync_jobs
-                  |               |
-                  +-------+-------+
-                          |
-                          v
-                   Express.js Backend
-                          |
-                   HTTP Request
-                     X-API-Key
-                          |
-                          v
-                    FastAPI AI Service
-                          |
-                  +-------+-------+
-                  |               |
-             ChatService      FAQService
-                  |               |
-                  v               v
-             RAG Pipeline    EmbeddingService
-                  |               |
-                  v               v
-                Gonka          Qdrant
+                         PostgreSQL
+                    /        |         \
+                   /         |          \
+            faqs table   sync_jobs   sales/transmart
+                   \         |          /
+                    +--------+---------+
+                             |
+                             v
+                     Express.js Backend
+                             |
+                      HTTP Request
+                        X-API-Key
+                             |
+                             v
+                      FastAPI AI Service
+              /              |               \
+             v               v                v
+        ChatService      FAQService     ForecastService
+             |               |                |
+             v               v                v
+       RAG Pipeline   EmbeddingService  Forecast Bundle
+             |               |            (.joblib)
+             v               v
+           Gonka           Qdrant
 ```
 
 ### 1.2 Pembagian Tanggung Jawab
@@ -55,9 +54,12 @@ Sinkronisasi FAQ dilakukan secara incremental menggunakan pola **hybrid synchron
 | `faqs` | Menyimpan data FAQ dan versi perubahan |
 | `sync_jobs` | Menyimpan pekerjaan sinkronisasi, status, dan informasi retry |
 | Express.js | Mengelola CRUD FAQ, membuat dan memperbarui sync job, try-now, retry, serta konsistensi sinkronisasi |
+| Express.js (Forecasting) | Menghitung fitur historis mingguan Transmart (`lag_2`, `lag_3`, `rolling_mean_4`) sesuai definisi pekan `W-TUE` lalu mengirimkannya ke FastAPI |
 | FastAPI | Memproses request, membuat embedding, dan mengelola point FAQ di Qdrant |
+| FastAPI (Forecasting) | Memvalidasi input, menjalankan inferensi model bundle `.joblib` secara *stateless*, dan mengembalikan estimasi beserta interval P10–P90 |
 | Gonka | Menyediakan layanan embedding dan LLM |
 | Qdrant | Menyimpan vector dan payload FAQ untuk kebutuhan retrieval |
+| Model Bundle (`.joblib`) | Menyimpan pipeline `Adaptive50+Ridge`, parameter imputasi, kuantil split-conformal P10–P90, dan tabel fallback SKU *non-eligible* |
 
 **Ketentuan utama:**
 
@@ -591,6 +593,7 @@ Timeout berikut merupakan usulan awal dan belum menjadi keputusan final:
 | Komunikasi | Usulan Timeout |
 |---|---|
 | Express.js → FastAPI | 10–15 detik |
+| Express.js → FastAPI (Forecast) | 3–5 detik |
 | FastAPI → Gonka | Sekitar 8 detik |
 | FastAPI → Qdrant | Sekitar 8 detik |
 
@@ -671,9 +674,172 @@ Format `error_code` yang stabil dan pemetaan error untuk penyimpanan ke `chat_re
 
 ---
 
-## 10. Integration Status
+## 10. Sales Forecasting API Contract
 
-Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfirmasi sebelum penyesuaian kontrak v1.3. Status ini bukan pernyataan bahwa seluruh perubahan v1.3 sudah selesai.
+### 10.1 Overview & Ketentuan Perhitungan Fitur (Opsi 1)
+
+Endpoint forecasting digunakan untuk memprediksi estimasi total penjualan mingguan produk konsinyasi Transmart untuk **2 pekan ke depan (pekan target W4)** menggunakan model `Adaptive50+Ridge(a=50.0) log1p` (`FS-02`).
+
+Model bersifat **stateless** dan FastAPI tidak melakukan query ke PostgreSQL. Seluruh perhitungan fitur historis dilakukan oleh Express.js sebelum memanggil FastAPI.
+
+**Ketentuan perhitungan fitur di sisi Express.js (wajib konsisten dengan pipeline training):**
+
+1. **Definisi pekan:** `W-TUE` (Rabu s.d. Selasa).
+2. **Horizon & lead time:** Direct 2-step (**W1, W2 → W4**) dengan `lead_time = 6 hari` (prediksi dibuat Kamis W3 untuk target W4, sehingga penjualan pekan W3 / `lag_1` tidak digunakan agar bebas *data leakage*).
+3. **Arti 3 fitur numerik:**
+   - `lag_2`: total qty terjual produk tersebut pada **2 pekan sebelum target W4** (pekan W2).
+   - `lag_3`: total qty terjual produk tersebut pada **3 pekan sebelum target W4** (pekan W1).
+   - `rolling_mean_4`: rata-rata penjualan mingguan dari **4 pekan histori terakhir yang sudah tersedia** (`lag_2`, `lag_3`, `lag_4`, `lag_5`).
+4. **Identitas produk (`product_id`):** Wajib menggunakan **kode SKU Transmart** (misalnya `P006`, `P015`, `P024`), bukan UUID database maupun nama produk teks.
+5. **Nilai kosong (`null`):** Jika produk belum memiliki transaksi pada pekan fitur tertentu, kirim `null`. Model akan mengisi nilai kosong menggunakan median historis per produk.
+
+### 10.2 POST `/api/v1/forecast`
+
+Digunakan untuk menghasilkan estimasi penjualan mingguan pekan target W4 beserta interval prediksi **P10–P90** untuk satu atau beberapa produk sekaligus (batch).
+
+**HTTP Method:** `POST`
+
+**Endpoint:**
+
+```http
+/api/v1/forecast
+```
+
+#### Request Headers
+
+```http
+Content-Type: application/json
+X-API-Key: <AI_SERVICE_API_KEY>
+```
+
+#### Request Body
+
+```json
+{
+  "records": [
+    {
+      "product_id": "P015",
+      "lag_2": 11.0,
+      "lag_3": 7.0,
+      "rolling_mean_4": 12.5
+    },
+    {
+      "product_id": "P001",
+      "lag_2": null,
+      "lag_3": null,
+      "rolling_mean_4": null
+    },
+    {
+      "product_id": "P999",
+      "lag_2": 5.0,
+      "lag_3": 4.0,
+      "rolling_mean_4": 4.5
+    }
+  ]
+}
+```
+
+| Field | Type | Required | Keterangan |
+|---|---|---|---|
+| records | array of object | Yes | Daftar produk yang akan diprediksi, minimal 1 dan maksimal 100 item |
+| records[].product_id | string | Yes | Kode SKU produk Transmart, tidak boleh kosong setelah trimming |
+| records[].lag_2 | number \| null | No | Total qty terjual 2 pekan sebelum W4; harus `>= 0` dan finite jika diisi |
+| records[].lag_3 | number \| null | No | Total qty terjual 3 pekan sebelum W4; harus `>= 0` dan finite jika diisi |
+| records[].rolling_mean_4 | number \| null | No | Rata-rata qty 4 pekan histori terakhir; harus `>= 0` dan finite jika diisi |
+
+#### Proses di FastAPI
+
+1. Memvalidasi API key dan schema request menggunakan Pydantic.
+2. Mengelompokkan setiap item berdasarkan `product_id`:
+   - **12 SKU *eligible* ML** (`P006`, `P008`, `P009`, `P010`, `P015`, `P016`, `P017`, `P019`, `P020`, `P022`, `P023`, `P024`): diprediksi dengan model `Adaptive50+Ridge(a=50.0) log1p` (`ml_adaptive_ridge_fs02`).
+   - **SKU *non-eligible* (memiliki histori Transmart terbatas):** mengembalikan estimasi berbasis median historis (`historical_median_fallback`).
+   - **SKU baru / tidak dikenal:** tidak menghasilkan error; mengembalikan nilai prediksi `null` dengan mode `not_supported_unknown_sku`.
+3. Menghitung rentang estimasi bawah (`lower_bound_p10`) dan atas (`upper_bound_p90`) menggunakan kalibrasi *split-conformal* di ruang `log1p`.
+4. Mengembalikan daftar hasil prediksi sesuai urutan `records` pada request.
+
+#### Success Response
+
+**HTTP Status:** `200 OK`
+
+```json
+{
+  "success": true,
+  "model_version": "1.1.0",
+  "model_name": "Adaptive50+Ridge(a=50.0) log1p",
+  "predictions": [
+    {
+      "product_id": "P015",
+      "eligible": true,
+      "prediction_mode": "ml_adaptive_ridge_fs02",
+      "predicted_weekly_qty_w4": 12.91,
+      "lower_bound_p10": 5.4,
+      "upper_bound_p90": 19.35,
+      "note": "Estimasi penjualan tercatat pekan W4 (lead time 6 hari), bukan rekomendasi produksi langsung."
+    },
+    {
+      "product_id": "P001",
+      "eligible": false,
+      "prediction_mode": "historical_median_fallback",
+      "predicted_weekly_qty_w4": 3.0,
+      "lower_bound_p10": 1.11,
+      "upper_bound_p90": 4.62,
+      "note": "SKU di luar cakupan ML (5 pekan histori); memakai median historis."
+    },
+    {
+      "product_id": "P999",
+      "eligible": false,
+      "prediction_mode": "not_supported_unknown_sku",
+      "predicted_weekly_qty_w4": null,
+      "lower_bound_p10": null,
+      "upper_bound_p90": null,
+      "note": "Produk belum memiliki histori Transmart yang memadai."
+    }
+  ]
+}
+```
+
+| Field | Type | Keterangan |
+|---|---|---|
+| success | boolean | Status pemrosesan request (`true`) |
+| model_version | string | Versi bundle model yang digunakan |
+| model_name | string | Nama model forecasting produksi |
+| predictions | array of object | Daftar hasil prediksi dengan urutan yang sama seperti `records` |
+| predictions[].product_id | string | Kode SKU produk |
+| predictions[].eligible | boolean | `true` jika diprediksi oleh model ML, `false` jika fallback atau tidak didukung |
+| predictions[].prediction_mode | string | Salah satu dari: `ml_adaptive_ridge_fs02`, `historical_median_fallback`, `not_supported_unknown_sku` |
+| predictions[].predicted_weekly_qty_w4 | number \| null | Estimasi qty terjual pada pekan target W4 (`null` jika SKU tidak dikenal) |
+| predictions[].lower_bound_p10 | number \| null | Batas bawah estimasi P10 (`null` jika SKU tidak dikenal) |
+| predictions[].upper_bound_p90 | number \| null | Batas atas estimasi P90 (`null` jika SKU tidak dikenal) |
+| predictions[].note | string | Keterangan cakupan prediksi dan batasan interpretasi bisnis |
+
+> **Catatan interpretasi bisnis:** Angka `predicted_weekly_qty_w4` merupakan **estimasi penjualan tercatat** berdasarkan data historis invoice Transmart (belum mencakup data retur maupun *stockout*), sehingga bukan merupakan angka rekomendasi produksi langsung.
+
+### 10.3 Forecast Error Responses
+
+| HTTP Status | Error Code | Kondisi |
+|---|---|---|
+| 400 Bad Request | `INVALID_INPUT` | Input tidak valid secara semantik |
+| 401 Unauthorized | `UNAUTHORIZED` | API key tidak valid atau tidak dikirim |
+| 422 Unprocessable Entity | `VALIDATION_ERROR` | Request body tidak sesuai schema |
+| 500 Internal Server Error | `INTERNAL_ERROR` | Kesalahan internal FastAPI atau kegagalan pemuatan model |
+
+Contoh kesalahan validasi (`422`):
+
+- `records` kosong (`[]`) atau melebihi 100 item.
+- `product_id` kosong atau hanya berisi spasi.
+- `lag_2`, `lag_3`, atau `rolling_mean_4` bernilai negatif (`< 0`), bukan angka, `NaN`, atau `Infinity`.
+
+### 10.4 Hal yang Masih Perlu Disepakati & Diperbaiki Sebelum Integrasi Final
+
+1. **Mapping SKU pada PostgreSQL:** Tim backend perlu memastikan kolom mana pada tabel produk yang menyimpan kode SKU Transmart (`P006`–`P024`, dll.).
+2. **Perbaikan fallback bundle `.joblib`:** Artefak `adiskirani_forecast_bundle.joblib` perlu di-export ulang setelah perbaikan Cell 84 pada notebook agar `non_eligible_fallback` kembali menggunakan kode SKU (`40` SKU), bukan nama produk mentah.
+3. **Kesesuaian agregasi `W-TUE`:** Rumus query `lag_2`, `lag_3`, dan `rolling_mean_4` di Express.js perlu diverifikasi bersama tim Data Science agar identik dengan pipeline training.
+
+---
+
+## 11. Integration Status
+
+Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfirmasi sebelum penyesuaian kontrak v1.4. Status ini bukan pernyataan bahwa seluruh perubahan v1.4 sudah selesai.
 
 | Item | Status |
 |---|---|
@@ -693,12 +859,16 @@ Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfi
 | Express.js integration | Pending |
 | Chat response contract | Pending agreement |
 | End-to-end synchronization test | Pending |
+| Model bundle `adiskirani_forecast_bundle.joblib` | Exported — perlu re-export perbaikan fallback kode SKU (Cell 84) |
+| POST `/api/v1/forecast` (FastAPI) | Pending implementation |
+| Express.js forecasting integration (Opsi 1) | Pending agreement & implementation |
+| End-to-end forecasting test | Pending |
 
 ---
 
-## 11. Integration Checklist
+## 12. Integration Checklist
 
-### 11.1 PostgreSQL & Backend
+### 12.1 PostgreSQL & Backend
 
 - [ ] Memastikan tabel `faqs` menggunakan UUID sebagai primary key.
 - [ ] Memastikan kolom `version` tersedia dan meningkat pada setiap perubahan FAQ.
@@ -711,7 +881,7 @@ Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfi
 - [ ] Memastikan perubahan FAQ dan pembuatan pekerjaan sinkronisasi berada dalam transaksi yang sama.
 - [ ] Mengimplementasikan hard delete FAQ.
 
-### 11.2 Express.js
+### 12.2 Express.js
 
 - [ ] Menggunakan base URL FastAPI yang sesuai.
 - [ ] Mengirim header `X-API-Key` pada setiap request.
@@ -726,7 +896,7 @@ Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfi
 - [ ] Memastikan pekerjaan dengan FAQ ID yang sama diproses secara berurutan.
 - [ ] Memastikan status SYNCED hanya diberikan untuk versi yang sesuai.
 
-### 11.3 FastAPI
+### 12.3 FastAPI
 
 - [x] Endpoint POST sync tersedia.
 - [x] Endpoint DELETE FAQ tersedia.
@@ -744,7 +914,7 @@ Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfi
 - [ ] Memetakan error upstream menjadi 502/503/504.
 - [ ] Menyepakati timeout Gonka dan Qdrant.
 
-### 11.4 Chat Integration
+### 12.4 Chat Integration
 
 - [ ] Menyepakati response `POST /api/v1/chat`.
 - [ ] Menentukan apakah response menyertakan `intent`.
@@ -752,7 +922,17 @@ Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfi
 - [ ] Menyepakati format `error_code`.
 - [ ] Menyepakati pemetaan error untuk `chat_requests`.
 
-### 11.5 End-to-End Testing
+### 12.5 Sales Forecasting Integration
+
+- [ ] Memastikan mapping kode SKU (`P006`–`P024`, dll.) tersedia pada database PostgreSQL.
+- [ ] Memastikan perhitungan `lag_2`, `lag_3`, dan `rolling_mean_4` di Express.js mengikuti definisi pekan `W-TUE` (Rabu–Selasa) dan `lead_time = 6 hari`.
+- [ ] Memperbaiki Cell 84 notebook & melakukan re-export `adiskirani_forecast_bundle.joblib` agar `non_eligible_fallback` menggunakan kode SKU (`40` SKU).
+- [ ] Mengimplementasikan `SalesForecastPredictor`, `ForecastService`, dan endpoint `POST /api/v1/forecast` di FastAPI.
+- [ ] Memastikan input negatif, non-numerik, atau list kosong menghasilkan HTTP `422`.
+- [ ] Memastikan SKU *eligible*, SKU *non-eligible* fallback, dan SKU tidak dikenal ditangani tanpa error.
+- [ ] Memastikan kegagalan layanan forecasting tidak mengganggu fitur utama aplikasi maupun dashboard lainnya.
+
+### 12.6 End-to-End Testing
 
 - [ ] Create FAQ dari Express.js sampai Qdrant.
 - [ ] Update FAQ dan memastikan point diperbarui.
@@ -769,7 +949,7 @@ Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfi
 
 ---
 
-## 12. Final Notes
+## 13. Final Notes
 
 1. PostgreSQL merupakan satu-satunya sumber utama data FAQ.
 2. Tabel `faqs` tetap mengikuti baseline desain database dan tidak menyimpan state sinkronisasi.
@@ -783,5 +963,7 @@ Status berikut menggambarkan implementasi berdasarkan progres yang telah dikonfi
 10. API key digunakan untuk membatasi akses antarlayanan.
 11. Sinkronisasi menggunakan prinsip eventual consistency. PostgreSQL dan Qdrant dapat berbeda sementara ketika terjadi kegagalan, tetapi mekanisme retry bertujuan menyelaraskan keduanya kembali.
 12. Timeout, detail response chat, dan beberapa detail implementasi anti-stale masih memerlukan kesepakatan teknis sebelum integrasi final.
+13. Endpoint `POST /api/v1/forecast` bersifat stateless; Express.js bertanggung jawab menghitung dan mengirim `product_id`, `lag_2`, `lag_3`, dan `rolling_mean_4` sesuai aturan pekan `W-TUE`.
+14. Model forecasting tidak memerlukan retraining mingguan karena menggunakan *Adaptive Anchor* (`w = 0.5`); pembaruan model cukup dilakukan secara berkala (1–3 bulan) secara offline pasca-MVP.
 
-**End of API Contract — Version 1.3**
+**End of API Contract — Version 1.4**

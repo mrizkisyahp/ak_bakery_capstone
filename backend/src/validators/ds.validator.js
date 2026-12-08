@@ -187,9 +187,10 @@ const dsCatalogQuerySchema = Joi.object({
         'object.unknown': 'Parameter "{#label}" tidak diizinkan.',
     });
 
+const FORECAST_CHANNEL_KINDS = Object.freeze(['CONSIGNMENT']);
+
 const demandForecastBodySchema = Joi.object({
-    horizon_days: Joi.number().integer().min(1).max(90).required().messages({
-        'any.required': 'Parameter horizon_days wajib diisi.',
+    horizon_days: Joi.number().integer().min(1).max(90).default(14).optional().messages({
         'number.base': 'Parameter horizon_days harus berupa bilangan bulat 1-90.',
         'number.integer': 'Parameter horizon_days harus berupa bilangan bulat 1-90.',
         'number.min': 'Parameter horizon_days minimal 1 hari.',
@@ -209,18 +210,17 @@ const demandForecastBodySchema = Joi.object({
             'array.max': 'Parameter product_ids maksimal berisi 100 UUID.',
         }),
     channel_kind: Joi.string()
-        .valid(...DS_CHANNEL_KINDS)
+        .valid(...FORECAST_CHANNEL_KINDS)
         .optional()
         .messages({
-            'any.only': `Parameter channel_kind harus salah satu dari ${DS_CHANNEL_KINDS.join(', ')}.`,
+            'any.only': 'Model forecasting saat ini hanya mendukung channel_kind CONSIGNMENT.',
         }),
-    event_id: uuidField('event_id').optional(),
     partner_id: uuidField('partner_id').optional(),
-    branch_id: uuidField('branch_id').optional(),
 })
-    .custom(validateScopeFilters)
     .unknown(false)
-    .messages(SCOPE_MESSAGES);
+    .messages({
+        'object.unknown': 'Parameter "{#label}" tidak diizinkan.',
+    });
 
 module.exports = {
     DS_DEFAULT_LIMIT,

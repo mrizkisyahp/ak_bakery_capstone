@@ -13,7 +13,7 @@ const {
     timestampSchema,
 } = require('../components');
 
-const WEBSITE_SETTING_KEYS = ['brand_profile', 'whatsapp_order', 'contact_info', 'social_links', 'announcement_banner'];
+const WEBSITE_SETTING_KEYS = ['brand_profile', 'whatsapp_order', 'contact_info', 'social_links', 'announcement_banner', 'hero_slides'];
 
 const dsScopeParams = [
     qParam('from_date', wibDateSchema(), 'Filter tanggal awal WIB.'),
@@ -803,6 +803,28 @@ const paths = {
             },
         }),
     },
+    '/api/v1/public/faqs': {
+        get: op({
+            operationId: 'listPublicFaqs',
+            tags: ['FAQ & AI Sync'],
+            summary: 'Daftar FAQ aktif untuk quick-question chips chatbot publik tanpa metadata sync internal (tanpa login)',
+            security: [],
+            parameters: [
+                qParam('limit', { type: 'integer', minimum: 1, maximum: 50, default: 20 }, 'Jumlah maksimum FAQ aktif (1-50).'),
+            ],
+            errorCodes: [400, 500],
+            responses: {
+                200: okRes('Daftar FAQ publik.', {
+                    type: 'object',
+                    properties: {
+                        faqs: { type: 'array', items: { $ref: '#/components/schemas/PublicFaq' } },
+                    },
+                }),
+                429: { $ref: '#/components/responses/RateLimitError' },
+                503: { $ref: '#/components/responses/UpstreamUnavailableError' },
+            },
+        }),
+    },
     '/api/v1/service-credentials': {
         get: op({
             operationId: 'listServiceCredentials',
@@ -1013,24 +1035,21 @@ const paths = {
         post: op({
             operationId: 'requestDemandForecast',
             tags: ['Data Science & Forecast'],
-            summary: 'Proxy prediksi permintaan produk ke service Python DS (SUPERADMIN)',
+            summary: 'Hitung fitur mingguan W-TUE Transmart dan ambil prediksi permintaan mingguan dari service Python AI/DS (SUPERADMIN)',
             requestBody: jsonBody({
                 type: 'object',
-                required: ['horizon_days'],
                 additionalProperties: false,
                 properties: {
-                    horizon_days: { type: 'integer', minimum: 1, maximum: 90, example: 14 },
+                    horizon_days: { type: 'integer', minimum: 1, maximum: 90, default: 14, example: 14 },
                     as_of_date: wibDateSchema(),
                     product_ids: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: uuidSchema() },
-                    channel_kind: { type: 'string', enum: ['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT'] },
-                    event_id: uuidSchema(),
+                    channel_kind: { type: 'string', enum: ['CONSIGNMENT'] },
                     partner_id: uuidSchema(),
-                    branch_id: uuidSchema(),
                 },
             }),
-            errorCodes: [400, 401, 403, 500],
+            errorCodes: [400, 401, 403, 404, 500],
             responses: {
-                200: okRes('Prediksi permintaan produk berhasil diambil.', { type: 'object', additionalProperties: true }),
+                200: okRes('Prediksi permintaan produk berhasil diambil.', { $ref: '#/components/schemas/DemandForecastData' }),
                 415: { $ref: '#/components/responses/GenericError' },
                 502: { $ref: '#/components/responses/UpstreamGatewayError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },

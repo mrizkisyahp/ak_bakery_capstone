@@ -75,4 +75,88 @@ describe('publicCatalog.service', () => {
         assert.equal('estimated_hpp' in res.snackboxes[0], false);
         assert.equal(/\bhpp\b|\bpackaging_cost\b|\bpublic_id\b/.test(queries.join('\n')), false);
     });
+
+    it('listPublicBestSellers memvalidasi limit 1..10 & windowDays 7..365 serta memakai rolling window tanpa membocorkan hpp/qty/omzet', async () => {
+        const queries = [];
+        const service = createPublicCatalogService({
+            db: {
+                query: async (sql, params) => {
+                    queries.push({ sql, params });
+                    if (/FROM recent_sales rs/.test(sql)) {
+                        return {
+                            rows: [
+                                {
+                                    id: PROD_ID,
+                                    category_id: CAT_ID,
+                                    category_name: 'Roti Manis',
+                                    name: 'Double Choco',
+                                    retail_price: '12000.00',
+                                    description: 'Lumer',
+                                    composition: 'Tepung, Cokelat',
+                                },
+                            ],
+                        };
+                    }
+                    return { rows: [] };
+                },
+            },
+        });
+
+        await assert.rejects(() => service.listPublicBestSellers({ limit: 0 }), { statusCode: 400 });
+        await assert.rejects(() => service.listPublicBestSellers({ limit: 11 }), { statusCode: 400 });
+        await assert.rejects(() => service.listPublicBestSellers({ windowDays: 6 }), { statusCode: 400 });
+        await assert.rejects(() => service.listPublicBestSellers({ windowDays: 366 }), { statusCode: 400 });
+
+        const res = await service.listPublicBestSellers({ limit: 2, windowDays: 30 });
+        assert.equal(res.products.length, 1);
+        assert.equal(res.products[0].name, 'Double Choco');
+        assert.equal('hpp' in res.products[0], false);
+        assert.equal('total_sold' in res.products[0], false);
+        assert.equal('revenue' in res.products[0], false);
+        assert.deepEqual(queries[0].params, [2, 30]);
+        assert.match(queries[0].sql, /WITH latest_sale AS/);
+        assert.match(queries[0].sql, /recent_sales AS/);
+        assert.match(queries[0].sql, /s\.status = 'POSTED'/);
+        assert.match(queries[0].sql, /s\.transaction_date >=/);
+        assert.match(queries[0].sql, /p\.is_active = true[\s\S]*p\.is_published = true[\s\S]*p\.can_sell_individually = true/);
+    });
+
+    it('listPublicSnackboxItems memvalidasi pagination & mengembalikan hanya metadata item publik tanpa harga/HPP', async () => {
+        const queries = [];
+        const service = createPublicCatalogService({
+            db: {
+                query: async (sql) => {
+                    queries.push(sql);
+                    if (/SELECT count/.test(sql)) return { rows: [{ total: 1 }] };
+                    if (/FROM public\.products p/.test(sql)) {
+                        return {
+                            rows: [
+                                {
+                                    id: PROD_ID,
+                                    category_id: CAT_ID,
+                                    category_name: 'Kue Basah',
+                                    name: 'Lemper Ayam',
+                                    description: 'Gurih',
+                                    composition: 'Beras ketan, ayam',
+                                },
+                            ],
+                        };
+                    }
+                    return { rows: [] };
+                },
+            },
+        });
+
+        await assert.rejects(() => service.listPublicSnackboxItems({ page: 0 }), { statusCode: 400 });
+        await assert.rejects(() => service.listPublicSnackboxItems({ limit: 101 }), { statusCode: 400 });
+
+        const res = await service.listPublicSnackboxItems({});
+        assert.equal(res.items.length, 1);
+        assert.equal(res.items[0].name, 'Lemper Ayam');
+        assert.equal(res.items[0].primary_image_url, null);
+        assert.equal('hpp' in res.items[0], false);
+        assert.equal('retail_price' in res.items[0], false);
+        assert.equal('product_code' in res.items[0], false);
+        assert.match(queries[0], /p\.can_sell_individually = false/);
+    });
 });

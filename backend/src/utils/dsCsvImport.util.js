@@ -842,8 +842,46 @@ async function importDsRelationalDataset({
         }
 
         const periodIdMap = new Map();
+        const expectedPeriodByUuid = new Map();
+        const allPeriodUuids = [];
         for (const ep of dataset.eventPeriods) {
             const periodUuid = deriveImportUuid('event_periods', ep.csvId);
+            const eventUuid = eventIdMap.get(ep.eventCsvId);
+            periodIdMap.set(ep.csvId, periodUuid);
+            allPeriodUuids.push(periodUuid);
+            expectedPeriodByUuid.set(periodUuid, {
+                csvId: ep.csvId,
+                eventUuid,
+                startsAtMs: new Date(ep.startsAt).getTime(),
+                endsAtMs: new Date(ep.endsAt).getTime(),
+                location: ep.location,
+            });
+        }
+
+        if (allPeriodUuids.length > 0) {
+            const { rows: existingPeriods } = await client.query(
+                `SELECT id, event_id, starts_at, ends_at, location
+                 FROM public.event_periods
+                 WHERE id = ANY($1::uuid[])`,
+                [allPeriodUuids]
+            );
+            for (const row of existingPeriods) {
+                const expected = expectedPeriodByUuid.get(row.id);
+                if (
+                    row.event_id !== expected.eventUuid ||
+                    new Date(row.starts_at).getTime() !== expected.startsAtMs ||
+                    new Date(row.ends_at).getTime() !== expected.endsAtMs ||
+                    row.location !== expected.location
+                ) {
+                    throw new Error(
+                        `Konflik snapshot dataset DS pada event_periods.id=${expected.csvId} (${row.id}): data periode event di database berbeda dengan CSV (kemungkinan ID CSV bergeser/di-renumber).`
+                    );
+                }
+            }
+        }
+
+        for (const ep of dataset.eventPeriods) {
+            const periodUuid = periodIdMap.get(ep.csvId);
             const eventUuid = eventIdMap.get(ep.eventCsvId);
             const { rowCount } = await client.query(
                 `INSERT INTO public.event_periods (id, event_id, starts_at, ends_at, location)
@@ -851,7 +889,6 @@ async function importDsRelationalDataset({
                  ON CONFLICT (id) DO NOTHING`,
                 [periodUuid, eventUuid, ep.startsAt, ep.endsAt, ep.location]
             );
-            periodIdMap.set(ep.csvId, periodUuid);
             if (rowCount > 0) {
                 counters.event_periods.inserted += 1;
             } else {
@@ -860,6 +897,131 @@ async function importDsRelationalDataset({
         }
 
         const saleIdMap = new Map();
+        const expectedSaleByUuid = new Map();
+        const allSaleUuids = [];
+        for (const sale of dataset.sales) {
+            const saleUuid = deriveImportUuid('sales', sale.csvId);
+            const channelUuid = channelIdMap.get(sale.channelCsvId);
+            const branchUuid = sale.branchCsvId ? branchIdMap.get(sale.branchCsvId) : null;
+            const periodUuid = sale.periodCsvId ? periodIdMap.get(sale.periodCsvId) : null;
+            saleIdMap.set(sale.csvId, saleUuid);
+            allSaleUuids.push(saleUuid);
+            expectedSaleByUuid.set(saleUuid, {
+                csvId: sale.csvId,
+                channelUuid,
+                branchUuid,
+                periodUuid,
+                transactionDate: sale.transactionDate,
+                totalCents: sale.totalCents,
+            });
+        }
+
+        const existingSaleUuids = new Set();
+        if (allSaleUuids.length > 0) {
+            const { rows: existingSales } = await client.query(
+                `SELECT id,
+                        channel_id,
+                        branch_id,
+                        period_id,
+                        to_char(transaction_date, 'YYYY-MM-DD') AS transaction_date,
+                        total_amount
+                 FROM public.sales
+                 WHERE id = ANY($1::uuid[])`,
+                [allSaleUuids]
+            );
+
+            for (const row of existingSales) {
+                existingSaleUuids.add(row.id);
+                const expected = expectedSaleByUuid.get(row.id);
+                const dbTotalCents = moneyToCents(row.total_amount, 'sales.total_amount', {
+                    maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+                });
+                if (
+                    row.channel_id !== expected.channelUuid ||
+                    (row.branch_id ?? null) !== expected.branchUuid ||
+                    (row.period_id ?? null) !== expected.periodUuid ||
+                    row.transaction_date !== expected.transactionDate ||
+                    dbTotalCents !== expected.totalCents
+                ) {
+                    throw new Error(
+                        `Konflik snapshot dataset DS pada sales.id=${expected.csvId} (${row.id}): data transaksi di database berbeda dengan CSV (kemungkinan ID CSV bergeser/di-renumber). Jangan menimpa langsung di atas snapshot lama.`
+                    );
+                }
+            }
+        }
+
+        if (existingSaleUuids.size > 0) {
+            const existingSaleList = [...existingSaleUuids];
+            const { rows: existingItems } = await client.query(
+                `SELECT id,
+                        sale_id,
+                        product_id,
+                        quantity,
+                        unit_price,
+                        unit_hpp,
+                        subtotal,
+                        hpp_total
+                 FROM public.sale_items
+                 WHERE sale_id = ANY($1::uuid[])`,
+                [existingSaleList]
+            );
+
+            const existingItemsById = new Map();
+            const dbItemCountBySaleUuid = new Map();
+            for (const row of existingItems) {
+                existingItemsById.set(row.id, row);
+                dbItemCountBySaleUuid.set(row.sale_id, (dbItemCountBySaleUuid.get(row.sale_id) || 0) + 1);
+            }
+
+            const csvItemCountBySaleUuid = new Map();
+            for (const item of dataset.saleItems) {
+                const saleUuid = saleIdMap.get(item.saleCsvId);
+                if (!existingSaleUuids.has(saleUuid)) {
+                    continue;
+                }
+                csvItemCountBySaleUuid.set(saleUuid, (csvItemCountBySaleUuid.get(saleUuid) || 0) + 1);
+                const itemUuid = deriveImportUuid('sale_items', `${item.saleCsvId}:${item.productCode}`);
+                const productUuid = productIdByCode.get(item.productCode);
+                const dbItem = existingItemsById.get(itemUuid);
+
+                if (
+                    !dbItem ||
+                    dbItem.sale_id !== saleUuid ||
+                    dbItem.product_id !== productUuid ||
+                    Number(dbItem.quantity) !== item.quantity ||
+                    moneyToCents(dbItem.unit_price, 'sale_items.unit_price') !==
+                        moneyToCents(item.unitPrice, 'sale_items.unit_price') ||
+                    moneyToCents(dbItem.unit_hpp, 'sale_items.unit_hpp') !==
+                        moneyToCents(item.unitHpp, 'sale_items.unit_hpp') ||
+                    moneyToCents(dbItem.subtotal, 'sale_items.subtotal', {
+                        maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+                    }) !==
+                        moneyToCents(item.subtotal, 'sale_items.subtotal', {
+                            maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+                        }) ||
+                    moneyToCents(dbItem.hpp_total, 'sale_items.hpp_total', {
+                        maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+                    }) !==
+                        moneyToCents(item.hppTotal, 'sale_items.hpp_total', {
+                            maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+                        })
+                ) {
+                    throw new Error(
+                        `Konflik snapshot dataset DS pada sale_items (${item.saleCsvId}:${item.productCode}): rincian item di database berbeda dengan CSV (kemungkinan ID CSV bergeser/di-renumber).`
+                    );
+                }
+            }
+
+            for (const saleUuid of existingSaleUuids) {
+                if ((dbItemCountBySaleUuid.get(saleUuid) || 0) !== (csvItemCountBySaleUuid.get(saleUuid) || 0)) {
+                    const expectedSale = expectedSaleByUuid.get(saleUuid);
+                    throw new Error(
+                        `Konflik snapshot dataset DS pada sales.id=${expectedSale?.csvId} (${saleUuid}): jumlah item di database berbeda dengan CSV.`
+                    );
+                }
+            }
+        }
+
         for (let offset = 0; offset < dataset.sales.length; offset += BATCH_INSERT_SIZE) {
             const chunk = dataset.sales.slice(offset, offset + BATCH_INSERT_SIZE);
             const ids = [];
@@ -873,8 +1035,7 @@ async function importDsRelationalDataset({
             const totalAmounts = [];
 
             for (const sale of chunk) {
-                const saleUuid = deriveImportUuid('sales', sale.csvId);
-                saleIdMap.set(sale.csvId, saleUuid);
+                const saleUuid = saleIdMap.get(sale.csvId);
 
                 let entryMode;
                 let entryReason;

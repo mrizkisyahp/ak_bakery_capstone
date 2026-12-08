@@ -77,37 +77,38 @@ describe('DS & Forecast Validator Unit Tests', () => {
         assert.ok(dsCatalogQuerySchema.validate({ include_inactive: 'yes' }).error);
     });
 
-    it('validates demandForecastBodySchema limits and scope constraints', () => {
+    it('validates demandForecastBodySchema limits and consignment-only scope constraints', () => {
+        const defaultValid = demandForecastBodySchema.validate({});
+        assert.equal(defaultValid.error, undefined);
+        assert.equal(defaultValid.value.horizon_days, 14);
+
         const { error, value } = demandForecastBodySchema.validate({
             horizon_days: 7,
-            as_of_date: '2026-12-06',
+            as_of_date: '2026-12-08',
             product_ids: [UUID_1, UUID_2],
-            channel_kind: 'EVENT',
-            event_id: UUID_1,
+            channel_kind: 'CONSIGNMENT',
+            partner_id: UUID_1,
         });
         assert.equal(error, undefined);
         assert.equal(value.horizon_days, 7);
+        assert.equal(value.channel_kind, 'CONSIGNMENT');
 
         assert.ok(demandForecastBodySchema.validate({ horizon_days: 0 }).error);
         assert.ok(demandForecastBodySchema.validate({ horizon_days: 91 }).error);
         assert.ok(
             demandForecastBodySchema.validate({
-                horizon_days: 7,
                 product_ids: [UUID_1, UUID_1],
             }).error
         );
-        assert.ok(
-            demandForecastBodySchema.validate({
-                horizon_days: 7,
-                partner_id: UUID_1,
-                channel_kind: 'ONLINE',
-            }).error
-        );
-        assert.ok(
-            demandForecastBodySchema.validate({
-                horizon_days: 7,
-                unknown_field: 1,
-            }).error
-        );
+        for (const unsupportedChannel of ['EVENT', 'ONLINE', 'DIRECT']) {
+            assert.ok(
+                demandForecastBodySchema.validate({
+                    channel_kind: unsupportedChannel,
+                }).error
+            );
+        }
+        assert.ok(demandForecastBodySchema.validate({ event_id: UUID_1 }).error);
+        assert.ok(demandForecastBodySchema.validate({ branch_id: UUID_1 }).error);
+        assert.ok(demandForecastBodySchema.validate({ unknown_field: 1 }).error);
     });
 });

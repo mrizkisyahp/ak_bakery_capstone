@@ -12,6 +12,7 @@ const ALLOWED_WEBSITE_SETTING_KEYS = Object.freeze([
     'contact_info',
     'social_links',
     'announcement_banner',
+    'hero_slides',
 ]);
 
 const ALLOWED_WEBSITE_SETTING_KEY_SET = new Set(ALLOWED_WEBSITE_SETTING_KEYS);
@@ -103,6 +104,37 @@ const nullableStrictHttpUrlField = (label, maxLen = 2048) =>
             'httpUrl.max': `${label} maksimal ${maxLen} karakter.`,
             'httpUrl.ctl': `${label} mengandung karakter yang tidak diizinkan.`,
             'httpUrl.invalid': `${label} harus berupa URL http:// atau https:// yang valid tanpa kredensial.`,
+        });
+
+const requiredStrictHttpUrlField = (label, maxLen = 2048) =>
+    Joi.any()
+        .custom((value, helpers) => {
+            if (typeof value !== 'string') {
+                return helpers.error('reqHttpUrl.type');
+            }
+            const trimmed = value.trim();
+            if (trimmed.length === 0) {
+                return helpers.error('reqHttpUrl.empty');
+            }
+            if (trimmed.length > maxLen) {
+                return helpers.error('reqHttpUrl.max');
+            }
+            if (!NO_CTL_OR_NUL_REGEX.test(trimmed)) {
+                return helpers.error('reqHttpUrl.ctl');
+            }
+            if (!parseStrictHttpUrl(trimmed)) {
+                return helpers.error('reqHttpUrl.invalid');
+            }
+            return trimmed;
+        })
+        .required()
+        .messages({
+            'any.required': `${label} wajib diisi.`,
+            'reqHttpUrl.type': `${label} wajib berupa teks URL.`,
+            'reqHttpUrl.empty': `${label} wajib diisi.`,
+            'reqHttpUrl.max': `${label} maksimal ${maxLen} karakter.`,
+            'reqHttpUrl.ctl': `${label} mengandung karakter yang tidak diizinkan.`,
+            'reqHttpUrl.invalid': `${label} harus berupa URL http:// atau https:// yang valid tanpa kredensial.`,
         });
 
 const nullableCtaUrlField = (label, maxLen = 2048) =>
@@ -279,12 +311,59 @@ const announcementBannerValueSchema = Joi.object({
             'Teks pengumuman wajib diisi saat announcement_banner dalam keadaan aktif.',
     });
 
+const heroSlideItemSchema = Joi.object({
+    id: Joi.string()
+        .trim()
+        .min(1)
+        .max(64)
+        .pattern(/^[A-Za-z0-9_-]+$/)
+        .required()
+        .messages({
+            'any.required': 'ID slide hero wajib diisi.',
+            'string.base': 'ID slide hero wajib berupa teks.',
+            'string.empty': 'ID slide hero wajib diisi.',
+            'string.min': 'ID slide hero wajib diisi.',
+            'string.max': 'ID slide hero maksimal 64 karakter.',
+            'string.pattern.base': 'ID slide hero hanya boleh berisi huruf, angka, "-" atau "_".',
+        }),
+    image_url: requiredStrictHttpUrlField('URL gambar slide hero', 2048),
+    alt: requiredTextField('Teks alternatif slide hero', 200).required(),
+})
+    .unknown(false)
+    .messages({
+        'object.base': 'Setiap item slides wajib berupa objek JSON.',
+        'object.unknown': 'Field "{#label}" tidak diizinkan pada item slide hero.',
+    });
+
+const heroSlidesValueSchema = Joi.object({
+    slides: Joi.array()
+        .items(heroSlideItemSchema)
+        .min(0)
+        .max(10)
+        .unique('id')
+        .required()
+        .messages({
+            'any.required': 'Daftar slides wajib diisi.',
+            'array.base': 'Field slides wajib berupa array.',
+            'array.max': 'Field slides maksimal 10 item.',
+            'array.unique': 'ID setiap slide hero harus unik.',
+        }),
+})
+    .required()
+    .unknown(false)
+    .messages({
+        'any.required': 'Nilai pengaturan hero_slides wajib berupa objek JSON.',
+        'object.base': 'Nilai pengaturan hero_slides harus berupa objek JSON.',
+        'object.unknown': 'Field "{#label}" tidak diizinkan pada hero_slides.',
+    });
+
 const WEBSITE_SETTING_VALUE_SCHEMAS = Object.freeze({
     brand_profile: brandProfileValueSchema,
     whatsapp_order: whatsappOrderValueSchema,
     contact_info: contactInfoValueSchema,
     social_links: socialLinksValueSchema,
     announcement_banner: announcementBannerValueSchema,
+    hero_slides: heroSlidesValueSchema,
 });
 
 const optionalPositiveVersionField = Joi.number()
