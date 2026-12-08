@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -13,6 +15,7 @@ from components.theme import (
     format_int,
     format_pct,
 )
+from services.transmart_metrics import QUADRANT_LABELS
 
 
 def _empty_figure(title: str, message: str, height: int = 360) -> go.Figure:
@@ -106,13 +109,13 @@ def build_pareto_chart(
     threshold_pct: float = 80.0,
     threshold_row: dict | None = None,
 ) -> go.Figure:
-    """Build A1 dual-axis Pareto chart highlighting Top 10 and cumulative threshold."""
-    title = f"Pareto Kuantitas Penjualan Transmart (Batas Kumulatif {int(round(threshold_pct))}%)"
+    """Build A1 dual-axis Pareto chart matching Notebook 02 styling and annotations."""
+    title = f"Diagram Pareto Kuantitas Penjualan Transmart (Batas Kumulatif {int(round(threshold_pct))}%)"
     if df_pareto is None or df_pareto.empty:
         return _empty_figure(title, "Tidak ada data produk untuk analisis Pareto.", height=430)
 
     df_plot = df_pareto.head(top_n).copy() if top_n is not None else df_pareto.copy()
-    x_labels = [f"{r['product_id']} · {r['product_name']}" for _, r in df_plot.iterrows()]
+    x_labels = [f"#{int(r['rank'])} {r['product_name']}" for _, r in df_plot.iterrows()]
 
     bar_colors = []
     for _, row in df_plot.iterrows():
@@ -137,9 +140,12 @@ def build_pareto_chart(
             x=x_labels,
             y=df_plot["total_qty"],
             marker_color=bar_colors,
+            text=[format_int(q) for q in df_plot["total_qty"]],
+            textposition="outside",
+            textfont=dict(size=11, color=PALETTE["text_dark"]),
             hovertext=hover_bar,
             hoverinfo="text",
-            name="Total Kuantitas (Unit)",
+            showlegend=False,
         ),
         secondary_y=False,
     )
@@ -148,50 +154,72 @@ def build_pareto_chart(
             x=x_labels,
             y=df_plot["cumulative_pct"],
             mode="lines+markers",
-            line=dict(color=PALETTE["text_dark"], width=2.2),
-            marker=dict(size=6, color=PALETTE["text_dark"]),
-            name="% Kumulatif",
+            line=dict(color="#1E3A5F", width=2.4),
+            marker=dict(size=7, color="#1E3A5F"),
+            name="Kurva % Kumulatif",
             hovertemplate="Kumulatif: %{y:.2f}%<extra></extra>",
         ),
         secondary_y=True,
     )
+
+    thr_int = int(round(threshold_pct))
+    for label, color in (
+        ("Top 10 Produk", PALETTE["primary_blue"]),
+        (f"Pelengkap > {thr_int}%", PALETTE["medium_blue"]),
+        ("Produk Lainnya", PALETTE["slate_neutral"]),
+    ):
+        fig.add_trace(
+            go.Scatter(
+                x=[None],
+                y=[None],
+                mode="markers",
+                marker=dict(symbol="square", size=11, color=color),
+                name=label,
+            ),
+            secondary_y=False,
+        )
 
     fig.add_hline(
         y=float(threshold_pct),
         line_dash="dash",
         line_color=PALETTE["stable"],
         secondary_y=True,
-        annotation_text=f"Batas {int(round(threshold_pct))}%",
-        annotation_position="top left",
+        annotation_text=f"Batas Pareto {thr_int}%",
+        annotation_position="top right",
     )
 
     if threshold_row is not None:
-        thr_label = f"{threshold_row['product_id']} · {threshold_row['product_name']}"
+        thr_label = f"#{int(threshold_row['rank'])} {threshold_row['product_name']}"
         if thr_label in x_labels:
             fig.add_annotation(
                 x=thr_label,
                 y=float(threshold_row["cumulative_pct"]),
                 yref="y2",
                 text=(
-                    f"Tembus {int(round(threshold_pct))}%: #{int(threshold_row['rank'])} "
+                    f"Melewati {thr_int}% di produk ke-{int(threshold_row['rank'])}: "
                     f"{threshold_row['product_id']} ({format_pct(threshold_row['cumulative_pct'])})"
                 ),
                 showarrow=True,
                 arrowhead=2,
                 ay=-36,
-                bgcolor="rgba(255,255,255,0.92)",
+                bgcolor="rgba(255,255,255,0.94)",
                 bordercolor=PALETTE["medium_blue"],
                 font=dict(size=11, color=PALETTE["text_dark"]),
             )
 
-    apply_standard_layout(fig, title=title, height=450)
+    max_qty = float(df_plot["total_qty"].max()) if not df_plot.empty else 1.0
+    apply_standard_layout(fig, title=title, height=480)
     fig.update_layout(
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
-        margin=dict(l=20, r=30, t=72, b=110),
+        margin=dict(l=24, r=32, t=78, b=115),
     )
     fig.update_xaxes(tickangle=-35)
-    fig.update_yaxes(title_text="Kuantitas Terjual (Unit)", secondary_y=False)
-    fig.update_yaxes(title_text="Kumulatif (%)", range=[0, 108], secondary_y=True)
+    fig.update_yaxes(
+        title_text="Total Kuantitas Terjual (Unit)",
+        range=[0, max_qty * 1.18] if max_qty > 0 else None,
+        secondary_y=False,
+    )
+    fig.update_yaxes(title_text="Persentase Kumulatif (%)", range=[0, 108], secondary_y=True)
     return fig
 
 
@@ -284,7 +312,7 @@ def build_product_branch_chart(df_by_branch: pd.DataFrame, product_label: str) -
 
 
 def build_diverging_trend_chart(df_compared: pd.DataFrame, threshold_pct: float = 25.0) -> go.Figure:
-    """Build A2 diverging horizontal bar chart of percentage change with absolute volume hover."""
+    """Build A2 diverging horizontal bar chart matching Notebook 02 with weekly average labels."""
     title = f"Perubahan Rata-Rata Kuantitas/Pekan (Ambang ±{int(round(threshold_pct))}%)"
     if df_compared is None or df_compared.empty:
         return _empty_figure(title, "Tidak ada produk dengan basis pembanding > 0 pada jendela ini.", height=420)
@@ -301,6 +329,10 @@ def build_diverging_trend_chart(df_compared: pd.DataFrame, threshold_pct: float 
         f"Avg/Pkn: {r['avg_weekly_prev']:.2f} -> {r['avg_weekly_last']:.2f}"
         for _, r in ordered.iterrows()
     ]
+    bar_text = [
+        f"{format_pct(r['pct_change'], signed=True)} ({r['avg_weekly_prev']:.2f} → {r['avg_weekly_last']:.2f}/pkn)"
+        for _, r in ordered.iterrows()
+    ]
 
     fig = go.Figure(
         go.Bar(
@@ -308,8 +340,9 @@ def build_diverging_trend_chart(df_compared: pd.DataFrame, threshold_pct: float 
             y=y_labels,
             orientation="h",
             marker_color=colors,
-            text=[format_pct(r["pct_change"], signed=True) for _, r in ordered.iterrows()],
+            text=bar_text,
             textposition="outside",
+            textfont=dict(size=11, color=PALETTE["text_dark"]),
             hovertext=hover,
             hoverinfo="text",
         )
@@ -318,10 +351,15 @@ def build_diverging_trend_chart(df_compared: pd.DataFrame, threshold_pct: float 
     fig.add_vline(x=float(threshold_pct), line_dash="dash", line_color=PALETTE["positive"])
     fig.add_vline(x=-float(threshold_pct), line_dash="dash", line_color=PALETTE["warning"])
 
-    chart_height = max(380, min(720, 140 + len(ordered) * 24))
+    min_pct = float(ordered["pct_change"].min())
+    max_pct = float(ordered["pct_change"].max())
+    x_low = min(min_pct - 65.0, -float(threshold_pct) - 25.0)
+    x_high = max(max_pct + 95.0, float(threshold_pct) + 35.0)
+
+    chart_height = max(400, min(740, 140 + len(ordered) * 26))
     apply_standard_layout(fig, title=title, height=chart_height)
-    fig.update_xaxes(title_text="Perubahan Rata-Rata Mingguan (%)")
-    fig.update_layout(margin=dict(l=20, r=70, t=56, b=36))
+    fig.update_xaxes(title_text="Perubahan Rata-Rata Mingguan (%)", range=[x_low, x_high])
+    fig.update_layout(margin=dict(l=20, r=40, t=56, b=36))
     return fig
 
 
@@ -383,13 +421,16 @@ def build_quadrant_scatter_chart(
     median_unit_margin: float,
     use_log_scale: bool = True,
 ) -> tuple[go.Figure, bool]:
-    """Build C2 feasibility quadrant scatter plot with automatic safe fallback to linear scale."""
+    """Build C2 quadrant scatter centered exactly on (median_qty, median_unit_margin)."""
     title = "Peta Kuadran Kelayakan Produk (Total Kuantitas vs Est. Margin/Unit)"
     if df_profit is None or df_profit.empty:
-        return _empty_figure(title, "Tidak ada data produk untuk peta kuadran.", height=460), False
+        return _empty_figure(title, "Tidak ada data produk untuk peta kuadran.", height=480), False
 
     can_use_log = bool(
-        (df_profit["total_qty"] > 0).all() and (df_profit["est_unit_gross_profit"] > 0).all()
+        (df_profit["total_qty"] > 0).all()
+        and (df_profit["est_unit_gross_profit"] > 0).all()
+        and median_qty > 0
+        and median_unit_margin > 0
     )
     fell_back_to_linear = bool(use_log_scale and not can_use_log)
     axis_type = "log" if (use_log_scale and can_use_log) else "linear"
@@ -408,39 +449,163 @@ def build_quadrant_scatter_chart(
             f"Est. Laba Kotor Total: {format_idr(r['est_total_gross_profit'])}"
             for _, r in subset.iterrows()
         ]
+        short_name = quadrant_name.split(" (")[0]
         fig.add_trace(
             go.Scatter(
                 x=subset["total_qty"],
                 y=subset["est_unit_gross_profit"],
                 mode="markers",
-                name=quadrant_name.split(" (")[0],
-                marker=dict(size=10, color=color, line=dict(width=1, color="white")),
+                name=f"{short_name} ({len(subset)} produk)",
+                marker=dict(size=11, color=color, line=dict(width=1.2, color="#FFFFFF")),
                 hovertext=hover,
                 hoverinfo="text",
             )
         )
 
-    if median_qty > 0 or axis_type == "linear":
-        fig.add_vline(
-            x=median_qty,
-            line_dash="dash",
-            line_color=PALETTE["stable"],
-            annotation_text=f"Median Qty: {int(round(median_qty))}",
-            annotation_position="top right",
-        )
-    if median_unit_margin > 0 or axis_type == "linear":
-        fig.add_hline(
-            y=median_unit_margin,
-            line_dash="dash",
-            line_color=PALETTE["stable"],
-            annotation_text=f"Median Margin: {format_idr(median_unit_margin)}",
-            annotation_position="bottom right",
+    min_qty = float(df_profit["total_qty"].min())
+    max_qty = float(df_profit["total_qty"].max())
+    min_margin = float(df_profit["est_unit_gross_profit"].min())
+    max_margin = float(df_profit["est_unit_gross_profit"].max())
+
+    if axis_type == "log":
+        x_ratio = max(max_qty / median_qty, median_qty / min_qty) * 1.45
+        y_ratio = max(max_margin / median_unit_margin, median_unit_margin / min_margin) * 1.75
+        x_ratio = max(x_ratio, 2.0)
+        y_ratio = max(y_ratio, 2.0)
+        x_min, x_max = median_qty / x_ratio, median_qty * x_ratio
+        y_min, y_max = median_unit_margin / y_ratio, median_unit_margin * y_ratio
+        x_range = [math.log10(x_min), math.log10(x_max)]
+        y_range = [math.log10(y_min), math.log10(y_max)]
+
+        qty_ticks = [t for t in (1, 2, 5, 10, 30, 60, 100, 200, 600, 1000) if x_min <= t <= x_max]
+        margin_tick_labels = {
+            5000: "Rp 5 rb",
+            10000: "Rp 10 rb",
+            15000: "Rp 15 rb",
+            25000: "Rp 25 rb",
+            40000: "Rp 40 rb",
+            60000: "Rp 60 rb",
+            100000: "Rp 100 rb",
+            150000: "Rp 150 rb",
+        }
+        margin_ticks = [t for t in margin_tick_labels if y_min <= t <= y_max]
+        margin_texts = [margin_tick_labels[t] for t in margin_ticks]
+    else:
+        x_half = max(abs(max_qty - median_qty), abs(median_qty - min_qty)) * 1.25
+        y_half = max(abs(max_margin - median_unit_margin), abs(median_unit_margin - min_margin)) * 1.25
+        x_half = max(x_half, 1.0)
+        y_half = max(y_half, 1000.0)
+        x_range = [median_qty - x_half, median_qty + x_half]
+        y_range = [median_unit_margin - y_half, median_unit_margin + y_half]
+        qty_ticks = None
+        margin_ticks = None
+        margin_texts = None
+
+    # Use shapes instead of add_vline/add_hline with annotation_text to avoid Plotly's log10 coordinate bug
+    fig.add_shape(
+        type="line",
+        x0=median_qty,
+        x1=median_qty,
+        y0=0,
+        y1=1,
+        xref="x",
+        yref="paper",
+        line=dict(color=PALETTE["stable"], dash="dash", width=1.5),
+    )
+    fig.add_shape(
+        type="line",
+        x0=0,
+        x1=1,
+        y0=median_unit_margin,
+        y1=median_unit_margin,
+        xref="paper",
+        yref="y",
+        line=dict(color=PALETTE["stable"], dash="dash", width=1.5),
+    )
+
+    q_counts = df_profit["quadrant"].value_counts().to_dict()
+    q1_n = q_counts.get(QUADRANT_LABELS[0], 0)
+    q2_n = q_counts.get(QUADRANT_LABELS[1], 0)
+    q3_n = q_counts.get(QUADRANT_LABELS[2], 0)
+    q4_n = q_counts.get(QUADRANT_LABELS[3], 0)
+    med_q_str = format_int(median_qty)
+    med_m_str = format_idr(median_unit_margin)
+
+    corner_boxes = [
+        (
+            0.99,
+            0.98,
+            "right",
+            "top",
+            QUADRANT_COLORS[QUADRANT_LABELS[0]],
+            f"<b>KUADRAN 1: UNGGULAN ({q1_n} Produk)</b><br>"
+            f"Volume >= {med_q_str}, Margin >= {med_m_str}<br>Pertahankan & Prioritaskan",
+        ),
+        (
+            0.01,
+            0.98,
+            "left",
+            "top",
+            QUADRANT_COLORS[QUADRANT_LABELS[2]],
+            f"<b>KUADRAN 3: SPESIALIS / MUSIMAN ({q3_n} Produk)</b><br>"
+            f"Volume < {med_q_str}, Margin >= {med_m_str}<br>Pertahankan Musiman / Pre-Order",
+        ),
+        (
+            0.99,
+            0.02,
+            "right",
+            "bottom",
+            QUADRANT_COLORS[QUADRANT_LABELS[1]],
+            f"<b>KUADRAN 2: PENGGERAK VOLUME ({q2_n} Produk)</b><br>"
+            f"Volume >= {med_q_str}, Margin < {med_m_str}<br>Tulang Punggung Volume & Laba Harian",
+        ),
+        (
+            0.01,
+            0.02,
+            "left",
+            "bottom",
+            QUADRANT_COLORS[QUADRANT_LABELS[3]],
+            f"<b>KUADRAN 4: PERLU EVALUASI ({q4_n} Produk)</b><br>"
+            f"Volume < {med_q_str}, Margin < {med_m_str}<br>Prioritas Evaluasi Kelayakan",
+        ),
+    ]
+    for bx, by, xanchor, yanchor, box_color, box_text in corner_boxes:
+        fig.add_annotation(
+            x=bx,
+            y=by,
+            xref="paper",
+            yref="paper",
+            xanchor=xanchor,
+            yanchor=yanchor,
+            align="left" if xanchor == "left" else "right",
+            text=box_text,
+            showarrow=False,
+            bgcolor="rgba(255,255,255,0.92)",
+            bordercolor="#CBD5E1",
+            borderwidth=1,
+            borderpad=5,
+            font=dict(size=11, color=box_color),
         )
 
-    apply_standard_layout(fig, title=title, height=470)
-    fig.update_xaxes(type=axis_type, title_text=f"Total Kuantitas Terjual ({'Skala Log' if axis_type == 'log' else 'Skala Linear'})")
-    fig.update_yaxes(type=axis_type, title_text=f"Estimasi Margin/Unit (Rp - {'Skala Log' if axis_type == 'log' else 'Skala Linear'})")
-    fig.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0.0))
+    apply_standard_layout(fig, title=title, height=620)
+    fig.update_xaxes(
+        type=axis_type,
+        range=x_range,
+        tickvals=qty_ticks,
+        ticktext=[str(t) for t in qty_ticks] if qty_ticks else None,
+        title_text=f"Total Kuantitas Terjual ({'Skala Logaritmik Simetris' if axis_type == 'log' else 'Skala Linear Simetris'})",
+    )
+    fig.update_yaxes(
+        type=axis_type,
+        range=y_range,
+        tickvals=margin_ticks,
+        ticktext=margin_texts,
+        title_text=f"Estimasi Margin/Unit (Rp - {'Skala Logaritmik Simetris' if axis_type == 'log' else 'Skala Linear Simetris'})",
+    )
+    fig.update_layout(
+        legend=dict(orientation="h", yanchor="top", y=-0.16, xanchor="center", x=0.5),
+        margin=dict(l=24, r=24, t=60, b=95),
+    )
     return fig, fell_back_to_linear
 
 
@@ -465,11 +630,20 @@ def build_top_bottom_profit_chart(
     def _fmt(val: float) -> str:
         return format_pct(val) if col == "margin_pct" else format_idr(val)
 
+    def _hover(df_sub: pd.DataFrame) -> list[str]:
+        return [
+            f"<b>{r['product_id']} - {r['product_name']}</b><br>"
+            f"Qty: {format_int(r['total_qty'])} unit<br>"
+            f"Est. Margin/Unit: {format_idr(r['est_unit_gross_profit'])} ({format_pct(r['margin_pct'])})<br>"
+            f"Est. Laba Kotor Total: {format_idr(r['est_total_gross_profit'])}"
+            for _, r in df_sub.iterrows()
+        ]
+
     fig = make_subplots(
         rows=1,
         cols=2,
         subplot_titles=("Top 10 Tertinggi", "Bottom 10 Terendah"),
-        horizontal_spacing=0.22,
+        horizontal_spacing=0.32,
     )
     fig.add_trace(
         go.Bar(
@@ -479,6 +653,8 @@ def build_top_bottom_profit_chart(
             marker_color=PALETTE["primary_blue"],
             text=[_fmt(float(r[col])) for _, r in top10.iterrows()],
             textposition="outside",
+            hovertext=_hover(top10),
+            hoverinfo="text",
             showlegend=False,
         ),
         row=1,
@@ -492,13 +668,21 @@ def build_top_bottom_profit_chart(
             marker_color=PALETTE["slate_neutral"],
             text=[_fmt(float(r[col])) for _, r in bottom10.iterrows()],
             textposition="outside",
+            hovertext=_hover(bottom10),
+            hoverinfo="text",
             showlegend=False,
         ),
         row=1,
         col=2,
     )
-    apply_standard_layout(fig, title=title, height=430)
-    fig.update_layout(margin=dict(l=20, r=60, t=72, b=36))
+    apply_standard_layout(fig, title=title, height=440)
+    top_max = float(top10[col].max()) if not top10.empty else 0.0
+    bot_max = float(bottom10[col].max()) if not bottom10.empty else 0.0
+    if top_max > 0:
+        fig.update_xaxes(range=[0, top_max * 1.42], row=1, col=1)
+    if bot_max > 0:
+        fig.update_xaxes(range=[0, bot_max * 1.42], row=1, col=2)
+    fig.update_layout(margin=dict(l=20, r=40, t=72, b=36))
     return fig
 
 
@@ -539,45 +723,55 @@ def build_quadrant_summary_chart(df_quadrant_summary: pd.DataFrame) -> go.Figure
 def build_branch_performance_chart(
     df_branches: pd.DataFrame, min_active_weeks: int = 10
 ) -> go.Figure:
-    """Build A3 2-panel horizontal bar chart of branch unit & revenue per active week."""
-    title = "Performa Cabang Transmart per Pekan Aktif (W-TUE)"
+    """Build A3 2-panel horizontal bar chart matching Notebook 02 independent sorting."""
+    title = "Perbandingan Performa Cabang Transmart per Pekan Aktif (Kalender W-TUE)"
     if df_branches is None or df_branches.empty:
         return _empty_figure(title, "Tidak ada cabang aktif pada filter yang dipilih.", height=380)
 
-    ordered = df_branches.sort_values(
+    by_qty = df_branches.sort_values(
         by=["avg_qty_per_active_week", "avg_revenue_per_active_week"], ascending=[True, True]
     ).reset_index(drop=True)
-    y_labels = [f"{r['consignment_branch_name']} ({int(r['active_weeks'])} pkn)" for _, r in ordered.iterrows()]
-    colors = [
-        PALETTE["primary_blue"] if int(r["active_weeks"]) >= int(min_active_weeks) else PALETTE["slate_neutral"]
-        for _, r in ordered.iterrows()
-    ]
+    by_rev = df_branches.sort_values(
+        by=["avg_revenue_per_active_week", "avg_qty_per_active_week"], ascending=[True, True]
+    ).reset_index(drop=True)
 
-    hover = [
-        f"<b>#{int(r['branch_rank'])} {r['consignment_branch_name']} ({r['city']})</b><br>"
-        f"Status sampel: {r['sample_status']}<br>"
-        f"Avg Unit/Pkn Aktif: {r['avg_qty_per_active_week']:.2f}<br>"
-        f"Avg Omzet/Pkn Aktif: {format_idr(r['avg_revenue_per_active_week'])}<br>"
-        f"Total Qty: {format_int(r['total_qty'])} unit | Total Omzet: {format_idr(r['total_revenue'])}"
-        for _, r in ordered.iterrows()
-    ]
+    def _bar_colors(df_sub: pd.DataFrame) -> list[str]:
+        return [
+            PALETTE["primary_blue"]
+            if int(r["active_weeks"]) >= int(min_active_weeks)
+            else PALETTE["slate_neutral"]
+            for _, r in df_sub.iterrows()
+        ]
+
+    def _hover(df_sub: pd.DataFrame) -> list[str]:
+        return [
+            f"<b>#{int(r['branch_rank'])} {r['consignment_branch_name']} ({r['city']})</b><br>"
+            f"Status sampel: {r['sample_status']}<br>"
+            f"Avg Unit/Pkn Aktif: {r['avg_qty_per_active_week']:.2f}<br>"
+            f"Avg Omzet/Pkn Aktif: {format_idr(r['avg_revenue_per_active_week'])}<br>"
+            f"Total Qty: {format_int(r['total_qty'])} unit | Total Omzet: {format_idr(r['total_revenue'])}"
+            for _, r in df_sub.iterrows()
+        ]
 
     fig = make_subplots(
         rows=1,
         cols=2,
-        shared_yaxes=True,
+        shared_yaxes=False,
         subplot_titles=("Rata-Rata Unit / Pekan Aktif", "Rata-Rata Omzet / Pekan Aktif (Rp)"),
-        horizontal_spacing=0.08,
+        horizontal_spacing=0.26,
     )
     fig.add_trace(
         go.Bar(
-            x=ordered["avg_qty_per_active_week"],
-            y=y_labels,
+            x=by_qty["avg_qty_per_active_week"],
+            y=by_qty["consignment_branch_name"],
             orientation="h",
-            marker_color=colors,
-            text=[f"{v:.1f}".replace(".", ",") for v in ordered["avg_qty_per_active_week"]],
+            marker_color=_bar_colors(by_qty),
+            text=[
+                f"{r['avg_qty_per_active_week']:.1f}".replace(".", ",") + f" unit/pkn ({int(r['active_weeks'])} pkn)"
+                for _, r in by_qty.iterrows()
+            ],
             textposition="outside",
-            hovertext=hover,
+            hovertext=_hover(by_qty),
             hoverinfo="text",
             showlegend=False,
         ),
@@ -586,21 +780,50 @@ def build_branch_performance_chart(
     )
     fig.add_trace(
         go.Bar(
-            x=ordered["avg_revenue_per_active_week"],
-            y=y_labels,
+            x=by_rev["avg_revenue_per_active_week"],
+            y=by_rev["consignment_branch_name"],
             orientation="h",
-            marker_color=colors,
-            text=[format_idr(v) for v in ordered["avg_revenue_per_active_week"]],
+            marker_color=_bar_colors(by_rev),
+            text=[
+                f"{format_idr(r['avg_revenue_per_active_week'])} ({int(r['active_weeks'])} pkn)"
+                for _, r in by_rev.iterrows()
+            ],
             textposition="outside",
-            hovertext=hover,
+            hovertext=_hover(by_rev),
             hoverinfo="text",
             showlegend=False,
         ),
         row=1,
         col=2,
     )
-    apply_standard_layout(fig, title=title, height=max(360, 120 + len(ordered) * 34))
-    fig.update_layout(margin=dict(l=20, r=90, t=72, b=36))
+
+    for label, color in (
+        (f"Sampel Memadai (>= {int(min_active_weeks)} pkn aktif)", PALETTE["primary_blue"]),
+        (f"Sampel Pendek (< {int(min_active_weeks)} pkn aktif)", PALETTE["slate_neutral"]),
+    ):
+        fig.add_trace(
+            go.Scatter(
+                x=[None],
+                y=[None],
+                mode="markers",
+                marker=dict(symbol="square", size=11, color=color),
+                name=label,
+            ),
+            row=1,
+            col=1,
+        )
+
+    apply_standard_layout(fig, title=title, height=max(410, 150 + len(df_branches) * 34))
+    max_q = float(by_qty["avg_qty_per_active_week"].max())
+    max_r = float(by_rev["avg_revenue_per_active_week"].max())
+    if max_q > 0:
+        fig.update_xaxes(range=[0, max_q * 1.48], row=1, col=1)
+    if max_r > 0:
+        fig.update_xaxes(range=[0, max_r * 1.48], row=1, col=2)
+    fig.update_layout(
+        legend=dict(orientation="h", yanchor="top", y=-0.12, xanchor="center", x=0.5),
+        margin=dict(l=20, r=40, t=72, b=72),
+    )
     return fig
 
 
@@ -625,7 +848,10 @@ def build_branch_product_heatmap(
             y=list(df_heatmap_matrix.index),
             customdata=qty_values,
             colorscale="Blues",
+            xgap=2,
+            ygap=2,
             texttemplate="%{z:.1f}%",
+            textfont=dict(size=11),
             hovertemplate=(
                 "<b>%{y}</b><br>Produk: %{x}<br>"
                 "Kontribusi Cabang: %{z:.1f}%<br>"

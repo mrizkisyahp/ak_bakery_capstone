@@ -650,3 +650,44 @@ def test_dashboard_has_zero_emoticons_and_forces_light_mode():
             for kw in call.keywords
         )
         assert has_theme_none, f"st.plotly_chart baris {call.lineno} wajib memakai theme=None"
+
+
+def test_quadrant_scatter_centers_median_at_exact_midpoint_and_avoids_log_bug():
+    import math
+
+    ds = load_local_transmart_data()
+    profit = compute_gross_profit(ds.df_transmart, ds.df_catalog_products)
+    df_p = profit["df_profit"]
+    med_q = profit["median_qty"]
+    med_m = profit["median_unit_margin"]
+
+    fig_log, fell_back = build_quadrant_scatter_chart(
+        df_p, med_q, med_m, use_log_scale=True
+    )
+    assert fell_back is False
+    assert fig_log.layout.xaxis.type == "log"
+    assert fig_log.layout.yaxis.type == "log"
+    xr = list(fig_log.layout.xaxis.range)
+    yr = list(fig_log.layout.yaxis.range)
+    assert len(xr) == 2 and len(yr) == 2
+    assert xr[1] < 5.0 and yr[1] < 7.0
+    assert 0.5 * (xr[0] + xr[1]) == pytest.approx(math.log10(med_q), abs=1e-6)
+    assert 0.5 * (yr[0] + yr[1]) == pytest.approx(math.log10(med_m), abs=1e-6)
+
+    ann_texts = " ".join(a.text for a in fig_log.layout.annotations)
+    for k in ("KUADRAN 1", "KUADRAN 2", "KUADRAN 3", "KUADRAN 4"):
+        assert k in ann_texts
+    for a in fig_log.layout.annotations:
+        if "KUADRAN " in (a.text or ""):
+            assert a.xref == "paper" and a.yref == "paper"
+
+    fig_lin, fell_back_lin = build_quadrant_scatter_chart(
+        df_p, med_q, med_m, use_log_scale=False
+    )
+    assert fell_back_lin is False
+    assert fig_lin.layout.xaxis.type == "linear"
+    assert fig_lin.layout.yaxis.type == "linear"
+    lxr = list(fig_lin.layout.xaxis.range)
+    lyr = list(fig_lin.layout.yaxis.range)
+    assert 0.5 * (lxr[0] + lxr[1]) == pytest.approx(med_q, abs=1e-6)
+    assert 0.5 * (lyr[0] + lyr[1]) == pytest.approx(med_m, abs=1e-6)
