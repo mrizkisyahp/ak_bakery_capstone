@@ -23,7 +23,7 @@
         "P023",
         "P024"
     ],
-    "non_eligible_fallback_count": 54,
+    "non_eligible_fallback_count": 40,
     "split_conformal_p10_p90": {
         "q10_log": -0.7755,
         "q90_log": 0.3806,
