@@ -1,10 +1,10 @@
 # Data Science (Data Science Specialist Track)
 
 Bagian ini didedikasikan untuk pengolahan data, analisis bisnis, visualisasi, dan pemodelan prediktif bagi **Adiskirani Bakery (AK)**:
-1. **Data Processing (ETL 9 Tabel Relasional):** Memecah dan membersihkan data sumber produk, konsinyasi Transmart, dan bazar/event menjadi 9 tabel relasional tervalidasi.
-2. **Analisis Penjualan Konsinyasi Transmart:** Menjawab 3 pertanyaan bisnis utama (prioritas produksi Pareto, tren perubahan 4 pekan, serta estimasi laba kotor & kuadran kelayakan produk).
-3. **Eksperimen Forecasting:** Evaluasi *walk-forward* permintaan mingguan konsinyasi Transmart.
-4. **Dashboard Interaktif Streamlit:** Kerangka dashboard analitik bisnis.
+1. **Data Pipelines (`pipelines/`):** Seluruh alur pengolahan data mulai dari konfigurasi aturan (`pipelines/config/`), scanner PDF Python (`extract_transmart_pdf.py`), standarisasi & cleaning Transmart (`00_transmart_cleaning.ipynb`), hingga pemecahan 9 tabel relasional (`01_dataset_processing.ipynb`).
+2. **Analisis Bisnis (`notebooks/`):** Menjawab 6 pertanyaan bisnis dashboard untuk konsinyasi Transmart (`02_transmart_sales_analysis.ipynb`) dan Event/Kategori (`03_event_sales_analysis.ipynb`).
+3. **Eksperimen Forecasting (`models/`):** Evaluasi *walk-forward* permintaan mingguan konsinyasi Transmart.
+4. **Dashboard Interaktif Streamlit (`dashboard/app.py`):** Kerangka dashboard analitik bisnis.
 
 ---
 
@@ -14,11 +14,31 @@ Bagian ini didedikasikan untuk pengolahan data, analisis bisnis, visualisasi, da
 data-science/
 ├── README.md
 ├── requirements.txt
+├── requirements-ingest.txt                         # Dependency khusus Stage 1 scanner PDF (pymupdf, pandas)
+├── pipelines/                                      # Seluruh alur ETL & konfigurasi (PDF -> Cleaning -> 9 Tabel)
+│   ├── README.md                                   # Kontrak skema ekstraksi & panduan CLI Stage 1
+│   ├── config/                                     # Aturan & tabel referensi (bisa diedit tanpa ubah kode)
+│   │   ├── manual_overrides.csv                    # Koreksi anomali teraudit (berbasis nomor invoice)
+│   │   ├── master_transmart_branches.csv           # Master 9 cabang + kode 3 digit & prefix order
+│   │   └── product_alias_mapping.csv               # 55 pemetaan eksak nama mentah invoice -> product_id
+│   ├── extract_transmart_pdf.py                    # Stage 1: Scanner PDF Python (PFI + DRAFT, SHA-256 manifest)
+│   ├── 00_transmart_cleaning.ipynb                 # Stage 2: Normalize, alias mapping, dedup, Quality Gate
+│   └── 01_dataset_processing.ipynb                 # Stage 3: ETL 3 CSV -> 9 tabel relasional (assertion dinamis)
+├── notebooks/                                      # Khusus notebook analisis bisnis (EDA & visualisasi)
+│   ├── 02_transmart_sales_analysis.ipynb           # Pertanyaan bisnis Transmart (A1, A2, A3, C2)
+│   └── 03_event_sales_analysis.ipynb               # Analisis penjualan Event & kontribusi kategori (B1, C1)
 ├── datasets/
-│   ├── raw/                                        # Data mentah/sumber sebelum ETL
+│   ├── ingestion/                                  # Seluruh proses masuknya data PDF sebelum masuk ke raw/
+│   │   ├── pdf/                                    # File PDF invoice asli (di-ignore Git via *.pdf) + manifest
+│   │   ├── extracted/
+│   │   │   └── raw_transmart_invoices.csv          # Data tabular mentah hasil scan PDF (2.098 baris)
+│   │   └── review/
+│   │       ├── failed_pdfs/                        # Log PDF yang gagal di-scan (failed_pdfs_log.csv)
+│   │       └── unmapped_rows/                      # Baris produk/cabang baru yang belum ada di pipelines/config/
+│   ├── raw/                                        # Data bersih input ETL 9 tabel (path lama dipertahankan)
 │   │   ├── all_product.csv
 │   │   ├── clean_event_transaction.csv
-│   │   └── clean_transmart_transaction.csv
+│   │   └── clean_transmart_transaction.csv         # Output 00_transmart_cleaning.ipynb (2.093 baris bersih)
 │   └── processed/
 │       ├── relational/                             # 9 tabel relasional hasil 01_dataset_processing.ipynb
 │       │   ├── consignment_branches.csv
@@ -31,15 +51,13 @@ data-science/
 │       │   ├── sales.csv
 │       │   └── sales_channels.csv
 │       └── forecasting/                            # Dataset panel mingguan untuk eksperimen forecasting
-│           ├── income_transmart_dataset.csv
+│           ├── income_transmart_dataset.csv        # Auto-sync identik oleh 00_transmart_cleaning.ipynb
 │           └── transmart_weekly_forecast_training.csv
-├── notebooks/                                      # Jupyter Notebook berurutan sesuai alur pipeline
-│   ├── 01_dataset_processing.ipynb                 # ETL 3 CSV sumber -> 9 tabel relasional
-│   └── 02_transmart_sales_analysis.ipynb           # Wrangling, EDA, & visualisasi 3 pertanyaan bisnis Transmart
 ├── docs/                                           # Skema, daftar pertanyaan bisnis, rencana kerja, & arsip prompt
 │   ├── data_schema.txt
 │   ├── analytical_questions.txt
 │   ├── plans/
+│   │   ├── plan_transmart_cleaning_pipeline.md
 │   │   ├── plan_dataset_processing.md
 │   │   └── plan_transmart_analysis.md
 │   └── prompts/
@@ -55,13 +73,25 @@ data-science/
 
 ---
 
-## Alur Menjalankan Notebook (Lokal & Google Colab)
+## Alur Menjalankan Pipeline & Analisis (Lokal & Google Colab)
 
-Jalankan notebook sesuai urutan nomornya:
-1. **`notebooks/01_dataset_processing.ipynb`** — Memproses 3 CSV dari `datasets/raw/` (atau Google Drive) menjadi 9 CSV relasional di `datasets/processed/relational/`.
-2. **`notebooks/02_transmart_sales_analysis.ipynb`** — Membaca 7 tabel relevan dari `datasets/processed/relational/` untuk analisis bisnis Transmart.
+Jalankan tahapan secara berurutan dari hulu ke hilir:
+1. **`python data-science/pipelines/extract_transmart_pdf.py`** — Memindai PDF baru dari `datasets/ingestion/pdf/` secara *incremental* (tambahkan `--rebuild` untuk scan ulang penuh) ke `datasets/ingestion/extracted/raw_transmart_invoices.csv`.
+2. **`pipelines/00_transmart_cleaning.ipynb`** — Membersihkan `datasets/ingestion/extracted/raw_transmart_invoices.csv` memakai referensi di `pipelines/config/` + `datasets/raw/all_product.csv`, menjalankan **Quality Gate**, lalu mengekspor otomatis ke `datasets/raw/clean_transmart_transaction.csv` dan `datasets/processed/forecasting/income_transmart_dataset.csv`.
+3. **`pipelines/01_dataset_processing.ipynb`** — Memproses 3 CSV dari `datasets/raw/` (utamakan file lokal terbaru, fallback otomatis ke Google Drive) menjadi 9 CSV relasional di `datasets/processed/relational/`.
+4. **`notebooks/02_transmart_sales_analysis.ipynb`** & **`notebooks/03_event_sales_analysis.ipynb`** — Membaca tabel dari `datasets/processed/relational/` untuk analisis bisnis Transmart & Event.
 
-> **Mode Google Colab vs Lokal:** Kedua notebook menyediakan satu switch `IS_COLAB` pada cell konfigurasi awal (`False` untuk lokal di VS Code/Jupyter, `True` untuk Google Colab dengan Google Drive).
+> **Mode Google Colab vs Lokal:** Notebook menyediakan switch tunggal `IS_COLAB` pada cell konfigurasi awal (`False` untuk lokal di VS Code/Jupyter, `True` untuk Google Colab dengan Google Drive).
+
+---
+
+## Cara Menangani Produk/Cabang Baru Tanpa Mengubah Kode
+
+Jika ada batch invoice Transmart baru dan **Quality Gate** di `pipelines/00_transmart_cleaning.ipynb` mendeteksi nama produk atau cabang yang belum terdaftar:
+1. Buka laporan review di `datasets/ingestion/review/unmapped_rows/unmapped_products.csv` (atau `unmapped_branches.csv`).
+2. Tambahkan pemetaan baru ke `pipelines/config/product_alias_mapping.csv` (huruf kecil & spasi rapi → `product_id` dari `datasets/raw/all_product.csv`) atau tambahkan cabang ke `pipelines/config/master_transmart_branches.csv`.
+3. Jika ada anomali spesifik pada invoice tertentu (mis. salah format tanggal di dokumen asli), catat di `pipelines/config/manual_overrides.csv` beserta alasannya.
+4. Jalankan ulang `pipelines/00_transmart_cleaning.ipynb` → `pipelines/01_dataset_processing.ipynb`.
 
 ---
 

@@ -2,7 +2,7 @@
 
 ## 1. Ringkasan
 
-Membangun pipeline tabular di [01_dataset_processing.ipynb](../../notebooks/01_dataset_processing.ipynb) menggunakan Python (`pandas`, `numpy`, `matplotlib`, `seaborn`) dengan satu switch `IS_COLAB` (Google Drive untuk Colab; URL Drive + fallback lokal `datasets/raw/`). Pipeline memproses **3 tabel input** (`all_product.csv`: 66 × 7; `clean_transmart_transaction.csv`: 1.916 × 15; `clean_event_transaction.csv`: 393 × 8) menjadi **9 tabel output CSV** di `datasets/processed/relational/` sesuai dependensi FK (`product_categories` -> `products` -> `sales_channels` -> `consignment_partners` -> `consignment_branches` -> `events` -> `event_periods` -> `sales` -> `sale_items`). Revisi terbaru menetapkan: **konsinyasi tetap identik** (`sales.id 1..226`, `1.894` item), sedangkan **event diproses TANPA agregasi** (`1 baris bersih = 1 sales [id 227..613] = 1 sale_items`, total `613` sales & `2.281` item) disertai **imputasi median non-outlier pada 6 baris outlier harga (`> 1,5×` katalog, delta omzet −Rp 311.800)**. Keputusan terbuka difinalisasi (`1A, 2A`); status: **selesai diimplementasikan & tervalidasi (36/36 PASS, 9/9 CSV diekspor)**.
+Membangun pipeline tabular di [01_dataset_processing.ipynb](../../pipelines/01_dataset_processing.ipynb) menggunakan Python (`pandas`, `numpy`, `matplotlib`, `seaborn`) dengan satu switch `IS_COLAB` (Google Drive untuk Colab; lokal-first `datasets/raw/` dengan fallback URL Drive). Pipeline memproses **3 tabel input** (`all_product.csv`: 66 × 7; `clean_transmart_transaction.csv`: kini `1.911 × 15` pasca standarisasi & deduplikasi di `pipelines/00_transmart_cleaning.ipynb`, sebelumnya `1.916 × 15`; `clean_event_transaction.csv`: 393 × 8) menjadi **9 tabel output CSV** di `datasets/processed/relational/` sesuai dependensi FK (`product_categories` -> `products` -> `sales_channels` -> `consignment_partners` -> `consignment_branches` -> `events` -> `event_periods` -> `sales` -> `sale_items`). Revisi terbaru menetapkan: **konsinyasi tetap identik** (`sales.id 1..226`, `1.894` item), sedangkan **event diproses TANPA agregasi** (`1 baris bersih = 1 sales [id 227..613] = 1 sale_items`, total `613` sales & `2.281` item) disertai **imputasi median non-outlier pada 6 baris outlier harga (`> 1,5×` katalog, delta omzet −Rp 311.800)**, serta suite validasi Cell 27 yang kini bersifat **dinamis** (siap menerima batch PDF baru) dengan cek baseline historis kondisional (`37/37 PASS` pada baseline historis, `36/36 PASS` pada batch baru). Keputusan terbuka difinalisasi (`1A, 2A`); status: **selesai diimplementasikan & tervalidasi (9/9 CSV diekspor)**.
 
 ---
 
@@ -369,7 +369,7 @@ Hasil inspeksi aktual terhadap `datasets/raw/all_product.csv` (66 × 7), `datase
 
 ## 12. Struktur Notebook
 
-Urutan cell di [01_dataset_processing.ipynb](../../notebooks/01_dataset_processing.ipynb) (setiap aksi didahului cell Markdown penjelasan dan diikuti *assessing*):
+Urutan cell di [01_dataset_processing.ipynb](../../pipelines/01_dataset_processing.ipynb) (setiap aksi didahului cell Markdown penjelasan dan diikuti *assessing*):
 
 | # | Tipe | Judul / Ringkasan Isi Cell |
 |---|---|---|
