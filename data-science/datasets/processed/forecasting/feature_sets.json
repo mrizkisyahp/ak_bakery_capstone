@@ -1,0 +1,58 @@
+{
+    "FS-01": [
+        "product_id",
+        "lag_2",
+        "lag_3"
+    ],
+    "FS-02": [
+        "product_id",
+        "lag_2",
+        "lag_3",
+        "rolling_mean_4"
+    ],
+    "FS-03": [
+        "product_id",
+        "lag_2",
+        "lag_3",
+        "rolling_mean_4",
+        "rolling_observed_count_4",
+        "weeks_since_last_observation"
+    ],
+    "FS-04": [
+        "product_id",
+        "lag_2",
+        "lag_3",
+        "rolling_mean_4",
+        "rolling_observed_count_4",
+        "weeks_since_last_observation",
+        "branch_count_lag_2",
+        "branch_count_rolling_mean_4"
+    ],
+    "FS-05": [
+        "product_id",
+        "lag_2",
+        "lag_3",
+        "rolling_median_4",
+        "rolling_observed_count_4",
+        "weeks_since_last_observation"
+    ],
+    "FS-06": [
+        "product_id",
+        "lag_2",
+        "lag_3",
+        "rolling_mean_4",
+        "rolling_observed_count_4",
+        "weeks_since_last_observation",
+        "lag_4",
+        "lag_5"
+    ],
+    "FS-07": [
+        "product_id",
+        "lag_2",
+        "lag_3",
+        "rolling_mean_4",
+        "rolling_observed_count_4",
+        "weeks_since_last_observation",
+        "rolling_std_4"
+    ]
+}

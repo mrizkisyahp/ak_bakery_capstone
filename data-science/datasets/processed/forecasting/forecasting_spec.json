@@ -1,0 +1,149 @@
+{
+    "target": {
+        "column": "weekly_qty",
+        "description": "Weekly recorded Transmart consignment sales quantity",
+        "granularity": "Product-week",
+        "unit": "Product units"
+    },
+    "source_dataset": {
+        "kind": "actual_relational",
+        "channel_kind": "CONSIGNMENT",
+        "tables": [
+            "sale_items",
+            "sales",
+            "sales_channels",
+            "consignment_branches"
+        ]
+    },
+    "temporal_configuration": {
+        "weekly_frequency": "W-TUE",
+        "timezone": "Asia/Jakarta",
+        "forecast_lead_time_days": 6,
+        "target_window_weeks": 1,
+        "reporting_delay_days": 1,
+        "availability_proxy_rule": "week_end + (1 + reporting_delay_days) days for observed periods",
+        "availability_rule": "Historical period must be completed and available_at_proxy <= forecast_origin"
+    },
+    "split_configuration": {
+        "total_weeks": 47,
+        "train_weeks": 35,
+        "validation_weeks": 6,
+        "test_weeks": 6,
+        "first_validation_origin": "2026-09-03",
+        "first_test_origin": "2026-10-15"
+    },
+    "product_eligibility": {
+        "min_observed_weeks": 20,
+        "min_effective_coverage_pct": 75.0,
+        "max_trailing_gap_weeks": 2,
+        "eligible_products": [
+            "P006",
+            "P008",
+            "P009",
+            "P010",
+            "P015",
+            "P016",
+            "P017",
+            "P019",
+            "P020",
+            "P022",
+            "P023",
+            "P024"
+        ]
+    },
+    "feature_configuration": {
+        "candidate_features": [
+            "product_id",
+            "lag_2",
+            "lag_3",
+            "lag_4",
+            "lag_5",
+            "rolling_mean_2",
+            "rolling_mean_4",
+            "rolling_std_4",
+            "rolling_median_4",
+            "rolling_observed_count_4",
+            "weeks_since_last_observation",
+            "branch_count_lag_2",
+            "branch_count_rolling_mean_4"
+        ],
+        "active_lags": [
+            2,
+            3,
+            4,
+            5
+        ],
+        "inactive_lags": [
+            1
+        ],
+        "rolling_windows": [
+            2,
+            4
+        ],
+        "rolling_start_lag": 2,
+        "rolling_lag_windows": {
+            "2": [
+                2,
+                3
+            ],
+            "4": [
+                2,
+                3,
+                4,
+                5
+            ]
+        },
+        "minimum_mean_observations": 2,
+        "minimum_std_observations": 3
+    },
+    "baselines": {
+        "BL-01_Naive": "lag_2",
+        "BL-02_MA_2": "rolling_mean_2",
+        "BL-03_MA_4": "rolling_mean_4"
+    },
+    "sample_policy": {
+        "recommended": "ANY_ROLLING_HISTORY",
+        "recommended_rule": "rolling_observed_count_4 > 0",
+        "comparison": "ALL_ELIGIBLE_LABELS",
+        "label_eligibility_required": true
+    },
+    "label_eligibility": {
+        "initial_training": "initial_training_label",
+        "validation_selection": "validation_selection_label",
+        "final_training": "final_training_label",
+        "test_evaluation": "test_evaluation_label"
+    },
+    "model_development": {
+        "default_feature_set": "FS-02",
+        "primary_feature_sets": [
+            "FS-01",
+            "FS-02",
+            "FS-03",
+            "FS-04"
+        ],
+        "experimental_feature_sets": [
+            "FS-05",
+            "FS-06",
+            "FS-07"
+        ],
+        "primary_metrics": [
+            "MAE",
+            "WAPE"
+        ],
+        "supporting_metrics": [
+            "RMSE",
+            "Bias",
+            "Prediction Coverage"
+        ],
+        "missing_target_policy": "Exclude from fitting and evaluation",
+        "preprocessing_fit_scope": "Eligible training samples only",
+        "evaluation_strategy": "Chronological walk-forward evaluation",
+        "test_policy": "Final evaluation only; no model selection"
+    },
+    "limitations": [
+        "Availability proxy is calendar-based (daily sales aggregated to W-TUE), not exact report upload timestamp.",
+        "Missing observations do not represent zero sales.",
+        "Recorded branch count does not guarantee reporting completeness.",
+        "Forecast represents recorded sales, not production requirements directly."
+    ]
+}

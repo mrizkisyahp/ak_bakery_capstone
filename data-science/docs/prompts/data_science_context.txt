@@ -1358,6 +1358,15 @@ KONTEKS PROYEK:
             8) (K 7 Des) Skrip eksperimen forecasting lokal (models/consignment_forecasting_experiment.py) dan laporan hasilnya (models/consignment_forecasting_results.md) sudah tersedia di repo dengan sumber data di datasets/processed/forecasting/income_transmart_dataset.csv.
             9) (K 7 Des) Artefak model forecasting produksi awal sudah tersedia di ai-service/ (models/sales_forecasting/adiskirani_forecast_bundle.joblib, model_metadata.json, dan notebooks/training_model_forecasting.ipynb): model Adaptive50+Ridge(a=50.0) log1p v1.1.0 memakai FS-02 (product_id, lag_2, lag_3, rolling_mean_4) pada 12 produk eligible + 40 SKU fallback, dengan evaluasi test MAE 3,25, WAPE 39,97%, RMSE 4,18, dan interval conformal p10-p90 (test coverage 82,8%). Status integrasi: belum terhubung ke endpoint FastAPI.
 
+        E) Pembaruan Arsitektur Pipeline & Konteks Forecasting (8 Desember 2026):
+
+            1) (K 8 Des) Konteks detail data preparation & feature engineering forecasting kini dikelola terpisah pada `docs/prompts/prompt_forecasting_data_prep.txt` agar ringkas saat berdiskusi dengan agent lain.
+            2) (K 8 Des) Notebook monolitik lama (`models/consignment_forecasting_exploration_pipeline.ipynb`) telah dipecah dan digantikan oleh dua artefak modular:
+                - `notebooks/04_forecasting_data_exploration.ipynb` (eksplorasi dasar keputusan pemodelan).
+                - `pipelines/02_forecasting_feature_engineering.ipynb` (pipeline feature engineering dengan control panel terpusat).
+            3) (K 8 Des) Sumber input kini berasal tunggal dari `datasets/processed/relational/` (kanal `CONSIGNMENT`: 2.076 item, 6.461 unit, 47 pekan `W-TUE` periode `2026-01-07` s.d. `2026-12-01`). Opsi dataset dummy/sintetis dan kolom `latest_invoice_date` telah dihapus (aturan `available_at_proxy` memakai kalender `week_end + 1 + REPORTING_DELAY_DAYS`, selaras dengan input daily sales).
+            4) (K 8 Des) Output terbaru pada `datasets/processed/forecasting/` terdiri atas 4 file tervalidasi (`model_ready_dataset.csv` 564x25, `feature_dictionary.csv` 25x7, `feature_sets.json`, `forecasting_spec.json`), menggantikan `income_transmart_dataset.csv` dan `transmart_weekly_forecast_training.csv`. (T) Notebook `ai-service/notebooks/training_model_forecasting.ipynb` perlu menghapus `"latest_invoice_date"` dari `DATE_COLS` sebelum retraining dengan dataset 47 pekan terbaru.
+
     10.2 Dataset Relasional 9 Tabel (ditambahkan pada versi 3 - 7 Desember 2026):
         a. (K) Pipeline ETL dibangun di notebooks/01_dataset_processing.ipynb (rencana kerja di docs/plans/plan_dataset_processing.md) dengan switch tunggal IS_COLAB (Google Drive untuk Colab; fallback lokal ke datasets/raw/).
         b. (K) Sumber data mentah di datasets/raw/: all_product.csv (66 x 7), clean_transmart_transaction.csv (1.916 x 15), dan clean_event_transaction.csv (393 x 8).

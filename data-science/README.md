@@ -1,10 +1,9 @@
 # Data Science (Data Science Specialist Track)
 
 Bagian ini didedikasikan untuk pengolahan data, analisis bisnis, visualisasi, dan pemodelan prediktif bagi **Adiskirani Bakery (AK)**:
-1. **Data Pipelines (`pipelines/`):** Seluruh alur pengolahan data mulai dari konfigurasi aturan (`pipelines/config/`), scanner PDF Python (`extract_transmart_pdf.py`), standarisasi & cleaning Transmart (`00_transmart_cleaning.ipynb`), hingga pemecahan 9 tabel relasional (`01_dataset_processing.ipynb`).
-2. **Analisis Bisnis (`notebooks/`):** Menjawab 6 pertanyaan bisnis dashboard untuk konsinyasi Transmart (`02_transmart_sales_analysis.ipynb`) dan Event/Kategori (`03_event_sales_analysis.ipynb`).
-3. **Eksperimen Forecasting (`models/`):** Evaluasi *walk-forward* permintaan mingguan konsinyasi Transmart.
-4. **Dashboard Interaktif Streamlit (`dashboard/app.py`):** Kerangka dashboard analitik bisnis.
+1. **Data Pipelines (`pipelines/`):** Seluruh alur pengolahan data mulai dari konfigurasi aturan (`pipelines/config/`), scanner PDF Python (`extract_transmart_pdf.py`), standarisasi & cleaning Transmart (`00_transmart_cleaning.ipynb`), pemecahan 9 tabel relasional (`01_dataset_processing.ipynb`), hingga feature engineering forecasting (`02_forecasting_feature_engineering.ipynb`).
+2. **Analisis Bisnis & Eksplorasi (`notebooks/`):** Menjawab 6 pertanyaan bisnis dashboard untuk konsinyasi Transmart (`02_transmart_sales_analysis.ipynb`), Event/Kategori (`03_event_sales_analysis.ipynb`), serta eksplorasi dataset forecasting (`04_forecasting_data_exploration.ipynb`).
+3. **Dashboard Interaktif Streamlit (`dashboard/app.py`):** Kerangka dashboard analitik bisnis.
 
 ---
 
@@ -23,10 +22,12 @@ data-science/
 │   │   └── product_alias_mapping.csv               # 55 pemetaan eksak nama mentah invoice -> product_id
 │   ├── extract_transmart_pdf.py                    # Stage 1: Scanner PDF Python (PFI + DRAFT, SHA-256 manifest)
 │   ├── 00_transmart_cleaning.ipynb                 # Stage 2: Normalize, alias mapping, dedup, Quality Gate
-│   └── 01_dataset_processing.ipynb                 # Stage 3: ETL 3 CSV -> 9 tabel relasional (assertion dinamis)
-├── notebooks/                                      # Khusus notebook analisis bisnis (EDA & visualisasi)
+│   ├── 01_dataset_processing.ipynb                 # Stage 3: ETL 3 CSV -> 9 tabel relasional (assertion dinamis)
+│   └── 02_forecasting_feature_engineering.ipynb    # Stage 4: Feature engineering forecasting mingguan W-TUE
+├── notebooks/                                      # Notebook analisis bisnis & eksplorasi forecasting
 │   ├── 02_transmart_sales_analysis.ipynb           # Pertanyaan bisnis Transmart (A1, A2, A3, C2)
-│   └── 03_event_sales_analysis.ipynb               # Analisis penjualan Event & kontribusi kategori (B1, C1)
+│   ├── 03_event_sales_analysis.ipynb               # Analisis penjualan Event & kontribusi kategori (B1, C1)
+│   └── 04_forecasting_data_exploration.ipynb       # Eksplorasi data sebagai dasar keputusan modeling forecasting
 ├── datasets/
 │   ├── ingestion/                                  # Seluruh proses masuknya data PDF sebelum masuk ke raw/
 │   │   ├── pdf/                                    # File PDF invoice asli (di-ignore Git via *.pdf) + manifest
@@ -50,9 +51,11 @@ data-science/
 │       │   ├── sale_items.csv
 │       │   ├── sales.csv
 │       │   └── sales_channels.csv
-│       └── forecasting/                            # Dataset panel mingguan untuk eksperimen forecasting
-│           ├── income_transmart_dataset.csv        # Auto-sync identik oleh 00_transmart_cleaning.ipynb
-│           └── transmart_weekly_forecast_training.csv
+│       └── forecasting/                            # Output model-ready forecasting hasil 02_forecasting_feature_engineering.ipynb
+│           ├── model_ready_dataset.csv             # Dataset panel mingguan eligible (564 x 25)
+│           ├── feature_dictionary.csv              # Dokumentasi lengkap 25 kolom
+│           ├── feature_sets.json                   # Definisi feature sets FS-01 s.d. FS-07
+│           └── forecasting_spec.json               # Konfigurasi & kontrak spesifikasi forecasting
 ├── docs/                                           # Skema, daftar pertanyaan bisnis, rencana kerja, & arsip prompt
 │   ├── data_schema.txt
 │   ├── analytical_questions.txt
@@ -63,6 +66,7 @@ data-science/
 │   └── prompts/
 │       ├── data_science_context.txt
 │       ├── prompt_dataset_processing.txt
+│       ├── prompt_forecasting_data_prep.txt
 │       └── prompt_transmart_analysis.txt
 ├── models/                                         # Skrip & laporan eksperimen forecasting
 │   ├── consignment_forecasting_experiment.py
@@ -77,9 +81,10 @@ data-science/
 
 Jalankan tahapan secara berurutan dari hulu ke hilir:
 1. **`python data-science/pipelines/extract_transmart_pdf.py`** — Memindai PDF baru dari `datasets/ingestion/pdf/` secara *incremental* (tambahkan `--rebuild` untuk scan ulang penuh) ke `datasets/ingestion/extracted/raw_transmart_invoices.csv`.
-2. **`pipelines/00_transmart_cleaning.ipynb`** — Membersihkan `datasets/ingestion/extracted/raw_transmart_invoices.csv` memakai referensi di `pipelines/config/` + `datasets/raw/all_product.csv`, menjalankan **Quality Gate**, lalu mengekspor otomatis ke `datasets/raw/clean_transmart_transaction.csv` dan `datasets/processed/forecasting/income_transmart_dataset.csv`.
+2. **`pipelines/00_transmart_cleaning.ipynb`** — Membersihkan `datasets/ingestion/extracted/raw_transmart_invoices.csv` memakai referensi di `pipelines/config/` + `datasets/raw/all_product.csv`, menjalankan **Quality Gate**, lalu mengekspor otomatis ke `datasets/raw/clean_transmart_transaction.csv`.
 3. **`pipelines/01_dataset_processing.ipynb`** — Memproses 3 CSV dari `datasets/raw/` (utamakan file lokal terbaru, fallback otomatis ke Google Drive) menjadi 9 CSV relasional di `datasets/processed/relational/`.
-4. **`notebooks/02_transmart_sales_analysis.ipynb`** & **`notebooks/03_event_sales_analysis.ipynb`** — Membaca tabel dari `datasets/processed/relational/` untuk analisis bisnis Transmart & Event.
+4. **`notebooks/02_transmart_sales_analysis.ipynb`**, **`notebooks/03_event_sales_analysis.ipynb`**, & **`notebooks/04_forecasting_data_exploration.ipynb`** — Membaca tabel dari `datasets/processed/relational/` untuk analisis bisnis Transmart, Event, dan eksplorasi forecasting.
+5. **`pipelines/02_forecasting_feature_engineering.ipynb`** — Membaca tabel dari `datasets/processed/relational/` dan menghasilkan 4 artefak siap training di `datasets/processed/forecasting/`.
 
 > **Mode Google Colab vs Lokal:** Notebook menyediakan switch tunggal `IS_COLAB` pada cell konfigurasi awal (`False` untuk lokal di VS Code/Jupyter, `True` untuk Google Colab dengan Google Drive).
 

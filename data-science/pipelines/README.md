@@ -8,9 +8,10 @@ data-science/pipelines/
 │   ├── master_transmart_branches.csv
 │   ├── product_alias_mapping.csv
 │   └── manual_overrides.csv
-├── extract_transmart_pdf.py           # [Stage 1] Scanner PDF Python (PFI + DRAFT, PyMuPDF)
-├── 00_transmart_cleaning.ipynb        # [Stage 2] Normalize, alias mapping, dedup, Quality Gate
-├── 01_dataset_processing.ipynb        # [Stage 3] Separating 3 CSV -> 9 tabel relasional
+├── extract_transmart_pdf.py                    # [Stage 1] Scanner PDF Python (PFI + DRAFT, PyMuPDF)
+├── 00_transmart_cleaning.ipynb                 # [Stage 2] Normalize, alias mapping, dedup, Quality Gate
+├── 01_dataset_processing.ipynb                 # [Stage 3] Separating 3 CSV -> 9 tabel relasional
+├── 02_forecasting_feature_engineering.ipynb    # [Stage 4] Feature engineering forecasting W-TUE -> datasets/processed/forecasting/
 └── README.md
 ```
 
@@ -28,11 +29,13 @@ datasets/ingestion/pdf/*.pdf  (258 PDF: 252 Proforma Invoice + 6 Invoice DRAFT)
    │
    ▼  [Stage 2 — 00_transmart_cleaning.ipynb + pipelines/config/]
    ├── Review  ──► datasets/ingestion/review/unmapped_rows/
-   ├── Utama   ──► datasets/raw/clean_transmart_transaction.csv (2.093 baris bersih)
-   └── Sync ML ──► datasets/processed/forecasting/income_transmart_dataset.csv
+   └── Utama   ──► datasets/raw/clean_transmart_transaction.csv (2.093 baris bersih)
    │
    ▼  [Stage 3 — 01_dataset_processing.ipynb]
-   └── Output  ──► datasets/processed/relational/ (9 tabel CSV untuk notebooks/02_ & 03_)
+   └── Output  ──► datasets/processed/relational/ (9 tabel CSV untuk notebooks/02_..04_)
+   │
+   ▼  [Stage 4 — 02_forecasting_feature_engineering.ipynb]
+   └── Output  ──► datasets/processed/forecasting/ (model_ready_dataset, dictionary, feature_sets, spec)
 ```
 
 ---

@@ -1,0 +1,26 @@
+column,role,data_type,description,source,unit,nullable_allowed
+product_id,Candidate Feature,object,Identifier unik produk.,Product master,Identifier,False
+week_start,Metadata,datetime64[ns],Tanggal awal periode target mingguan.,Weekly calendar,Date,False
+week_end,Metadata,datetime64[ns],Tanggal akhir periode target mingguan (inklusif).,Weekly calendar,Date,False
+weekly_qty,Target,float64,"Total kuantitas penjualan produk tercatat dari seluruh cabang Transmart pada periode target. Missing value menunjukkan tidak adanya observasi, bukan penjualan nol.",Product-week sales aggregation,Product units,True
+branch_count,Metadata,float64,Jumlah cabang berbeda dengan catatan penjualan pada periode target. Tidak digunakan sebagai input model.,Product-week sales aggregation,Branches,True
+dataset_split,Metadata,object,"Pembagian kronologis dataset: Train, Validation, atau Test.",Time Series Splitting,Category,False
+forecast_origin,Metadata,datetime64[ns],"Waktu acuan saat prediksi dibuat (6 hari sebelum week_start, WIB).",Forecast temporal configuration,Datetime,False
+available_at_proxy,Metadata,datetime64[ns],"Estimasi waktu ketersediaan agregat mingguan berbasis kalender (week_end + 1 + reporting_delay_days), selaras dengan alur daily sales teragregasi W-TUE.",Calendar availability proxy,Datetime,True
+initial_training_label,Metadata,bool,Indikator target training tersedia pada first_validation_origin.,Label Eligibility,Boolean,False
+validation_selection_label,Metadata,bool,Indikator target validation tersedia pada first_test_origin.,Label Eligibility,Boolean,False
+final_training_label,Metadata,bool,Indikator target Train/Validation tersedia pada first_test_origin untuk retraining.,Label Eligibility,Boolean,False
+test_evaluation_label,Metadata,bool,Indikator record test dengan nilai aktual untuk evaluasi akhir.,Label Eligibility,Boolean,False
+lag_2,Candidate Feature,float64,Kuantitas penjualan 2 pekan sebelum target yang tersedia pada forecast_origin.,weekly_qty,Product units,True
+lag_3,Candidate Feature,float64,Kuantitas penjualan 3 pekan sebelum target yang tersedia pada forecast_origin.,weekly_qty,Product units,True
+lag_4,Candidate Feature,float64,Kuantitas penjualan 4 pekan sebelum target yang tersedia pada forecast_origin.,weekly_qty,Product units,True
+lag_5,Candidate Feature,float64,Kuantitas penjualan 5 pekan sebelum target yang tersedia pada forecast_origin.,weekly_qty,Product units,True
+rolling_mean_2,Candidate Feature,float64,Rata-rata penjualan historis Lag 2–3 (min 2 observasi).,Availability-aware historical sales,Product units,True
+rolling_mean_4,Candidate Feature,float64,Rata-rata penjualan historis Lag 2–5 (min 2 observasi).,Availability-aware historical sales,Product units,True
+rolling_std_4,Candidate Feature,float64,Sample std (ddof=1) Lag 2–5 (min 3 observasi).,Availability-aware historical sales,Product units,True
+rolling_median_4,Candidate Feature,float64,Median penjualan historis Lag 2–5 (min 2 observasi).,Availability-aware historical sales,Product units,True
+rolling_observed_count_4,Candidate Feature,int64,Jumlah observasi tersedia dalam rolling window 4 pekan (Lag 2–5).,Rolling history,Observations,False
+weeks_since_last_observation,Candidate Feature,float64,Jarak pekan kalender antara periode target dan observasi historis terakhir yang tersedia pada forecast_origin.,Historical sales availability,Weeks,True
+branch_count_lag_2,Candidate Feature,float64,Jumlah cabang tercatat pada 2 pekan sebelum target yang tersedia pada forecast_origin.,Historical branch_count,Branches,True
+branch_count_rolling_mean_4,Candidate Feature,float64,Rata-rata jumlah cabang pada Lag 2–5 (min 2 observasi).,Availability-aware branch history,Branches,True
+historical_information_status,Metadata,object,Kategori kecukupan informasi historis berbasis rolling count & recency.,Sample Assessment,Category,False
