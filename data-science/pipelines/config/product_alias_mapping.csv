@@ -1,0 +1,56 @@
+raw_product_norm,product_id,notes
+crenberie cheese sourdough,P001,Typo ejaan invoice Transmart (Crenberie)
+cranberry choco sourdough,P002,Nama sesuai katalog
+smoke beef sourdough,P003,Nama sesuai katalog
+black crenberie loaf,P004,Typo Crenberie dan istilah Loaf (White Bread)
+raisin cheese loaf,P005,Istilah Loaf di invoice (White Bread)
+milk cheese loaf,P006,Istilah Loaf di invoice (White Bread)
+smoke beef loaf,P007,Istilah Loaf di invoice (White Bread)
+tawar jadul,P008,Nama pendek invoice (White Bread)
+whole chocochips,P009,Nama pendek invoice (White Bread)
+tawar gandum,P010,Nama pendek invoice (White Bread)
+choco banana,P015,Nama pendek invoice (Sweet Bread)
+double choco,P016,Nama pendek invoice (Sweet Bread - bukan Salt Bread P011)
+sosis,P017,Nama pendek invoice (Sweet Bread)
+abon ayam,P018,Nama pendek invoice (Sweet Bread)
+coklat,P019,Nama Bahasa Indonesia di invoice (Choco Sweet Bread)
+coklat keju,P020,Nama Bahasa Indonesia di invoice (Choco Cheese Sweet Bread)
+mesis,P021,Nama pendek invoice (Sweet Bread)
+smoked beef personal,P022,Variasi ejaan Smoked (Smoke Beef Personal Sweet Bread)
+strawberry cheese,P023,Nama pendek invoice (Sweet Bread)
+double cheese,P024,Nama pendek invoice (Sweet Bread)
+double chees,P024,Nama terpotong tanpa huruf E di sistem VMS Transmart (PDF asli: AK DOUBLE CHEES)
+double cheesee,P024,Typo huruf e ganda pada invoice
+cinnamon roll,P025,Nama pendek invoice (Loaf Bread)
+marble cake,P027,Nama sesuai katalog
+chiffon cake bogo,P028,Nama sesuai katalog
+chiffon pandan,P029,Nama sesuai katalog
+chiffon,P030,Nama sesuai katalog (bukan P028/P029)
+nastar classic toples tabung 250g,P031,Nama sesuai katalog
+chocochips cookies toples tabung 250g,P032,Nama sesuai katalog
+matcha white choco toples tabung 250g,P033,Nama sesuai katalog
+nastar classic,P034,Nama pendek invoice untuk varian 350G (harga 85.000)
+cheese button cookies,P037,Nama pendek invoice untuk varian 350G (harga 75.000)
+cheese button toples tabung 250g,P038,Variasi nama Toples Tabung 250G
+almond milk cookies,P042,Nama pendek invoice untuk varian 350G (harga 85.000)
+almond milk toples tabung 250g,P043,Variasi nama Toples Tabung 250G
+kastengel premium,P045,Nama pendek invoice untuk varian 350G (harga 85.000)
+kastengel premium toples tabung 250g,P046,Variasi nama Toples Tabung 250G
+putri salju,P047,Nama pendek invoice untuk varian 350G (harga 80.000)
+putri salju toples tabung 250g,P048,Variasi nama Toples Tabung 250G
+chocochip cookies,P050,Typo tanpa huruf s (Chocochips Cookies 350G)
+hampers satuan isi putri salju,P052,Nama sesuai katalog
+hampers kirani (isi 2 toples tabung 2,P053,Nama terpotong 37 karakter dari sistem Transmart
+hampers satuan isi kastengel 250g,P054,Nama sesuai katalog
+hampers satuan isi almond milk 250g,P055,Nama sesuai katalog
+hampers satuan isi matcha white choco,P056,Nama sesuai katalog
+hampers satuan isi cheese button,P057,Nama sesuai katalog
+hampers satuan isi nastar classic 250,P058,Nama terpotong 37 karakter dari sistem Transmart
+hampers satuan isi chocochips cookies,P059,Nama sesuai katalog
+hampers aisah (isi 3 toples persegi 3,P060,Nama terpotong 37 karakter dari sistem Transmart
+hampers zivanna (isi 2 toples tabung,P061,Nama terpotong 37 karakter dari sistem Transmart
+tawar sourdough,P062,Nama sesuai katalog
+bolu banana bogo,P063,Nama sesuai katalog
+bolu banana bogo bbm,P064,Nama sesuai katalog
+keju,P065,Nama Bahasa Indonesia di invoice (Cheese Sweet Bread)
+smoke beef cheese roll,P066,Nama pendek invoice (Roll Bread)

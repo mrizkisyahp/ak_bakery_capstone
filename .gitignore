@@ -37,3 +37,7 @@ backend/backups/
 *.key
 *.p12
 *.pfx
+
+# Data Science temporary review outputs
+data-science/datasets/ingestion/review/failed_pdfs/*.csv
+data-science/datasets/ingestion/review/unmapped_rows/*.csv
