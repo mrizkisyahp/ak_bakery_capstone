@@ -19,6 +19,10 @@ from services.data_loader import (  # noqa: E402
     load_local_transmart_data,
     parse_uploaded_transmart_csv,
 )
+from services.insights import (  # noqa: E402
+    DATA_LIMITATIONS_NOTES,
+    generate_quick_action_insights,
+)
 from services.transmart_metrics import (  # noqa: E402
     SEASONAL_CATEGORIES,
     apply_global_filters,
@@ -30,6 +34,15 @@ from services.transmart_metrics import (  # noqa: E402
     compute_pulse_kpis,
     compute_pulse_timeline,
     compute_weekly_trend,
+)
+from components.theme import (  # noqa: E402
+    PALETTE,
+    QUADRANT_COLORS,
+    TREND_STATUS_COLORS,
+    apply_standard_layout,
+    format_idr,
+    format_int,
+    format_pct,
 )
 
 
@@ -229,3 +242,45 @@ def test_metrics_pulse_and_filters_edge_cases():
     profit_jan_apr = compute_gross_profit(df_jan_apr, ds.df_catalog_products)
     p062_row = profit_jan_apr["df_profit"][profit_jan_apr["df_profit"]["product_id"] == "P062"]
     assert int(p062_row.iloc[0]["latest_unit_price"]) == 20000
+
+
+def test_theme_formatters_and_palette():
+    assert format_idr(53968746) == "Rp 53.968.746"
+    assert format_idr(-27750) == "-Rp 27.750"
+    assert format_pct(17.49, signed=True) == "+17,5%"
+    assert format_pct(None) == "-"
+    assert format_int(6461) == "6.461"
+    assert PALETTE["primary_blue"] == "#1D4ED8"
+    assert PALETTE["positive"] == "#16A34A"
+    assert PALETTE["warning"] == "#DC2626"
+    assert len(QUADRANT_COLORS) == 4
+    assert len(TREND_STATUS_COLORS) == 4
+
+
+def test_dynamic_insights_reflect_default_and_empty_states():
+    assert len(DATA_LIMITATIONS_NOTES) == 5
+    ds = load_local_transmart_data()
+    pareto = compute_pareto(ds.df_transmart)
+    trend = compute_weekly_trend(ds.df_transmart)
+    profit = compute_gross_profit(ds.df_transmart, ds.df_catalog_products)
+    branch = compute_branch_performance(ds.df_transmart)
+
+    items = generate_quick_action_insights(pareto, trend, profit, branch)
+    assert len(items) == 4
+    combined_text = " ".join(f"{item['title']} {item['detail']}" for item in items)
+    assert "12 produk" in combined_text
+    assert "+25%" in combined_text
+    assert "8 produk" in combined_text
+    assert "P025" in combined_text and "P030" in combined_text and "P029" in combined_text
+    assert "Transmart Cibubur" in combined_text
+    assert "Kota Kasablanka" in combined_text
+
+    df_empty = ds.df_transmart.iloc[0:0]
+    empty_items = generate_quick_action_insights(
+        compute_pareto(df_empty),
+        compute_weekly_trend(df_empty),
+        compute_gross_profit(df_empty, ds.df_catalog_products),
+        compute_branch_performance(df_empty),
+    )
+    assert len(empty_items) == 4
+    assert all(item["detail"] for item in empty_items)
