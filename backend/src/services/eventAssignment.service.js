@@ -82,6 +82,14 @@ function formatActiveAssignment(row) {
     };
 }
 
+function formatSpgAssignment(row) {
+    return {
+        ...formatActiveAssignment(row),
+        status: row.assignment_status,
+        is_active_now: Boolean(row.is_active_now),
+    };
+}
+
 function buildAssignmentAuditSnapshot(row) {
     return {
         period_id: row.period_id,
@@ -310,6 +318,110 @@ function createEventAssignmentService({
         }
 
         return rows[0] ? formatActiveAssignment(rows[0]) : null;
+    }
+
+    async function listAssignmentsForSpg({
+        userId,
+        page = 1,
+        limit = 20,
+        status = 'active',
+        sortOrder = 'ASC',
+    } = {}) {
+        if (!isValidUuid(userId)) {
+            throw new AppError('Format ID user SPG harus berupa UUID yang valid.', 400);
+        }
+        if (!Number.isInteger(page) || page < 1 || page > 10000) {
+            throw new AppError('Parameter page wajib berupa bilangan bulat 1-10000.', 400);
+        }
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+            throw new AppError('Parameter limit wajib berupa bilangan bulat 1-100.', 400);
+        }
+
+        const normalizedStatus = status === undefined ? 'active' : status;
+        const allowedStatuses = new Set(['active', 'ongoing', 'upcoming', 'completed', 'all']);
+        if (typeof normalizedStatus !== 'string' || !allowedStatuses.has(normalizedStatus)) {
+            throw new AppError('Parameter status penugasan SPG tidak valid.', 400);
+        }
+
+        const normalizedDir = String(sortOrder || 'ASC').toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
+        const normalizedUserId = normalizeUuid(userId);
+
+        const conditions = [
+            'a.user_id = $1',
+            "u.role = 'SPG'",
+            'u.is_active = true',
+            'a.revoked_at IS NULL',
+        ];
+        const params = [normalizedUserId];
+
+        if (normalizedStatus === 'active') {
+            conditions.push(
+                'e.is_active = true AND a.ends_at > statement_timestamp() AND p.ends_at > statement_timestamp()'
+            );
+        } else if (normalizedStatus === 'ongoing') {
+            conditions.push(
+                'e.is_active = true AND a.starts_at <= statement_timestamp() AND a.ends_at > statement_timestamp() AND p.starts_at <= statement_timestamp() AND p.ends_at > statement_timestamp()'
+            );
+        } else if (normalizedStatus === 'upcoming') {
+            conditions.push(
+                'e.is_active = true AND (a.starts_at > statement_timestamp() OR p.starts_at > statement_timestamp()) AND a.ends_at > statement_timestamp() AND p.ends_at > statement_timestamp()'
+            );
+        } else if (normalizedStatus === 'completed') {
+            conditions.push(
+                '(a.ends_at <= statement_timestamp() OR p.ends_at <= statement_timestamp())'
+            );
+        } else {
+            conditions.push(
+                '(e.is_active = true OR a.ends_at <= statement_timestamp() OR p.ends_at <= statement_timestamp())'
+            );
+        }
+
+        const whereClause = `WHERE ${conditions.join(' AND ')}`;
+        const countSql = `
+            SELECT count(*)::int AS total
+            FROM public.event_assignments a
+            JOIN public.event_periods p ON p.id = a.period_id
+            JOIN public.events e ON e.id = p.event_id
+            JOIN public.users u ON u.id = a.user_id
+            ${whereClause}
+        `;
+        const { rows: [countRow] } = await db.query(countSql, params);
+        const total = countRow ? countRow.total : 0;
+
+        const offset = (page - 1) * limit;
+        const listSql = `
+            SELECT a.version, a.id, a.period_id, a.user_id, a.starts_at, a.ends_at,
+                   a.revoked_at, a.assigned_by, a.created_at,
+                   p.event_id, p.location AS period_location, p.starts_at AS period_starts_at, p.ends_at AS period_ends_at,
+                   e.name AS event_name, e.is_active AS event_is_active,
+                   (
+                       e.is_active = true
+                       AND a.revoked_at IS NULL
+                       AND a.starts_at <= statement_timestamp()
+                       AND a.ends_at > statement_timestamp()
+                       AND p.starts_at <= statement_timestamp()
+                       AND p.ends_at > statement_timestamp()
+                   ) AS is_active_now,
+                   CASE
+                       WHEN a.ends_at <= statement_timestamp() OR p.ends_at <= statement_timestamp() THEN 'completed'
+                       WHEN a.starts_at <= statement_timestamp() AND p.starts_at <= statement_timestamp() THEN 'ongoing'
+                       ELSE 'upcoming'
+                   END AS assignment_status
+            FROM public.event_assignments a
+            JOIN public.event_periods p ON p.id = a.period_id
+            JOIN public.events e ON e.id = p.event_id
+            JOIN public.users u ON u.id = a.user_id
+            ${whereClause}
+            ORDER BY a.starts_at ${normalizedDir}, a.id ${normalizedDir}
+            LIMIT $2 OFFSET $3
+        `;
+
+        const { rows } = await db.query(listSql, [...params, limit, offset]);
+
+        return {
+            assignments: rows.map(formatSpgAssignment),
+            pagination: buildPaginationMeta({ page, limit, total }),
+        };
     }
 
     async function verifyActiveEventAssignmentInTx(client, { userId, periodId } = {}) {
@@ -882,6 +994,7 @@ function createEventAssignmentService({
         listAssignments,
         getAssignmentById,
         getActiveAssignmentForSpg,
+        listAssignmentsForSpg,
         verifyActiveEventAssignmentInTx,
         createAssignment,
         updateAssignment,

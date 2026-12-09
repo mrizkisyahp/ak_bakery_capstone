@@ -546,6 +546,31 @@ const paths = {
             },
         }),
     },
+    '/api/v1/spg/assignments': {
+        get: op({
+            operationId: 'listSpgAssignments',
+            tags: ['Events & SPG'],
+            summary: 'Daftar penugasan event milik SPG yang login (aktif, mendatang, atau selesai)',
+            parameters: [
+                ...stdListParams({ defaultSortOrder: 'asc', includeSearch: false }),
+                enumParam(
+                    'status',
+                    ['active', 'ongoing', 'upcoming', 'completed', 'all'],
+                    'Filter status jadwal penugasan SPG (default active = ongoing + upcoming).',
+                    'active'
+                ),
+            ],
+            responses: {
+                200: okRes('Daftar penugasan event SPG.', {
+                    type: 'object',
+                    properties: {
+                        assignments: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                    },
+                }),
+            },
+        }),
+    },
     '/api/v1/event-daily-stocks': {
         get: op({
             operationId: 'listEventDailyStocks',
@@ -590,13 +615,14 @@ const paths = {
         get: op({
             operationId: 'listEventDailyStockHistory',
             tags: ['Event Stock'],
-            summary: 'Riwayat mutasi stok_history per stok harian (SUPERADMIN)',
+            summary: 'Riwayat mutasi stok_history per stok harian (SUPERADMIN & SPG aktif)',
             parameters: stdListParams({ defaultSortOrder: 'desc', includeSearch: false }),
             errorCodes: [400, 401, 403, 404, 500],
             responses: {
                 200: okRes('Riwayat mutasi stok harian event.', {
                     type: 'object',
                     properties: {
+                        daily_stock: { type: 'object', additionalProperties: true },
                         history: { type: 'array', items: { type: 'object', additionalProperties: true } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },

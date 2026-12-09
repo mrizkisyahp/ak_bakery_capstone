@@ -530,10 +530,44 @@ describe('Integration: Slice 11 (Event Daily Stocks, Deliveries, Confirmation Fl
         });
         assert.equal(spg2List.status, 403);
 
-        // SPG1 dilarang endpoint khusus owner (403)
+        const spg2History = await fetch(
+            `${baseUrl}/api/v1/event-daily-stocks/${stock1Id}/history`,
+            { headers: { Cookie: spg2Session.cookieHeader } }
+        );
+        assert.equal(spg2History.status, 403);
+
+        // SPG1 dengan penugasan aktif pada p1 -> 200 pada /history milik p1 & bebas kebocoran HPP/PII
+        const spg1OwnHistoryRes = await fetch(
+            `${baseUrl}/api/v1/event-daily-stocks/${stock1Id}/history`,
+            { headers: { Cookie: spg1Session.cookieHeader } }
+        );
+        assert.equal(spg1OwnHistoryRes.status, 200);
+        assert.match(spg1OwnHistoryRes.headers.get('cache-control') || '', /no-store/);
+        const spg1OwnHistoryText = await spg1OwnHistoryRes.text();
+        assert.doesNotMatch(
+            spg1OwnHistoryText,
+            /"(hpp|retail_price|password|email|phone_number)"/i
+        );
+        const spg1OwnHistoryBody = JSON.parse(spg1OwnHistoryText).data;
+        assert.equal(spg1OwnHistoryBody.daily_stock.id, stock1Id);
+        assert.ok(spg1OwnHistoryBody.history.length >= 1);
+
+        // SPG1 aktif mendapat 404 untuk UUID valid yang tidak ada dan 400 untuk UUID tidak valid
+        const spg1MissingHistoryRes = await fetch(
+            `${baseUrl}/api/v1/event-daily-stocks/${randomUUID()}/history`,
+            { headers: { Cookie: spg1Session.cookieHeader } }
+        );
+        assert.equal(spg1MissingHistoryRes.status, 404);
+
+        const spg1InvalidHistoryIdRes = await fetch(
+            `${baseUrl}/api/v1/event-daily-stocks/not-a-uuid/history`,
+            { headers: { Cookie: spg1Session.cookieHeader } }
+        );
+        assert.equal(spg1InvalidHistoryIdRes.status, 400);
+
+        // SPG1 dilarang endpoint mutasi/koreksi khusus owner (403)
         for (const [method, path, body] of [
             ['POST', '/api/v1/stock-deliveries', { period_id: p1.periodId }],
-            ['GET', `/api/v1/event-daily-stocks/${stock1Id}/history`],
             ['POST', `/api/v1/event-daily-stocks/${stock1Id}/correct`, { version: 1, initial_stock: 5, reason: 'x' }],
             ['POST', `/api/v1/stock-delivery-items/${item1Id}/revise`, { version: 1, quantity: 5, reason: 'x' }],
             ['POST', `/api/v1/stock-delivery-items/${item1Id}/cancel`, { version: 1, cancel_reason: 'x' }],
@@ -554,6 +588,7 @@ describe('Integration: Slice 11 (Event Daily Stocks, Deliveries, Confirmation Fl
         for (const path of [
             `/api/v1/event-daily-stocks?period_id=${p2.periodId}`,
             `/api/v1/event-daily-stocks/${stock2Id}`,
+            `/api/v1/event-daily-stocks/${stock2Id}/history`,
             `/api/v1/stock-deliveries?period_id=${p2.periodId}`,
             `/api/v1/stock-deliveries/${delivery2.id}`,
             `/api/v1/stock-delivery-items/${item2Id}`,

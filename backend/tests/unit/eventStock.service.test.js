@@ -601,4 +601,98 @@ describe('eventStock.service', () => {
         assert.equal(queries[3].params[0], '2026-05-31T17:00:00.000Z');
         assert.equal(queries[3].params[1], '2026-06-02T17:00:00.000Z');
     });
+
+    it('listStockHistory mendukung scoping enforcedPeriodId: 200 periode cocok, 403 lintas periode, 400 invalid UUID, 404 tidak ditemukan', async () => {
+        const OTHER_PERIOD_ID = '00000000-0000-4000-8000-000000000099';
+        let mockDailyStockRow = {
+            id: STOCK_A_ID,
+            period_id: PERIOD_ID,
+            event_id: EVENT_ID,
+            event_name: 'Expo A',
+            period_location: 'Booth A',
+            stock_date: '2026-06-02',
+            product_id: PRODUCT_A,
+            product_name: 'Roti A',
+            initial_stock: 10,
+            real_time_stock: 10,
+            version: 1,
+            created_at: new Date(),
+            updated_at: new Date(),
+        };
+
+        const mockDb = createMockDb({
+            handlers: async () => ({ rows: [] }),
+            queryHandler: async (sql) => {
+                if (/FROM public\.event_daily_stocks ds[\s\S]*WHERE ds\.id = \$1/.test(sql)) {
+                    return { rows: mockDailyStockRow ? [mockDailyStockRow] : [] };
+                }
+                if (/count\(\)::int AS total/.test(sql)) {
+                    return { rows: [{ total: 1 }] };
+                }
+                if (/FROM public\.stock_history h/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                id: ITEM_ID,
+                                daily_stock_id: STOCK_A_ID,
+                                delivery_item_id: null,
+                                sale_id: null,
+                                action: 'DELIVERY_RECEIVE',
+                                initial_before: 0,
+                                initial_after: 10,
+                                available_before: 0,
+                                available_after: 10,
+                                actor_id: SPG_ID,
+                                actor_username: 'spg1',
+                                reason: null,
+                                occurred_at: new Date('2026-06-02T03:00:00Z'),
+                                operation_key: 'OP-1',
+                                created_at: new Date('2026-06-02T03:00:00Z'),
+                            },
+                        ],
+                    };
+                }
+                return { rows: [] };
+            },
+        });
+
+        const service = createEventStockService({
+            db: mockDb,
+            auditService: { recordAuditLog: async () => {} },
+            idempotencyService: { executeIdempotent: async () => ({}) },
+            eventAssignmentService: { verifyActiveEventAssignmentInTx: async () => ({}) },
+        });
+
+        await assert.rejects(
+            () => service.listStockHistory({ dailyStockId: STOCK_A_ID, enforcedPeriodId: 'bad-uuid' }),
+            (err) => err.statusCode === 400
+        );
+
+        await assert.rejects(
+            () =>
+                service.listStockHistory({
+                    dailyStockId: STOCK_A_ID,
+                    enforcedPeriodId: OTHER_PERIOD_ID,
+                }),
+            (err) => err.statusCode === 403
+        );
+
+        const okRes = await service.listStockHistory({
+            dailyStockId: STOCK_A_ID,
+            enforcedPeriodId: PERIOD_ID.toUpperCase(),
+        });
+        assert.equal(okRes.daily_stock.id, STOCK_A_ID);
+        assert.equal(okRes.history.length, 1);
+        assert.equal(okRes.history[0].action, 'DELIVERY_RECEIVE');
+
+        mockDailyStockRow = null;
+        await assert.rejects(
+            () =>
+                service.listStockHistory({
+                    dailyStockId: STOCK_A_ID,
+                    enforcedPeriodId: PERIOD_ID,
+                }),
+            (err) => err.statusCode === 404
+        );
+    });
 });

@@ -1,4 +1,6 @@
 const express = require('express');
+const { validateQuery } = require('../middlewares/validate.middleware');
+const { listSpgAssignmentsQuerySchema } = require('../validators/event.validator');
 const { successResponse } = require('../utils/response');
 
 function createSpgRouter({
@@ -10,6 +12,29 @@ function createSpgRouter({
     const { requireAuth, requireRole } = authMiddleware;
 
     router.use(originCheck);
+
+    router.get(
+        '/assignments',
+        requireAuth(),
+        requireRole('SPG'),
+        validateQuery(listSpgAssignmentsQuerySchema),
+        async (req, res, next) => {
+            try {
+                const { page, limit, status, sort_order: sortOrder } = req.validatedQuery;
+                const data = await eventAssignmentService.listAssignmentsForSpg({
+                    userId: req.auth.user.id,
+                    page,
+                    limit,
+                    status,
+                    sortOrder: sortOrder.toUpperCase(),
+                });
+
+                return successResponse(res, 200, 'Daftar penugasan event SPG.', data);
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
 
     router.get(
         '/active-assignment',

@@ -12,6 +12,7 @@ const {
     updateEventAssignmentSchema,
     revokeEventAssignmentSchema,
     listEventAssignmentsQuerySchema,
+    listSpgAssignmentsQuerySchema,
 } = require('../../src/validators/event.validator');
 
 const VALID_UUID = '00000000-0000-4000-8000-000000000010';
@@ -165,5 +166,31 @@ describe('event.validator', () => {
         assert.ok(listPublicEventsQuerySchema.validate({ status: 'draft' }).error);
         assert.ok(listPublicEventsQuerySchema.validate({ limit: 101 }).error);
         assert.ok(listPublicEventsQuerySchema.validate({ search: 'test' }).error);
+    });
+
+    it('listSpgAssignmentsQuerySchema memvalidasi default, status enum, sort_order, dan menolak user_id/field asing', () => {
+        const defaults = listSpgAssignmentsQuerySchema.validate({});
+        assert.equal(defaults.error, undefined);
+        assert.equal(defaults.value.page, 1);
+        assert.equal(defaults.value.limit, 20);
+        assert.equal(defaults.value.status, 'active');
+        assert.equal(defaults.value.sort_order, 'asc');
+
+        for (const status of ['active', 'ongoing', 'upcoming', 'completed', 'all']) {
+            const ok = listSpgAssignmentsQuerySchema.validate({
+                status,
+                page: 2,
+                limit: 10,
+                sort_order: 'DESC',
+            });
+            assert.equal(ok.error, undefined, `Status ${status} harus valid`);
+            assert.equal(ok.value.sort_order, 'desc');
+        }
+
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ status: 'revoked' }).error);
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ user_id: VALID_UUID }).error);
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ include_revoked: 'true' }).error);
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ limit: 101 }).error);
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ extra: 'x' }).error);
     });
 });

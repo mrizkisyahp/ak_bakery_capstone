@@ -2077,14 +2077,27 @@ function createEventStockService({
         page = 1,
         limit = 20,
         sortOrder = 'DESC',
+        enforcedPeriodId,
     } = {}) {
         if (!isValidUuid(dailyStockId)) {
             throw new AppError('Format ID stok harian tidak valid.', 400);
+        }
+        if (enforcedPeriodId !== undefined && !isValidUuid(enforcedPeriodId)) {
+            throw new AppError('Format period_id harus berupa UUID yang valid.', 400);
         }
         const normalizedStockId = normalizeUuid(dailyStockId);
         const dailyStock = await loadDailyStockById(db, normalizedStockId);
         if (!dailyStock) {
             throw new AppError('Stok harian event tidak ditemukan.', 404);
+        }
+        if (
+            enforcedPeriodId !== undefined &&
+            dailyStock.period_id !== normalizeUuid(enforcedPeriodId)
+        ) {
+            throw new AppError(
+                'Anda tidak memiliki izin mengakses riwayat stok periode event lain.',
+                403
+            );
         }
 
         const orderDirection = sortOrder === 'ASC' ? 'ASC' : 'DESC';

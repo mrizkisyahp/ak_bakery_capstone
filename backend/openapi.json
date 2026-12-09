@@ -3,7 +3,7 @@
   "info": {
     "title": "Adis Kirani Bakery (AK Bakery) Backend API",
     "version": "1.0.0",
-    "description": "Kontrak REST API resmi Backend Adis Kirani Bakery (Express 5 + PostgreSQL).\n\n### Konvensi Utama\n- **Envelope Respons:** `{ \"status\": \"success\" | \"fail\" | \"error\", \"message\": string, \"data\"?: object|null }` (`fail` untuk 4xx, `error` untuk 5xx).\n- **Nominal Uang:** Seluruh nominal harga, HPP, pemasukan, pengeluaran, dan laporan direpresentasikan sebagai string desimal tetap 2 angka di belakang koma (contoh `\"15000.00\"`), dihitung presisi sen (`BigInt`) di server.\n- **Zona Waktu Bisnis:** Seluruh tanggal kalender transaksi (`transaction_date`, `stock_date`, filter `from_date`/`to_date`) mengacu pada **WIB (`Asia/Jakarta`, UTC+7)**.\n- **Optimistic Locking:** Endpoint `PATCH`/`POST` mutasi entitas berversi mewajibkan `version` integer (`>= 1`) yang dikembalikan oleh server (konflik versi menghasilkan `409 Conflict`).\n- **Idempotency (`Idempotency-Key`):** Pembuatan pengiriman stok, penjualan POS, penjualan manual, pemasukan, dan pengeluaran mewajibkan header `Idempotency-Key` unik per aksi dan melakukan re-otorisasi pemanggil saat replay.\n- **Autentikasi Cookie Same-Origin:** Sesi staf (`SUPERADMIN`, `ADMIN`, `SPG`) menggunakan cookie `HttpOnly` (`__Host-ak_session` di production), sedangkan sesi chatbot publik menggunakan cookie anonim terpisah (`__Host-ak_chat_session` di production).\n- **Role Access Matrix (Ringkas):** `SUPERADMIN` memiliki akses penuh; `ADMIN` murni CMS katalog non-harga, galeri media, moderasi feedback (tanpa delete), & `website_settings` publik; `SPG` dibatasi ke `spg/active-assignment`, stok harian/pengiriman event aktif, dan POS event + riwayat POS hari ini tanpa HPP/margin.",
+    "description": "Kontrak REST API resmi Backend Adis Kirani Bakery (Express 5 + PostgreSQL).\n\n### Konvensi Utama\n- **Envelope Respons:** `{ \"status\": \"success\" | \"fail\" | \"error\", \"message\": string, \"data\"?: object|null }` (`fail` untuk 4xx, `error` untuk 5xx).\n- **Nominal Uang:** Seluruh nominal harga, HPP, pemasukan, pengeluaran, dan laporan direpresentasikan sebagai string desimal tetap 2 angka di belakang koma (contoh `\"15000.00\"`), dihitung presisi sen (`BigInt`) di server.\n- **Zona Waktu Bisnis:** Seluruh tanggal kalender transaksi (`transaction_date`, `stock_date`, filter `from_date`/`to_date`) mengacu pada **WIB (`Asia/Jakarta`, UTC+7)**.\n- **Optimistic Locking:** Endpoint `PATCH`/`POST` mutasi entitas berversi mewajibkan `version` integer (`>= 1`) yang dikembalikan oleh server (konflik versi menghasilkan `409 Conflict`).\n- **Idempotency (`Idempotency-Key`):** Pembuatan pengiriman stok, penjualan POS, penjualan manual, pemasukan, dan pengeluaran mewajibkan header `Idempotency-Key` unik per aksi dan melakukan re-otorisasi pemanggil saat replay.\n- **Autentikasi Cookie Same-Origin:** Sesi staf (`SUPERADMIN`, `ADMIN`, `SPG`) menggunakan cookie `HttpOnly` (`__Host-ak_session` di production), sedangkan sesi chatbot publik menggunakan cookie anonim terpisah (`__Host-ak_chat_session` di production).\n- **Role Access Matrix (Ringkas):** `SUPERADMIN` memiliki akses penuh; `ADMIN` murni CMS katalog non-harga, galeri media, moderasi feedback (tanpa delete), & `website_settings` publik; `SPG` dibatasi ke `spg/active-assignment`, `spg/assignments`, stok harian/riwayat/pengiriman event aktif, dan POS event + riwayat POS hari ini tanpa HPP/margin.",
     "contact": {
       "name": "Adis Kirani Bakery Backend Engineering"
     }
@@ -9258,6 +9258,134 @@
         }
       }
     },
+    "/api/v1/spg/assignments": {
+      "get": {
+        "operationId": "listSpgAssignments",
+        "tags": [
+          "Events & SPG"
+        ],
+        "summary": "Daftar penugasan event milik SPG yang login (aktif, mendatang, atau selesai)",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Nomor halaman (1-10000).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Jumlah item per halaman (1-100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "required": false,
+            "description": "Arah pengurutan.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter status jadwal penugasan SPG (default active = ongoing + upcoming).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "ongoing",
+                "upcoming",
+                "completed",
+                "all"
+              ],
+              "default": "active"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar penugasan event SPG.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ],
+                      "example": "success"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Berhasil."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "assignments": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/api/v1/event-daily-stocks": {
       "get": {
         "operationId": "listEventDailyStocks",
@@ -9541,7 +9669,7 @@
         "tags": [
           "Event Stock"
         ],
-        "summary": "Riwayat mutasi stok_history per stok harian (SUPERADMIN)",
+        "summary": "Riwayat mutasi stok_history per stok harian (SUPERADMIN & SPG aktif)",
         "security": [
           {
             "cookieAuth": []
@@ -9614,6 +9742,10 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "daily_stock": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
                         "history": {
                           "type": "array",
                           "items": {

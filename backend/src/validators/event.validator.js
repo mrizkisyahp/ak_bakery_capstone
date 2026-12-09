@@ -11,6 +11,13 @@ const PUBLIC_EVENT_STATUSES = Object.freeze([
     'upcoming',
     'completed',
 ]);
+const SPG_ASSIGNMENT_STATUSES = Object.freeze([
+    'active',
+    'ongoing',
+    'upcoming',
+    'completed',
+    'all',
+]);
 
 const versionField = Joi.number().integer().min(1).strict().messages({
     'number.base': 'Version wajib berupa angka bulat.',
@@ -307,8 +314,20 @@ const listEventAssignmentsQuerySchema = Joi.object({
     sort_order: sortOrderQueryField('desc'),
 }).unknown(false);
 
+const listSpgAssignmentsQuerySchema = Joi.object({
+    ...paginationQueryFields,
+    status: Joi.string()
+        .valid(...SPG_ASSIGNMENT_STATUSES)
+        .default('active')
+        .messages({
+            'any.only': `Parameter status harus salah satu dari ${SPG_ASSIGNMENT_STATUSES.join(', ')}.`,
+        }),
+    sort_order: sortOrderQueryField('asc'),
+}).unknown(false);
+
 module.exports = {
     PUBLIC_EVENT_STATUSES,
+    SPG_ASSIGNMENT_STATUSES,
     createEventSchema,
     updateEventSchema,
     listEventsQuerySchema,
@@ -320,4 +339,5 @@ module.exports = {
     updateEventAssignmentSchema,
     revokeEventAssignmentSchema,
     listEventAssignmentsQuerySchema,
+    listSpgAssignmentsQuerySchema,
 };

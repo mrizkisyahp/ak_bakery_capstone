@@ -90,17 +90,21 @@ function createEventDailyStocksRouter({
     router.get(
         '/:id/history',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'SPG'),
+        requireActiveEventAssignment({ allowSuperadminBypass: true }),
         validateUuidParam('id', 'stok harian event'),
         validateQuery(listStockHistoryQuerySchema),
         async (req, res, next) => {
             try {
                 const { page, limit, sort_order: sortOrder } = req.validatedQuery;
+                const enforcedPeriodId =
+                    req.auth.user.role === 'SPG' ? req.activeAssignment.period_id : undefined;
                 const data = await eventStockService.listStockHistory({
                     dailyStockId: req.params.id,
                     page,
                     limit,
                     sortOrder: sortOrder.toUpperCase(),
+                    enforcedPeriodId,
                 });
 
                 return successResponse(res, 200, 'Riwayat mutasi stok harian event.', data);
