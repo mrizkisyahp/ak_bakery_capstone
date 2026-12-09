@@ -6,6 +6,7 @@ import {
   safely,
 } from "@/features/landing/api";
 import { SnackBoxOrderer } from "./snackbox-orderer";
+import { SnackBoxTermsChip } from "./snackbox-terms-chip";
 
 export async function SnackBoxSection() {
   const [packages, items, todayDateKey] = await Promise.all([
@@ -15,7 +16,7 @@ export async function SnackBoxSection() {
   ]);
 
   return (
-    <Section id="snackbox" title="Snack Box">
+    <Section id="snackbox" title="Snack Box" action={<SnackBoxTermsChip />}>
       <SnackBoxOrderer
         packages={packages}
         items={items}

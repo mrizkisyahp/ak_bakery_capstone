@@ -1,7 +1,6 @@
 import {
   CalendarDays,
   ClipboardCheck,
-  Eye,
   FileClock,
   HelpCircle,
   History,
@@ -48,10 +47,10 @@ export const NAV_ROLE: Record<Role, NavItem[]> = {
     { label: "Pengaturan Akun", href: "/superadmin/pengaturan", icon: Settings, group: "Sistem" },
   ],
   admin: [
-    { label: "Produk", href: "/admin/produk", icon: Eye, group: "Visibilitas Konten" },
-    { label: "Paket Snack Box", href: "/admin/snackbox", icon: Eye, group: "Visibilitas Konten" },
-    { label: "Event", href: "/admin/event", icon: Eye, group: "Visibilitas Konten" },
-    { label: "Testimoni", href: "/admin/testimoni", icon: Eye, group: "Visibilitas Konten" },
+    { label: "Produk", href: "/admin/produk", icon: Package, group: "Visibilitas Konten" },
+    { label: "Paket Snack Box", href: "/admin/snackbox", icon: PackageCheck, group: "Visibilitas Konten" },
+    { label: "Event", href: "/admin/event", icon: CalendarDays, group: "Visibilitas Konten" },
+    { label: "Testimoni", href: "/admin/testimoni", icon: MessageSquareQuote, group: "Visibilitas Konten" },
     { label: "Pengaturan Akun", href: "/admin/pengaturan", icon: Settings, group: "Sistem" },
   ],
   spg: [

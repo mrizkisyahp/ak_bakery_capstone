@@ -168,16 +168,16 @@ export function SpgNotificationsView() {
 
   return (
     <div className="space-y-5">
-      {/* Header & Back link */}
+      {/* Header & Back link (hanya tampil di mobile karena desktop sudah memakai sidebar) */}
       <div>
         <Link
           href="/spg"
-          className="inline-flex items-center gap-1.5 type-secondary font-bold text-primary hover:underline"
+          className="inline-flex items-center gap-1.5 type-secondary font-bold text-primary hover:underline md:hidden"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
           Dashboard
         </Link>
-        <h1 className="mt-1 type-heading text-ink">Konfirmasi Stok</h1>
+        <h1 className="mt-1 type-heading text-ink md:mt-0">Konfirmasi Stok</h1>
         <p className="mt-1 type-secondary text-muted">
           Konfirmasi tambahan stok dari Owner saat barang fisik sudah tiba di
           booth, atau laporkan bila jumlah tidak sesuai.
