@@ -2,6 +2,7 @@
 
 import { CalendarDays, Info, MapPin } from "lucide-react";
 import { useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/empty-state";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
 import { formatEventDateRangeFull } from "../lib/format-spg";
@@ -87,31 +88,34 @@ export function SpgScheduleView() {
 
   return (
     <div className="space-y-5">
-      {/* Header jumlah event terjadwal */}
+      {/* Header & pil jumlah event bergaya AK Bakery (butter + bingkai teal) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="type-section-title text-ink">Jadwal Event</h1>
-          <p className="mt-1 type-secondary text-ink-muted">
+          <h1 className="type-heading text-ink">Jadwal Event</h1>
+          <p className="mt-1 type-secondary text-muted">
             Daftar penugasan booth AK Bakery yang dijadwalkan untuk Anda.
           </p>
         </div>
 
         <span
           className={cn(
-            "inline-flex items-center gap-2 rounded-pill px-4 py-2 type-secondary font-bold tabular-nums",
+            "inline-flex items-center gap-2 rounded-full border-2 px-4 py-1.5 type-secondary font-bold tabular-nums",
             assignments.length > 0
-              ? "bg-primary text-cream"
-              : "border border-ink/15 bg-surface-card text-ink-muted",
+              ? "border-secondary bg-surface-warm text-ink"
+              : "border-ink/15 bg-surface-subtle text-muted",
           )}
         >
-          <CalendarDays aria-hidden="true" className="size-4" />
+          <CalendarDays
+            aria-hidden="true"
+            className="size-4 shrink-0 text-secondary"
+          />
           {assignments.length > 0
             ? `Terjadwal untuk ${assignments.length} Event`
             : "Belum ditugaskan ke event mana pun"}
         </span>
       </div>
 
-      {/* Strip bulan bergaya Google Calendar yang bisa di-slide */}
+      {/* Strip bulan geser horizontal (aktif teal, pasif mist, pemisah tahun polos) */}
       <nav
         aria-label="Filter jadwal per bulan"
         className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none"
@@ -121,19 +125,19 @@ export function SpgScheduleView() {
           aria-pressed={selectedMonth === "semua"}
           onClick={() => setSelectedMonth("semua")}
           className={cn(
-            "hit-target inline-flex shrink-0 items-center gap-1.5 rounded-pill border px-4 type-secondary font-bold transition-colors duration-150",
+            "hit-target inline-flex shrink-0 items-center gap-1.5 rounded-control px-4 type-secondary font-bold transition-colors duration-150",
             selectedMonth === "semua"
-              ? "border-primary bg-primary text-cream"
-              : "border-ink/15 bg-surface-card text-ink hover:bg-surface-warm/50",
+              ? "bg-secondary text-cream"
+              : "bg-surface-subtle text-ink hover:bg-surface-warm",
           )}
         >
           Semua
           <span
             className={cn(
-              "rounded-full px-1.5 py-0.5 text-xs tabular-nums",
+              "rounded-full px-1.5 py-0.5 type-meta font-bold tabular-nums",
               selectedMonth === "semua"
-                ? "bg-cream/20 text-cream"
-                : "bg-surface-app text-ink-muted",
+                ? "bg-surface-card text-secondary"
+                : "bg-surface-card text-ink",
             )}
           >
             {assignments.length}
@@ -147,7 +151,7 @@ export function SpgScheduleView() {
               {chip.showYearDivider && (
                 <span
                   aria-label={`Tahun ${chip.year}`}
-                  className="rounded-pill bg-surface-warm px-2.5 py-1 text-xs font-bold text-ink tabular-nums"
+                  className="px-2 type-label text-ink tabular-nums"
                 >
                   {chip.year}
                 </span>
@@ -159,20 +163,20 @@ export function SpgScheduleView() {
                   setSelectedMonth(isSelected ? "semua" : chip.monthKey)
                 }
                 className={cn(
-                  "hit-target inline-flex shrink-0 items-center gap-1.5 rounded-pill border px-4 type-secondary font-bold transition-colors duration-150",
+                  "hit-target inline-flex shrink-0 items-center gap-1.5 rounded-control px-4 type-secondary font-bold transition-colors duration-150",
                   isSelected
-                    ? "border-primary bg-primary text-cream"
-                    : "border-ink/15 bg-surface-card text-ink hover:bg-surface-warm/50",
+                    ? "bg-secondary text-cream"
+                    : "bg-surface-subtle text-ink hover:bg-surface-warm",
                 )}
               >
                 <span>{chip.monthLabel}</span>
                 {chip.assignmentCount > 0 && (
                   <span
                     className={cn(
-                      "rounded-full px-1.5 py-0.5 text-xs tabular-nums",
+                      "rounded-full px-1.5 py-0.5 type-meta font-bold tabular-nums",
                       isSelected
-                        ? "bg-cream/20 text-cream"
-                        : "bg-warning/40 text-ink",
+                        ? "bg-surface-card text-secondary"
+                        : "bg-warning text-ink",
                     )}
                   >
                     {chip.assignmentCount}
@@ -184,77 +188,64 @@ export function SpgScheduleView() {
         })}
       </nav>
 
-      {/* Daftar kartu event */}
+      {/* Kartu Event sesuai karakter AK Bakery: aktif maroon penuh, akan datang mist */}
       {assignments.length === 0 ? (
-        <section className="rounded-panel border border-ink/15 bg-surface-card p-8 text-center">
-          <CalendarDays
-            aria-hidden="true"
-            className="mx-auto mb-3 size-8 text-ink-subtle"
-          />
-          <h2 className="type-card-title text-ink">
-            Belum ditugaskan ke event mana pun
-          </h2>
-          <p className="mt-1 type-body text-ink-muted">
-            Jadwal akan muncul di halaman ini begitu Owner menugaskan Anda ke
-            event berikutnya.
-          </p>
-        </section>
+        <EmptyState
+          icon={<CalendarDays aria-hidden="true" className="size-8" />}
+          title="Belum ditugaskan ke event mana pun"
+          message="Jadwal akan muncul di halaman ini begitu Owner menugaskan Anda ke event berikutnya."
+        />
       ) : visibleAssignments.length === 0 ? (
-        <section className="rounded-panel border border-ink/15 bg-surface-card p-8 text-center">
-          <p className="type-body font-bold text-ink">
-            Tidak ada jadwal event pada bulan ini
-          </p>
-          <p className="mt-1 type-secondary text-ink-muted">
-            Pilih bulan lain atau klik Semua untuk melihat seluruh jadwal Anda.
-          </p>
-          <button
-            type="button"
-            onClick={() => setSelectedMonth("semua")}
-            className="hit-target mt-4 inline-flex items-center justify-center rounded-control border border-ink/15 bg-surface-app px-4 type-secondary font-bold text-ink hover:bg-surface-warm/50"
-          >
-            Tampilkan semua jadwal
-          </button>
-        </section>
+        <EmptyState
+          title="Tidak ada jadwal event pada bulan ini"
+          message="Pilih bulan lain atau klik Semua untuk melihat seluruh jadwal Anda."
+          action={
+            <button
+              type="button"
+              onClick={() => setSelectedMonth("semua")}
+              className="hit-target inline-flex items-center justify-center rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+            >
+              Tampilkan semua jadwal
+            </button>
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {visibleAssignments.map((assignment) => (
             <article
               key={assignment.id}
               className={cn(
-                "flex flex-col gap-3 rounded-panel p-5",
+                "flex flex-col gap-2.5 rounded-panel p-5",
                 assignment.isActiveNow
-                  ? "bg-primary text-cream shadow-sm"
-                  : "border border-ink/12 bg-surface-card text-ink",
+                  ? "bg-primary text-cream"
+                  : "border border-ink/12 bg-surface-subtle text-ink",
               )}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-pill px-2.5 py-0.5 text-xs font-bold",
-                    assignment.isActiveNow
-                      ? "bg-warning text-ink"
-                      : "bg-surface-app text-ink-muted",
+                    "type-heading",
+                    assignment.isActiveNow ? "text-cream" : "text-ink",
                   )}
                 >
-                  {assignment.isActiveNow
-                    ? "Sedang Berlangsung"
-                    : "Akan Datang"}
+                  {assignment.eventName}
+                </h2>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-3 py-0.5 type-meta font-bold",
+                    assignment.isActiveNow
+                      ? "bg-surface-warm text-ink"
+                      : "bg-warning text-ink",
+                  )}
+                >
+                  {assignment.isActiveNow ? "Berlangsung" : "Akan datang"}
                 </span>
               </div>
-
-              <h2
-                className={cn(
-                  "type-card-title",
-                  assignment.isActiveNow ? "text-cream" : "text-ink",
-                )}
-              >
-                {assignment.eventName}
-              </h2>
 
               <p
                 className={cn(
                   "inline-flex items-start gap-2 type-secondary font-bold",
-                  assignment.isActiveNow ? "text-cream/95" : "text-primary",
+                  assignment.isActiveNow ? "text-cream" : "text-primary",
                 )}
               >
                 <CalendarDays
@@ -271,8 +262,8 @@ export function SpgScheduleView() {
 
               <p
                 className={cn(
-                  "inline-flex items-start gap-2 type-secondary leading-relaxed",
-                  assignment.isActiveNow ? "text-cream/85" : "text-ink-muted",
+                  "mt-1 inline-flex items-start gap-2 type-secondary",
+                  assignment.isActiveNow ? "text-cream/85" : "text-muted",
                 )}
               >
                 <MapPin
@@ -289,7 +280,7 @@ export function SpgScheduleView() {
       {/* Banner bantuan kontak Owner */}
       <aside
         aria-label="Informasi bantuan jadwal"
-        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm/70 px-4 py-3.5 text-ink"
+        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3.5 text-ink"
       >
         <Info
           aria-hidden="true"

@@ -102,8 +102,8 @@ export function SpgShell({ children }: { children: ReactNode }) {
                 className={cn(
                   "hit-target flex items-center gap-3 rounded-control px-3 type-secondary font-bold transition-colors duration-150",
                   active
-                    ? "bg-primary/10 text-primary"
-                    : "text-ink/85 hover:bg-surface-subtle hover:text-ink",
+                    ? "bg-surface-subtle text-primary"
+                    : "text-ink hover:bg-surface-subtle",
                 )}
               >
                 <Icon aria-hidden="true" className="size-5 shrink-0" />
@@ -118,8 +118,8 @@ export function SpgShell({ children }: { children: ReactNode }) {
             className={cn(
               "hit-target flex items-center justify-between gap-3 rounded-control px-3 type-secondary font-bold transition-colors duration-150",
               isNotifPage
-                ? "bg-primary/10 text-primary"
-                : "text-ink/85 hover:bg-surface-subtle hover:text-ink",
+                ? "bg-surface-subtle text-primary"
+                : "text-ink hover:bg-surface-subtle",
             )}
           >
             <span className="inline-flex items-center gap-3">

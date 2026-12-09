@@ -5,9 +5,9 @@ import {
   ArrowRight,
   CalendarDays,
   ChevronDown,
-  ChevronUp,
   History,
   Info,
+  Package,
   PackageCheck,
   Search,
   Truck,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/empty-state";
 import { cn } from "@/lib/cn";
 import { formatDateLong } from "@/lib/format";
 import { useSpgStore } from "../context/spg-store";
@@ -27,15 +28,15 @@ const HISTORY_BADGE_MAP: Record<
 > = {
   OPENING: {
     label: "Stok Awal",
-    className: "bg-surface-warm text-ink border border-ink/15",
+    className: "bg-surface-subtle text-ink",
   },
   REPLENISHMENT_RECEIVED: {
     label: "Tambahan Masuk",
-    className: "bg-secondary/15 text-secondary border border-secondary/30",
+    className: "bg-success text-cream",
   },
   SALE: {
     label: "Terjual",
-    className: "bg-primary/10 text-primary border border-primary/20",
+    className: "bg-surface-warm text-ink",
   },
 };
 
@@ -132,73 +133,103 @@ export function SpgStockView() {
 
   if (!activeAssignment) {
     return (
-      <section className="rounded-panel border border-ink/15 bg-surface-card p-6 text-center">
-        <CalendarDays
-          aria-hidden="true"
-          className="mx-auto mb-3 size-8 text-ink-subtle"
+      <div className="space-y-4">
+        <h1 className="type-heading text-ink">Stok Booth</h1>
+        <EmptyState
+          icon={<CalendarDays aria-hidden="true" className="size-8" />}
+          title="Belum ada stok booth aktif hari ini"
+          message="Daftar stok akan tampil otomatis saat Anda sedang bertugas pada jadwal event aktif."
+          action={
+            <Link
+              href="/spg/jadwal"
+              className="hit-target inline-flex items-center justify-center rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover"
+            >
+              Lihat jadwal event
+            </Link>
+          }
         />
-        <h1 className="type-card-title text-ink">
-          Belum ada stok booth aktif hari ini
-        </h1>
-        <p className="mt-1 type-body text-ink-muted">
-          Daftar stok akan tampil otomatis saat Anda sedang bertugas pada jadwal
-          event aktif.
-        </p>
-        <Link
-          href="/spg/jadwal"
-          className="hit-target mt-4 inline-flex items-center justify-center rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
-        >
-          Lihat jadwal event
-        </Link>
-      </section>
+      </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      {/* Header Event & Tanggal Hari Ini */}
-      <section className="rounded-panel bg-primary p-5 text-cream shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="type-caption text-cream/80">Stok Booth Hari Ini</p>
-            <h1 className="mt-0.5 type-section-title text-cream">
-              Stok: {activeAssignment.eventName}
-            </h1>
-            <p className="mt-1 type-secondary text-cream/85">
-              {formatDateLong(`${todayKey}T12:00:00+07:00`)}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-control bg-cream/15 px-3 py-2 text-right">
-              <p className="type-caption text-cream/80">Sisa / Total Masuk</p>
-              <p className="type-body font-bold text-cream tabular-nums">
+      {/* Header Event Aktif & 2 Kartu Ringkasan Stok yang Jelas */}
+      <section aria-label="Ringkasan stok booth" className="space-y-4">
+        <div className="rounded-panel bg-primary p-5 text-cream">
+          <p className="type-meta text-cream/80">Stok Booth Hari Ini</p>
+          <h1 className="mt-0.5 type-heading text-cream">
+            Stok: {activeAssignment.eventName}
+          </h1>
+          <p className="mt-1 type-secondary text-cream/85">
+            {formatDateLong(`${todayKey}T12:00:00+07:00`)}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="flex items-center gap-3.5 rounded-panel border border-ink/15 bg-surface-card p-4">
+            <span className="grid size-11 shrink-0 place-items-center rounded-control bg-surface-subtle text-primary">
+              <Package aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="type-secondary text-muted">Sisa / Total Masuk</p>
+              <p className="mt-0.5 type-heading text-ink tabular-nums">
                 {stockSummary.totalRemaining} /{" "}
-                {stockSummary.totalConfirmedAllocation} pcs
+                {stockSummary.totalConfirmedAllocation}{" "}
+                <span className="type-secondary font-normal text-muted">
+                  pcs
+                </span>
               </p>
             </div>
-            {stockSummary.lowOrEmptyCount > 0 && (
-              <div className="rounded-control bg-warning px-3 py-2 text-right text-ink">
-                <p className="type-caption font-bold text-ink/80">
-                  Perlu Perhatian
-                </p>
-                <p className="type-body font-bold text-ink tabular-nums">
-                  {stockSummary.lowOrEmptyCount} produk menipis/habis
-                </p>
-              </div>
+          </div>
+
+          <div
+            className={cn(
+              "flex items-center gap-3.5 rounded-panel border-2 p-4",
+              stockSummary.lowOrEmptyCount > 0
+                ? "border-warning bg-surface-warm text-ink"
+                : "border-ink/12 bg-surface-card text-ink",
             )}
+          >
+            <span
+              className={cn(
+                "grid size-11 shrink-0 place-items-center rounded-control",
+                stockSummary.lowOrEmptyCount > 0
+                  ? "bg-warning text-ink"
+                  : "bg-success text-cream",
+              )}
+            >
+              {stockSummary.lowOrEmptyCount > 0 ? (
+                <AlertTriangle aria-hidden="true" className="size-5" />
+              ) : (
+                <PackageCheck aria-hidden="true" className="size-5" />
+              )}
+            </span>
+            <div className="min-w-0">
+              <p className="type-secondary font-bold text-ink">
+                {stockSummary.lowOrEmptyCount > 0
+                  ? "Perlu Perhatian"
+                  : "Kondisi Stok"}
+              </p>
+              <p className="mt-0.5 type-heading text-ink tabular-nums">
+                {stockSummary.lowOrEmptyCount > 0
+                  ? `${stockSummary.lowOrEmptyCount} produk menipis/habis`
+                  : "Semua stok aman"}
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Filter Pencarian & Kategori */}
-      <div className="space-y-3 rounded-panel border border-ink/10 bg-surface-card p-3.5 sm:p-4">
+      <div className="space-y-3 rounded-panel border border-ink/12 bg-surface-card p-4">
         <div className="relative">
           <label htmlFor={`${baseId}-search`} className="sr-only">
             Cari nama produk di stok booth
           </label>
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-subtle"
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
           />
           <input
             id={`${baseId}-search`}
@@ -206,14 +237,14 @@ export function SpgStockView() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama produk…"
-            className="hit-target w-full rounded-control border border-ink/15 bg-surface-app pl-10 pr-10 type-body text-ink placeholder:text-ink-subtle"
+            className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-10 pr-11 type-body text-ink placeholder:text-muted"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
               aria-label="Hapus pencarian"
-              className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle hover:bg-surface-warm/60 hover:text-ink"
+              className="hit-target absolute right-0 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
             >
               <X aria-hidden="true" className="size-4" />
             </button>
@@ -224,7 +255,7 @@ export function SpgStockView() {
         <div className="flex items-center justify-between gap-2 md:hidden">
           <label
             htmlFor={`${baseId}-category-select`}
-            className="type-secondary text-ink-muted"
+            className="type-secondary text-muted"
           >
             Kategori
           </label>
@@ -232,7 +263,7 @@ export function SpgStockView() {
             id={`${baseId}-category-select`}
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="hit-target rounded-pill bg-primary px-4 type-secondary font-bold text-cream"
+            className="hit-target rounded-full bg-primary px-4 type-secondary font-bold text-cream"
           >
             <option value="semua">Semua</option>
             {categories.map((cat) => (
@@ -254,10 +285,10 @@ export function SpgStockView() {
             aria-pressed={selectedCategory === "semua"}
             onClick={() => setSelectedCategory("semua")}
             className={cn(
-              "rounded-pill border px-3.5 py-1.5 type-secondary font-bold transition-colors duration-150",
+              "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
               selectedCategory === "semua"
-                ? "border-primary bg-primary text-cream"
-                : "border-ink/15 bg-surface-app text-ink hover:bg-surface-warm/50",
+                ? "bg-primary text-cream"
+                : "bg-surface-subtle text-ink hover:bg-surface-warm",
             )}
           >
             Semua
@@ -273,10 +304,10 @@ export function SpgStockView() {
                   setSelectedCategory(isActive ? "semua" : cat.slug)
                 }
                 className={cn(
-                  "rounded-pill border px-3.5 py-1.5 type-secondary font-bold transition-colors duration-150",
+                  "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
                   isActive
-                    ? "border-primary bg-primary text-cream"
-                    : "border-ink/15 bg-surface-app text-ink hover:bg-surface-warm/50",
+                    ? "bg-primary text-cream"
+                    : "bg-surface-subtle text-ink hover:bg-surface-warm",
                 )}
               >
                 {cat.label}
@@ -287,27 +318,23 @@ export function SpgStockView() {
       </div>
 
       {/* Daftar Stok Produk */}
-      <section
-        aria-label="Daftar sisa stok produk"
-        className="overflow-hidden rounded-panel border border-ink/10 bg-surface-card"
-      >
-        {filteredStocks.length === 0 ? (
-          <div className="p-8 text-center">
-            <p className="type-body font-bold text-ink">
-              Produk tidak ditemukan
-            </p>
-            <p className="mt-1 type-secondary text-ink-muted">
-              Ubah kata kunci pencarian atau pilih kategori Semua.
-            </p>
-          </div>
-        ) : (
-          <ul className="divide-y divide-ink/10">
+      {filteredStocks.length === 0 ? (
+        <EmptyState
+          title="Produk tidak ditemukan"
+          message="Ubah kata kunci pencarian atau pilih kategori Semua."
+        />
+      ) : (
+        <section
+          aria-label="Daftar sisa stok produk"
+          className="overflow-hidden rounded-panel border border-ink/12 bg-surface-card"
+        >
+          <ul className="divide-y divide-ink/12">
             {filteredStocks.map((stock) => {
               const confirmedTotal =
                 stock.confirmedOpeningStock + stock.restockedReceived;
               const ratio =
                 confirmedTotal > 0 ? stock.realTimeStock / confirmedTotal : 0;
-              const progressPct = Math.min(100, Math.max(0, ratio * 100));
+              const clampedRatio = Math.min(1, Math.max(0, ratio));
               const isEmpty = stock.realTimeStock === 0;
               const isLow = !isEmpty && ratio <= 0.2;
               const lastRestockTime = latestRestockTimeByProduct.get(
@@ -318,33 +345,33 @@ export function SpgStockView() {
               return (
                 <li
                   key={stock.id}
-                  className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                  className="flex flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:justify-between md:px-5"
                 >
-                  <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="type-body font-bold text-ink">
+                      <h2 className="type-label text-ink">
                         {stock.productName}
                       </h2>
                       {isEmpty && (
-                        <span className="rounded-pill bg-danger px-2 py-0.5 text-xs font-bold text-cream">
+                        <span className="rounded-full bg-danger px-2.5 py-0.5 type-meta font-bold text-cream">
                           Habis
                         </span>
                       )}
                       {isLow && (
-                        <span className="rounded-pill bg-warning px-2 py-0.5 text-xs font-bold text-ink">
+                        <span className="rounded-full bg-warning px-2.5 py-0.5 type-meta font-bold text-ink">
                           Menipis
                         </span>
                       )}
                     </div>
 
-                    {/* Transparansi alokasi awal + penambahan stok */}
-                    <div className="flex flex-wrap items-center gap-1.5 type-caption text-ink-muted">
+                    {/* Transparansi alokasi awal + penambahan stok (status §4.4) */}
+                    <div className="flex flex-wrap items-center gap-2 type-meta text-muted">
                       <span className="tabular-nums">
                         Stok awal {stock.confirmedOpeningStock} pcs
                       </span>
 
                       {stock.restockedReceived > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-pill bg-secondary/12 px-2 py-0.5 font-bold text-secondary tabular-nums">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-success px-2.5 py-0.5 font-bold text-cream tabular-nums">
                           <PackageCheck
                             aria-hidden="true"
                             className="size-3.5"
@@ -357,7 +384,7 @@ export function SpgStockView() {
                       {stock.inTransitQuantity > 0 && (
                         <Link
                           href="/spg/notifikasi"
-                          className="inline-flex items-center gap-1 rounded-pill bg-warning/35 px-2.5 py-0.5 font-bold text-ink transition-colors duration-150 hover:bg-warning/55 tabular-nums"
+                          className="inline-flex items-center gap-1 rounded-full bg-info px-2.5 py-0.5 font-bold text-cream tabular-nums transition-colors duration-150 hover:bg-secondary-hover"
                         >
                           <Truck aria-hidden="true" className="size-3.5" />+
                           {stock.inTransitQuantity} pcs dalam perjalanan
@@ -368,11 +395,11 @@ export function SpgStockView() {
                       {isUnderReview && (
                         <Link
                           href="/spg/notifikasi"
-                          className="inline-flex items-center gap-1 rounded-pill border border-warning bg-surface-warm/70 px-2.5 py-0.5 font-bold text-ink hover:bg-surface-warm"
+                          className="inline-flex items-center gap-1 rounded-full bg-warning px-2.5 py-0.5 font-bold text-ink transition-colors duration-150 hover:bg-surface-warm"
                         >
                           <AlertTriangle
                             aria-hidden="true"
-                            className="size-3.5 text-primary"
+                            className="size-3.5"
                           />
                           Selisih ditinjau Owner
                         </Link>
@@ -380,11 +407,11 @@ export function SpgStockView() {
                     </div>
                   </div>
 
-                  {/* Sisa / Total + Progress bar */}
-                  <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end sm:gap-1.5">
+                  {/* Sisa / Total + Progress bar (scaleX GPU-safe per DS §7.2) */}
+                  <div className="flex shrink-0 items-center justify-between gap-3 md:flex-col md:items-end md:gap-1.5">
                     <p
                       className={cn(
-                        "type-body font-bold tabular-nums",
+                        "type-label tabular-nums",
                         isEmpty ? "text-danger" : "text-ink",
                       )}
                     >
@@ -396,18 +423,18 @@ export function SpgStockView() {
                       aria-valuenow={stock.realTimeStock}
                       aria-valuemin={0}
                       aria-valuemax={confirmedTotal}
-                      className="h-2 w-28 overflow-hidden rounded-pill bg-ink/10 sm:w-36"
+                      className="h-2 w-28 overflow-hidden rounded-full bg-surface-subtle md:w-36"
                     >
                       <div
                         className={cn(
-                          "h-full rounded-pill transition-[width] duration-200",
+                          "h-full w-full origin-left rounded-full transition-transform duration-200 motion-reduce:transition-none",
                           isEmpty
                             ? "bg-danger"
                             : isLow
                               ? "bg-warning"
-                              : "bg-secondary",
+                              : "bg-success",
                         )}
-                        style={{ width: `${progressPct}%` }}
+                        style={{ transform: `scaleX(${clampedRatio})` }}
                       />
                     </div>
                   </div>
@@ -415,43 +442,45 @@ export function SpgStockView() {
               );
             })}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
       {/* Accordion Riwayat Pergerakan Stok Hari Ini */}
-      <section className="overflow-hidden rounded-panel border border-ink/10 bg-surface-card">
+      <section className="overflow-hidden rounded-panel border border-ink/12 bg-surface-card">
         <button
           type="button"
           onClick={() => setIsHistoryOpen((prev) => !prev)}
           aria-expanded={isHistoryOpen}
           aria-controls={`${baseId}-history-panel`}
-          className="hit-target flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-150 hover:bg-surface-app sm:px-5"
+          className="hit-target flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-150 hover:bg-surface md:px-5"
         >
-          <span className="inline-flex items-center gap-2 type-body font-bold text-ink">
+          <span className="inline-flex items-center gap-2 type-label text-ink">
             <History aria-hidden="true" className="size-4 text-primary" />
             Riwayat stok hari ini
-            <span className="rounded-pill bg-surface-app px-2 py-0.5 type-caption font-bold text-ink-muted tabular-nums">
+            <span className="rounded-full bg-surface-subtle px-2.5 py-0.5 type-meta font-bold text-ink tabular-nums">
               {sortedHistory.length} aktivitas
             </span>
           </span>
-          {isHistoryOpen ? (
-            <ChevronUp aria-hidden="true" className="size-5 text-ink-muted" />
-          ) : (
-            <ChevronDown aria-hidden="true" className="size-5 text-ink-muted" />
-          )}
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "size-5 text-muted transition-transform duration-200 motion-reduce:transition-none",
+              isHistoryOpen && "rotate-180",
+            )}
+          />
         </button>
 
         {isHistoryOpen && (
           <div
             id={`${baseId}-history-panel`}
-            className="border-t border-ink/10 px-4 py-3 sm:px-5"
+            className="border-t border-dashed border-ink/25 bg-surface-subtle px-4 py-3 md:px-5"
           >
             {sortedHistory.length === 0 ? (
-              <p className="py-3 type-secondary text-ink-muted">
+              <p className="py-3 type-secondary text-muted">
                 Belum ada pergerakan stok yang tercatat hari ini.
               </p>
             ) : (
-              <ol className="divide-y divide-ink/10">
+              <ol className="divide-y divide-ink/12">
                 {sortedHistory.map((entry) => {
                   const badge = HISTORY_BADGE_MAP[entry.action];
                   const deltaLabel =
@@ -465,30 +494,30 @@ export function SpgStockView() {
                         <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={cn(
-                              "rounded-pill px-2 py-0.5 text-xs font-bold",
+                              "rounded-full px-2.5 py-0.5 type-meta font-bold",
                               badge.className,
                             )}
                           >
                             {badge.label}
                           </span>
-                          <span className="type-body font-bold text-ink">
+                          <span className="type-label text-ink">
                             {entry.productName}
                           </span>
                         </div>
-                        <p className="type-caption text-ink-muted">
+                        <p className="type-meta text-muted">
                           {formatWibTime(entry.occurredAt)} · {entry.note}
                         </p>
                       </div>
                       <div className="shrink-0 text-right tabular-nums">
                         <p
                           className={cn(
-                            "type-body font-bold",
-                            entry.delta > 0 ? "text-secondary" : "text-primary",
+                            "type-label",
+                            entry.delta > 0 ? "text-success" : "text-primary",
                           )}
                         >
                           {deltaLabel} pcs
                         </p>
-                        <p className="type-caption text-ink-subtle">
+                        <p className="type-meta text-muted">
                           {entry.availableBefore} → {entry.availableAfter} pcs
                         </p>
                       </div>
@@ -504,7 +533,7 @@ export function SpgStockView() {
       {/* Banner Informasi Kontak Owner */}
       <aside
         aria-label="Informasi restock"
-        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm/70 px-4 py-3.5 text-ink"
+        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3.5 text-ink"
       >
         <Info
           aria-hidden="true"

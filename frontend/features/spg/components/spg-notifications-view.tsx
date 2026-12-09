@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/empty-state";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
 import { formatWibTime } from "../lib/format-spg";
@@ -28,25 +29,33 @@ function getDeliveryCardState(delivery: SpgDelivery): DeliveryCardState {
   return "RECEIVED";
 }
 
-function getStatusBadge(state: DeliveryCardState): {
+function getStatusPresentation(state: DeliveryCardState): {
   label: string;
-  className: string;
+  cardClass: string;
+  badgeClass: string;
+  isDark: boolean;
 } {
   switch (state) {
     case "IN_TRANSIT":
       return {
         label: "Menunggu Konfirmasi",
-        className: "bg-warning text-ink",
+        cardClass: "bg-primary text-cream",
+        badgeClass: "bg-surface-warm text-ink",
+        isDark: true,
       };
     case "NEEDS_REVIEW":
       return {
         label: "Perlu Tinjauan Owner",
-        className: "bg-warning/35 text-ink border border-warning",
+        cardClass: "border-2 border-warning bg-surface-warm text-ink",
+        badgeClass: "bg-warning text-ink",
+        isDark: false,
       };
     case "RECEIVED":
       return {
         label: "Sudah Diterima",
-        className: "bg-cream/20 text-cream",
+        cardClass: "bg-secondary text-cream",
+        badgeClass: "bg-surface-card text-secondary",
+        isDark: true,
       };
   }
 }
@@ -168,29 +177,29 @@ export function SpgNotificationsView() {
           <ArrowLeft aria-hidden="true" className="size-4" />
           Dashboard
         </Link>
-        <h1 className="mt-1 type-section-title text-ink">Konfirmasi Stok</h1>
-        <p className="mt-1 type-secondary text-ink-muted">
+        <h1 className="mt-1 type-heading text-ink">Konfirmasi Stok</h1>
+        <p className="mt-1 type-secondary text-muted">
           Konfirmasi tambahan stok dari Owner saat barang fisik sudah tiba di
           booth, atau laporkan bila jumlah tidak sesuai.
         </p>
       </div>
 
-      {/* Feedback banner */}
+      {/* Feedback banner (tanpa border-l-4) */}
       {banner && (
         <div
           role="status"
           className={cn(
-            "flex items-start justify-between gap-3 rounded-panel border px-4 py-3 text-ink",
+            "flex items-start justify-between gap-3 rounded-panel border-2 px-4 py-3",
             banner.type === "success"
-              ? "border-secondary/40 bg-secondary/10"
-              : "border-warning bg-surface-warm/70",
+              ? "border-success bg-surface-card text-ink"
+              : "border-warning bg-surface-warm text-ink",
           )}
         >
-          <p className="inline-flex items-start gap-2 type-secondary font-bold">
+          <p className="inline-flex items-start gap-2 type-secondary font-bold text-ink">
             {banner.type === "success" ? (
               <CheckCircle2
                 aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0 text-secondary"
+                className="mt-0.5 size-4 shrink-0 text-success"
               />
             ) : (
               <AlertTriangle
@@ -204,40 +213,31 @@ export function SpgNotificationsView() {
             type="button"
             onClick={() => setBanner(null)}
             aria-label="Tutup pemberitahuan"
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-card hover:text-ink"
+            className="hit-target inline-flex shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-subtle hover:text-ink"
           >
             <X aria-hidden="true" className="size-4" />
           </button>
         </div>
       )}
 
-      {/* Daftar Pengiriman */}
+      {/* Daftar Pengiriman bergaya AK Bakery: maroon (pending), teal (diterima), butter+gold (selisih) */}
       {sortedDeliveries.length === 0 ? (
-        <section className="rounded-panel border border-ink/15 bg-surface-card p-8 text-center">
-          <PackageCheck
-            aria-hidden="true"
-            className="mx-auto mb-3 size-8 text-ink-subtle"
-          />
-          <h2 className="type-card-title text-ink">
-            Belum ada kiriman stok hari ini
-          </h2>
-          <p className="mt-1 type-body text-ink-muted">
-            Jika Owner mengirimkan tambahan stok ke booth, pemberitahuan akan
-            muncul di sini untuk Anda konfirmasi.
-          </p>
-        </section>
+        <EmptyState
+          icon={<PackageCheck aria-hidden="true" className="size-8" />}
+          title="Belum ada kiriman stok hari ini"
+          message="Jika Owner mengirimkan tambahan stok ke booth, pemberitahuan akan muncul di sini untuk Anda konfirmasi."
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {sortedDeliveries.map((delivery) => {
             const cardState = getDeliveryCardState(delivery);
-            const badge = getStatusBadge(cardState);
+            const statusStyle = getStatusPresentation(cardState);
             const totalSent = delivery.items.reduce(
               (sum, item) => sum + item.quantity,
               0,
             );
             const isBusy = busyDeliveryId === delivery.id;
             const isReporting = reportingDeliveryId === delivery.id;
-            const isLightCard = cardState === "NEEDS_REVIEW";
             const reviewNoteDisplay = delivery.items.find(
               (item) => item.reviewNote,
             )?.reviewNote;
@@ -247,21 +247,16 @@ export function SpgNotificationsView() {
                 key={delivery.id}
                 className={cn(
                   "flex flex-col gap-4 rounded-panel p-5",
-                  cardState === "IN_TRANSIT" &&
-                    "bg-primary text-cream shadow-sm",
-                  cardState === "RECEIVED" &&
-                    "bg-secondary text-cream shadow-sm",
-                  cardState === "NEEDS_REVIEW" &&
-                    "border-2 border-warning bg-surface-card text-ink",
+                  statusStyle.cardClass,
                 )}
               >
                 {/* Header kartu pengiriman */}
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-bold",
-                        badge.className,
+                        "inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 type-meta font-bold",
+                        statusStyle.badgeClass,
                       )}
                     >
                       {cardState === "IN_TRANSIT" && (
@@ -273,12 +268,12 @@ export function SpgNotificationsView() {
                       {cardState === "RECEIVED" && (
                         <CheckCircle2 aria-hidden="true" className="size-3.5" />
                       )}
-                      {badge.label}
+                      {statusStyle.label}
                     </span>
                     <h2
                       className={cn(
-                        "type-card-title",
-                        isLightCard ? "text-ink" : "text-cream",
+                        "type-heading",
+                        statusStyle.isDark ? "text-cream" : "text-ink",
                       )}
                     >
                       {delivery.sentByName} Mengirim Barang
@@ -289,7 +284,7 @@ export function SpgNotificationsView() {
                     dateTime={delivery.sentAt}
                     className={cn(
                       "type-secondary font-bold tabular-nums",
-                      isLightCard ? "text-ink-muted" : "text-cream/85",
+                      statusStyle.isDark ? "text-cream/85" : "text-muted",
                     )}
                   >
                     {formatWibTime(delivery.sentAt)}
@@ -300,12 +295,17 @@ export function SpgNotificationsView() {
                   <p
                     className={cn(
                       "rounded-control px-3 py-2 type-secondary",
-                      isLightCard
-                        ? "bg-surface-app text-ink-muted"
-                        : "bg-cream/10 text-cream/90",
+                      cardState === "IN_TRANSIT"
+                        ? "border border-cream/25 bg-maroon-deep text-cream"
+                        : cardState === "RECEIVED"
+                          ? "border border-cream/25 bg-secondary-hover text-cream"
+                          : "border border-ink/12 bg-surface-card text-ink",
                     )}
                   >
-                    Catatan pengiriman: {delivery.dispatchNote}
+                    Catatan pengiriman:{" "}
+                    <strong className="font-bold">
+                      {delivery.dispatchNote}
+                    </strong>
                   </p>
                 )}
 
@@ -313,7 +313,9 @@ export function SpgNotificationsView() {
                 <ul
                   className={cn(
                     "space-y-2 border-y py-3",
-                    isLightCard ? "border-ink/10" : "border-cream/20",
+                    statusStyle.isDark
+                      ? "border-cream/25"
+                      : "border-ink/15",
                   )}
                 >
                   {delivery.items.map((item) => {
@@ -326,23 +328,23 @@ export function SpgNotificationsView() {
                         <div className="min-w-0 flex-1">
                           <p
                             className={cn(
-                              "type-body font-bold",
-                              isLightCard ? "text-ink" : "text-cream",
+                              "type-label",
+                              statusStyle.isDark ? "text-cream" : "text-ink",
                             )}
                           >
                             {item.productName}
                           </p>
                           {status === "NEEDS_REVIEW" &&
                             item.reportedQuantity !== null && (
-                              <p className="type-caption font-bold text-primary tabular-nums">
+                              <p className="type-meta font-bold text-primary tabular-nums">
                                 Dilaporkan aktual: {item.reportedQuantity} pcs
                               </p>
                             )}
                         </div>
                         <span
                           className={cn(
-                            "shrink-0 type-body font-bold tabular-nums",
-                            isLightCard ? "text-ink" : "text-cream",
+                            "shrink-0 type-label tabular-nums",
+                            statusStyle.isDark ? "text-cream" : "text-ink",
                           )}
                         >
                           {item.quantity} pcs
@@ -356,16 +358,16 @@ export function SpgNotificationsView() {
                 <div className="flex items-center justify-between">
                   <span
                     className={cn(
-                      "type-body font-bold",
-                      isLightCard ? "text-ink" : "text-cream",
+                      "type-label",
+                      statusStyle.isDark ? "text-cream" : "text-ink",
                     )}
                   >
                     Total
                   </span>
                   <span
                     className={cn(
-                      "type-body font-bold tabular-nums",
-                      isLightCard ? "text-ink" : "text-cream",
+                      "type-heading tabular-nums",
+                      statusStyle.isDark ? "text-cream" : "text-primary",
                     )}
                   >
                     {totalSent} pcs
@@ -374,13 +376,13 @@ export function SpgNotificationsView() {
 
                 {/* Catatan bila status NEEDS_REVIEW */}
                 {cardState === "NEEDS_REVIEW" && (
-                  <div className="rounded-control border border-warning bg-surface-warm/70 px-3.5 py-2.5 text-ink">
+                  <div className="rounded-control border border-ink/15 bg-surface-card px-3.5 py-3 text-ink">
                     {reviewNoteDisplay && (
-                      <p className="type-secondary">
+                      <p className="type-secondary text-ink">
                         <strong>Laporan Anda:</strong> {reviewNoteDisplay}
                       </p>
                     )}
-                    <p className="mt-1 type-caption text-ink-muted">
+                    <p className="mt-1 type-meta text-muted">
                       Stok booth belum ditambahkan hingga Owner menyelesaikan
                       peninjauan.
                     </p>
@@ -391,13 +393,13 @@ export function SpgNotificationsView() {
                 {cardState === "IN_TRANSIT" && (
                   <div className="space-y-3 pt-1">
                     {!isReporting ? (
-                      <div className="flex flex-col gap-2 sm:flex-row">
+                      <div className="flex flex-col gap-2 md:flex-row">
                         <button
                           type="button"
                           onClick={() => handleConfirmReceived(delivery.id)}
                           disabled={isBusy}
                           aria-busy={isBusy}
-                          className="hit-target flex-1 rounded-control bg-warning px-4 py-2.5 type-body font-bold text-ink transition-colors duration-150 hover:bg-surface-warm disabled:cursor-not-allowed disabled:opacity-60"
+                          className="hit-target flex-1 rounded-control bg-surface-warm px-4 py-2.5 type-label text-ink transition-colors duration-150 hover:bg-warning disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
                         >
                           {isBusy ? "Mengonfirmasi…" : "Konfirmasi Sesuai"}
                         </button>
@@ -405,22 +407,23 @@ export function SpgNotificationsView() {
                           type="button"
                           onClick={() => openReportForm(delivery)}
                           disabled={isBusy}
-                          className="hit-target rounded-control border border-cream/50 bg-cream/10 px-4 py-2.5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-cream/20 disabled:cursor-not-allowed disabled:opacity-60"
+                          className="hit-target rounded-control border border-cream/60 px-4 py-2.5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-cream disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           Lapor Selisih
                         </button>
                       </div>
                     ) : (
-                      <div className="space-y-3 rounded-control bg-surface-card p-4 text-ink">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="type-body font-bold text-ink">
+                      /* Panel form Lapor Selisih berlatar putih solid kontras tajam di dalam kartu maroon */
+                      <div className="space-y-3 rounded-control border border-ink/15 bg-surface-card p-4 text-ink">
+                        <div className="flex items-center justify-between gap-2 border-b border-ink/12 pb-2.5">
+                          <h3 className="type-label text-ink">
                             Laporkan Jumlah Aktual
                           </h3>
                           <button
                             type="button"
                             onClick={closeReportForm}
                             aria-label="Batal lapor selisih"
-                            className="inline-flex size-7 items-center justify-center rounded-full text-ink-muted hover:bg-surface-app hover:text-ink"
+                            className="hit-target inline-flex items-center justify-center rounded-control text-muted hover:bg-surface-subtle hover:text-ink"
                           >
                             <X aria-hidden="true" className="size-4" />
                           </button>
@@ -441,7 +444,7 @@ export function SpgNotificationsView() {
                                     className="min-w-0 flex-1 type-secondary font-bold text-ink"
                                   >
                                     {item.productName}{" "}
-                                    <span className="font-normal text-ink-muted tabular-nums">
+                                    <span className="font-normal text-muted tabular-nums">
                                       (kirim {item.quantity})
                                     </span>
                                   </label>
@@ -464,9 +467,9 @@ export function SpgNotificationsView() {
                                           [item.id]: cleaned,
                                         }));
                                       }}
-                                      className="hit-target w-20 rounded-control border border-ink/20 bg-surface-app px-2.5 text-right type-body font-bold text-ink tabular-nums"
+                                      className="hit-target w-20 rounded-control border border-ink/50 bg-surface-card px-2.5 text-right type-body font-bold text-ink tabular-nums"
                                     />
-                                    <span className="type-caption text-ink-muted">
+                                    <span className="type-meta text-muted">
                                       pcs
                                     </span>
                                   </div>
@@ -492,25 +495,25 @@ export function SpgNotificationsView() {
                               if (formError) setFormError(null);
                             }}
                             placeholder="Contoh: Double Choco yang sampai hanya 7 pcs, kurang 2 pcs."
-                            className="w-full rounded-control border border-ink/20 bg-surface-app p-2.5 type-secondary text-ink placeholder:text-ink-subtle"
+                            className="w-full rounded-control border border-ink/50 bg-surface-card p-2.5 type-body text-ink placeholder:text-muted"
                           />
                         </div>
 
                         {formError && (
                           <p
                             role="alert"
-                            className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2 type-secondary font-bold text-danger"
+                            className="rounded-control border border-danger bg-surface-card px-3 py-2 type-secondary font-bold text-danger"
                           >
                             {formError}
                           </p>
                         )}
 
-                        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                        <div className="flex flex-col gap-2 md:flex-row md:justify-end">
                           <button
                             type="button"
                             onClick={closeReportForm}
                             disabled={isBusy}
-                            className="hit-target rounded-control border border-ink/15 bg-surface-app px-4 type-secondary font-bold text-ink hover:bg-surface-warm/50"
+                            className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
                           >
                             Batal
                           </button>
@@ -519,7 +522,7 @@ export function SpgNotificationsView() {
                             onClick={() => handleSubmitDiscrepancy(delivery)}
                             disabled={isBusy}
                             aria-busy={isBusy}
-                            className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                            className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
                           >
                             {isBusy
                               ? "Mengirim laporan…"
@@ -539,7 +542,7 @@ export function SpgNotificationsView() {
       {/* Banner bantuan kontak Owner */}
       <aside
         aria-label="Informasi ketidaksesuaian kiriman"
-        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm/70 px-4 py-3.5 text-ink"
+        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3.5 text-ink"
       >
         <Info
           aria-hidden="true"
