@@ -28,7 +28,7 @@ const paths = {
                 200: okRes('Daftar kanal penjualan.', {
                     type: 'object',
                     properties: {
-                        sales_channels: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        sales_channels: { type: 'array', items: { $ref: '#/components/schemas/SalesChannel' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -52,7 +52,7 @@ const paths = {
             responses: {
                 201: createdRes('Kanal penjualan berhasil dibuat.', {
                     type: 'object',
-                    properties: { sales_channel: { type: 'object', additionalProperties: true } },
+                    properties: { sales_channel: { $ref: '#/components/schemas/SalesChannel' } },
                 }),
             },
         }),
@@ -67,7 +67,7 @@ const paths = {
             responses: {
                 200: okRes('Detail kanal penjualan.', {
                     type: 'object',
-                    properties: { sales_channel: { type: 'object', additionalProperties: true } },
+                    properties: { sales_channel: { $ref: '#/components/schemas/SalesChannel' } },
                 }),
             },
         }),
@@ -90,7 +90,7 @@ const paths = {
             responses: {
                 200: okRes('Kanal penjualan berhasil diperbarui.', {
                     type: 'object',
-                    properties: { sales_channel: { type: 'object', additionalProperties: true } },
+                    properties: { sales_channel: { $ref: '#/components/schemas/SalesChannel' } },
                 }),
             },
         }),
@@ -108,7 +108,7 @@ const paths = {
                 200: okRes('Daftar mitra konsinyasi.', {
                     type: 'object',
                     properties: {
-                        partners: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        partners: { type: 'array', items: { $ref: '#/components/schemas/ConsignmentPartner' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -131,7 +131,7 @@ const paths = {
             responses: {
                 201: createdRes('Mitra konsinyasi berhasil dibuat.', {
                     type: 'object',
-                    properties: { partner: { type: 'object', additionalProperties: true } },
+                    properties: { partner: { $ref: '#/components/schemas/ConsignmentPartner' } },
                 }),
             },
         }),
@@ -146,7 +146,7 @@ const paths = {
             responses: {
                 200: okRes('Detail mitra konsinyasi.', {
                     type: 'object',
-                    properties: { partner: { type: 'object', additionalProperties: true } },
+                    properties: { partner: { $ref: '#/components/schemas/ConsignmentPartner' } },
                 }),
             },
         }),
@@ -168,7 +168,7 @@ const paths = {
             responses: {
                 200: okRes('Mitra konsinyasi berhasil diperbarui.', {
                     type: 'object',
-                    properties: { partner: { type: 'object', additionalProperties: true } },
+                    properties: { partner: { $ref: '#/components/schemas/ConsignmentPartner' } },
                 }),
             },
         }),
@@ -187,7 +187,7 @@ const paths = {
                 200: okRes('Daftar cabang konsinyasi.', {
                     type: 'object',
                     properties: {
-                        branches: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        branches: { type: 'array', items: { $ref: '#/components/schemas/ConsignmentBranch' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -214,7 +214,7 @@ const paths = {
             responses: {
                 201: createdRes('Cabang konsinyasi berhasil dibuat.', {
                     type: 'object',
-                    properties: { branch: { type: 'object', additionalProperties: true } },
+                    properties: { branch: { $ref: '#/components/schemas/ConsignmentBranch' } },
                 }),
             },
         }),
@@ -229,7 +229,7 @@ const paths = {
             responses: {
                 200: okRes('Detail cabang konsinyasi.', {
                     type: 'object',
-                    properties: { branch: { type: 'object', additionalProperties: true } },
+                    properties: { branch: { $ref: '#/components/schemas/ConsignmentBranch' } },
                 }),
             },
         }),
@@ -255,7 +255,7 @@ const paths = {
             responses: {
                 200: okRes('Cabang konsinyasi berhasil diperbarui.', {
                     type: 'object',
-                    properties: { branch: { type: 'object', additionalProperties: true } },
+                    properties: { branch: { $ref: '#/components/schemas/ConsignmentBranch' } },
                 }),
             },
         }),
@@ -274,7 +274,7 @@ const paths = {
                 200: okRes('Daftar event.', {
                     type: 'object',
                     properties: {
-                        events: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        events: { type: 'array', items: { $ref: '#/components/schemas/EventRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -300,7 +300,7 @@ const paths = {
             responses: {
                 201: createdRes('Event berhasil dibuat.', {
                     type: 'object',
-                    properties: { event: { type: 'object', additionalProperties: true } },
+                    properties: { event: { $ref: '#/components/schemas/EventRecord' } },
                 }),
             },
         }),
@@ -315,7 +315,7 @@ const paths = {
             responses: {
                 200: okRes('Detail event.', {
                     type: 'object',
-                    properties: { event: { type: 'object', additionalProperties: true } },
+                    properties: { event: { $ref: '#/components/schemas/EventRecord' } },
                 }),
             },
         }),
@@ -340,7 +340,7 @@ const paths = {
             responses: {
                 200: okRes('Event berhasil diperbarui.', {
                     type: 'object',
-                    properties: { event: { type: 'object', additionalProperties: true } },
+                    properties: { event: { $ref: '#/components/schemas/EventRecord' } },
                 }),
             },
         }),
@@ -359,7 +359,7 @@ const paths = {
                 200: okRes('Daftar periode event.', {
                     type: 'object',
                     properties: {
-                        event_periods: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        periods: { type: 'array', items: { $ref: '#/components/schemas/EventPeriodRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -384,7 +384,7 @@ const paths = {
             responses: {
                 201: createdRes('Periode event berhasil dibuat.', {
                     type: 'object',
-                    properties: { event_period: { type: 'object', additionalProperties: true } },
+                    properties: { period: { $ref: '#/components/schemas/EventPeriodRecord' } },
                 }),
             },
         }),
@@ -399,7 +399,7 @@ const paths = {
             responses: {
                 200: okRes('Detail periode event.', {
                     type: 'object',
-                    properties: { event_period: { type: 'object', additionalProperties: true } },
+                    properties: { period: { $ref: '#/components/schemas/EventPeriodRecord' } },
                 }),
             },
         }),
@@ -422,7 +422,7 @@ const paths = {
             responses: {
                 200: okRes('Periode event berhasil diperbarui.', {
                     type: 'object',
-                    properties: { event_period: { type: 'object', additionalProperties: true } },
+                    properties: { period: { $ref: '#/components/schemas/EventPeriodRecord' } },
                 }),
             },
         }),
@@ -443,7 +443,7 @@ const paths = {
                 200: okRes('Daftar penugasan event.', {
                     type: 'object',
                     properties: {
-                        assignments: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        assignments: { type: 'array', items: { $ref: '#/components/schemas/EventAssignmentRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -468,7 +468,7 @@ const paths = {
             responses: {
                 201: createdRes('Penugasan event berhasil dibuat.', {
                     type: 'object',
-                    properties: { assignment: { type: 'object', additionalProperties: true } },
+                    properties: { assignment: { $ref: '#/components/schemas/EventAssignmentRecord' } },
                 }),
             },
         }),
@@ -483,7 +483,7 @@ const paths = {
             responses: {
                 200: okRes('Detail penugasan event.', {
                     type: 'object',
-                    properties: { assignment: { type: 'object', additionalProperties: true } },
+                    properties: { assignment: { $ref: '#/components/schemas/EventAssignmentRecord' } },
                 }),
             },
         }),
@@ -505,7 +505,7 @@ const paths = {
             responses: {
                 200: okRes('Penugasan event berhasil diperbarui.', {
                     type: 'object',
-                    properties: { assignment: { type: 'object', additionalProperties: true } },
+                    properties: { assignment: { $ref: '#/components/schemas/EventAssignmentRecord' } },
                 }),
             },
         }),
@@ -528,7 +528,7 @@ const paths = {
             responses: {
                 200: okRes('Penugasan event berhasil dicabut.', {
                     type: 'object',
-                    properties: { assignment: { type: 'object', additionalProperties: true } },
+                    properties: { assignment: { $ref: '#/components/schemas/EventAssignmentRecord' } },
                 }),
             },
         }),
@@ -543,7 +543,7 @@ const paths = {
                     type: 'object',
                     properties: {
                         has_active_assignment: { type: 'boolean' },
-                        assignment: { type: 'object', additionalProperties: true, nullable: true },
+                        assignment: { allOf: [{ $ref: '#/components/schemas/EventAssignmentRecord' }], nullable: true },
                     },
                 }),
             },
@@ -567,7 +567,7 @@ const paths = {
                 200: okRes('Daftar penugasan event SPG.', {
                     type: 'object',
                     properties: {
-                        assignments: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        assignments: { type: 'array', items: { $ref: '#/components/schemas/SpgAssignmentRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -591,7 +591,7 @@ const paths = {
                 200: okRes('Daftar stok harian event.', {
                     type: 'object',
                     properties: {
-                        daily_stocks: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        daily_stocks: { type: 'array', items: { $ref: '#/components/schemas/EventDailyStockRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -603,12 +603,12 @@ const paths = {
         get: op({
             operationId: 'getEventDailyStockById',
             tags: ['Event Stock'],
-            summary: 'Detail stok harian event beserta daftar item pengirimannya (SUPERADMIN & SPG aktif)',
+            summary: 'Detail stok harian event tanpa daftar item pengiriman (SUPERADMIN & SPG aktif)',
             errorCodes: [400, 401, 403, 404, 500],
             responses: {
                 200: okRes('Detail stok harian event.', {
                     type: 'object',
-                    properties: { daily_stock: { type: 'object', additionalProperties: true } },
+                    properties: { daily_stock: { $ref: '#/components/schemas/EventDailyStockRecord' } },
                 }),
             },
         }),
@@ -625,8 +625,8 @@ const paths = {
                 200: okRes('Riwayat mutasi stok harian event.', {
                     type: 'object',
                     properties: {
-                        daily_stock: { type: 'object', additionalProperties: true },
-                        history: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        daily_stock: { $ref: '#/components/schemas/EventDailyStockRecord' },
+                        history: { type: 'array', items: { $ref: '#/components/schemas/StockHistoryRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -654,7 +654,7 @@ const paths = {
             responses: {
                 200: okRes('Stok harian event berhasil dikoreksi.', {
                     type: 'object',
-                    properties: { daily_stock: { type: 'object', additionalProperties: true } },
+                    properties: { daily_stock: { $ref: '#/components/schemas/EventDailyStockRecord' } },
                 }),
             },
         }),
@@ -670,12 +670,13 @@ const paths = {
                 enumParam('item_status', ['IN_TRANSIT', 'NEEDS_REVIEW', 'RECEIVED', 'CANCELLED'], 'Filter status item pengiriman.'),
                 qParam('from_date', wibDateSchema(), 'Filter tanggal kirim awal.'),
                 qParam('to_date', wibDateSchema(), 'Filter tanggal kirim akhir.'),
+                boolStringParam('include_items', 'Sertakan array items pada tiap pengiriman (set false untuk header + item_counts saja).', 'true'),
             ],
             responses: {
                 200: okRes('Daftar pengiriman stok event.', {
                     type: 'object',
                     properties: {
-                        deliveries: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        deliveries: { type: 'array', items: { $ref: '#/components/schemas/StockDeliveryRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -714,7 +715,7 @@ const paths = {
             responses: {
                 201: createdRes('Pengiriman stok event berhasil dibuat.', {
                     type: 'object',
-                    properties: { delivery: { type: 'object', additionalProperties: true } },
+                    properties: { delivery: { $ref: '#/components/schemas/StockDeliveryRecord' } },
                 }),
             },
         }),
@@ -729,7 +730,7 @@ const paths = {
             responses: {
                 200: okRes('Detail pengiriman stok event.', {
                     type: 'object',
-                    properties: { delivery: { type: 'object', additionalProperties: true } },
+                    properties: { delivery: { $ref: '#/components/schemas/StockDeliveryRecord' } },
                 }),
             },
         }),
@@ -744,7 +745,7 @@ const paths = {
             responses: {
                 200: okRes('Detail item pengiriman stok.', {
                     type: 'object',
-                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                    properties: { delivery_item: { $ref: '#/components/schemas/StockDeliveryItemRecord' } },
                 }),
             },
         }),
@@ -769,7 +770,7 @@ const paths = {
             responses: {
                 200: okRes('Penerimaan item pengiriman stok berhasil dikonfirmasi.', {
                     type: 'object',
-                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                    properties: { delivery_item: { $ref: '#/components/schemas/StockDeliveryItemRecord' } },
                 }),
             },
         }),
@@ -779,7 +780,7 @@ const paths = {
         post: op({
             operationId: 'reportStockDeliveryDiscrepancy',
             tags: ['Event Stock'],
-            summary: 'Laporkan selisih jumlah fisik pengiriman (NEEDS_REVIEW)',
+            summary: 'Laporkan selisih jumlah fisik pengiriman pada tanggal hari ini WIB (SPG / SUPERADMIN)',
             requestBody: jsonBody({
                 type: 'object',
                 required: ['version', 'reported_quantity', 'review_note'],
@@ -794,7 +795,7 @@ const paths = {
             responses: {
                 200: okRes('Selisih penerimaan berhasil dilaporkan.', {
                     type: 'object',
-                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                    properties: { delivery_item: { $ref: '#/components/schemas/StockDeliveryItemRecord' } },
                 }),
             },
         }),
@@ -819,7 +820,7 @@ const paths = {
             responses: {
                 200: okRes('Item pengiriman berhasil direvisi.', {
                     type: 'object',
-                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                    properties: { delivery_item: { $ref: '#/components/schemas/StockDeliveryItemRecord' } },
                 }),
             },
         }),
@@ -843,7 +844,7 @@ const paths = {
             responses: {
                 200: okRes('Item pengiriman pending berhasil dibatalkan.', {
                     type: 'object',
-                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                    properties: { delivery_item: { $ref: '#/components/schemas/StockDeliveryItemRecord' } },
                 }),
             },
         }),
@@ -893,7 +894,12 @@ const paths = {
             responses: {
                 200: okRes('Jadwal item pengiriman berhasil dipindahkan.', {
                     type: 'object',
-                    properties: { delivery_item: { type: 'object', additionalProperties: true } },
+                    required: ['delivery_item', 'origin_daily_stock', 'destination_daily_stock'],
+                    properties: {
+                        delivery_item: { $ref: '#/components/schemas/StockDeliveryItemRecord' },
+                        origin_daily_stock: { $ref: '#/components/schemas/EventDailyStockRecord' },
+                        destination_daily_stock: { $ref: '#/components/schemas/EventDailyStockRecord' },
+                    },
                 }),
             },
         }),

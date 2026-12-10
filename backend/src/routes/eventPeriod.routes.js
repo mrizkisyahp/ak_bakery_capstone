@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createEventPeriodSchema,
     updateEventPeriodSchema,
@@ -64,6 +64,7 @@ function createEventPeriodsRouter({
         requireAuth(),
         requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', 'periode event'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const period = await eventService.getPeriodById(req.params.id);

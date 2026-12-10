@@ -3,7 +3,7 @@ const AppError = require('../utils/appError');
 const { SUPERADMIN_ONLY_PRODUCT_FIELDS } = require('../services/product.service');
 const { mountMediaRoutes } = require('./media.routes');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createProductSchema,
     updateProductSchema,
@@ -101,6 +101,7 @@ function createProductsRouter({
         requireAuth(),
         requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', 'produk'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const product = await productService.getProductById({

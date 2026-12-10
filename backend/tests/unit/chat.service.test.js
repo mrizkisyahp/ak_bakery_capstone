@@ -169,8 +169,11 @@ describe('chat.service (unit)', () => {
         assert.equal(failRes.ok, false);
         assert.equal(failRes.httpStatus, 503);
         assert.equal(failRes.userMessage.id, USER_MSG_ID);
+        assert.equal('request' in failRes.userMessage, false);
+        assert.equal('model_name' in failRes.userMessage, false);
+        assert.equal('intent' in failRes.userMessage, false);
         assert.equal(failRes.request.status, 'FAILED');
-        assert.equal(failRes.request.error_code, 'AI_SERVICE_UNAVAILABLE');
+        assert.equal('error_code' in failRes.request, false);
         assert.equal(failRes.assistantMessage, null);
         assert.match(failRes.setCookieToken, /^[0-9a-f]{64}$/);
         assert.equal(dbCalls.some((s) => /audit_logs/.test(s)), false);
@@ -231,6 +234,9 @@ describe('chat.service (unit)', () => {
         assert.equal(replayRes.httpStatus, 200);
         assert.equal(replayRes.idempotentReplay, true);
         assert.equal(replayRes.assistantMessage.id, ASSISTANT_MSG_ID);
+        assert.equal('model_name' in replayRes.assistantMessage, false);
+        assert.equal('intent' in replayRes.assistantMessage, false);
+        assert.equal('request' in replayRes.userMessage, false);
 
         await assert.rejects(
             () =>
@@ -289,7 +295,9 @@ describe('chat.service (unit)', () => {
         });
         assert.equal(staleRes.ok, false);
         assert.equal(staleRes.httpStatus, 504);
-        assert.equal(staleRes.request.error_code, 'AI_REQUEST_STALE_TIMEOUT');
+        assert.equal(staleRes.request.status, 'FAILED');
+        assert.equal('error_code' in staleRes.request, false);
+        assert.equal('request' in staleRes.userMessage, false);
 
         await assert.rejects(
             () =>

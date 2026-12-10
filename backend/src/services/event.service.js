@@ -504,9 +504,22 @@ function createEventService({
         const eventIds = eventRows.map((row) => row.id);
         const [{ rows: periodRows }, { rows: topProductRows }] = await Promise.all([
             db.query(
-                `SELECT id, event_id, starts_at, ends_at, location
-                 FROM public.event_periods
-                 WHERE event_id = ANY($1::uuid[])
+                `WITH ranked_periods AS (
+                    SELECT id,
+                           event_id,
+                           starts_at,
+                           ends_at,
+                           location,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY event_id
+                               ORDER BY starts_at DESC, id ASC
+                           ) AS rn
+                    FROM public.event_periods
+                    WHERE event_id = ANY($1::uuid[])
+                 )
+                 SELECT id, event_id, starts_at, ends_at, location
+                 FROM ranked_periods
+                 WHERE rn <= 24
                  ORDER BY starts_at DESC, id ASC`,
                 [eventIds]
             ),
@@ -743,7 +756,8 @@ function createEventService({
             if (data.version === undefined || String(target.version) !== String(data.version)) {
                 throw new AppError(
                     'Data event telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1048,7 +1062,8 @@ function createEventService({
             if (data.version === undefined || String(target.version) !== String(data.version)) {
                 throw new AppError(
                     'Data periode event telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 

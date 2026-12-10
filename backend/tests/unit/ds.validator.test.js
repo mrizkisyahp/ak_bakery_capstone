@@ -44,6 +44,16 @@ describe('DS & Forecast Validator Unit Tests', () => {
         );
         assert.ok(dsSalesItemsQuerySchema.validate({ limit: 501 }).error);
         assert.ok(dsSalesItemsQuerySchema.validate({ token: 'leak' }).error);
+
+        // Rentang tanggal > 731 hari dan offset window > 100000 baris ditolak
+        assert.equal(
+            dsSalesItemsQuerySchema.validate({ from_date: '2025-01-01', to_date: '2027-01-01' }).error,
+            undefined
+        );
+        assert.ok(
+            dsSalesItemsQuerySchema.validate({ from_date: '2025-01-01', to_date: '2027-01-02' }).error
+        );
+        assert.ok(dsSalesItemsQuerySchema.validate({ page: 201, limit: 500 }).error);
     });
 
     it('validates dsDailyStocksQuerySchema, dsExpensesQuerySchema, and dsCatalogQuerySchema', () => {
@@ -57,6 +67,20 @@ describe('DS & Forecast Validator Unit Tests', () => {
                 to_date: '2026-12-06',
             }).error
         );
+        assert.ok(
+            dsDailyStocksQuerySchema.validate({
+                from_date: '2025-01-01',
+                to_date: '2027-01-02',
+            }).error
+        );
+        assert.ok(dsDailyStocksQuerySchema.validate({ page: 201, limit: 500 }).error);
+        assert.ok(
+            dsExpensesQuerySchema.validate({
+                from_date: '2025-01-01',
+                to_date: '2027-01-02',
+            }).error
+        );
+        assert.ok(dsExpensesQuerySchema.validate({ page: 201, limit: 500 }).error);
 
         const expValid = dsExpensesQuerySchema.validate({
             report_treatment: 'UNCLASSIFIED',

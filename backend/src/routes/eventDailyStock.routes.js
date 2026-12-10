@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     correctDailyStockSchema,
     listDailyStocksQuerySchema,
@@ -69,6 +69,7 @@ function createEventDailyStocksRouter({
         requireRole('SUPERADMIN', 'SPG'),
         requireActiveEventAssignment({ allowSuperadminBypass: true }),
         validateUuidParam('id', 'stok harian event'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const enforcedPeriodId =
@@ -105,6 +106,8 @@ function createEventDailyStocksRouter({
                     limit,
                     sortOrder: sortOrder.toUpperCase(),
                     enforcedPeriodId,
+                    actorRole: req.auth.user.role,
+                    actorId: req.auth.user.id,
                 });
 
                 return successResponse(res, 200, 'Riwayat mutasi stok harian event.', data);

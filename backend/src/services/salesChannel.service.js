@@ -311,7 +311,8 @@ function createSalesChannelService({
             if (data.version === undefined || String(target.version) !== String(data.version)) {
                 throw new AppError(
                     'Data kanal penjualan telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 

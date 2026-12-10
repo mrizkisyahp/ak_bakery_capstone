@@ -599,7 +599,8 @@ function createSnackboxService({
                 if (data.version === undefined || String(target.version) !== String(data.version)) {
                     throw new AppError(
                         'Data snackbox telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                        409
+                        409,
+                        'STALE_VERSION'
                     );
                 }
 
@@ -654,7 +655,8 @@ function createSnackboxService({
             if (data.version === undefined || String(target.version) !== String(data.version)) {
                 throw new AppError(
                     'Data snackbox telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 

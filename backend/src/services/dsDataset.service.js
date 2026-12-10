@@ -547,7 +547,7 @@ function createDsDatasetService({ db = defaultDb } = {}) {
 
         const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-        const ctesSql = `
+        const filteredStocksCte = `
             filtered_stocks AS (
                 SELECT eds.id AS daily_stock_id,
                        ep.event_id,
@@ -568,7 +568,11 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                 JOIN public.products p ON p.id = eds.product_id
                 LEFT JOIN public.product_categories pc ON pc.id = p.product_category_id
                 ${whereSql}
-            ),
+            )
+        `;
+
+        const ctesSql = `
+            ${filteredStocksCte},
             delivery_agg AS (
                 SELECT sdi.daily_stock_id,
                        COALESCE(SUM(sdi.quantity), 0)::bigint AS dispatched_quantity,
@@ -646,9 +650,9 @@ function createDsDatasetService({ db = defaultDb } = {}) {
             const {
                 rows: [countRow],
             } = await client.query(
-                `WITH ${ctesSql}
+                `WITH ${filteredStocksCte}
                  SELECT COUNT(*)::int AS total
-                 FROM joined_stocks`,
+                 FROM filtered_stocks`,
                 params
             );
 
@@ -926,7 +930,8 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                 `SELECT id, name, is_active
                  FROM public.product_categories
                  ${activeFilter}
-                 ORDER BY name ASC, id ASC`
+                 ORDER BY name ASC, id ASC
+                 LIMIT 500`
             );
 
             const { rows: productRows } = await client.query(
@@ -945,7 +950,8 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                  FROM public.products p
                  LEFT JOIN public.product_categories pc ON pc.id = p.product_category_id
                  ${productActiveFilter}
-                 ORDER BY p.name ASC, p.id ASC`
+                 ORDER BY p.name ASC, p.id ASC
+                 LIMIT 5000`
             );
 
             const { rows: snackboxRows } = await client.query(
@@ -957,7 +963,8 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                         description
                  FROM public.snackboxes
                  ${activeFilter}
-                 ORDER BY name ASC, id ASC`
+                 ORDER BY name ASC, id ASC
+                 LIMIT 1000`
             );
 
             const snackboxIds = snackboxRows.map((row) => row.id);
@@ -972,7 +979,8 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                      FROM public.snackbox_items si
                      JOIN public.products p ON p.id = si.product_id
                      WHERE si.snackbox_id = ANY($1::uuid[])
-                     ORDER BY p.name ASC, si.product_id ASC`,
+                     ORDER BY p.name ASC, si.product_id ASC
+                     LIMIT 50000`,
                     [snackboxIds]
                 );
 
@@ -993,7 +1001,8 @@ function createDsDatasetService({ db = defaultDb } = {}) {
                 `SELECT id, name, channel_kind, is_active
                  FROM public.sales_channels
                  ${activeFilter}
-                 ORDER BY name ASC, id ASC`
+                 ORDER BY name ASC, id ASC
+                 LIMIT 100`
             );
 
             return {

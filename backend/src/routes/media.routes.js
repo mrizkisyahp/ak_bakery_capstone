@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const { uploadSingleImage } = require('../middlewares/upload.middleware');
 const { uploadImageFieldsSchema, updateImageSchema } = require('../validators/media.validator');
 const { successResponse } = require('../utils/response');
@@ -16,6 +16,7 @@ function mountMediaRoutes(
         requireAuth(),
         requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', parentLabel),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const data = await mediaService.listImages({

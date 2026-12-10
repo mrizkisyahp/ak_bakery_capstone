@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createProductCategorySchema,
     updateProductCategorySchema,
@@ -51,6 +51,7 @@ function createProductCategoriesRouter({
         requireAuth(),
         requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', 'kategori produk'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const category = await productCategoryService.getCategoryById(req.params.id);

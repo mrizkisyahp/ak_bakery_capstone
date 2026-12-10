@@ -164,6 +164,13 @@ const sortOrderQueryField = (defaultOrder = 'desc') =>
             'any.only': 'Parameter sort_order harus bernilai "asc" atau "desc".',
         });
 
+const boolQueryField = (paramName) =>
+    Joi.string()
+        .valid('true', 'false')
+        .messages({
+            'any.only': `Parameter ${paramName} harus bernilai "true" atau "false".`,
+        });
+
 const deliveryItemInputSchema = Joi.object({
     product_id: uuidField('ID produk').required(),
     quantity: positiveIntField('Jumlah pengiriman (quantity)', 1000000).required(),
@@ -319,6 +326,7 @@ const listStockDeliveriesQuerySchema = Joi.object({
             'any.only': 'Parameter sort_by harus salah satu dari sent_at atau created_at.',
         }),
     sort_order: sortOrderQueryField('desc'),
+    include_items: boolQueryField('include_items').default('true'),
 })
     .custom(dateRangeCustom)
     .unknown(false)

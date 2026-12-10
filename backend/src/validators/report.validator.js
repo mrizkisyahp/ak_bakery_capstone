@@ -2,6 +2,8 @@ const Joi = require('joi');
 const { isValidDateString } = require('../utils/wibDate.util');
 const { UUID_REGEX, DEFAULT_PAGE, MAX_LIMIT } = require('../utils/query.util');
 
+const MAX_REPORT_DATE_RANGE_DAYS = 366;
+
 const REPORT_CHANNEL_KINDS = Object.freeze(['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT']);
 const REPORT_PAYMENT_METHODS = Object.freeze(['TUNAI', 'QRIS', 'TRANSFER']);
 const PRODUCT_SALES_SORT_FIELDS = Object.freeze([
@@ -79,6 +81,7 @@ const baseScopeFields = {
 
 const SCOPE_MESSAGES = {
     'dateRange.invalid': 'Tanggal from_date tidak boleh melebihi to_date.',
+    'dateRange.tooWide': `Rentang tanggal laporan maksimal ${MAX_REPORT_DATE_RANGE_DAYS} hari.`,
     'scope.conflictConsignmentEvent':
         'Filter konsinyasi (partner_id/branch_id) tidak dapat digabung dengan filter event (event_id/period_id).',
     'scope.conflictConsignmentChannel':
@@ -88,9 +91,20 @@ const SCOPE_MESSAGES = {
     'object.unknown': 'Parameter query "{#label}" tidak diizinkan.',
 };
 
+function getInclusiveDateRangeDays(fromDate, toDate) {
+    const [fy, fm, fd] = fromDate.split('-').map(Number);
+    const [ty, tm, td] = toDate.split('-').map(Number);
+    return Math.floor((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000) + 1;
+}
+
 function validateScopeFilters(value, helpers) {
-    if (value.from_date && value.to_date && value.from_date > value.to_date) {
-        return helpers.error('dateRange.invalid');
+    if (value.from_date && value.to_date) {
+        if (value.from_date > value.to_date) {
+            return helpers.error('dateRange.invalid');
+        }
+        if (getInclusiveDateRangeDays(value.from_date, value.to_date) > MAX_REPORT_DATE_RANGE_DAYS) {
+            return helpers.error('dateRange.tooWide');
+        }
     }
     const hasConsignmentScope = Boolean(value.branch_id || value.partner_id);
     const hasEventScope = Boolean(value.period_id || value.event_id);
@@ -170,18 +184,25 @@ const eventStockUtilizationQuerySchema = Joi.object({
     }),
 })
     .custom((value, helpers) => {
-        if (value.from_date && value.to_date && value.from_date > value.to_date) {
-            return helpers.error('dateRange.invalid');
+        if (value.from_date && value.to_date) {
+            if (value.from_date > value.to_date) {
+                return helpers.error('dateRange.invalid');
+            }
+            if (getInclusiveDateRangeDays(value.from_date, value.to_date) > MAX_REPORT_DATE_RANGE_DAYS) {
+                return helpers.error('dateRange.tooWide');
+            }
         }
         return value;
     })
     .unknown(false)
     .messages({
         'dateRange.invalid': 'Tanggal from_date tidak boleh melebihi to_date.',
+        'dateRange.tooWide': `Rentang tanggal laporan maksimal ${MAX_REPORT_DATE_RANGE_DAYS} hari.`,
         'object.unknown': 'Parameter query "{#label}" tidak diizinkan.',
     });
 
 module.exports = {
+    MAX_REPORT_DATE_RANGE_DAYS,
     REPORT_CHANNEL_KINDS,
     REPORT_PAYMENT_METHODS,
     PRODUCT_SALES_SORT_FIELDS,

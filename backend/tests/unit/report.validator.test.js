@@ -66,5 +66,19 @@ describe('report.validator', () => {
         assert.ok(productSalesQuerySchema.validate({ sort_by: 'profit_margin' }).error);
         assert.ok(eventStockUtilizationQuerySchema.validate({ sort_by: 'unknown_col' }).error);
         assert.ok(eventStockUtilizationQuerySchema.validate({ event_id: 'bad-uuid' }).error);
+
+        // Rentang tanggal > 366 hari ditolak 400; tepat 366 hari diizinkan
+        for (const schema of [
+            financialSummaryQuerySchema,
+            salesBreakdownQuerySchema,
+            productSalesQuerySchema,
+            eventStockUtilizationQuerySchema,
+        ]) {
+            assert.equal(
+                schema.validate({ from_date: '2026-01-01', to_date: '2027-01-01' }).error,
+                undefined
+            );
+            assert.ok(schema.validate({ from_date: '2026-01-01', to_date: '2027-01-02' }).error);
+        }
     });
 });

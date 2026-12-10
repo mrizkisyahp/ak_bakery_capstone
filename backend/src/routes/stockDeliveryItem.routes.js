@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     confirmDeliveryItemSchema,
     reportDiscrepancySchema,
@@ -28,6 +28,7 @@ function createStockDeliveryItemsRouter({
         requireRole('SUPERADMIN', 'SPG'),
         requireActiveEventAssignment({ allowSuperadminBypass: true }),
         validateUuidParam('id', 'item pengiriman stok'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const enforcedPeriodId =

@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createEventAssignmentSchema,
     updateEventAssignmentSchema,
@@ -68,6 +68,7 @@ function createEventAssignmentsRouter({
         requireAuth(),
         requireRole('SUPERADMIN'),
         validateUuidParam('id', 'penugasan event'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const assignment = await eventAssignmentService.getAssignmentById(req.params.id);

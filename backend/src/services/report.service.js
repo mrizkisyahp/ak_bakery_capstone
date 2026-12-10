@@ -306,50 +306,62 @@ function createReportService({ db = defaultDb } = {}) {
         const scopeMode = expenseScope.hasScopeFilter ? 'SCOPED' : 'GLOBAL';
 
         return runReadOnlySnapshot(async (client) => {
-            // Block 1: Sales Gross Profit
+            // Block 1: Sales Gross Profit (single materialized CTE pass)
             const {
-                rows: [salesTotalRow],
+                rows: [salesAggRow],
             } = await client.query(
-                `WITH ${salesBaseCte}
-                 SELECT COUNT(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
-                        COUNT(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN COALESCE(sh.hpp_total, 0) ELSE 0 END), 0)::numeric(26, 2) AS total_hpp
-                 FROM filtered_sales fs
-                 LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id`,
+                `WITH ${salesBaseCte},
+                 sales_enriched AS MATERIALIZED (
+                    SELECT fs.channel_id,
+                           fs.channel_name,
+                           fs.channel_kind,
+                           fs.payment_method,
+                           fs.status,
+                           fs.total_amount,
+                           COALESCE(sh.hpp_total, 0)::numeric(26, 2) AS hpp_total
+                    FROM filtered_sales fs
+                    LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id
+                 ),
+                 overall_agg AS (
+                    SELECT COUNT(*) FILTER (WHERE status = 'POSTED')::int AS posted_transactions,
+                           COUNT(*) FILTER (WHERE status = 'VOID')::int AS void_transactions,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN hpp_total ELSE 0 END), 0)::numeric(26, 2)::text AS total_hpp
+                    FROM sales_enriched
+                 ),
+                 channel_agg AS (
+                    SELECT channel_id,
+                           channel_name,
+                           channel_kind,
+                           COUNT(*) FILTER (WHERE status = 'POSTED')::int AS posted_transactions,
+                           COUNT(*) FILTER (WHERE status = 'VOID')::int AS void_transactions,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN hpp_total ELSE 0 END), 0)::numeric(26, 2)::text AS total_hpp
+                    FROM sales_enriched
+                    GROUP BY channel_id, channel_name, channel_kind
+                    ORDER BY SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END) DESC, channel_name ASC
+                    LIMIT 200
+                 ),
+                 payment_agg AS (
+                    SELECT payment_method,
+                           COUNT(*) FILTER (WHERE status = 'POSTED')::int AS posted_transactions,
+                           COUNT(*) FILTER (WHERE status = 'VOID')::int AS void_transactions,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN hpp_total ELSE 0 END), 0)::numeric(26, 2)::text AS total_hpp
+                    FROM sales_enriched
+                    GROUP BY payment_method
+                 )
+                 SELECT (SELECT row_to_json(o) FROM overall_agg o) AS overall,
+                        COALESCE((SELECT json_agg(c) FROM channel_agg c), '[]'::json) AS by_channel,
+                        COALESCE((SELECT json_agg(p) FROM payment_agg p), '[]'::json) AS by_payment_method`,
                 salesParams
             );
 
-            const { rows: channelRows } = await client.query(
-                `WITH ${salesBaseCte}
-                 SELECT fs.channel_id,
-                        fs.channel_name,
-                        fs.channel_kind,
-                        COUNT(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
-                        COUNT(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN COALESCE(sh.hpp_total, 0) ELSE 0 END), 0)::numeric(26, 2) AS total_hpp
-                 FROM filtered_sales fs
-                 LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id
-                 GROUP BY fs.channel_id, fs.channel_name, fs.channel_kind
-                 ORDER BY total_revenue DESC, fs.channel_name ASC`,
-                salesParams
-            );
-
-            const { rows: salesPaymentRows } = await client.query(
-                `WITH ${salesBaseCte}
-                 SELECT fs.payment_method,
-                        COUNT(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
-                        COUNT(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN COALESCE(sh.hpp_total, 0) ELSE 0 END), 0)::numeric(26, 2) AS total_hpp
-                 FROM filtered_sales fs
-                 LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id
-                 GROUP BY fs.payment_method`,
-                salesParams
-            );
-
-            const salesOverall = formatSalesMetricRow(salesTotalRow);
+            const salesOverall = formatSalesMetricRow(salesAggRow?.overall || null);
+            const channelRows = Array.isArray(salesAggRow?.by_channel) ? salesAggRow.by_channel : [];
+            const salesPaymentRows = Array.isArray(salesAggRow?.by_payment_method)
+                ? salesAggRow.by_payment_method
+                : [];
             const salesPaymentMap = new Map(
                 salesPaymentRows.map((row) => [row.payment_method, formatSalesMetricRow(row)])
             );
@@ -381,7 +393,8 @@ function createReportService({ db = defaultDb } = {}) {
                      JOIN public.income_categories ic ON ic.id = i.category_id
                      ${incWhereSql}
                      GROUP BY ic.id, ic.name, ic.income_class
-                     ORDER BY total_amount DESC, ic.name ASC`,
+                     ORDER BY total_amount DESC, ic.name ASC
+                     LIMIT 500`,
                     incParams
                 );
                 incomeCategoryRows = catRes.rows;
@@ -433,7 +446,8 @@ function createReportService({ db = defaultDb } = {}) {
                      LEFT JOIN public.consignment_branches b ON b.id = e.branch_id
                      ${expWhereSql}
                      GROUP BY ec.id, ec.name, ec.report_treatment
-                     ORDER BY total_amount DESC, ec.name ASC`,
+                     ORDER BY total_amount DESC, ec.name ASC
+                     LIMIT 500`,
                     expParams
                 );
                 expenseCategoryRows = expCatRes.rows;
@@ -623,100 +637,132 @@ function createReportService({ db = defaultDb } = {}) {
 
         return runReadOnlySnapshot(async (client) => {
             const {
-                rows: [summaryRow],
+                rows: [breakdownAggRow],
             } = await client.query(
-                `WITH ${salesBaseCte}
-                 SELECT COUNT(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
-                        COUNT(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN COALESCE(sh.hpp_total, 0) ELSE 0 END), 0)::numeric(26, 2) AS total_hpp
-                 FROM filtered_sales fs
-                 LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id`,
+                `WITH ${salesBaseCte},
+                 sales_enriched AS MATERIALIZED (
+                    SELECT fs.channel_id,
+                           fs.channel_name,
+                           fs.channel_kind,
+                           fs.payment_method,
+                           fs.partner_id,
+                           fs.partner_name,
+                           fs.branch_id,
+                           fs.branch_name,
+                           fs.branch_code,
+                           fs.branch_city,
+                           fs.event_id,
+                           fs.event_name,
+                           fs.period_id,
+                           fs.period_location,
+                           fs.period_starts_at,
+                           fs.period_ends_at,
+                           fs.transaction_date,
+                           fs.status,
+                           fs.total_amount,
+                           COALESCE(sh.hpp_total, 0)::numeric(26, 2) AS hpp_total
+                    FROM filtered_sales fs
+                    LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id
+                 ),
+                 summary_agg AS (
+                    SELECT COUNT(*) FILTER (WHERE status = 'POSTED')::int AS posted_transactions,
+                           COUNT(*) FILTER (WHERE status = 'VOID')::int AS void_transactions,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN hpp_total ELSE 0 END), 0)::numeric(26, 2)::text AS total_hpp
+                    FROM sales_enriched
+                 ),
+                 channel_agg AS (
+                    SELECT channel_id,
+                           channel_name,
+                           channel_kind,
+                           COUNT(*) FILTER (WHERE status = 'POSTED')::int AS posted_transactions,
+                           COUNT(*) FILTER (WHERE status = 'VOID')::int AS void_transactions,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN hpp_total ELSE 0 END), 0)::numeric(26, 2)::text AS total_hpp
+                    FROM sales_enriched
+                    GROUP BY channel_id, channel_name, channel_kind
+                    ORDER BY SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END) DESC, channel_name ASC
+                    LIMIT 200
+                 ),
+                 payment_agg AS (
+                    SELECT payment_method,
+                           COUNT(*) FILTER (WHERE status = 'POSTED')::int AS posted_transactions,
+                           COUNT(*) FILTER (WHERE status = 'VOID')::int AS void_transactions,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN hpp_total ELSE 0 END), 0)::numeric(26, 2)::text AS total_hpp
+                    FROM sales_enriched
+                    GROUP BY payment_method
+                 ),
+                 branch_agg AS (
+                    SELECT partner_id,
+                           partner_name,
+                           branch_id,
+                           branch_name,
+                           branch_code,
+                           branch_city,
+                           COUNT(*) FILTER (WHERE status = 'POSTED')::int AS posted_transactions,
+                           COUNT(*) FILTER (WHERE status = 'VOID')::int AS void_transactions,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN hpp_total ELSE 0 END), 0)::numeric(26, 2)::text AS total_hpp
+                    FROM sales_enriched
+                    WHERE branch_id IS NOT NULL
+                    GROUP BY partner_id, partner_name, branch_id, branch_name, branch_code, branch_city
+                    ORDER BY SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END) DESC, partner_name ASC, branch_name ASC
+                    LIMIT 500
+                 ),
+                 period_agg AS (
+                    SELECT event_id,
+                           event_name,
+                           period_id,
+                           period_location,
+                           to_char(period_starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS starts_at,
+                           to_char(period_ends_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ends_at,
+                           COUNT(*) FILTER (WHERE status = 'POSTED')::int AS posted_transactions,
+                           COUNT(*) FILTER (WHERE status = 'VOID')::int AS void_transactions,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN hpp_total ELSE 0 END), 0)::numeric(26, 2)::text AS total_hpp
+                    FROM sales_enriched
+                    WHERE period_id IS NOT NULL
+                    GROUP BY event_id, event_name, period_id, period_location, period_starts_at, period_ends_at
+                    ORDER BY period_starts_at DESC, event_name ASC
+                    LIMIT 200
+                 ),
+                 recent_dates AS (
+                    SELECT transaction_date AS raw_date,
+                           to_char(transaction_date, 'YYYY-MM-DD') AS transaction_date,
+                           COUNT(*) FILTER (WHERE status = 'POSTED')::int AS posted_transactions,
+                           COUNT(*) FILTER (WHERE status = 'VOID')::int AS void_transactions,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN total_amount ELSE 0 END), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(CASE WHEN status = 'POSTED' THEN hpp_total ELSE 0 END), 0)::numeric(26, 2)::text AS total_hpp
+                    FROM sales_enriched
+                    GROUP BY transaction_date
+                    ORDER BY transaction_date DESC
+                    LIMIT 366
+                 ),
+                 date_agg AS (
+                    SELECT transaction_date, posted_transactions, void_transactions, total_revenue, total_hpp
+                    FROM recent_dates
+                    ORDER BY raw_date ASC
+                 )
+                 SELECT (SELECT row_to_json(s) FROM summary_agg s) AS summary,
+                        COALESCE((SELECT json_agg(c) FROM channel_agg c), '[]'::json) AS by_channel,
+                        COALESCE((SELECT json_agg(p) FROM payment_agg p), '[]'::json) AS by_payment_method,
+                        COALESCE((SELECT json_agg(b) FROM branch_agg b), '[]'::json) AS by_branch,
+                        COALESCE((SELECT json_agg(ep) FROM period_agg ep), '[]'::json) AS by_event_period,
+                        COALESCE((SELECT json_agg(d) FROM date_agg d), '[]'::json) AS by_date`,
                 params
             );
 
-            const { rows: channelRows } = await client.query(
-                `WITH ${salesBaseCte}
-                 SELECT fs.channel_id,
-                        fs.channel_name,
-                        fs.channel_kind,
-                        COUNT(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
-                        COUNT(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN COALESCE(sh.hpp_total, 0) ELSE 0 END), 0)::numeric(26, 2) AS total_hpp
-                 FROM filtered_sales fs
-                 LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id
-                 GROUP BY fs.channel_id, fs.channel_name, fs.channel_kind
-                 ORDER BY total_revenue DESC, fs.channel_name ASC`,
-                params
-            );
-
-            const { rows: paymentRows } = await client.query(
-                `WITH ${salesBaseCte}
-                 SELECT fs.payment_method,
-                        COUNT(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
-                        COUNT(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN COALESCE(sh.hpp_total, 0) ELSE 0 END), 0)::numeric(26, 2) AS total_hpp
-                 FROM filtered_sales fs
-                 LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id
-                 GROUP BY fs.payment_method`,
-                params
-            );
-
-            const { rows: branchRows } = await client.query(
-                `WITH ${salesBaseCte}
-                 SELECT fs.partner_id,
-                        fs.partner_name,
-                        fs.branch_id,
-                        fs.branch_name,
-                        fs.branch_code,
-                        fs.branch_city,
-                        COUNT(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
-                        COUNT(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN COALESCE(sh.hpp_total, 0) ELSE 0 END), 0)::numeric(26, 2) AS total_hpp
-                 FROM filtered_sales fs
-                 LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id
-                 WHERE fs.branch_id IS NOT NULL
-                 GROUP BY fs.partner_id, fs.partner_name, fs.branch_id, fs.branch_name, fs.branch_code, fs.branch_city
-                 ORDER BY total_revenue DESC, fs.partner_name ASC, fs.branch_name ASC`,
-                params
-            );
-
-            const { rows: periodRows } = await client.query(
-                `WITH ${salesBaseCte}
-                 SELECT fs.event_id,
-                        fs.event_name,
-                        fs.period_id,
-                        fs.period_location,
-                        fs.period_starts_at AS starts_at,
-                        fs.period_ends_at AS ends_at,
-                        COUNT(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
-                        COUNT(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN COALESCE(sh.hpp_total, 0) ELSE 0 END), 0)::numeric(26, 2) AS total_hpp
-                 FROM filtered_sales fs
-                 LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id
-                 WHERE fs.period_id IS NOT NULL
-                 GROUP BY fs.event_id, fs.event_name, fs.period_id, fs.period_location, fs.period_starts_at, fs.period_ends_at
-                 ORDER BY fs.period_starts_at DESC, fs.event_name ASC`,
-                params
-            );
-
-            const { rows: dateRows } = await client.query(
-                `WITH ${salesBaseCte}
-                 SELECT to_char(fs.transaction_date, 'YYYY-MM-DD') AS transaction_date,
-                        COUNT(*) FILTER (WHERE fs.status = 'POSTED')::int AS posted_transactions,
-                        COUNT(*) FILTER (WHERE fs.status = 'VOID')::int AS void_transactions,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN fs.total_amount ELSE 0 END), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(CASE WHEN fs.status = 'POSTED' THEN COALESCE(sh.hpp_total, 0) ELSE 0 END), 0)::numeric(26, 2) AS total_hpp
-                 FROM filtered_sales fs
-                 LEFT JOIN sale_hpp sh ON sh.sale_id = fs.id
-                 GROUP BY fs.transaction_date
-                 ORDER BY fs.transaction_date ASC`,
-                params
-            );
+            const summaryRow = breakdownAggRow?.summary || null;
+            const channelRows = Array.isArray(breakdownAggRow?.by_channel) ? breakdownAggRow.by_channel : [];
+            const paymentRows = Array.isArray(breakdownAggRow?.by_payment_method)
+                ? breakdownAggRow.by_payment_method
+                : [];
+            const branchRows = Array.isArray(breakdownAggRow?.by_branch) ? breakdownAggRow.by_branch : [];
+            const periodRows = Array.isArray(breakdownAggRow?.by_event_period)
+                ? breakdownAggRow.by_event_period
+                : [];
+            const dateRows = Array.isArray(breakdownAggRow?.by_date) ? breakdownAggRow.by_date : [];
 
             const paymentMap = new Map(
                 paymentRows.map((row) => [row.payment_method, formatSalesMetricRow(row)])
@@ -939,21 +985,23 @@ function createReportService({ db = defaultDb } = {}) {
                 pagedParams
             );
 
-            const sbListParams = [...baseParams];
+            const combinedParams = [...baseParams];
             const sbListConditions = [`si.snackbox_id IS NOT NULL`];
+            let sbExtraSql = '';
             if (snackboxId) {
-                sbListParams.push(snackboxId);
-                sbListConditions.push(`si.snackbox_id = $${sbListParams.length}`);
+                combinedParams.push(snackboxId);
+                sbExtraSql = `AND si.snackbox_id = $${combinedParams.length}`;
+                sbListConditions.push(`si.snackbox_id = $${combinedParams.length}`);
             }
             if (productId || categoryId) {
                 const compFilters = [];
                 if (productId) {
-                    sbListParams.push(productId);
-                    compFilters.push(`sic.product_id = $${sbListParams.length}`);
+                    combinedParams.push(productId);
+                    compFilters.push(`sic.product_id = $${combinedParams.length}`);
                 }
                 if (categoryId) {
-                    sbListParams.push(categoryId);
-                    compFilters.push(`p.product_category_id = $${sbListParams.length}`);
+                    combinedParams.push(categoryId);
+                    compFilters.push(`p.product_category_id = $${combinedParams.length}`);
                 }
                 sbListConditions.push(`EXISTS (
                     SELECT 1
@@ -963,41 +1011,10 @@ function createReportService({ db = defaultDb } = {}) {
                       AND ${compFilters.join(' AND ')}
                 )`);
             }
-            const { rows: snackboxRows } = await client.query(
-                `WITH filtered_sales AS (
-                    SELECT s.id
-                    FROM public.sales s
-                    JOIN public.sales_channels sc ON sc.id = s.channel_id
-                    LEFT JOIN public.consignment_branches br ON br.id = s.branch_id
-                    LEFT JOIN public.event_periods ep ON ep.id = s.period_id
-                    ${postedSalesWhereSql}
-                 )
-                 SELECT si.snackbox_id,
-                        sb.name AS snackbox_name,
-                        COALESCE(SUM(si.quantity), 0)::bigint AS packages_sold,
-                        COALESCE(SUM(si.subtotal), 0)::numeric(26, 2) AS total_revenue,
-                        COALESCE(SUM(si.hpp_total), 0)::numeric(26, 2) AS total_hpp,
-                        COALESCE(SUM(si.quantity::bigint * si.packaging_cost_per_package), 0)::numeric(26, 2) AS total_packaging_cost
-                 FROM public.sale_items si
-                 JOIN filtered_sales fs ON fs.id = si.sale_id
-                 JOIN public.snackboxes sb ON sb.id = si.snackbox_id
-                 WHERE ${sbListConditions.join(' AND ')}
-                 GROUP BY si.snackbox_id, sb.name
-                 ORDER BY total_revenue DESC, sb.name ASC`,
-                sbListParams
-            );
-
-            // Reconcile standalone + snackbox directly across sale_items for the sales scope (+ optional snackboxId)
-            const reconcileParams = [...baseParams];
-            let sbExtraSql = '';
-            if (snackboxId) {
-                reconcileParams.push(snackboxId);
-                sbExtraSql = `AND si.snackbox_id = $${reconcileParams.length}`;
-            }
             const {
-                rows: [reconcileRow],
+                rows: [sbReconcileAggRow],
             } = await client.query(
-                `WITH filtered_sales AS (
+                `WITH filtered_sales AS MATERIALIZED (
                     SELECT s.id
                     FROM public.sales s
                     JOIN public.sales_channels sc ON sc.id = s.channel_id
@@ -1005,26 +1022,50 @@ function createReportService({ db = defaultDb } = {}) {
                     LEFT JOIN public.event_periods ep ON ep.id = s.period_id
                     ${postedSalesWhereSql}
                  ),
+                 snackbox_agg AS (
+                    SELECT si.snackbox_id,
+                           sb.name AS snackbox_name,
+                           COALESCE(SUM(si.quantity), 0)::bigint AS packages_sold,
+                           COALESCE(SUM(si.subtotal), 0)::numeric(26, 2)::text AS total_revenue,
+                           COALESCE(SUM(si.hpp_total), 0)::numeric(26, 2)::text AS total_hpp,
+                           COALESCE(SUM(si.quantity::bigint * si.packaging_cost_per_package), 0)::numeric(26, 2)::text AS total_packaging_cost
+                    FROM public.sale_items si
+                    JOIN filtered_sales fs ON fs.id = si.sale_id
+                    JOIN public.snackboxes sb ON sb.id = si.snackbox_id
+                    WHERE ${sbListConditions.join(' AND ')}
+                    GROUP BY si.snackbox_id, sb.name
+                    ORDER BY SUM(si.subtotal) DESC, sb.name ASC
+                    LIMIT 200
+                 ),
                  component_totals AS (
                     SELECT COALESCE(SUM(si.quantity::bigint * sic.quantity_per_package::bigint), 0)::bigint AS component_units_total,
-                           COALESCE(SUM((si.quantity::bigint * sic.quantity_per_package::bigint) * sic.unit_hpp), 0)::numeric(26, 2) AS component_hpp_informational
+                           COALESCE(SUM((si.quantity::bigint * sic.quantity_per_package::bigint) * sic.unit_hpp), 0)::numeric(26, 2)::text AS component_hpp_informational
                     FROM public.sale_items si
                     JOIN filtered_sales fs ON fs.id = si.sale_id
                     JOIN public.sale_item_components sic ON sic.sale_item_id = si.id
                     WHERE si.snackbox_id IS NOT NULL
                       ${sbExtraSql}
+                 ),
+                 reconcile_agg AS (
+                    SELECT COALESCE(SUM(si.subtotal) FILTER (WHERE si.product_id IS NOT NULL ${snackboxId ? 'AND FALSE' : ''}), 0)::numeric(26, 2)::text AS total_standalone_revenue,
+                           COALESCE(SUM(si.hpp_total) FILTER (WHERE si.product_id IS NOT NULL ${snackboxId ? 'AND FALSE' : ''}), 0)::numeric(26, 2)::text AS total_standalone_hpp,
+                           COALESCE(SUM(si.subtotal) FILTER (WHERE si.snackbox_id IS NOT NULL ${sbExtraSql}), 0)::numeric(26, 2)::text AS total_snackbox_revenue,
+                           COALESCE(SUM(si.hpp_total) FILTER (WHERE si.snackbox_id IS NOT NULL ${sbExtraSql}), 0)::numeric(26, 2)::text AS total_snackbox_hpp,
+                           COALESCE(SUM(si.quantity) FILTER (WHERE si.product_id IS NOT NULL ${snackboxId ? 'AND FALSE' : ''}), 0)::bigint AS standalone_units_total,
+                           (SELECT component_units_total FROM component_totals) AS component_units_total,
+                           (SELECT component_hpp_informational FROM component_totals) AS component_hpp_informational
+                    FROM public.sale_items si
+                    JOIN filtered_sales fs ON fs.id = si.sale_id
                  )
-                 SELECT COALESCE(SUM(si.subtotal) FILTER (WHERE si.product_id IS NOT NULL ${snackboxId ? 'AND FALSE' : ''}), 0)::numeric(26, 2) AS total_standalone_revenue,
-                        COALESCE(SUM(si.hpp_total) FILTER (WHERE si.product_id IS NOT NULL ${snackboxId ? 'AND FALSE' : ''}), 0)::numeric(26, 2) AS total_standalone_hpp,
-                        COALESCE(SUM(si.subtotal) FILTER (WHERE si.snackbox_id IS NOT NULL ${sbExtraSql}), 0)::numeric(26, 2) AS total_snackbox_revenue,
-                        COALESCE(SUM(si.hpp_total) FILTER (WHERE si.snackbox_id IS NOT NULL ${sbExtraSql}), 0)::numeric(26, 2) AS total_snackbox_hpp,
-                        COALESCE(SUM(si.quantity) FILTER (WHERE si.product_id IS NOT NULL ${snackboxId ? 'AND FALSE' : ''}), 0)::bigint AS standalone_units_total,
-                        (SELECT component_units_total FROM component_totals) AS component_units_total,
-                        (SELECT component_hpp_informational FROM component_totals) AS component_hpp_informational
-                 FROM public.sale_items si
-                 JOIN filtered_sales fs ON fs.id = si.sale_id`,
-                reconcileParams
+                 SELECT COALESCE((SELECT json_agg(sb) FROM snackbox_agg sb), '[]'::json) AS snackboxes,
+                        (SELECT row_to_json(r) FROM reconcile_agg r) AS reconciliation`,
+                combinedParams
             );
+
+            const snackboxRows = Array.isArray(sbReconcileAggRow?.snackboxes)
+                ? sbReconcileAggRow.snackboxes
+                : [];
+            const reconcileRow = sbReconcileAggRow?.reconciliation || null;
 
             const standaloneRevCents = parseAggregateCents(
                 reconcileRow?.total_standalone_revenue,
@@ -1237,7 +1278,7 @@ function createReportService({ db = defaultDb } = {}) {
                 WHERE sh.action = 'STOCK_CORRECTION'
                 GROUP BY sh.daily_stock_id
             ),
-            joined_stocks AS (
+            joined_stocks AS MATERIALIZED (
                 SELECT fs.daily_stock_id,
                        fs.event_id,
                        fs.event_name,
@@ -1270,58 +1311,62 @@ function createReportService({ db = defaultDb } = {}) {
         `;
 
         return runReadOnlySnapshot(async (client) => {
-            const {
-                rows: [sumRow],
-            } = await client.query(
-                `WITH ${ctesSql}
-                 SELECT COUNT(*)::int AS total_records,
-                        COALESCE(SUM(allocated_stock), 0)::bigint AS total_allocated_stock,
-                        COALESCE(SUM(dispatched_quantity), 0)::bigint AS total_dispatched_quantity,
-                        COALESCE(SUM(received_stock), 0)::bigint AS total_received_stock,
-                        COALESCE(SUM(in_transit_quantity), 0)::bigint AS total_in_transit_quantity,
-                        COALESCE(SUM(needs_review_quantity), 0)::bigint AS total_needs_review_quantity,
-                        COALESCE(SUM(cancelled_quantity), 0)::bigint AS total_cancelled_quantity,
-                        COALESCE(SUM(sold_quantity), 0)::bigint AS total_sold_quantity,
-                        COALESCE(SUM(manual_adjustment_available), 0)::bigint AS total_manual_adjustment_available,
-                        COALESCE(SUM(remaining_stock), 0)::bigint AS total_remaining_stock,
-                        COALESCE(SUM(sales_revenue), 0)::numeric(26, 2) AS total_sales_revenue,
-                        COALESCE(SUM(sales_hpp), 0)::numeric(26, 2) AS total_sales_hpp
-                 FROM joined_stocks`,
-                params
-            );
-
-            const total = sumRow?.total_records || 0;
             const offset = (page - 1) * limit;
             const pagedParams = [...params, limit, offset];
 
-            const { rows: itemRows } = await client.query(
-                `WITH ${ctesSql}
-                 SELECT daily_stock_id,
-                        event_id,
-                        event_name,
-                        period_id,
-                        period_location,
-                        stock_date,
-                        product_id,
-                        product_name,
-                        category_id,
-                        category_name,
-                        allocated_stock,
-                        dispatched_quantity,
-                        received_stock,
-                        in_transit_quantity,
-                        needs_review_quantity,
-                        cancelled_quantity,
-                        sold_quantity,
-                        manual_adjustment_available,
-                        remaining_stock,
-                        sales_revenue,
-                        sales_hpp
-                 FROM joined_stocks
-                 ORDER BY ${orderClause}
-                 LIMIT $${pagedParams.length - 1} OFFSET $${pagedParams.length}`,
+            const {
+                rows: [resRow],
+            } = await client.query(
+                `WITH ${ctesSql},
+                 summary_agg AS (
+                     SELECT COUNT(*)::int AS total_records,
+                            COALESCE(SUM(allocated_stock), 0)::bigint AS total_allocated_stock,
+                            COALESCE(SUM(dispatched_quantity), 0)::bigint AS total_dispatched_quantity,
+                            COALESCE(SUM(received_stock), 0)::bigint AS total_received_stock,
+                            COALESCE(SUM(in_transit_quantity), 0)::bigint AS total_in_transit_quantity,
+                            COALESCE(SUM(needs_review_quantity), 0)::bigint AS total_needs_review_quantity,
+                            COALESCE(SUM(cancelled_quantity), 0)::bigint AS total_cancelled_quantity,
+                            COALESCE(SUM(sold_quantity), 0)::bigint AS total_sold_quantity,
+                            COALESCE(SUM(manual_adjustment_available), 0)::bigint AS total_manual_adjustment_available,
+                            COALESCE(SUM(remaining_stock), 0)::bigint AS total_remaining_stock,
+                            COALESCE(SUM(sales_revenue), 0)::numeric(26, 2)::text AS total_sales_revenue,
+                            COALESCE(SUM(sales_hpp), 0)::numeric(26, 2)::text AS total_sales_hpp
+                     FROM joined_stocks
+                 ),
+                 paged_items AS (
+                     SELECT daily_stock_id,
+                            event_id,
+                            event_name,
+                            period_id,
+                            period_location,
+                            stock_date,
+                            product_id,
+                            product_name,
+                            category_id,
+                            category_name,
+                            allocated_stock,
+                            dispatched_quantity,
+                            received_stock,
+                            in_transit_quantity,
+                            needs_review_quantity,
+                            cancelled_quantity,
+                            sold_quantity,
+                            manual_adjustment_available,
+                            remaining_stock,
+                            sales_revenue::numeric(26, 2)::text AS sales_revenue,
+                            sales_hpp::numeric(26, 2)::text AS sales_hpp
+                     FROM joined_stocks
+                     ORDER BY ${orderClause}
+                     LIMIT $${pagedParams.length - 1} OFFSET $${pagedParams.length}
+                 )
+                 SELECT (SELECT row_to_json(s) FROM summary_agg s) AS summary_row,
+                        COALESCE((SELECT json_agg(p) FROM paged_items p), '[]'::json) AS items_json`,
                 pagedParams
             );
+
+            const sumRow = resRow?.summary_row || null;
+            const total = sumRow?.total_records || 0;
+            const itemRows = Array.isArray(resRow?.items_json) ? resRow.items_json : [];
 
             const totalAllocated = BigInt(sumRow?.total_allocated_stock || 0);
             const totalReceived = BigInt(sumRow?.total_received_stock || 0);

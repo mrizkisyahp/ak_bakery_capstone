@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createConsignmentPartnerSchema,
     updateConsignmentPartnerSchema,
@@ -52,6 +52,7 @@ function createConsignmentPartnersRouter({
         requireAuth(),
         requireRole('SUPERADMIN'),
         validateUuidParam('id', 'mitra konsinyasi'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const partner = await consignmentService.getPartnerById(req.params.id);
