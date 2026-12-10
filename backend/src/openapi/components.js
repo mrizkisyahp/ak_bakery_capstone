@@ -182,7 +182,7 @@ const OPENAPI_BASE = {
             '- **Optimistic Locking:** Endpoint `PATCH`/`POST` mutasi entitas berversi mewajibkan `version` integer (`>= 1`) yang dikembalikan oleh server (konflik versi menghasilkan `409 Conflict`).',
             '- **Idempotency (`Idempotency-Key`):** Pembuatan pengiriman stok, penjualan POS, penjualan manual, pemasukan, dan pengeluaran mewajibkan header `Idempotency-Key` unik per aksi dan melakukan re-otorisasi pemanggil saat replay.',
             '- **Autentikasi Cookie Same-Origin:** Sesi staf (`SUPERADMIN`, `ADMIN`, `SPG`) menggunakan cookie `HttpOnly` (`__Host-ak_session` di production), sedangkan sesi chatbot publik menggunakan cookie anonim terpisah (`__Host-ak_chat_session` di production).',
-            '- **Role Access Matrix (Ringkas):** `SUPERADMIN` memiliki akses penuh; `ADMIN` murni CMS katalog non-harga, galeri media, moderasi feedback (tanpa delete), & `website_settings` publik; `SPG` dibatasi ke `spg/active-assignment`, `spg/assignments`, stok harian/riwayat/pengiriman event aktif, dan POS event + riwayat POS hari ini tanpa HPP/margin.',
+            '- **Role Access Matrix (Ringkas):** `SUPERADMIN` memiliki akses penuh; `ADMIN` murni CMS katalog non-harga, visibilitas event (`description`, `image_url`, `is_published` + read-only `event-periods`), galeri media, moderasi feedback (tanpa delete), & `website_settings` publik; `SPG` dibatasi ke `spg/active-assignment`, `spg/assignments`, stok harian/riwayat/pengiriman event aktif, dan POS event + riwayat POS hari ini tanpa HPP/margin.',
         ].join('\n'),
         contact: {
             name: 'Adis Kirani Bakery Backend Engineering',

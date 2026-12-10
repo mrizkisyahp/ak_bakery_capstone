@@ -1,4 +1,6 @@
 const express = require('express');
+const AppError = require('../utils/appError');
+const { SUPERADMIN_ONLY_EVENT_FIELDS } = require('../services/event.service');
 const validate = require('../middlewares/validate.middleware');
 const { validateQuery, validateUuidParam } = validate;
 const {
@@ -7,6 +9,39 @@ const {
     listEventsQuerySchema,
 } = require('../validators/event.validator');
 const { successResponse } = require('../utils/response');
+
+function parseOptionalBooleanQuery(rawValue) {
+    if (rawValue === 'true') return true;
+    if (rawValue === 'false') return false;
+    return undefined;
+}
+
+function rejectAdminEventMasterFields(req, res, next) {
+    if (
+        req.auth &&
+        req.auth.user &&
+        req.auth.user.role === 'ADMIN' &&
+        req.body &&
+        typeof req.body === 'object' &&
+        !Array.isArray(req.body)
+    ) {
+        const hasForbiddenField = SUPERADMIN_ONLY_EVENT_FIELDS.some(
+            (field) =>
+                Object.prototype.hasOwnProperty.call(req.body, field) &&
+                req.body[field] !== undefined
+        );
+        if (hasForbiddenField) {
+            return next(
+                new AppError(
+                    'Role ADMIN tidak diizinkan mengubah field master atau status operasional event.',
+                    403
+                )
+            );
+        }
+    }
+
+    return next();
+}
 
 function createEventsRouter({
     eventService,
@@ -21,20 +56,25 @@ function createEventsRouter({
     router.get(
         '/',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'ADMIN'),
         validateQuery(listEventsQuerySchema),
         async (req, res, next) => {
             try {
-                const { page, limit, is_active: rawIsActive, search, sort_by, sort_order } =
-                    req.validatedQuery;
-
-                const isActive =
-                    rawIsActive === 'true' ? true : rawIsActive === 'false' ? false : undefined;
+                const {
+                    page,
+                    limit,
+                    is_active: rawIsActive,
+                    is_published: rawIsPublished,
+                    search,
+                    sort_by,
+                    sort_order,
+                } = req.validatedQuery;
 
                 const data = await eventService.listEvents({
                     page,
                     limit,
-                    isActive,
+                    isActive: parseOptionalBooleanQuery(rawIsActive),
+                    isPublished: parseOptionalBooleanQuery(rawIsPublished),
                     search,
                     sortBy: sort_by,
                     sortOrder: sort_order.toUpperCase(),
@@ -50,7 +90,7 @@ function createEventsRouter({
     router.get(
         '/:id',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', 'event'),
         async (req, res, next) => {
             try {
@@ -86,9 +126,10 @@ function createEventsRouter({
     router.patch(
         '/:id',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', 'event'),
         express.json({ limit: '16kb' }),
+        rejectAdminEventMasterFields,
         validate(updateEventSchema, { stripUnknown: false }),
         async (req, res, next) => {
             try {

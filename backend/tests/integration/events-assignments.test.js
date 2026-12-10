@@ -250,9 +250,9 @@ describe('Integration: Slice 10 (Events, Event Periods, SPG Assignments & EXCLUD
         const spgSession = await insertActiveSession(spg.id);
 
         const fakeId = randomUUID();
-        const ownerPrefixes = ['/api/v1/events', '/api/v1/event-periods', '/api/v1/event-assignments'];
+        const allPrefixes = ['/api/v1/events', '/api/v1/event-periods', '/api/v1/event-assignments'];
 
-        for (const prefix of ownerPrefixes) {
+        for (const prefix of allPrefixes) {
             const unauthRes = await fetch(`${baseUrl}${prefix}`);
             assert.equal(unauthRes.status, 401);
             assert.equal(unauthRes.headers.get('cache-control'), 'no-store');
@@ -268,49 +268,48 @@ describe('Integration: Slice 10 (Events, Event Periods, SPG Assignments & EXCLUD
             });
             assert.equal(csrfRes.status, 403);
 
-            for (const session of [adminSession, spgSession]) {
-                assert.equal(
-                    (await fetch(`${baseUrl}${prefix}`, { headers: { Cookie: session.cookieHeader } }))
-                        .status,
-                    403
-                );
-                assert.equal(
-                    (
-                        await fetch(`${baseUrl}${prefix}/${fakeId}`, {
-                            headers: { Cookie: session.cookieHeader },
-                        })
-                    ).status,
-                    403
-                );
-                assert.equal(
-                    (
-                        await fetch(`${baseUrl}${prefix}`, {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                Origin: ORIGIN,
-                                Cookie: session.cookieHeader,
-                            },
-                            body: JSON.stringify({}),
-                        })
-                    ).status,
-                    403
-                );
-                assert.equal(
-                    (
-                        await fetch(`${baseUrl}${prefix}/${fakeId}`, {
-                            method: 'PATCH',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                Origin: ORIGIN,
-                                Cookie: session.cookieHeader,
-                            },
-                            body: JSON.stringify({ version: 1 }),
-                        })
-                    ).status,
-                    403
-                );
-            }
+            // SPG dilarang di seluruh /events, /event-periods, & /event-assignments
+            assert.equal(
+                (await fetch(`${baseUrl}${prefix}`, { headers: { Cookie: spgSession.cookieHeader } }))
+                    .status,
+                403
+            );
+            assert.equal(
+                (
+                    await fetch(`${baseUrl}${prefix}/${fakeId}`, {
+                        headers: { Cookie: spgSession.cookieHeader },
+                    })
+                ).status,
+                403
+            );
+            assert.equal(
+                (
+                    await fetch(`${baseUrl}${prefix}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Origin: ORIGIN,
+                            Cookie: spgSession.cookieHeader,
+                        },
+                        body: JSON.stringify({}),
+                    })
+                ).status,
+                403
+            );
+            assert.equal(
+                (
+                    await fetch(`${baseUrl}${prefix}/${fakeId}`, {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Origin: ORIGIN,
+                            Cookie: spgSession.cookieHeader,
+                        },
+                        body: JSON.stringify({ version: 1 }),
+                    })
+                ).status,
+                403
+            );
 
             assert.equal(
                 (
@@ -322,6 +321,166 @@ describe('Integration: Slice 10 (Events, Event Periods, SPG Assignments & EXCLUD
                 404
             );
         }
+
+        // ADMIN dilarang total di /event-assignments serta mutasi master /events POST dan /event-periods POST/PATCH
+        for (const [method, path, body] of [
+            ['GET', '/api/v1/event-assignments'],
+            ['GET', `/api/v1/event-assignments/${fakeId}`],
+            ['POST', '/api/v1/event-assignments', {}],
+            ['PATCH', `/api/v1/event-assignments/${fakeId}`, { version: 1 }],
+            ['POST', `/api/v1/event-assignments/${fakeId}/revoke`, { version: 1 }],
+            ['POST', '/api/v1/events', { name: 'Forbidden Admin Create' }],
+            ['POST', '/api/v1/event-periods', {}],
+            ['PATCH', `/api/v1/event-periods/${fakeId}`, { version: 1 }],
+            // Pre-validation 403 saat ADMIN coba ubah master field event (tanpa version sekalipun)
+            ['PATCH', `/api/v1/events/${fakeId}`, { name: 'Ubah Nama' }],
+            ['PATCH', `/api/v1/events/${fakeId}`, { is_active: false }],
+        ]) {
+            const adminBlocked = await fetch(`${baseUrl}${path}`, {
+                method,
+                headers: {
+                    ...(body ? { 'Content-Type': 'application/json', Origin: ORIGIN } : {}),
+                    Cookie: adminSession.cookieHeader,
+                },
+                body: body ? JSON.stringify(body) : undefined,
+            });
+            assert.equal(adminBlocked.status, 403, `ADMIN harus 403 di ${method} ${path}`);
+        }
+
+        // Owner create event (default is_published=false) + period -> ADMIN boleh GET & PATCH CMS fields (is_published/description/image_url)
+        const ownerCreateEv = await fetch(`${baseUrl}/api/v1/events`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ name: `${TEST_PREFIX} RBAC CMS Event` }),
+        });
+        assert.equal(ownerCreateEv.status, 201);
+        const createdRbacEv = (await ownerCreateEv.json()).data.event;
+        createdEventIds.add(createdRbacEv.id);
+        assert.equal(createdRbacEv.is_active, true);
+        assert.equal(createdRbacEv.is_published, false);
+
+        const ownerCreatePer = await fetch(`${baseUrl}/api/v1/event-periods`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                event_id: createdRbacEv.id,
+                starts_at: '2026-07-01',
+                ends_at: '2026-07-02',
+                location: 'Booth CMS',
+            }),
+        });
+        assert.equal(ownerCreatePer.status, 201);
+        const createdRbacPer = (await ownerCreatePer.json()).data.period;
+        createdPeriodIds.add(createdRbacPer.id);
+        assert.equal(createdRbacPer.event_is_published, false);
+
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/events?is_published=invalid`, {
+                    headers: { Cookie: adminSession.cookieHeader },
+                })
+            ).status,
+            400
+        );
+
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/events?is_published=false`, {
+                    headers: { Cookie: adminSession.cookieHeader },
+                })
+            ).status,
+            200
+        );
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/events/${createdRbacEv.id}`, {
+                    headers: { Cookie: adminSession.cookieHeader },
+                })
+            ).status,
+            200
+        );
+        const adminPeriodsRes = await fetch(`${baseUrl}/api/v1/event-periods?event_id=${createdRbacEv.id}`, {
+            headers: { Cookie: adminSession.cookieHeader },
+        });
+        assert.equal(adminPeriodsRes.status, 200);
+        const adminPeriodsBody = (await adminPeriodsRes.json()).data;
+        assert.equal(adminPeriodsBody.periods[0].event_is_published, false);
+
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/event-periods/${createdRbacPer.id}`, {
+                    headers: { Cookie: adminSession.cookieHeader },
+                })
+            ).status,
+            200
+        );
+
+        const adminPatchCms = await fetch(`${baseUrl}/api/v1/events/${createdRbacEv.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: adminSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                is_published: true,
+                description: 'Visibilitas diatur Admin',
+                image_url: 'https://cdn.example.com/cms-ev.jpg',
+                version: 1,
+            }),
+        });
+        assert.equal(adminPatchCms.status, 200);
+        const adminPatchedEv = (await adminPatchCms.json()).data.event;
+        assert.equal(adminPatchedEv.is_published, true);
+        assert.equal(adminPatchedEv.is_active, true);
+        assert.equal(adminPatchedEv.description, 'Visibilitas diatur Admin');
+        assert.equal(adminPatchedEv.version, 2);
+
+        const { rows: eventAuditRows } = await pool.query(
+            `SELECT before_data, after_data
+             FROM public.audit_logs
+             WHERE actor_id = $1
+               AND entity_type = 'EVENT'
+               AND entity_id = $2
+               AND action = 'EVENT_UPDATED'
+             ORDER BY created_at DESC`,
+            [admin.id, createdRbacEv.id]
+        );
+        assert.equal(eventAuditRows.length, 1);
+        assert.equal(eventAuditRows[0].before_data.is_published, false);
+        assert.equal(eventAuditRows[0].after_data.is_published, true);
+
+        const ownerPatchPer = await fetch(`${baseUrl}/api/v1/event-periods/${createdRbacPer.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                location: 'Booth CMS Updated',
+                version: 1,
+            }),
+        });
+        assert.equal(ownerPatchPer.status, 200);
+        const ownerPatchedPerBody = await ownerPatchPer.json();
+        assert.equal(ownerPatchedPerBody.data.period.event_is_published, true);
+        assert.equal(ownerPatchedPerBody.data.period.location, 'Booth CMS Updated');
+
+        const filterPublishedRes = await fetch(
+            `${baseUrl}/api/v1/events?is_published=true&search=${encodeURIComponent(TEST_PREFIX + ' RBAC CMS Event')}`,
+            { headers: { Cookie: adminSession.cookieHeader } }
+        );
+        assert.equal(filterPublishedRes.status, 200);
+        assert.equal((await filterPublishedRes.json()).data.events[0].id, createdRbacEv.id);
 
         // /spg/active-assignment: hanya SPG (SUPERADMIN & ADMIN -> 403, unauth -> 401)
         const unauthSpg = await fetch(`${baseUrl}/api/v1/spg/active-assignment`);

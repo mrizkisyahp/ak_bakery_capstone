@@ -3,7 +3,7 @@
   "info": {
     "title": "Adis Kirani Bakery (AK Bakery) Backend API",
     "version": "1.0.0",
-    "description": "Kontrak REST API resmi Backend Adis Kirani Bakery (Express 5 + PostgreSQL).\n\n### Konvensi Utama\n- **Envelope Respons:** `{ \"status\": \"success\" | \"fail\" | \"error\", \"message\": string, \"data\"?: object|null }` (`fail` untuk 4xx, `error` untuk 5xx).\n- **Nominal Uang:** Seluruh nominal harga, HPP, pemasukan, pengeluaran, dan laporan direpresentasikan sebagai string desimal tetap 2 angka di belakang koma (contoh `\"15000.00\"`), dihitung presisi sen (`BigInt`) di server.\n- **Zona Waktu Bisnis:** Seluruh tanggal kalender transaksi (`transaction_date`, `stock_date`, filter `from_date`/`to_date`) mengacu pada **WIB (`Asia/Jakarta`, UTC+7)**.\n- **Optimistic Locking:** Endpoint `PATCH`/`POST` mutasi entitas berversi mewajibkan `version` integer (`>= 1`) yang dikembalikan oleh server (konflik versi menghasilkan `409 Conflict`).\n- **Idempotency (`Idempotency-Key`):** Pembuatan pengiriman stok, penjualan POS, penjualan manual, pemasukan, dan pengeluaran mewajibkan header `Idempotency-Key` unik per aksi dan melakukan re-otorisasi pemanggil saat replay.\n- **Autentikasi Cookie Same-Origin:** Sesi staf (`SUPERADMIN`, `ADMIN`, `SPG`) menggunakan cookie `HttpOnly` (`__Host-ak_session` di production), sedangkan sesi chatbot publik menggunakan cookie anonim terpisah (`__Host-ak_chat_session` di production).\n- **Role Access Matrix (Ringkas):** `SUPERADMIN` memiliki akses penuh; `ADMIN` murni CMS katalog non-harga, galeri media, moderasi feedback (tanpa delete), & `website_settings` publik; `SPG` dibatasi ke `spg/active-assignment`, `spg/assignments`, stok harian/riwayat/pengiriman event aktif, dan POS event + riwayat POS hari ini tanpa HPP/margin.",
+    "description": "Kontrak REST API resmi Backend Adis Kirani Bakery (Express 5 + PostgreSQL).\n\n### Konvensi Utama\n- **Envelope Respons:** `{ \"status\": \"success\" | \"fail\" | \"error\", \"message\": string, \"data\"?: object|null }` (`fail` untuk 4xx, `error` untuk 5xx).\n- **Nominal Uang:** Seluruh nominal harga, HPP, pemasukan, pengeluaran, dan laporan direpresentasikan sebagai string desimal tetap 2 angka di belakang koma (contoh `\"15000.00\"`), dihitung presisi sen (`BigInt`) di server.\n- **Zona Waktu Bisnis:** Seluruh tanggal kalender transaksi (`transaction_date`, `stock_date`, filter `from_date`/`to_date`) mengacu pada **WIB (`Asia/Jakarta`, UTC+7)**.\n- **Optimistic Locking:** Endpoint `PATCH`/`POST` mutasi entitas berversi mewajibkan `version` integer (`>= 1`) yang dikembalikan oleh server (konflik versi menghasilkan `409 Conflict`).\n- **Idempotency (`Idempotency-Key`):** Pembuatan pengiriman stok, penjualan POS, penjualan manual, pemasukan, dan pengeluaran mewajibkan header `Idempotency-Key` unik per aksi dan melakukan re-otorisasi pemanggil saat replay.\n- **Autentikasi Cookie Same-Origin:** Sesi staf (`SUPERADMIN`, `ADMIN`, `SPG`) menggunakan cookie `HttpOnly` (`__Host-ak_session` di production), sedangkan sesi chatbot publik menggunakan cookie anonim terpisah (`__Host-ak_chat_session` di production).\n- **Role Access Matrix (Ringkas):** `SUPERADMIN` memiliki akses penuh; `ADMIN` murni CMS katalog non-harga, visibilitas event (`description`, `image_url`, `is_published` + read-only `event-periods`), galeri media, moderasi feedback (tanpa delete), & `website_settings` publik; `SPG` dibatasi ke `spg/active-assignment`, `spg/assignments`, stok harian/riwayat/pengiriman event aktif, dan POS event + riwayat POS hari ini tanpa HPP/margin.",
     "contact": {
       "name": "Adis Kirani Bakery Backend Engineering"
     }
@@ -7766,7 +7766,7 @@
         "tags": [
           "Events & SPG"
         ],
-        "summary": "Daftar master event (SUPERADMIN)",
+        "summary": "Daftar master event (SUPERADMIN & ADMIN)",
         "security": [
           {
             "cookieAuth": []
@@ -7840,7 +7840,20 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "Filter status aktif event.",
+            "description": "Filter status aktif operasional event.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "is_published",
+            "in": "query",
+            "required": false,
+            "description": "Filter status publikasi landing page event.",
             "schema": {
               "type": "string",
               "enum": [
@@ -7946,6 +7959,10 @@
                   "is_active": {
                     "type": "boolean",
                     "default": true
+                  },
+                  "is_published": {
+                    "type": "boolean",
+                    "default": false
                   }
                 }
               }
@@ -8023,7 +8040,7 @@
         "tags": [
           "Events & SPG"
         ],
-        "summary": "Detail event (SUPERADMIN)",
+        "summary": "Detail event (SUPERADMIN & ADMIN)",
         "security": [
           {
             "cookieAuth": []
@@ -8089,7 +8106,7 @@
         "tags": [
           "Events & SPG"
         ],
-        "summary": "Perbarui master event (SUPERADMIN)",
+        "summary": "Perbarui event (SUPERADMIN penuh; ADMIN hanya description, image_url, is_published)",
         "security": [
           {
             "cookieAuth": []
@@ -8119,6 +8136,9 @@
                     "nullable": true
                   },
                   "is_active": {
+                    "type": "boolean"
+                  },
+                  "is_published": {
                     "type": "boolean"
                   },
                   "version": {
@@ -8195,7 +8215,7 @@
         "tags": [
           "Events & SPG"
         ],
-        "summary": "Daftar periode event (SUPERADMIN)",
+        "summary": "Daftar periode event (SUPERADMIN & ADMIN read-only)",
         "security": [
           {
             "cookieAuth": []
@@ -8470,7 +8490,7 @@
         "tags": [
           "Events & SPG"
         ],
-        "summary": "Detail periode event (SUPERADMIN)",
+        "summary": "Detail periode event (SUPERADMIN & ADMIN read-only)",
         "security": [
           {
             "cookieAuth": []
@@ -10822,7 +10842,7 @@
         "tags": [
           "Events & SPG"
         ],
-        "summary": "Daftar event aktif publik beserta periode & maks 2 top produk terlaris tanpa data internal/omzet (tanpa login)",
+        "summary": "Daftar event aktif & terpublikasi beserta periode & maks 2 top produk terlaris tanpa data internal/omzet (tanpa login)",
         "security": [],
         "parameters": [
           {

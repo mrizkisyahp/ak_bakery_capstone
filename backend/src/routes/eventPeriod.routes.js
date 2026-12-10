@@ -21,7 +21,7 @@ function createEventPeriodsRouter({
     router.get(
         '/',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'ADMIN'),
         validateQuery(listEventPeriodsQuerySchema),
         async (req, res, next) => {
             try {
@@ -62,7 +62,7 @@ function createEventPeriodsRouter({
     router.get(
         '/:id',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', 'periode event'),
         async (req, res, next) => {
             try {

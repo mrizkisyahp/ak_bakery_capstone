@@ -76,7 +76,11 @@ describe('event.service', () => {
         const activeMock = createMockTxPool({
             handlers: async (sql, params) => {
                 if (/FROM public\.events/.test(sql)) {
-                    return { rows: [{ id: EVENT_ID, name: 'Event Bazaar', is_active: true }] };
+                    return {
+                        rows: [
+                            { id: EVENT_ID, name: 'Event Bazaar', is_active: true, is_published: false },
+                        ],
+                    };
                 }
                 if (/INSERT INTO public\.event_periods/.test(sql)) {
                     capturedParams = params;
@@ -115,6 +119,7 @@ describe('event.service', () => {
         assert.equal(capturedParams[1], '2026-05-31T17:00:00.000Z');
         assert.equal(capturedParams[2], '2026-06-03T17:00:00.000Z');
         assert.equal(period.event_name, 'Event Bazaar');
+        assert.equal(period.event_is_published, false);
         assert.equal(auditCalls[0].action, 'EVENT_PERIOD_CREATED');
     });
 
@@ -283,5 +288,214 @@ describe('event.service', () => {
             range
         );
         assert.equal(salesHit.ok, false);
+    });
+
+    it('is_published event lifecycle: createEvent default false, updateEvent ADMIN CMS vs 403 master field, listEvents & listPublicEvents SQL filter', async () => {
+        const calls = [];
+        const createMock = createMockTxPool({
+            handlers: async (sql, params) => {
+                calls.push({ sql, params });
+                if (/INSERT INTO public\.events/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                version: '1',
+                                id: EVENT_ID,
+                                name: params[0],
+                                description: params[1],
+                                image_url: params[2],
+                                is_active: params[3],
+                                is_published: params[4],
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            },
+                        ],
+                    };
+                }
+                return { rows: [] };
+            },
+        });
+        const ownerService = createEventService({
+            db: createMock.db,
+            auditService: { recordAuditLog: async () => {} },
+        });
+
+        const defEv = await ownerService.createEvent({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            data: { name: 'Expo Default Draft' },
+        });
+        assert.equal(defEv.is_published, false);
+        assert.equal(calls[0].params[4], false);
+
+        const pubEv = await ownerService.createEvent({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            data: { name: 'Expo Langsung Publish', is_published: true },
+        });
+        assert.equal(pubEv.is_published, true);
+        assert.equal(calls[1].params[4], true);
+
+        // Defense-in-depth ADMIN guard
+        const adminRow = { id: OWNER_ID, role: 'ADMIN', is_active: true };
+        const adminMock = createMockTxPool({
+            actorRow: adminRow,
+            handlers: async (sql, params) => {
+                if (/FROM public\.events[\s\S]*FOR UPDATE/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                version: '1',
+                                id: EVENT_ID,
+                                name: 'Expo Existing',
+                                description: null,
+                                image_url: null,
+                                is_active: true,
+                                is_published: false,
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            },
+                        ],
+                    };
+                }
+                if (/UPDATE public\.events/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                version: '2',
+                                id: EVENT_ID,
+                                name: params[0],
+                                description: params[1],
+                                image_url: params[2],
+                                is_active: params[3],
+                                is_published: params[4],
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            },
+                        ],
+                    };
+                }
+                return { rows: [] };
+            },
+        });
+        const adminService = createEventService({
+            db: adminMock.db,
+            auditService: { recordAuditLog: async () => {} },
+        });
+
+        const adminUpdated = await adminService.updateEvent({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            eventId: EVENT_ID,
+            data: {
+                version: 1,
+                is_published: true,
+                description: 'Desk Baru',
+                image_url: 'https://cdn.example.com/ev.jpg',
+            },
+        });
+        assert.equal(adminUpdated.is_published, true);
+        assert.equal(adminUpdated.description, 'Desk Baru');
+        assert.equal(adminUpdated.image_url, 'https://cdn.example.com/ev.jpg');
+
+        for (const badPayload of [
+            { version: 1, name: 'Ubah Nama' },
+            { version: 1, is_active: false },
+        ]) {
+            await assert.rejects(
+                () =>
+                    adminService.updateEvent({
+                        actorId: OWNER_ID,
+                        actorSessionId: SESSION_ID,
+                        eventId: EVENT_ID,
+                        data: badPayload,
+                    }),
+                (err) => err.statusCode === 403
+            );
+        }
+
+        const listQueries = [];
+        const listService = createEventService({
+            db: {
+                query: async (sql, params) => {
+                    listQueries.push({ sql, params });
+                    if (/count\(\)::int AS total/.test(sql)) {
+                        return { rows: [{ total: 0 }] };
+                    }
+                    return { rows: [] };
+                },
+                pool: { connect: async () => ({ query: async () => ({ rows: [] }), release: () => {} }) },
+            },
+            auditService: { recordAuditLog: async () => {} },
+        });
+
+        await assert.rejects(
+            () => listService.listEvents({ isPublished: 'true' }),
+            (err) => err.statusCode === 400
+        );
+
+        await listService.listEvents({ isActive: true, isPublished: false });
+        assert.match(listQueries[1].sql, /is_active = \$1 AND is_published = \$2/);
+        assert.deepEqual(listQueries[1].params.slice(0, 2), [true, false]);
+
+        await listService.listPublicEvents({ status: 'all' });
+        assert.match(listQueries[2].sql, /WHERE e\.is_active = true\s+AND e\.is_published = true/);
+
+        const periodUpdateMock = createMockTxPool({
+            handlers: async (sql, params) => {
+                if (/FROM public\.event_periods[\s\S]*FOR UPDATE/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                id: PERIOD_ID,
+                                event_id: EVENT_ID,
+                                starts_at: new Date('2026-05-31T17:00:00.000Z'),
+                                ends_at: new Date('2026-06-05T17:00:00.000Z'),
+                                location: 'Lobby Lama',
+                                version: '1',
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            },
+                        ],
+                    };
+                }
+                if (/FROM public\.events/.test(sql)) {
+                    return {
+                        rows: [
+                            { id: EVENT_ID, name: 'Event Bazaar', is_active: true, is_published: true },
+                        ],
+                    };
+                }
+                if (/UPDATE public\.event_periods/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                id: PERIOD_ID,
+                                event_id: EVENT_ID,
+                                starts_at: new Date(params[0]),
+                                ends_at: new Date(params[1]),
+                                location: params[2],
+                                version: '2',
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            },
+                        ],
+                    };
+                }
+                return { rows: [] };
+            },
+        });
+        const periodUpdateService = createEventService({
+            db: periodUpdateMock.db,
+            auditService: { recordAuditLog: async () => {} },
+        });
+        const updatedPeriod = await periodUpdateService.updatePeriod({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            periodId: PERIOD_ID,
+            data: { location: 'Lobby Baru', version: 1 },
+        });
+        assert.equal(updatedPeriod.event_is_published, true);
+        assert.equal(updatedPeriod.location, 'Lobby Baru');
     });
 });

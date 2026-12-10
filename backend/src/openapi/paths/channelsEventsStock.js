@@ -264,10 +264,11 @@ const paths = {
         get: op({
             operationId: 'listEvents',
             tags: ['Events & SPG'],
-            summary: 'Daftar master event (SUPERADMIN)',
+            summary: 'Daftar master event (SUPERADMIN & ADMIN)',
             parameters: [
                 ...stdListParams({ sortFields: ['name', 'created_at', 'updated_at'], defaultSortBy: 'created_at', defaultSortOrder: 'desc' }),
-                boolStringParam('is_active', 'Filter status aktif event.'),
+                boolStringParam('is_active', 'Filter status aktif operasional event.'),
+                boolStringParam('is_published', 'Filter status publikasi landing page event.'),
             ],
             responses: {
                 200: okRes('Daftar event.', {
@@ -292,6 +293,7 @@ const paths = {
                     description: { type: 'string', nullable: true },
                     image_url: { type: 'string', format: 'uri', nullable: true },
                     is_active: { type: 'boolean', default: true },
+                    is_published: { type: 'boolean', default: false },
                 },
             }),
             errorCodes: [400, 401, 403, 500],
@@ -308,7 +310,7 @@ const paths = {
         get: op({
             operationId: 'getEventById',
             tags: ['Events & SPG'],
-            summary: 'Detail event (SUPERADMIN)',
+            summary: 'Detail event (SUPERADMIN & ADMIN)',
             errorCodes: [400, 401, 403, 404, 500],
             responses: {
                 200: okRes('Detail event.', {
@@ -320,7 +322,7 @@ const paths = {
         patch: op({
             operationId: 'updateEvent',
             tags: ['Events & SPG'],
-            summary: 'Perbarui master event (SUPERADMIN)',
+            summary: 'Perbarui event (SUPERADMIN penuh; ADMIN hanya description, image_url, is_published)',
             requestBody: jsonBody({
                 type: 'object',
                 required: ['version'],
@@ -330,6 +332,7 @@ const paths = {
                     description: { type: 'string', nullable: true },
                     image_url: { type: 'string', format: 'uri', nullable: true },
                     is_active: { type: 'boolean' },
+                    is_published: { type: 'boolean' },
                     version: { type: 'integer', minimum: 1 },
                 },
             }),
@@ -346,7 +349,7 @@ const paths = {
         get: op({
             operationId: 'listEventPeriods',
             tags: ['Events & SPG'],
-            summary: 'Daftar periode event (SUPERADMIN)',
+            summary: 'Daftar periode event (SUPERADMIN & ADMIN read-only)',
             parameters: [
                 ...stdListParams({ sortFields: ['starts_at', 'ends_at', 'created_at', 'updated_at'], defaultSortBy: 'starts_at', defaultSortOrder: 'desc' }),
                 qParam('event_id', uuidSchema(), 'Filter UUID event.'),
@@ -391,7 +394,7 @@ const paths = {
         get: op({
             operationId: 'getEventPeriodById',
             tags: ['Events & SPG'],
-            summary: 'Detail periode event (SUPERADMIN)',
+            summary: 'Detail periode event (SUPERADMIN & ADMIN read-only)',
             errorCodes: [400, 401, 403, 404, 500],
             responses: {
                 200: okRes('Detail periode event.', {
@@ -849,7 +852,7 @@ const paths = {
         get: op({
             operationId: 'listPublicEvents',
             tags: ['Events & SPG'],
-            summary: 'Daftar event aktif publik beserta periode & maks 2 top produk terlaris tanpa data internal/omzet (tanpa login)',
+            summary: 'Daftar event aktif & terpublikasi beserta periode & maks 2 top produk terlaris tanpa data internal/omzet (tanpa login)',
             security: [],
             parameters: [
                 qParam('page', { type: 'integer', minimum: 1, maximum: 10000, default: 1 }, 'Nomor halaman (1-10000).'),

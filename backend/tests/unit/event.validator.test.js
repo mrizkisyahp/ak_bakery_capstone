@@ -28,9 +28,22 @@ describe('event.validator', () => {
         assert.equal(created.value.name, 'Bazaar Kampus');
         assert.equal(created.value.description, null);
         assert.equal(created.value.is_active, true);
+        assert.equal(created.value.is_published, false);
+
+        const publishedCreate = createEventSchema.validate({
+            name: 'Bazaar Publish',
+            is_published: true,
+        });
+        assert.equal(publishedCreate.error, undefined);
+        assert.equal(publishedCreate.value.is_published, true);
+        assert.ok(createEventSchema.validate({ name: 'Bad Pub', is_published: 'true' }).error);
 
         const emptyPatch = updateEventSchema.validate({ version: 1 });
         assert.ok(emptyPatch.error);
+
+        const pubPatch = updateEventSchema.validate({ is_published: true, version: 1 });
+        assert.equal(pubPatch.error, undefined);
+        assert.equal(pubPatch.value.is_published, true);
 
         const clearDesc = updateEventSchema.validate({ description: null, version: 1 });
         assert.equal(clearDesc.error, undefined);
@@ -39,8 +52,14 @@ describe('event.validator', () => {
         const badBool = createEventSchema.validate({ name: 'Bazaar', is_active: 'true' });
         assert.ok(badBool.error);
 
-        const queryRes = listEventsQuerySchema.validate({ is_active: 'false', sort_by: 'name' });
+        const queryRes = listEventsQuerySchema.validate({
+            is_active: 'false',
+            is_published: 'true',
+            sort_by: 'name',
+        });
         assert.equal(queryRes.error, undefined);
+        assert.equal(queryRes.value.is_published, 'true');
+        assert.ok(listEventsQuerySchema.validate({ is_published: 'yes' }).error);
 
         const validImageUrl = createEventSchema.validate({
             name: 'Bazaar Ramadan',
