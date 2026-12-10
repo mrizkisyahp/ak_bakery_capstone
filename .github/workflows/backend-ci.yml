@@ -124,7 +124,7 @@ jobs:
           npm run db:migrate:test
           npm run db:status:test
 
-      - name: Test upgrade migration path from prior schema (040 -> seeded data -> 046)
+      - name: Test upgrade migration path from prior schema (040 -> seeded data -> latest)
         env:
           PGPASSWORD: ci_test_user_password
         run: |
@@ -144,21 +144,26 @@ jobs:
           VALUES ('33333333-3333-4333-8333-333333333333', '22222222-2222-4222-8222-222222222222', 'Roti Tawar CI', 'Produk uji upgrade schema', 15000.00, 8000.00, true, true, true);
           INSERT INTO public.faqs (id, question, answer, is_active)
           VALUES ('44444444-4444-4444-8444-444444444444', 'Apakah buka setiap hari?', 'Buka setiap hari pukul 07.00-20.00 WIB.', true);
+          INSERT INTO public.events (id, name, description, is_active)
+          VALUES ('55555555-5555-4555-8555-555555555555', 'Event CI Upgrade', 'Event uji upgrade schema 047', true);
           COMMIT;
           SQL
           node scripts/migrate.js --test-db
+          EXPECTED_MIG_COUNT=$(find migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d '[:space:]')
           psql -h 127.0.0.1 -U ak_bakery_test_user -d ak_bakery_upgrade_test -v ON_ERROR_STOP=1 -c "
             DO \$\$
             DECLARE
               mig_count int;
               prod_count int;
+              event_count int;
               idx_count int;
             BEGIN
               SELECT count(*)::int INTO mig_count FROM public.schema_migrations;
               SELECT count(*)::int INTO prod_count FROM public.products WHERE id = '33333333-3333-4333-8333-333333333333' AND product_code IS NULL;
+              SELECT count(*)::int INTO event_count FROM public.events WHERE id = '55555555-5555-4555-8555-555555555555' AND is_published = false;
               SELECT count(*)::int INTO idx_count FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('idx_event_daily_stocks_stock_date_period', 'idx_products_public_catalog_name', 'idx_products_public_catalog_cat_name', 'uq_products_product_code_ci');
-              IF mig_count <> 46 OR prod_count <> 1 OR idx_count <> 4 THEN
-                RAISE EXCEPTION 'Upgrade check failed: mig=% prod=% idx=%', mig_count, prod_count, idx_count;
+              IF mig_count <> ${EXPECTED_MIG_COUNT} OR mig_count < 47 OR prod_count <> 1 OR event_count <> 1 OR idx_count <> 4 THEN
+                RAISE EXCEPTION 'Upgrade check failed: mig=% expected=% prod=% event=% idx=%', mig_count, ${EXPECTED_MIG_COUNT}, prod_count, event_count, idx_count;
               END IF;
             END \$\$;
           "
