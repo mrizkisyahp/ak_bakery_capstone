@@ -76,7 +76,7 @@ export function AdminSettingsView() {
 
   function handleConfirmLogout() {
     setShowLogoutConfirm(false);
-    router.push("/");
+    router.push("/login");
   }
 
   return (
@@ -317,7 +317,7 @@ export function AdminSettingsView() {
                 Keluar dari sesi Admin
               </h2>
               <p className="mt-0.5 type-secondary text-muted">
-                Akhiri sesi pada perangkat ini dan kembali ke Landing Page.
+                Akhiri sesi pada perangkat ini dan kembali ke halaman masuk.
               </p>
             </div>
             <button

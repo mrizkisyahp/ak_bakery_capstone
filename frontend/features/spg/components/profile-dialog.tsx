@@ -90,7 +90,7 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
   function handleConfirmLogout() {
     setShowLogoutConfirm(false);
     onClose();
-    router.push("/");
+    router.push("/login");
   }
 
   return (
