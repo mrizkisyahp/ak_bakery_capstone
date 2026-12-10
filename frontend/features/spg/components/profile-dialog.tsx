@@ -134,16 +134,16 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
 
         <div className="space-y-5 p-5">
           {/* Informasi akun dari tabel users */}
-          <dl className="space-y-3 rounded-control border border-ink/12 bg-surface-app p-4 type-secondary">
-            <div className="flex items-start gap-2.5">
-              <Mail aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+          <dl className="space-y-3 rounded-control border border-ink/12 bg-surface-subtle p-4 type-secondary">
+            <div className="flex items-center gap-2.5">
+              <Mail aria-hidden="true" className="size-4 shrink-0 text-muted" />
               <div className="min-w-0">
                 <dt className="type-meta text-muted">Email</dt>
                 <dd className="break-all font-bold text-ink">{profile.email}</dd>
               </div>
             </div>
-            <div className="flex items-start gap-2.5">
-              <Phone aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+            <div className="flex items-center gap-2.5">
+              <Phone aria-hidden="true" className="size-4 shrink-0 text-muted" />
               <div className="min-w-0">
                 <dt className="type-meta text-muted">Nomor telepon</dt>
                 <dd className="font-bold tabular-nums text-ink">
@@ -151,8 +151,8 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
                 </dd>
               </div>
             </div>
-            <div className="flex items-start gap-2.5">
-              <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+            <div className="flex items-center gap-2.5">
+              <MapPin aria-hidden="true" className="size-4 shrink-0 text-muted" />
               <div className="min-w-0">
                 <dt className="type-meta text-muted">Alamat</dt>
                 <dd className="text-ink">{profile.address}</dd>

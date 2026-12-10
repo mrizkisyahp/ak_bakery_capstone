@@ -189,22 +189,22 @@ export function SpgNotificationsView() {
         <div
           role="status"
           className={cn(
-            "flex items-start justify-between gap-3 rounded-panel border-2 px-4 py-3",
+            "flex items-center justify-between gap-3 rounded-panel border-2 px-4 py-3",
             banner.type === "success"
               ? "border-success bg-surface-card text-ink"
               : "border-warning bg-surface-warm text-ink",
           )}
         >
-          <p className="inline-flex items-start gap-2 type-secondary font-bold text-ink">
+          <p className="inline-flex items-center gap-2 type-secondary font-bold text-ink">
             {banner.type === "success" ? (
               <CheckCircle2
                 aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0 text-success"
+                className="size-4 shrink-0 text-success"
               />
             ) : (
               <AlertTriangle
                 aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0 text-primary"
+                className="size-4 shrink-0 text-primary"
               />
             )}
             <span>{banner.message}</span>
@@ -542,11 +542,11 @@ export function SpgNotificationsView() {
       {/* Banner bantuan kontak Owner */}
       <aside
         aria-label="Informasi ketidaksesuaian kiriman"
-        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3.5 text-ink"
+        className="flex items-center gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3.5 text-ink"
       >
         <Info
           aria-hidden="true"
-          className="mt-0.5 size-5 shrink-0 text-primary"
+          className="size-5 shrink-0 text-primary"
         />
         <p className="type-secondary text-ink">
           Menemukan ketidaksesuaian barang yang dikirimkan? Hubungi Owner segera

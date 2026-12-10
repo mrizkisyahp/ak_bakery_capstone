@@ -1,6 +1,7 @@
 import type {
   AdminEventItem,
   AdminFeedbackItem,
+  AdminHeroSlideItem,
   AdminProductItem,
   AdminProfile,
   AdminSnackBoxItem,
@@ -44,6 +45,7 @@ export const ADMIN_MOCK_PROFILE: AdminProfile = {
 export interface AdminInitialMockData {
   todayKey: string;
   profile: AdminProfile;
+  heroSlides: AdminHeroSlideItem[];
   products: AdminProductItem[];
   snackBoxes: AdminSnackBoxItem[];
   snackItems: AdminSnackItem[];
@@ -54,6 +56,39 @@ export interface AdminInitialMockData {
 export function buildAdminMockData(now: Date = new Date()): AdminInitialMockData {
   const todayKey = getJakartaDateKey(now);
   const yesterdayKey = addDays(todayKey, -1);
+
+  const heroSlides: AdminHeroSlideItem[] = [
+    {
+      id: "05000000-0000-4000-8000-000000000001",
+      version: 2,
+      title: "Poster Promo Snack Box & Double Choco",
+      altText: "Poster promo snack box dan roti Double Choco AK Bakery",
+      imageUrl: "/images/hero/double-choco.webp",
+      sortOrder: 1,
+      isPublished: true,
+      updatedAt: wibIso(yesterdayKey, "10:00:00"),
+    },
+    {
+      id: "05000000-0000-4000-8000-000000000002",
+      version: 1,
+      title: "Poster Garlic Cheese & Roti Hangat Harian",
+      altText: "Poster promo roti Garlic Cheese AK Bakery",
+      imageUrl: "/images/hero/garlic-cheese.webp",
+      sortOrder: 2,
+      isPublished: true,
+      updatedAt: wibIso(addDays(todayKey, -2), "15:30:00"),
+    },
+    {
+      id: "05000000-0000-4000-8000-000000000003",
+      version: 1,
+      title: "Draft Poster Promo Bazar Akhir Pekan",
+      altText: "Poster promo bazar akhir pekan AK Bakery",
+      imageUrl: null,
+      sortOrder: 3,
+      isPublished: false,
+      updatedAt: wibIso(addDays(todayKey, -3), "11:20:00"),
+    },
+  ];
 
   const products: AdminProductItem[] = [
     {
@@ -426,6 +461,7 @@ export function buildAdminMockData(now: Date = new Date()): AdminInitialMockData
   return {
     todayKey,
     profile: ADMIN_MOCK_PROFILE,
+    heroSlides,
     products,
     snackBoxes,
     snackItems,

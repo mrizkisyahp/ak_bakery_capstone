@@ -48,10 +48,6 @@ export function LoginView() {
   const [firstLoginError, setFirstLoginError] = useState<string | null>(null);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
-  // State khusus mock bila login sebagai Owner sebelum panel /superadmin dibangun
-  const [ownerMockLoggedIn, setOwnerMockLoggedIn] =
-    useState<AuthUserSession | null>(null);
-
   const resetSuccess = searchParams.get("reset") === "success";
 
   function validateLoginFields(): boolean {
@@ -76,10 +72,6 @@ export function LoginView() {
   }
 
   function routeByRole(user: AuthUserSession) {
-    if (user.role === "SUPERADMIN") {
-      setOwnerMockLoggedIn(user);
-      return;
-    }
     router.push(ROLE_HOME_ROUTE[user.role]);
   }
 
@@ -307,58 +299,6 @@ export function LoginView() {
     );
   }
 
-  // Status sementara saat akun Owner diuji dalam mode mock sebelum /superadmin dibangun
-  if (ownerMockLoggedIn) {
-    return (
-      <div className="space-y-5">
-        <div
-          role="status"
-          className="rounded-panel border-2 border-success bg-surface-card p-5"
-        >
-          <p className="inline-flex items-center gap-2 type-label text-success">
-            <CheckCircle2 aria-hidden="true" className="size-5" />
-            Masuk sebagai Owner berhasil (mode mock)
-          </p>
-          <h1 className="mt-2 type-heading text-ink">
-            Halo, {ownerMockLoggedIn.fullName}
-          </h1>
-          <p className="mt-1.5 type-secondary text-muted">
-            Panel Owner (<code className="font-bold text-ink">/superadmin</code>
-            ) akan dibangun pada tahap berikutnya. Sementara ini Anda dapat
-            meninjau panel yang sudah tersedia:
-          </p>
-
-          <div className="mt-4 flex flex-wrap gap-2.5">
-            <Link
-              href="/spg"
-              className="hit-target inline-flex items-center rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
-            >
-              Buka Panel SPG
-            </Link>
-            <Link
-              href="/admin/produk"
-              className="hit-target inline-flex items-center rounded-control bg-secondary px-4 type-secondary font-bold text-cream hover:bg-secondary-hover"
-            >
-              Buka Panel Admin
-            </Link>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setOwnerMockLoggedIn(null);
-            setPassword("");
-          }}
-          className="hit-target inline-flex items-center gap-2 rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
-        >
-          <LogOut aria-hidden="true" className="size-4" />
-          Masuk dengan akun lain
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-5">
       <div>
@@ -371,11 +311,11 @@ export function LoginView() {
       {resetSuccess && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-control border-2 border-success bg-surface-card px-3.5 py-3 text-ink"
+          className="flex items-center gap-2.5 rounded-control border-2 border-success bg-surface-card px-3.5 py-3 text-ink"
         >
           <CheckCircle2
             aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-success"
+            className="size-4 shrink-0 text-success"
           />
           <p className="type-secondary font-bold text-ink">
             Kata sandi berhasil diperbarui. Silakan masuk menggunakan kata sandi

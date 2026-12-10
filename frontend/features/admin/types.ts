@@ -10,6 +10,17 @@ export interface AdminProfile {
   role: "ADMIN";
 }
 
+export interface AdminHeroSlideItem {
+  id: string;
+  version: number;
+  title: string;
+  altText: string;
+  imageUrl: string | null;
+  sortOrder: number;
+  isPublished: boolean;
+  updatedAt: string; // ISO 8601 WIB
+}
+
 export interface AdminProductItem {
   id: string;
   version: number;

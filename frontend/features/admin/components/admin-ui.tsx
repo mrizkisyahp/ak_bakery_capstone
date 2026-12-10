@@ -148,11 +148,11 @@ export function AdminOwnerApprovalNote() {
   return (
     <aside
       aria-label="Ketentuan peran admin"
-      className="flex items-start gap-2.5 rounded-panel border border-warning bg-surface-warm px-4 py-3 text-ink"
+      className="flex items-center gap-2.5 rounded-panel border border-warning bg-surface-warm px-4 py-3 text-ink"
     >
       <Info
         aria-hidden="true"
-        className="mt-0.5 size-4 shrink-0 text-primary"
+        className="size-4 shrink-0 text-primary"
       />
       <p className="type-secondary text-ink">
         Admin hanya mengatur status tampil konten di Landing Page. Pastikan

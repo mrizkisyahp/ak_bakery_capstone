@@ -112,10 +112,10 @@ export function AdminSettingsView() {
           </div>
 
           <dl className="divide-y divide-ink/12 px-5 py-2 type-secondary">
-            <div className="flex items-start gap-3 py-3.5">
+            <div className="flex items-center gap-3 py-3.5">
               <Mail
                 aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0 text-primary"
+                className="size-4 shrink-0 text-primary"
               />
               <div className="min-w-0">
                 <dt className="type-meta text-muted">Email</dt>
@@ -124,10 +124,10 @@ export function AdminSettingsView() {
                 </dd>
               </div>
             </div>
-            <div className="flex items-start gap-3 py-3.5">
+            <div className="flex items-center gap-3 py-3.5">
               <Phone
                 aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0 text-primary"
+                className="size-4 shrink-0 text-primary"
               />
               <div className="min-w-0">
                 <dt className="type-meta text-muted">Nomor telepon</dt>
@@ -136,10 +136,10 @@ export function AdminSettingsView() {
                 </dd>
               </div>
             </div>
-            <div className="flex items-start gap-3 py-3.5">
+            <div className="flex items-center gap-3 py-3.5">
               <MapPin
                 aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0 text-primary"
+                className="size-4 shrink-0 text-primary"
               />
               <div className="min-w-0">
                 <dt className="type-meta text-muted">Alamat</dt>

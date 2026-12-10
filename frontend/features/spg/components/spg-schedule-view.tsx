@@ -244,13 +244,13 @@ export function SpgScheduleView() {
 
               <p
                 className={cn(
-                  "inline-flex items-start gap-2 type-secondary font-bold",
+                  "inline-flex items-center gap-2 type-secondary font-bold",
                   assignment.isActiveNow ? "text-cream" : "text-primary",
                 )}
               >
                 <CalendarDays
                   aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0"
+                  className="size-4 shrink-0"
                 />
                 <span>
                   {formatEventDateRangeFull(
@@ -262,13 +262,13 @@ export function SpgScheduleView() {
 
               <p
                 className={cn(
-                  "mt-1 inline-flex items-start gap-2 type-secondary",
+                  "mt-1 inline-flex items-center gap-2 type-secondary",
                   assignment.isActiveNow ? "text-cream/85" : "text-muted",
                 )}
               >
                 <MapPin
                   aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0"
+                  className="size-4 shrink-0"
                 />
                 <span>{assignment.location}</span>
               </p>
@@ -280,11 +280,11 @@ export function SpgScheduleView() {
       {/* Banner bantuan kontak Owner */}
       <aside
         aria-label="Informasi bantuan jadwal"
-        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3.5 text-ink"
+        className="flex items-center gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3.5 text-ink"
       >
         <Info
           aria-hidden="true"
-          className="mt-0.5 size-5 shrink-0 text-primary"
+          className="size-5 shrink-0 text-primary"
         />
         <p className="type-secondary text-ink">
           Ada kesalahan data jadwal? Silakan hubungi Owner.

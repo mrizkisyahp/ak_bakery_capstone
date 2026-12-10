@@ -21,6 +21,7 @@ interface TabsProps {
   tabs: TabItem[];
   defaultTabId: string;
   variant?: "pill" | "underline";
+  onTabChange?: (tabId: string) => void;
 }
 
 export function Tabs({
@@ -28,6 +29,7 @@ export function Tabs({
   tabs,
   defaultTabId,
   variant = "pill",
+  onTabChange,
 }: TabsProps) {
   const baseId = useId();
   const [selectedId, setSelectedId] = useState(defaultTabId);
@@ -47,6 +49,7 @@ export function Tabs({
     event.preventDefault();
     const nextTab = tabs[nextIndex];
     setSelectedId(nextTab.id);
+    onTabChange?.(nextTab.id);
     tabRefs.current[nextTab.id]?.focus();
   }
 
@@ -78,7 +81,10 @@ export function Tabs({
               aria-selected={isSelected}
               aria-controls={panelId}
               tabIndex={isSelected ? 0 : -1}
-              onClick={() => setSelectedId(tab.id)}
+              onClick={() => {
+                setSelectedId(tab.id);
+                onTabChange?.(tab.id);
+              }}
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={cn(
                 "hit-target shrink-0 transition-colors duration-150",

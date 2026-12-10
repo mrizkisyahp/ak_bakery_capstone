@@ -628,10 +628,10 @@ export function SpgPosView() {
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-success bg-surface-card px-4 py-3 text-ink"
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-center gap-2.5">
             <CheckCircle2
               aria-hidden="true"
-              className="mt-0.5 size-5 shrink-0 text-success"
+              className="size-5 shrink-0 text-success"
             />
             <div>
               <p className="type-label text-ink">

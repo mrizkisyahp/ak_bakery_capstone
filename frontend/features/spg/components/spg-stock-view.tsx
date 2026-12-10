@@ -533,11 +533,11 @@ export function SpgStockView() {
       {/* Banner Informasi Kontak Owner */}
       <aside
         aria-label="Informasi restock"
-        className="flex items-start gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3.5 text-ink"
+        className="flex items-center gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3.5 text-ink"
       >
         <Info
           aria-hidden="true"
-          className="mt-0.5 size-5 shrink-0 text-primary"
+          className="size-5 shrink-0 text-primary"
         />
         <p className="type-secondary text-ink">
           Hubungi Owner jika ada stok barang habis dan masih memungkinkan untuk

@@ -87,7 +87,7 @@ export function SnackBoxTermsChip() {
             return (
               <li
                 key={rule.title}
-                className="flex items-start gap-3 rounded-control border border-ink/12 bg-surface-subtle p-3.5"
+                className="flex items-center gap-3 rounded-control border border-ink/12 bg-surface-subtle p-3.5"
               >
                 <span className="grid size-9 shrink-0 place-items-center rounded-control bg-primary text-cream">
                   <Icon aria-hidden="true" className="size-4" />

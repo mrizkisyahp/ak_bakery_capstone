@@ -1,0 +1,264 @@
+"use client";
+
+import { Eye, EyeOff, KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useId, useState, type FormEvent } from "react";
+import { cn } from "@/lib/cn";
+import { useSuperadminStore } from "../context/superadmin-store";
+import type { ActionFeedback } from "../types";
+import {
+  ConfirmActionDialog,
+  OwnerAvatarSvg,
+  SuperadminFeedbackBanner,
+  type ConfirmActionConfig,
+} from "./confirm-dialog";
+
+export function SuperadminSettingsView() {
+  const router = useRouter();
+  const baseId = useId();
+  const { profile } = useSuperadminStore();
+
+  const [currentPwd, setCurrentPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [confirmPwd, setConfirmPwd] = useState("");
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
+  const [confirmConfig, setConfirmConfig] =
+    useState<ConfirmActionConfig | null>(null);
+
+  function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+
+    if (!currentPwd) {
+      setError("Masukkan kata sandi saat ini.");
+      return;
+    }
+    if (newPwd.length < 8) {
+      setError("Kata sandi baru minimal 8 karakter.");
+      return;
+    }
+    if (newPwd === currentPwd) {
+      setError("Kata sandi baru harus berbeda dari kata sandi saat ini.");
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      setError("Konfirmasi kata sandi baru tidak cocok.");
+      return;
+    }
+
+    setConfirmConfig({
+      title: "Simpan perubahan kata sandi Owner?",
+      description:
+        "Anda akan menggunakan kata sandi baru ini pada sesi login berikutnya.",
+      confirmLabel: "Simpan Perubahan",
+      changes: [
+        { field: "Akun", before: profile.username, after: profile.username },
+        {
+          field: "Kata sandi",
+          before: "Kata sandi lama",
+          after: "Kata sandi baru",
+        },
+      ],
+      onConfirm: () => {
+        setCurrentPwd("");
+        setNewPwd("");
+        setConfirmPwd("");
+        setFeedback({
+          ok: true,
+          message: "Kata sandi akun Owner berhasil diperbarui.",
+        });
+      },
+    });
+  }
+
+  function requestLogout() {
+    setConfirmConfig({
+      title: "Keluar dari Panel Owner?",
+      description:
+        "Anda akan diarahkan kembali ke halaman Login portal internal AK Bakery.",
+      confirmLabel: "Keluar",
+      tone: "danger",
+      onConfirm: () => {
+        router.push("/login");
+      },
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="type-heading text-ink">Pengaturan Akun Owner</h1>
+        <p className="mt-1 type-secondary text-muted">
+          Informasi profil akun Superadmin, penggantian kata sandi, dan keluar
+          dari sesi.
+        </p>
+      </div>
+
+      <SuperadminFeedbackBanner
+        feedback={feedback}
+        onDismiss={() => setFeedback(null)}
+      />
+
+      {/* Kartu Profil Owner */}
+      <section className="rounded-panel border border-ink/15 bg-surface-card p-5">
+        <div className="flex flex-wrap items-center gap-4 border-b border-ink/12 pb-4">
+          <OwnerAvatarSvg size="lg" />
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="type-heading text-ink">{profile.fullName}</h2>
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 type-meta font-bold text-cream">
+                <ShieldCheck aria-hidden="true" className="size-3.5" />
+                Owner (SUPERADMIN)
+              </span>
+            </div>
+            <p className="mt-0.5 type-secondary text-muted">
+              @{profile.username} · {profile.email}
+            </p>
+          </div>
+        </div>
+
+        <dl className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <dt className="type-meta font-bold text-muted">Nomor telepon</dt>
+            <dd className="mt-0.5 type-body text-ink">{profile.phoneNumber}</dd>
+          </div>
+          <div>
+            <dt className="type-meta font-bold text-muted">Alamat</dt>
+            <dd className="mt-0.5 type-body text-ink">{profile.address}</dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* Form Ubah Kata Sandi */}
+      <section className="rounded-panel border border-ink/15 bg-surface-card p-5">
+        <h2 className="type-label text-ink">Ubah Kata Sandi</h2>
+        <p className="mt-0.5 type-meta text-muted">
+          Gunakan minimal 8 karakter untuk menjaga keamanan akun Owner.
+        </p>
+
+        <form
+          onSubmit={handlePasswordSubmit}
+          noValidate
+          className="mt-4 max-w-md space-y-4"
+        >
+          {[
+            {
+              id: `${baseId}-cur`,
+              label: "Kata sandi saat ini",
+              val: currentPwd,
+              setVal: setCurrentPwd,
+              show: showCurrent,
+              toggle: () => setShowCurrent((p) => !p),
+              autoComplete: "current-password",
+            },
+            {
+              id: `${baseId}-new`,
+              label: "Kata sandi baru",
+              val: newPwd,
+              setVal: setNewPwd,
+              show: showNew,
+              toggle: () => setShowNew((p) => !p),
+              autoComplete: "new-password",
+            },
+            {
+              id: `${baseId}-cfm`,
+              label: "Ulangi kata sandi baru",
+              val: confirmPwd,
+              setVal: setConfirmPwd,
+              show: showConfirm,
+              toggle: () => setShowConfirm((p) => !p),
+              autoComplete: "new-password",
+            },
+          ].map((field) => (
+            <div key={field.id}>
+              <label
+                htmlFor={field.id}
+                className="block type-secondary font-bold text-ink"
+              >
+                {field.label}
+              </label>
+              <div className="relative mt-1">
+                <input
+                  id={field.id}
+                  type={field.show ? "text" : "password"}
+                  autoComplete={field.autoComplete}
+                  value={field.val}
+                  onChange={(e) => {
+                    field.setVal(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  className={cn(
+                    "hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink",
+                  )}
+                />
+                <button
+                  type="button"
+                  aria-pressed={field.show}
+                  aria-label={
+                    field.show
+                      ? `Sembunyikan ${field.label.toLowerCase()}`
+                      : `Tampilkan ${field.label.toLowerCase()}`
+                  }
+                  onClick={field.toggle}
+                  className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
+                >
+                  {field.show ? (
+                    <EyeOff aria-hidden="true" className="size-4" />
+                  ) : (
+                    <Eye aria-hidden="true" className="size-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          ))}
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-control border border-danger bg-surface-card px-3 py-2 type-secondary font-bold text-danger"
+            >
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            className="hit-target inline-flex items-center gap-2 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+          >
+            <KeyRound aria-hidden="true" className="size-4" />
+            Simpan Perubahan
+          </button>
+        </form>
+      </section>
+
+      {/* Keluar dari Sesi */}
+      <section className="rounded-panel border border-ink/15 bg-surface-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="type-label text-ink">Keluar dari Sesi</h2>
+            <p className="mt-0.5 type-meta text-muted">
+              Akhiri sesi Owner di perangkat ini dan kembali ke halaman Login.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={requestLogout}
+            className="hit-target inline-flex items-center gap-2 rounded-control border border-danger/50 bg-surface-card px-4 type-secondary font-bold text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
+          >
+            <LogOut aria-hidden="true" className="size-4" />
+            Keluar
+          </button>
+        </div>
+      </section>
+
+      <ConfirmActionDialog
+        config={confirmConfig}
+        onClose={() => setConfirmConfig(null)}
+      />
+    </div>
+  );
+}

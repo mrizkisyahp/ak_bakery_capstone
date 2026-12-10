@@ -337,10 +337,10 @@ export function AdminEventsView() {
                         </span>
                       </p>
 
-                      <p className="inline-flex items-start gap-1.5 type-meta text-muted">
+                      <p className="inline-flex items-center gap-1.5 type-meta text-muted">
                         <MapPin
                           aria-hidden="true"
-                          className="mt-0.5 size-3.5 shrink-0"
+                          className="size-3.5 shrink-0"
                         />
                         <span>{ev.location}</span>
                       </p>
