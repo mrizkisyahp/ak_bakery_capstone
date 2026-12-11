@@ -213,10 +213,10 @@ export function SuperadminProductsView() {
       confirmLabel: editingProduct ? "Simpan Perubahan" : "Tambah Produk",
       onBack: () => setModalOpen(true),
       changes,
-      onConfirm: () => {
+      onConfirm: async () => {
         const res = editingProduct
-          ? updateProduct(editingProduct.id, payload)
-          : createProduct(payload);
+          ? await updateProduct(editingProduct.id, payload)
+          : await createProduct(payload);
         setFeedback(res);
       },
     });
@@ -237,7 +237,8 @@ export function SuperadminProductsView() {
           after: nextLabel,
         },
       ],
-      onConfirm: () => setFeedback(toggleProductVisibility(product.id)),
+      onConfirm: async () =>
+        setFeedback(await toggleProductVisibility(product.id)),
     });
   }
 
@@ -251,7 +252,7 @@ export function SuperadminProductsView() {
       changes: [
         { field: "Produk", before: product.name, after: "Dihapus dari katalog aktif" },
       ],
-      onConfirm: () => setFeedback(deleteProduct(product.id)),
+      onConfirm: async () => setFeedback(await deleteProduct(product.id)),
     });
   }
 

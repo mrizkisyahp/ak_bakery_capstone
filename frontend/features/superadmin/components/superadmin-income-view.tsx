@@ -392,8 +392,8 @@ export function SuperadminIncomeView() {
             </div>
           </div>
         ),
-        onConfirm: () => {
-          setFeedback(createIncome(payload));
+        onConfirm: async () => {
+          setFeedback(await createIncome(payload));
           resetAllFormFields();
         },
       });
@@ -555,8 +555,8 @@ export function SuperadminIncomeView() {
           </div>
         </div>
       ),
-      onConfirm: () => {
-        setFeedback(createIncome(payload));
+      onConfirm: async () => {
+        setFeedback(await createIncome(payload));
         resetAllFormFields();
       },
     });
@@ -585,8 +585,8 @@ export function SuperadminIncomeView() {
           after: "Dibatalkan (Void)",
         },
       ],
-      onConfirm: (reason) => {
-        setFeedback(voidIncome(inc.id, reason ?? ""));
+      onConfirm: async (reason) => {
+        setFeedback(await voidIncome(inc.id, reason ?? ""));
       },
     });
   }

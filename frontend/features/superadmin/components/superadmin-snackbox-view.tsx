@@ -193,10 +193,10 @@ export function SuperadminSnackboxView() {
           after: payload.contents.join(", "),
         },
       ],
-      onConfirm: () => {
+      onConfirm: async () => {
         const res = editingBox
-          ? updateSnackBox(editingBox.id, payload)
-          : createSnackBox(payload);
+          ? await updateSnackBox(editingBox.id, payload)
+          : await createSnackBox(payload);
         setFeedback(res);
       },
     });
@@ -268,10 +268,10 @@ export function SuperadminSnackboxView() {
           after: formatRupiah(payload.unitCost),
         },
       ],
-      onConfirm: () => {
+      onConfirm: async () => {
         const res = editingItem
-          ? updateSnackItem(editingItem.id, payload)
-          : createSnackItem(payload);
+          ? await updateSnackItem(editingItem.id, payload)
+          : await createSnackItem(payload);
         setFeedback(res);
       },
     });
@@ -358,7 +358,8 @@ export function SuperadminSnackboxView() {
                     after: b.isPublished ? "Disembunyikan" : "Ditampilkan",
                   },
                 ],
-                onConfirm: () => setFeedback(toggleSnackBoxVisibility(b.id)),
+                onConfirm: async () =>
+                  setFeedback(await toggleSnackBoxVisibility(b.id)),
               })
             }
             aria-label={`${b.isPublished ? "Sembunyikan" : "Tampilkan"} ${b.name}`}
@@ -387,7 +388,7 @@ export function SuperadminSnackboxView() {
                 confirmLabel: "Hapus",
                 tone: "danger",
                 changes: [{ field: "Paket", before: b.name, after: "Dihapus" }],
-                onConfirm: () => setFeedback(deleteSnackBox(b.id)),
+                onConfirm: async () => setFeedback(await deleteSnackBox(b.id)),
               })
             }
             aria-label={`Hapus ${b.name}`}
@@ -470,7 +471,8 @@ export function SuperadminSnackboxView() {
                     after: i.isPublished ? "Disembunyikan" : "Ditampilkan",
                   },
                 ],
-                onConfirm: () => setFeedback(toggleSnackItemVisibility(i.id)),
+                onConfirm: async () =>
+                  setFeedback(await toggleSnackItemVisibility(i.id)),
               })
             }
             aria-label={`${i.isPublished ? "Sembunyikan" : "Tampilkan"} ${i.name}`}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import type { ReactNode } from "react";
+import { InternalAuthGuard } from "@/features/auth/components/internal-auth-guard";
 import { SuperadminShell } from "@/features/superadmin/components/superadmin-shell";
 import { SuperadminStoreProvider } from "@/features/superadmin/context/superadmin-store";
 import { buildSuperadminMockData } from "@/features/superadmin/data/mock";
@@ -27,8 +28,10 @@ export default async function SuperadminLayout({
   const initialData = await getCachedSuperadminSeed();
 
   return (
-    <SuperadminStoreProvider initialData={initialData}>
-      <SuperadminShell>{children}</SuperadminShell>
-    </SuperadminStoreProvider>
+    <InternalAuthGuard allowedRole="SUPERADMIN">
+      <SuperadminStoreProvider initialData={initialData}>
+        <SuperadminShell>{children}</SuperadminShell>
+      </SuperadminStoreProvider>
+    </InternalAuthGuard>
   );
 }

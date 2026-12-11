@@ -146,7 +146,7 @@ export function SuperadminStockView() {
         { field: "Jumlah", before: null, after: `${payload.dispatchedQty} pcs` },
         { field: "SPG penerima", before: null, after: payload.spgName },
       ],
-      onConfirm: () => setFeedback(dispatchStock(payload)),
+      onConfirm: async () => setFeedback(await dispatchStock(payload)),
     });
   }
 
@@ -184,8 +184,8 @@ export function SuperadminStockView() {
           after: "Menunggu SPG",
         },
       ],
-      onConfirm: () =>
-        setFeedback(reviseDiscrepancyDelivery(target.id, nextQty, note)),
+      onConfirm: async () =>
+        setFeedback(await reviseDiscrepancyDelivery(target.id, nextQty, note)),
     });
   }
 
@@ -206,8 +206,8 @@ export function SuperadminStockView() {
           after: "Dibatalkan",
         },
       ],
-      onConfirm: (reason) =>
-        setFeedback(cancelPendingDelivery(delivery.id, reason ?? "")),
+      onConfirm: async (reason) =>
+        setFeedback(await cancelPendingDelivery(delivery.id, reason ?? "")),
     });
   }
 

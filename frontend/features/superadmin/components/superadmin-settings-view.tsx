@@ -3,6 +3,7 @@
 import { Eye, EyeOff, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
+import { changeAccountPassword, logoutSession } from "@/features/auth/api";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
 import type { ActionFeedback } from "../types";
@@ -63,13 +64,18 @@ export function SuperadminSettingsView() {
           after: "Kata sandi baru",
         },
       ],
-      onConfirm: () => {
+      onConfirm: async () => {
+        const res = await changeAccountPassword(currentPwd, newPwd);
+        if (!res.ok) {
+          setError(res.message);
+          return;
+        }
         setCurrentPwd("");
         setNewPwd("");
         setConfirmPwd("");
         setFeedback({
           ok: true,
-          message: "Kata sandi akun Owner berhasil diperbarui.",
+          message: res.message,
         });
       },
     });
@@ -82,8 +88,9 @@ export function SuperadminSettingsView() {
         "Anda akan diarahkan kembali ke halaman Login portal internal AK Bakery.",
       confirmLabel: "Keluar",
       tone: "danger",
-      onConfirm: () => {
-        router.push("/login");
+      onConfirm: async () => {
+        await logoutSession();
+        router.replace("/login");
       },
     });
   }

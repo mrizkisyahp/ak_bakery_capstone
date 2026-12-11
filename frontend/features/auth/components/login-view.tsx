@@ -11,12 +11,16 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { cn } from "@/lib/cn";
+import { env } from "@/lib/env";
 import {
-  MOCK_AUTH_ACCOUNTS,
-  mockAuthenticate,
-} from "../data/mock-auth";
+  changeAccountPassword,
+  fetchCurrentUser,
+  loginWithPassword,
+  logoutSession,
+} from "../api";
+import { MOCK_AUTH_ACCOUNTS } from "../data/mock-auth";
 import { ROLE_HOME_ROUTE, type AuthUserSession } from "../types";
 
 export function LoginView() {
@@ -31,6 +35,9 @@ export function LoginView() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(
+    env.dataSource === "api",
+  );
   const [fieldErrors, setFieldErrors] = useState<{
     identifier?: string;
     password?: string;
@@ -41,6 +48,8 @@ export function LoginView() {
   const [pendingFirstLoginUser, setPendingFirstLoginUser] =
     useState<AuthUserSession | null>(null);
   const [tempPasswordUsed, setTempPasswordUsed] = useState("");
+  const [manualCurrentPwd, setManualCurrentPwd] = useState("");
+  const [showManualCurrentPwd, setShowManualCurrentPwd] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showNewPwd, setShowNewPwd] = useState(false);
@@ -49,6 +58,37 @@ export function LoginView() {
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
   const resetSuccess = searchParams.get("reset") === "success";
+  const isMockMode = env.dataSource === "mock";
+
+  // Pada mode API, periksa apakah pengguna sudah memiliki sesi aktif (termasuk must_change_password)
+  useEffect(() => {
+    if (isMockMode) return;
+    let active = true;
+
+    async function checkExistingSession() {
+      try {
+        const user = await fetchCurrentUser();
+        if (!active) return;
+        if (user) {
+          if (user.mustChangePassword) {
+            setPendingFirstLoginUser(user);
+          } else {
+            router.replace(ROLE_HOME_ROUTE[user.role]);
+            return;
+          }
+        }
+      } catch {
+        // Biarkan pengguna login manual jika server sedang tidak dapat dijangkau
+      } finally {
+        if (active) setIsCheckingSession(false);
+      }
+    }
+
+    void checkExistingSession();
+    return () => {
+      active = false;
+    };
+  }, [isMockMode, router]);
 
   function validateLoginFields(): boolean {
     const next: { identifier?: string; password?: string } = {};
@@ -81,7 +121,7 @@ export function LoginView() {
     if (!validateLoginFields()) return;
 
     setIsSubmitting(true);
-    const result = await mockAuthenticate(identifier, password);
+    const result = await loginWithPassword(identifier, password);
     setIsSubmitting(false);
 
     if (!result.ok) {
@@ -92,6 +132,7 @@ export function LoginView() {
     if (result.user.mustChangePassword) {
       setPendingFirstLoginUser(result.user);
       setTempPasswordUsed(password);
+      setManualCurrentPwd("");
       setPassword("");
       setFirstLoginError(null);
       return;
@@ -106,11 +147,16 @@ export function LoginView() {
     event.preventDefault();
     if (!pendingFirstLoginUser) return;
 
+    const currentPasswordToSend = tempPasswordUsed || manualCurrentPwd;
+    if (!currentPasswordToSend) {
+      setFirstLoginError("Masukkan kata sandi sementara Anda saat ini.");
+      return;
+    }
     if (newPassword.length < 8) {
       setFirstLoginError("Kata sandi baru minimal 8 karakter.");
       return;
     }
-    if (newPassword === tempPasswordUsed) {
+    if (newPassword === currentPasswordToSend) {
       setFirstLoginError(
         "Kata sandi baru harus berbeda dari kata sandi sementara.",
       );
@@ -123,14 +169,21 @@ export function LoginView() {
 
     setIsUpdatingPassword(true);
     setFirstLoginError(null);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    const res = await changeAccountPassword(currentPasswordToSend, newPassword);
     setIsUpdatingPassword(false);
 
-    const completedUser: AuthUserSession = {
+    if (!res.ok) {
+      setFirstLoginError(res.message);
+      return;
+    }
+
+    const completedUser: AuthUserSession = res.user ?? {
       ...pendingFirstLoginUser,
       mustChangePassword: false,
     };
     setPendingFirstLoginUser(null);
+    setTempPasswordUsed("");
+    setManualCurrentPwd("");
     routeByRole(completedUser);
   }
 
@@ -141,8 +194,22 @@ export function LoginView() {
     setAuthError(null);
   }
 
+  if (isCheckingSession) {
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        className="py-10 text-center type-secondary text-muted"
+      >
+        Memeriksa sesi masuk Anda…
+      </div>
+    );
+  }
+
   // Langkah 2 (Khusus must_change_password = true sesuai DB v1.2 §1 & DATA_DICTIONARY)
   if (pendingFirstLoginUser) {
+    const needsManualCurrentPwd = !tempPasswordUsed;
+
     return (
       <div className="space-y-5">
         <div className="rounded-control border border-warning bg-surface-warm px-4 py-3 text-ink">
@@ -173,6 +240,49 @@ export function LoginView() {
           noValidate
           className="space-y-4"
         >
+          {needsManualCurrentPwd && (
+            <div>
+              <label
+                htmlFor={`${baseId}-first-cur`}
+                className="block type-secondary font-bold text-ink"
+              >
+                Kata sandi sementara saat ini
+              </label>
+              <div className="relative mt-1.5">
+                <input
+                  id={`${baseId}-first-cur`}
+                  type={showManualCurrentPwd ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={manualCurrentPwd}
+                  onChange={(e) => {
+                    setManualCurrentPwd(e.target.value);
+                    if (firstLoginError) setFirstLoginError(null);
+                  }}
+                  placeholder="Masukkan kata sandi sementara"
+                  className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink placeholder:text-muted"
+                />
+                <button
+                  type="button"
+                  aria-pressed={showManualCurrentPwd}
+                  aria-label={
+                    showManualCurrentPwd
+                      ? "Sembunyikan kata sandi sementara"
+                      : "Tampilkan kata sandi sementara"
+                  }
+                  onClick={() => setShowManualCurrentPwd((prev) => !prev)}
+                  className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
+                >
+                  {showManualCurrentPwd ? (
+                    <EyeOff aria-hidden="true" className="size-4" />
+                  ) : (
+                    <Eye aria-hidden="true" className="size-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
           <div>
             <label
               htmlFor={`${baseId}-first-new`}
@@ -281,11 +391,13 @@ export function LoginView() {
 
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                await logoutSession();
                 setPendingFirstLoginUser(null);
                 setNewPassword("");
                 setConfirmPassword("");
                 setTempPasswordUsed("");
+                setManualCurrentPwd("");
                 setFirstLoginError(null);
               }}
               className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
@@ -479,39 +591,41 @@ export function LoginView() {
         </button>
       </form>
 
-      {/* Bantuan Uji Coba Mode Mock (mudah dihapus saat terhubung API produksi) */}
-      <details className="group rounded-control border border-ink/15 bg-surface-subtle">
-        <summary className="hit-target flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 type-meta font-bold text-ink">
-          <span>Akun demo (mode mock)</span>
-          <ChevronDown
-            aria-hidden="true"
-            className="size-4 text-muted transition-transform duration-150 group-open:rotate-180"
-          />
-        </summary>
-        <div className="space-y-2 border-t border-ink/12 px-3.5 py-3">
-          <p className="type-meta text-muted">
-            Klik salah satu peran untuk mengisi kredensial uji coba (kata sandi:{" "}
-            <code className="font-bold text-ink">password123</code>):
-          </p>
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            {MOCK_AUTH_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                onClick={() => handleFillDemo(acc.username, acc.password)}
-                className="hit-target rounded-control border border-ink/20 bg-surface-card px-3 py-2 text-left transition-colors duration-150 hover:bg-surface"
-              >
-                <span className="block type-meta font-bold text-ink">
-                  {acc.label}
-                </span>
-                <span className="block type-meta text-muted">
-                  {acc.username}
-                </span>
-              </button>
-            ))}
+      {/* Bantuan Uji Coba hanya tampil saat NEXT_PUBLIC_DATA_SOURCE=mock */}
+      {isMockMode && (
+        <details className="group rounded-control border border-ink/15 bg-surface-subtle">
+          <summary className="hit-target flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 type-meta font-bold text-ink">
+            <span>Akun demo (mode mock)</span>
+            <ChevronDown
+              aria-hidden="true"
+              className="size-4 text-muted transition-transform duration-150 group-open:rotate-180"
+            />
+          </summary>
+          <div className="space-y-2 border-t border-ink/12 px-3.5 py-3">
+            <p className="type-meta text-muted">
+              Klik salah satu peran untuk mengisi kredensial uji coba (kata
+              sandi: <code className="font-bold text-ink">password123</code>):
+            </p>
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              {MOCK_AUTH_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.id}
+                  type="button"
+                  onClick={() => handleFillDemo(acc.username, acc.password)}
+                  className="hit-target rounded-control border border-ink/20 bg-surface-card px-3 py-2 text-left transition-colors duration-150 hover:bg-surface"
+                >
+                  <span className="block type-meta font-bold text-ink">
+                    {acc.label}
+                  </span>
+                  <span className="block type-meta text-muted">
+                    {acc.username}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      </details>
+        </details>
+      )}
     </div>
   );
 }

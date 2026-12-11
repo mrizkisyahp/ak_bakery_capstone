@@ -5,8 +5,12 @@ export interface AuthUserSession {
   fullName: string;
   username: string;
   email: string;
+  phoneNumber?: string;
+  address?: string;
   role: AuthRole;
+  isActive?: boolean;
   mustChangePassword: boolean;
+  version?: number;
 }
 
 export interface MockAuthAccount extends AuthUserSession {

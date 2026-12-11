@@ -111,10 +111,10 @@ export function SuperadminFaqView() {
           after: payload.isActive ? "Aktif" : "Nonaktif",
         },
       ],
-      onConfirm: () => {
+      onConfirm: async () => {
         const res = editingFaq
-          ? updateFaq(editingFaq.id, payload)
-          : createFaq(payload);
+          ? await updateFaq(editingFaq.id, payload)
+          : await createFaq(payload);
         setFeedback(res);
       },
     });
@@ -189,7 +189,7 @@ export function SuperadminFaqView() {
                     after: f.isActive ? "Nonaktif" : "Aktif",
                   },
                 ],
-                onConfirm: () => setFeedback(toggleFaqActive(f.id)),
+                onConfirm: async () => setFeedback(await toggleFaqActive(f.id)),
               })
             }
             aria-label={`${f.isActive ? "Nonaktifkan" : "Aktifkan"} FAQ`}
@@ -217,7 +217,7 @@ export function SuperadminFaqView() {
                 confirmLabel: "Hapus",
                 tone: "danger",
                 changes: [{ field: "FAQ", before: f.question, after: "Dihapus" }],
-                onConfirm: () => setFeedback(deleteFaq(f.id)),
+                onConfirm: async () => setFeedback(await deleteFaq(f.id)),
               })
             }
             aria-label="Hapus FAQ"

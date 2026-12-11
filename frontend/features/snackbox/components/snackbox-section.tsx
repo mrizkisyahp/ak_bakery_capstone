@@ -10,8 +10,8 @@ import { SnackBoxTermsChip } from "./snackbox-terms-chip";
 
 export async function SnackBoxSection() {
   const [packages, items, todayDateKey] = await Promise.all([
-    safely(() => getSnackPackages()),
-    safely(() => getSnackItems()),
+    safely(() => getSnackPackages(), "snack-packages"),
+    safely(() => getSnackItems(), "snack-items"),
     getTodayJakartaDateKey(),
   ]);
 

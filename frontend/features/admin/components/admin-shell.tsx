@@ -1,6 +1,13 @@
 "use client";
 
-import { ExternalLink, Menu, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ExternalLink,
+  Loader2,
+  Menu,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -148,7 +155,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const drawerId = useId();
   const drawerRef = useRef<HTMLDialogElement>(null);
-  const { profile, pendingFeedbackCount } = useAdminStore();
+  const {
+    profile,
+    pendingFeedbackCount,
+    isLoading,
+    loadError,
+    refreshData,
+  } = useAdminStore();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
@@ -221,7 +234,43 @@ export function AdminShell({ children }: { children: ReactNode }) {
           tabIndex={-1}
           className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 md:px-8 md:py-8"
         >
-          {children}
+          {loadError && (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-danger bg-surface-card px-4 py-3 text-ink"
+            >
+              <p className="inline-flex items-center gap-2 type-secondary font-bold text-danger">
+                <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+                <span>{loadError}</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => void refreshData()}
+                className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface-subtle"
+              >
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+                Muat ulang
+              </button>
+            </div>
+          )}
+
+          {isLoading ? (
+            <div
+              role="status"
+              aria-busy="true"
+              className="flex items-center justify-center gap-2.5 rounded-panel border border-ink/15 bg-surface-card px-5 py-12 text-muted"
+            >
+              <Loader2
+                aria-hidden="true"
+                className="size-5 shrink-0 animate-spin text-primary"
+              />
+              <span className="type-secondary font-bold">
+                Memuat konten Landing Page…
+              </span>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 

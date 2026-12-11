@@ -1,6 +1,7 @@
 import { cacheLife } from "next/cache";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { InternalAuthGuard } from "@/features/auth/components/internal-auth-guard";
 import { SpgShell } from "@/features/spg/components/spg-shell";
 import { SpgStoreProvider } from "@/features/spg/context/spg-store";
 import {
@@ -27,8 +28,10 @@ export default async function SpgLayout({
   const initialData = await getCachedSpgSeed();
 
   return (
-    <SpgStoreProvider initialData={initialData}>
-      <SpgShell>{children}</SpgShell>
-    </SpgStoreProvider>
+    <InternalAuthGuard allowedRole="SPG">
+      <SpgStoreProvider initialData={initialData}>
+        <SpgShell>{children}</SpgShell>
+      </SpgStoreProvider>
+    </InternalAuthGuard>
   );
 }

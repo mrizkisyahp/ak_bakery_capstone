@@ -200,7 +200,7 @@ export function SuperadminEventsView() {
             after: payload.isPublished ? "Ditampilkan" : "Disembunyikan",
           },
         ],
-        onConfirm: () => setFeedback(updateEvent(editingEvent.id, payload)),
+        onConfirm: async () => setFeedback(await updateEvent(editingEvent.id, payload)),
       });
     } else {
       const payload = {
@@ -227,7 +227,7 @@ export function SuperadminEventsView() {
           },
           { field: "Lokasi", before: null, after: payload.firstPeriodLocation },
         ],
-        onConfirm: () => setFeedback(createEvent(payload)),
+        onConfirm: async () => setFeedback(await createEvent(payload)),
       });
     }
   }
@@ -267,7 +267,7 @@ export function SuperadminEventsView() {
         },
         { field: "Lokasi", before: null, after: payload.location },
       ],
-      onConfirm: () => setFeedback(addEventPeriod(evt.id, payload)),
+      onConfirm: async () => setFeedback(await addEventPeriod(evt.id, payload)),
     });
   }
 
@@ -288,9 +288,9 @@ export function SuperadminEventsView() {
         { field: "Event", before: null, after: target.eventName },
         { field: "SPG", before: null, after: spg.fullName },
       ],
-      onConfirm: () =>
+      onConfirm: async () =>
         setFeedback(
-          assignSpgToPeriod(target.eventId, target.periodId, spg.id),
+          await assignSpgToPeriod(target.eventId, target.periodId, spg.id),
         ),
     });
   }
@@ -439,7 +439,7 @@ export function SuperadminEventsView() {
                     after: e.isPublished ? "Disembunyikan" : "Ditampilkan",
                   },
                 ],
-                onConfirm: () => setFeedback(toggleEventVisibility(e.id)),
+                onConfirm: async () => setFeedback(await toggleEventVisibility(e.id)),
               })
             }
             aria-label={`${e.isPublished ? "Sembunyikan" : "Tampilkan"} ${e.name}`}
@@ -695,9 +695,9 @@ export function SuperadminEventsView() {
                                         after: "Dicabut",
                                       },
                                     ],
-                                    onConfirm: () =>
+                                    onConfirm: async () =>
                                       setFeedback(
-                                        removeSpgAssignment(
+                                        await removeSpgAssignment(
                                           evt.id,
                                           period.id,
                                           asg.id,

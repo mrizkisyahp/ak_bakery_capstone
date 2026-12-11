@@ -104,8 +104,8 @@ export function SuperadminTestimonialsView() {
           after: STATUS_LABELS[payload.publicationStatus],
         },
       ],
-      onConfirm: () => {
-        setFeedback(createTestimonial(payload));
+      onConfirm: async () => {
+        setFeedback(await createTestimonial(payload));
         setForm({
           customerName: "",
           rating: "5",
@@ -132,7 +132,8 @@ export function SuperadminTestimonialsView() {
           after: STATUS_LABELS[next],
         },
       ],
-      onConfirm: () => setFeedback(setTestimonialStatus(item.id, next)),
+      onConfirm: async () =>
+        setFeedback(await setTestimonialStatus(item.id, next)),
     });
   }
 
@@ -218,7 +219,8 @@ export function SuperadminTestimonialsView() {
                 changes: [
                   { field: "Ulasan", before: t.customerName, after: "Dihapus" },
                 ],
-                onConfirm: () => setFeedback(deleteTestimonial(t.id)),
+                onConfirm: async () =>
+                  setFeedback(await deleteTestimonial(t.id)),
               })
             }
             aria-label={`Hapus ulasan ${t.customerName}`}

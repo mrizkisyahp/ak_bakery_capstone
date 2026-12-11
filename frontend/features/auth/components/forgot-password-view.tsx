@@ -4,7 +4,8 @@ import { CheckCircle2, Mail } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { cn } from "@/lib/cn";
-import { mockRequestPasswordReset } from "../data/mock-auth";
+import { env } from "@/lib/env";
+import { requestPasswordReset } from "../api";
 
 export function ForgotPasswordView() {
   const baseId = useId();
@@ -26,7 +27,7 @@ export function ForgotPasswordView() {
 
     setIsSubmitting(true);
     setError(null);
-    const result = await mockRequestPasswordReset(trimmed);
+    const result = await requestPasswordReset(trimmed);
     setIsSubmitting(false);
 
     if (!result.ok) {
@@ -61,29 +62,31 @@ export function ForgotPasswordView() {
           </div>
 
           {/* Tautan simulasi khusus mode mock agar alur reset bisa diuji menyeluruh */}
-          <div className="rounded-control border border-ink/15 bg-surface-subtle p-3.5">
-            <p className="type-meta font-bold text-ink">
-              Simulasi tautan email (mode mock)
-            </p>
-            <p className="mt-0.5 type-meta text-muted">
-              Gunakan tautan di bawah untuk menguji halaman pengaturan ulang
-              kata sandi:
-            </p>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              <Link
-                href="/reset-kata-sandi?token=demo-reset-30m"
-                className="hit-target inline-flex items-center rounded-control bg-secondary px-3.5 type-meta font-bold text-cream hover:bg-secondary-hover"
-              >
-                Buka tautan reset valid
-              </Link>
-              <Link
-                href="/reset-kata-sandi?token=expired"
-                className="hit-target inline-flex items-center rounded-control border border-ink/50 bg-surface-card px-3.5 type-meta font-bold text-ink hover:bg-surface"
-              >
-                Uji tautan kedaluwarsa
-              </Link>
+          {env.dataSource === "mock" && (
+            <div className="rounded-control border border-ink/15 bg-surface-subtle p-3.5">
+              <p className="type-meta font-bold text-ink">
+                Simulasi tautan email (mode mock)
+              </p>
+              <p className="mt-0.5 type-meta text-muted">
+                Gunakan tautan di bawah untuk menguji halaman pengaturan ulang
+                kata sandi:
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Link
+                  href="/reset-kata-sandi?token=demo-reset-30m"
+                  className="hit-target inline-flex items-center rounded-control bg-secondary px-3.5 type-meta font-bold text-cream hover:bg-secondary-hover"
+                >
+                  Buka tautan reset valid
+                </Link>
+                <Link
+                  href="/reset-kata-sandi?token=expired"
+                  className="hit-target inline-flex items-center rounded-control border border-ink/50 bg-surface-card px-3.5 type-meta font-bold text-ink hover:bg-surface"
+                >
+                  Uji tautan kedaluwarsa
+                </Link>
+              </div>
             </div>
-          </div>
+          )}
 
           <Link
             href="/login"

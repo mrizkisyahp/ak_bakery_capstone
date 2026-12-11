@@ -1,0 +1,966 @@
+import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import type { AuthRole } from "@/features/auth/types";
+import type {
+  AuditActionType,
+  AuditDiffItem,
+  AuditModule,
+  DeliveryItemStatus,
+  FeedbackStatus,
+  PaymentMethod,
+  SalesChannel,
+  SuperadminAuditLog,
+  SuperadminEvent,
+  SuperadminExpense,
+  SuperadminFaq,
+  SuperadminHeroSlide,
+  SuperadminIncome,
+  SuperadminProduct,
+  SuperadminSnackBox,
+  SuperadminSnackItem,
+  SuperadminStockDelivery,
+  SuperadminTestimonial,
+  SuperadminUser,
+} from "./types";
+
+export interface NamedRef {
+  id: string;
+  name: string;
+  code?: string;
+}
+
+export interface SuperadminRemoteBundle {
+  heroSlides: SuperadminHeroSlide[];
+  heroSettingVersion?: number;
+  productCategories: NamedRef[];
+  salesChannels: NamedRef[];
+  incomeCategories: NamedRef[];
+  expenseCategories: NamedRef[];
+  products: SuperadminProduct[];
+  snackBoxes: SuperadminSnackBox[];
+  snackItems: SuperadminSnackItem[];
+  testimonials: SuperadminTestimonial[];
+  faqs: SuperadminFaq[];
+  incomes: SuperadminIncome[];
+  expenses: SuperadminExpense[];
+  events: SuperadminEvent[];
+  stockDeliveries: SuperadminStockDelivery[];
+  users: SuperadminUser[];
+  auditLogs: SuperadminAuditLog[];
+}
+
+// --- Helper mappers ---
+
+function toSlug(label: string): string {
+  return (
+    label
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "lainnya"
+  );
+}
+
+function mapChannelCode(raw?: string | null): SalesChannel {
+  const upper = (raw ?? "").toUpperCase();
+  if (upper.includes("EVENT") || upper.includes("POS")) return "EVENT";
+  if (upper.includes("TRANSMART") || upper.includes("CONSIGN")) return "TRANSMART";
+  if (upper.includes("GOFOOD") || upper.includes("GOJEK")) return "GOFOOD";
+  if (upper.includes("GRAB")) return "GRABFOOD";
+  if (upper.includes("SHOPEE")) return "SHOPEEFOOD";
+  return "WHATSAPP";
+}
+
+function mapAuditModule(entityType?: string | null): AuditModule {
+  const upper = (entityType ?? "").toUpperCase();
+  if (upper.includes("WEBSITE_SETTING")) return "Poster Hero";
+  if (upper.includes("SNACKBOX")) return "Snack Box";
+  if (upper.includes("PRODUCT")) return "Produk";
+  if (upper.includes("FEEDBACK")) return "Testimoni";
+  if (upper.includes("FAQ")) return "FAQ";
+  if (upper.includes("SALE") || upper.includes("INCOME") || upper.includes("EXPENSE")) {
+    return "Keuangan";
+  }
+  if (upper.includes("EVENT")) return "Event & SPG";
+  if (upper.includes("STOCK") || upper.includes("DELIVERY")) return "Stok";
+  if (upper.includes("USER")) return "Pengguna";
+  return "Autentikasi";
+}
+
+function mapAuditAction(rawAction?: string | null): AuditActionType {
+  const upper = (rawAction ?? "").toUpperCase();
+  if (upper.includes("VOID") || upper.includes("CANCEL")) return "VOID";
+  if (upper.includes("DELETE") || upper.includes("REVOKE")) return "DELETE";
+  if (upper.includes("DISPATCH")) return "DISPATCH";
+  if (upper.includes("REVISE")) return "REVISE";
+  if (upper.includes("ASSIGN")) return "ASSIGN";
+  if (upper.includes("MODERATION") || upper.includes("PUBLISH")) return "VISIBILITY";
+  if (upper.includes("LOGIN")) return "LOGIN";
+  if (upper.includes("CREATE") || upper.includes("INSERT")) return "CREATE";
+  if (upper.includes("UPDATE") || upper.includes("PATCH")) return "UPDATE";
+  return "STATUS";
+}
+
+function extractDiffChanges(
+  beforeObj: Record<string, unknown> | null | undefined,
+  afterObj: Record<string, unknown> | null | undefined,
+): AuditDiffItem[] {
+  const keys = new Set<string>([
+    ...Object.keys(beforeObj ?? {}),
+    ...Object.keys(afterObj ?? {}),
+  ]);
+  const diffs: AuditDiffItem[] = [];
+  for (const key of keys) {
+    if (key === "updated_at" || key === "created_at" || key === "version") continue;
+    const bVal = beforeObj?.[key];
+    const aVal = afterObj?.[key];
+    const bStr = bVal === undefined || bVal === null ? null : String(bVal);
+    const aStr = aVal === undefined || aVal === null ? null : String(aVal);
+    if (bStr !== aStr) {
+      diffs.push({ field: key, before: bStr, after: aStr });
+    }
+    if (diffs.length >= 6) break;
+  }
+  return diffs;
+}
+
+async function safeGet<T>(
+  path: string,
+  params?: Record<string, unknown>,
+): Promise<T | null> {
+  try {
+    const { data } = await apiClient.get<T>(path, { params });
+    return unwrapData<T>(data);
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBundle> {
+  const [
+    heroSetting,
+    prodCatsRes,
+    channelsRes,
+    incCatsRes,
+    expCatsRes,
+    productsRes,
+    snackBoxesRes,
+    feedbacksRes,
+    faqsRes,
+    salesRes,
+    incomesRes,
+    expensesRes,
+    eventsRes,
+    periodsRes,
+    assignmentsRes,
+    deliveriesRes,
+    usersRes,
+    auditRes,
+  ] = await Promise.all([
+    safeGet<{
+      setting?: {
+        version?: number;
+        updated_at?: string;
+        value?: {
+          slides?: Array<{
+            id: string;
+            title?: string;
+            image_url?: string | null;
+            alt: string;
+            sort_order?: number;
+            is_published?: boolean;
+            updated_at?: string;
+          }>;
+        };
+      };
+    }>("/website-settings/hero_slides"),
+    safeGet<{ categories?: Array<{ id: string; name: string }> }>(
+      "/product-categories",
+      { limit: 100 },
+    ),
+    safeGet<{ channels?: Array<{ id: string; name: string; code?: string }> }>(
+      "/sales-channels",
+      { limit: 100 },
+    ),
+    safeGet<{ categories?: Array<{ id: string; name: string }> }>(
+      "/income-categories",
+      { limit: 100 },
+    ),
+    safeGet<{ categories?: Array<{ id: string; name: string }> }>(
+      "/expense-categories",
+      { limit: 100 },
+    ),
+    safeGet<{
+      products?: Array<{
+        id: string;
+        version: number;
+        name: string;
+        product_category_id?: string;
+        category_id?: string;
+        category_name?: string;
+        retail_price: string | number;
+        hpp: string | number;
+        composition?: string | null;
+        description?: string | null;
+        primary_image_url?: string | null;
+        is_active?: boolean;
+        can_sell_individually?: boolean;
+        is_best_seller?: boolean;
+        is_published: boolean;
+        updated_at?: string;
+      }>;
+    }>("/products", { limit: 100 }),
+    safeGet<{
+      snackboxes?: Array<{
+        id: string;
+        version: number;
+        name: string;
+        suggested_retail_price?: string | number;
+        packaging_cost?: string | number;
+        description?: string | null;
+        primary_image_url?: string | null;
+        is_published: boolean;
+        items?: Array<{ product_name?: string; quantity?: number }>;
+        updated_at?: string;
+      }>;
+    }>("/snackboxes", { limit: 100 }),
+    safeGet<{
+      feedbacks?: Array<{
+        id: string;
+        version: number;
+        customer_name: string;
+        rating: number;
+        review: string;
+        source_text?: string | null;
+        submitted_at?: string;
+        publication_status: FeedbackStatus;
+        moderated_by_name?: string | null;
+        moderated_by_username?: string | null;
+        moderated_at?: string | null;
+      }>;
+    }>("/feedbacks", { limit: 100 }),
+    safeGet<{
+      faqs?: Array<{
+        id: string;
+        version: number;
+        question: string;
+        answer: string;
+        is_active: boolean;
+        sync_status?: "SYNCED" | "PENDING" | "FAILED";
+        created_at?: string;
+        updated_at?: string;
+      }>;
+    }>("/faqs", { limit: 100 }),
+    safeGet<{
+      sales?: Array<{
+        id: string;
+        version: number;
+        transaction_date: string;
+        transaction_at?: string | null;
+        channel_code?: string | null;
+        channel_name?: string | null;
+        event_name?: string | null;
+        branch_name?: string | null;
+        customer_name?: string | null;
+        total_amount: string | number;
+        total_hpp?: string | number;
+        payment_method: PaymentMethod;
+        recorded_by_name?: string | null;
+        recorded_by_username?: string | null;
+        status: "POSTED" | "VOID";
+        void_reason?: string | null;
+        items?: Array<{ product_name?: string; quantity: number }>;
+      }>;
+    }>("/sales", { limit: 100, include_items: true }),
+    safeGet<{
+      incomes?: Array<{
+        id: string;
+        version: number;
+        transaction_date: string;
+        category_name?: string | null;
+        description?: string | null;
+        amount: string | number;
+        payment_method: PaymentMethod;
+        recorded_by_name?: string | null;
+        status: "POSTED" | "VOID";
+        void_reason?: string | null;
+        created_at?: string;
+      }>;
+    }>("/incomes", { limit: 100 }),
+    safeGet<{
+      expenses?: Array<{
+        id: string;
+        version: number;
+        transaction_date: string;
+        category_name?: string | null;
+        amount: string | number;
+        event_name?: string | null;
+        description?: string | null;
+        recorded_by_name?: string | null;
+        status: "POSTED" | "VOID";
+        void_reason?: string | null;
+        created_at?: string;
+      }>;
+    }>("/expenses", { limit: 100 }),
+    safeGet<{
+      events?: Array<{
+        id: string;
+        version: number;
+        name: string;
+        description?: string | null;
+        image_url?: string | null;
+        is_published?: boolean;
+        updated_at?: string;
+      }>;
+    }>("/events", { limit: 100 }),
+    safeGet<{
+      periods?: Array<{
+        id: string;
+        version?: number;
+        event_id: string;
+        starts_at: string;
+        ends_at: string;
+        location: string;
+      }>;
+    }>("/event-periods", { limit: 100 }),
+    safeGet<{
+      assignments?: Array<{
+        id: string;
+        version?: number;
+        period_id: string;
+        user_id: string;
+        user_full_name?: string;
+        full_name?: string;
+        username?: string;
+        is_revoked?: boolean;
+      }>;
+    }>("/event-assignments", { limit: 100 }),
+    safeGet<{
+      deliveries?: Array<{
+        id: string;
+        period_id: string;
+        event_id?: string;
+        event_name?: string;
+        period_location?: string;
+        sent_at: string;
+        dispatch_note?: string | null;
+        items?: Array<{
+          id: string;
+          version: number;
+          stock_date?: string;
+          product_id: string;
+          product_name: string;
+          quantity: number;
+          reported_quantity?: number | null;
+          status: DeliveryItemStatus;
+          confirmed_by_name?: string | null;
+          confirmed_at?: string | null;
+          review_note?: string | null;
+          cancel_reason?: string | null;
+        }>;
+      }>;
+    }>("/stock-deliveries", { limit: 100, include_items: true }),
+    safeGet<{
+      users?: Array<{
+        id: string;
+        version: number;
+        full_name: string;
+        username: string;
+        email: string;
+        phone_number?: string | null;
+        address?: string | null;
+        role: AuthRole;
+        is_active: boolean;
+        must_change_password: boolean;
+        last_login_at?: string | null;
+        created_at?: string;
+      }>;
+    }>("/users", { limit: 100 }),
+    safeGet<{
+      logs?: Array<{
+        id: string;
+        occurred_at?: string;
+        created_at?: string;
+        actor_name?: string | null;
+        actor_username?: string | null;
+        actor_role?: AuthRole | null;
+        action?: string;
+        entity_type?: string;
+        entity_id?: string | null;
+        summary?: string | null;
+        before_data?: Record<string, unknown> | null;
+        after_data?: Record<string, unknown> | null;
+        reason?: string | null;
+      }>;
+    }>("/audit-logs", { limit: 100, sort_order: "desc" }),
+  ]);
+
+  const nowIso = new Date().toISOString();
+
+  const heroSlides: SuperadminHeroSlide[] = (
+    heroSetting?.setting?.value?.slides ?? []
+  ).map((s, idx) => ({
+    id: s.id,
+    version: heroSetting?.setting?.version ?? 1,
+    title: s.title?.trim() || s.alt || `Poster #${idx + 1}`,
+    altText: s.alt,
+    imageUrl: s.image_url ?? null,
+    sortOrder: s.sort_order ?? idx + 1,
+    isPublished: s.is_published ?? true,
+    updatedAt: s.updated_at ?? heroSetting?.setting?.updated_at ?? nowIso,
+  }));
+
+  const productCategories: NamedRef[] = prodCatsRes?.categories ?? [];
+  const salesChannels: NamedRef[] = channelsRes?.channels ?? [];
+  const incomeCategories: NamedRef[] = incCatsRes?.categories ?? [];
+  const expenseCategories: NamedRef[] = expCatsRes?.categories ?? [];
+
+  const products: SuperadminProduct[] = [];
+  const snackItems: SuperadminSnackItem[] = [];
+  for (const p of productsRes?.products ?? []) {
+    if (p.can_sell_individually === false) {
+      snackItems.push({
+        id: p.id,
+        version: p.version,
+        name: p.name,
+        unitCost: Number(p.hpp ?? 0),
+        imageUrl: p.primary_image_url ?? null,
+        isPublished: p.is_published,
+        updatedAt: p.updated_at ?? nowIso,
+      });
+    } else {
+      const catLabel = p.category_name?.trim() || "Produk";
+      products.push({
+        id: p.id,
+        version: p.version,
+        name: p.name,
+        categorySlug: p.product_category_id ?? p.category_id ?? toSlug(catLabel),
+        categoryLabel: catLabel,
+        unitPrice: Number(p.retail_price ?? 0),
+        hpp: Number(p.hpp ?? 0),
+        composition: p.composition ?? "",
+        description: p.description ?? "",
+        imageUrl: p.primary_image_url ?? null,
+        isAvailable: p.is_active ?? true,
+        isBestSeller: Boolean(p.is_best_seller),
+        isPublished: p.is_published,
+        updatedAt: p.updated_at ?? nowIso,
+      });
+    }
+  }
+
+  const snackBoxes: SuperadminSnackBox[] = (snackBoxesRes?.snackboxes ?? []).map(
+    (sb) => ({
+      id: sb.id,
+      version: sb.version,
+      name: sb.name,
+      pricePerPiece: Number(sb.suggested_retail_price ?? 0),
+      packagingCost: Number(sb.packaging_cost ?? 0),
+      contents: (sb.items ?? []).map((i) =>
+        i.quantity && i.quantity > 1
+          ? `${i.product_name ?? "Item"} (${i.quantity}x)`
+          : (i.product_name ?? "Item"),
+      ),
+      description: sb.description ?? "",
+      imageUrl: sb.primary_image_url ?? null,
+      isPublished: sb.is_published,
+      updatedAt: sb.updated_at ?? nowIso,
+    }),
+  );
+
+  const testimonials: SuperadminTestimonial[] = (
+    feedbacksRes?.feedbacks ?? []
+  ).map((fb) => ({
+    id: fb.id,
+    version: fb.version,
+    customerName: fb.customer_name,
+    rating: fb.rating,
+    quote: fb.review,
+    sourceLabel: fb.source_text?.trim() || "Pelanggan AK Bakery",
+    submittedAt: fb.submitted_at ?? nowIso,
+    publicationStatus: fb.publication_status,
+    moderatedBy: fb.moderated_by_name ?? fb.moderated_by_username ?? null,
+    moderatedAt: fb.moderated_at ?? null,
+  }));
+
+  const faqs: SuperadminFaq[] = (faqsRes?.faqs ?? []).map((f) => ({
+    id: f.id,
+    version: f.version,
+    question: f.question,
+    answer: f.answer,
+    isActive: f.is_active,
+    syncStatus: f.sync_status ?? "SYNCED",
+    createdAt: f.created_at ?? nowIso,
+    updatedAt: f.updated_at ?? nowIso,
+  }));
+
+  const saleIncomes: SuperadminIncome[] = (salesRes?.sales ?? []).map((s) => {
+    const qty = (s.items ?? []).reduce((sum, i) => sum + i.quantity, 0) || 1;
+    const summary =
+      (s.items ?? [])
+        .map((i) => `${i.product_name ?? "Produk"} (${i.quantity}x)`)
+        .join(", ") || "Penjualan produk";
+    const ref =
+      s.event_name ||
+      s.branch_name ||
+      s.customer_name ||
+      s.channel_name ||
+      "Penjualan";
+    return {
+      id: s.id,
+      version: s.version,
+      dateKey: s.transaction_date,
+      recordedAt: s.transaction_at ?? `${s.transaction_date}T00:00:00+07:00`,
+      kind: "SALE",
+      channel: mapChannelCode(s.channel_code ?? s.channel_name),
+      referenceLabel: ref,
+      itemsSummary: summary,
+      quantity: qty,
+      totalAmount: Number(s.total_amount ?? 0),
+      estimatedHppTotal: Number(s.total_hpp ?? 0),
+      paymentMethod: s.payment_method,
+      recordedBy: s.recorded_by_name ?? s.recorded_by_username ?? "Sistem",
+      status: s.status,
+      voidReason: s.void_reason ?? null,
+    };
+  });
+
+  const nonSaleIncomes: SuperadminIncome[] = (incomesRes?.incomes ?? []).map(
+    (inc) => ({
+      id: inc.id,
+      version: inc.version,
+      dateKey: inc.transaction_date,
+      recordedAt: inc.created_at ?? `${inc.transaction_date}T00:00:00+07:00`,
+      kind: "NON_SALE",
+      channel: "WHATSAPP",
+      referenceLabel: inc.category_name ?? "Pemasukan Non-Penjualan",
+      itemsSummary: inc.description ?? "Pemasukan tambahan",
+      quantity: 1,
+      totalAmount: Number(inc.amount ?? 0),
+      estimatedHppTotal: 0,
+      paymentMethod: inc.payment_method,
+      recordedBy: inc.recorded_by_name ?? "Owner",
+      status: inc.status,
+      voidReason: inc.void_reason ?? null,
+    }),
+  );
+
+  const incomes = [...saleIncomes, ...nonSaleIncomes].sort(
+    (a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime(),
+  );
+
+  const expenses: SuperadminExpense[] = (expensesRes?.expenses ?? []).map(
+    (exp) => ({
+      id: exp.id,
+      version: exp.version,
+      dateKey: exp.transaction_date,
+      recordedAt: exp.created_at ?? `${exp.transaction_date}T00:00:00+07:00`,
+      category: exp.category_name ?? "Operasional",
+      amount: Number(exp.amount ?? 0),
+      eventName: exp.event_name ?? null,
+      notes: exp.description ?? "",
+      recordedBy: exp.recorded_by_name ?? "Owner",
+      status: exp.status,
+      voidReason: exp.void_reason ?? null,
+    }),
+  );
+
+  const assignmentsByPeriodId = new Map<
+    string,
+    SuperadminEvent["periods"][number]["assignments"]
+  >();
+  for (const asg of assignmentsRes?.assignments ?? []) {
+    if (asg.is_revoked) continue;
+    const list = assignmentsByPeriodId.get(asg.period_id) ?? [];
+    list.push({
+      id: asg.id,
+      userId: asg.user_id,
+      spgName: asg.user_full_name ?? asg.full_name ?? asg.username ?? "SPG",
+      salesCount: 0,
+      itemsSold: 0,
+      revenue: 0,
+      remainingStockPcs: 0,
+      pendingConfirmations: 0,
+    });
+    assignmentsByPeriodId.set(asg.period_id, list);
+  }
+
+  const periodsByEventId = new Map<string, SuperadminEvent["periods"]>();
+  for (const p of periodsRes?.periods ?? []) {
+    const list = periodsByEventId.get(p.event_id) ?? [];
+    list.push({
+      id: p.id,
+      version: p.version ?? 1,
+      startsAt: p.starts_at,
+      endsAt: p.ends_at,
+      location: p.location,
+      assignments: assignmentsByPeriodId.get(p.id) ?? [],
+    });
+    periodsByEventId.set(p.event_id, list);
+  }
+
+  const events: SuperadminEvent[] = (eventsRes?.events ?? []).map((ev) => ({
+    id: ev.id,
+    version: ev.version,
+    name: ev.name,
+    description: ev.description ?? "",
+    imageUrl: ev.image_url ?? null,
+    isPublished: Boolean(ev.is_published),
+    periods: (periodsByEventId.get(ev.id) ?? []).sort(
+      (a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime(),
+    ),
+    updatedAt: ev.updated_at ?? nowIso,
+  }));
+
+  const stockDeliveries: SuperadminStockDelivery[] = [];
+  for (const del of deliveriesRes?.deliveries ?? []) {
+    for (const item of del.items ?? []) {
+      stockDeliveries.push({
+        id: item.id,
+        version: item.version,
+        eventId: del.event_id ?? "",
+        eventName: del.event_name ?? "Event AK Bakery",
+        periodId: del.period_id,
+        periodLabel: del.period_location ?? del.period_id,
+        targetDate: item.stock_date ?? del.sent_at.slice(0, 10),
+        productId: item.product_id,
+        productName: item.product_name,
+        dispatchedQty: item.quantity,
+        reportedQty: item.reported_quantity ?? null,
+        status: item.status,
+        spgName: item.confirmed_by_name ?? "SPG Bertugas",
+        sentAt: del.sent_at,
+        confirmedAt: item.confirmed_at ?? null,
+        dispatchNote: del.dispatch_note ?? "",
+        reviewNote: item.review_note ?? null,
+        cancelReason: item.cancel_reason ?? null,
+      });
+    }
+  }
+
+  const users: SuperadminUser[] = (usersRes?.users ?? []).map((u) => ({
+    id: u.id,
+    version: u.version,
+    fullName: u.full_name,
+    username: u.username,
+    email: u.email,
+    phoneNumber: u.phone_number ?? "",
+    address: u.address ?? "",
+    role: u.role,
+    isActive: u.is_active,
+    mustChangePassword: u.must_change_password,
+    lastActiveAt: u.last_login_at ?? null,
+    createdAt: u.created_at ?? nowIso,
+  }));
+
+  const auditLogs: SuperadminAuditLog[] = (auditRes?.logs ?? []).map((l) => ({
+    id: l.id,
+    occurredAt: l.occurred_at ?? l.created_at ?? nowIso,
+    actorName: l.actor_name ?? l.actor_username ?? "Sistem",
+    actorRole: l.actor_role ?? "SUPERADMIN",
+    action: mapAuditAction(l.action),
+    module: mapAuditModule(l.entity_type),
+    entityName: l.entity_id ?? l.entity_type ?? "Entitas",
+    summary:
+      l.summary ??
+      `${l.action ?? "Perubahan"} pada ${l.entity_type ?? "sistem"}`,
+    changes: extractDiffChanges(l.before_data, l.after_data),
+    reason: l.reason ?? undefined,
+  }));
+
+  return {
+    heroSlides,
+    heroSettingVersion: heroSetting?.setting?.version,
+    productCategories,
+    salesChannels,
+    incomeCategories,
+    expenseCategories,
+    products,
+    snackBoxes,
+    snackItems,
+    testimonials,
+    faqs,
+    incomes,
+    expenses,
+    events,
+    stockDeliveries,
+    users,
+    auditLogs,
+  };
+}
+
+// --- Superadmin Write Endpoints ---
+
+export async function putSuperadminHeroSlides(
+  slides: SuperadminHeroSlide[],
+  settingVersion?: number,
+): Promise<number | undefined> {
+  const ordered = [...slides]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((s, idx) => ({
+      id: s.id,
+      title: s.title,
+      image_url: s.imageUrl ?? "",
+      alt: s.altText,
+      sort_order: idx + 1,
+      is_published: s.isPublished,
+      updated_at: s.updatedAt,
+    }));
+  const body: { version?: number; value: { slides: typeof ordered } } = {
+    value: { slides: ordered },
+  };
+  if (settingVersion !== undefined) body.version = settingVersion;
+  const { data } = await apiClient.put<{ setting?: { version?: number } }>(
+    "/website-settings/hero_slides",
+    body,
+  );
+  return unwrapData<{ setting?: { version?: number } }>(data).setting?.version;
+}
+
+export async function postSuperadminProduct(payload: {
+  product_category_id: string;
+  name: string;
+  retail_price: number;
+  hpp: number;
+  composition?: string;
+  description?: string;
+  is_active: boolean;
+  can_sell_individually: boolean;
+  is_published: boolean;
+}): Promise<void> {
+  await apiClient.post("/products", payload);
+}
+
+export async function patchSuperadminProduct(
+  id: string,
+  payload: Record<string, unknown> & { version: number },
+): Promise<void> {
+  await apiClient.patch(`/products/${id}`, payload);
+}
+
+export async function postSuperadminSnackBox(payload: {
+  name: string;
+  packaging_cost: number;
+  description?: string;
+  is_published: boolean;
+  items: Array<{ product_id: string; quantity: number }>;
+}): Promise<void> {
+  await apiClient.post("/snackboxes", payload);
+}
+
+export async function patchSuperadminSnackBox(
+  id: string,
+  payload: Record<string, unknown> & { version: number },
+): Promise<void> {
+  await apiClient.patch(`/snackboxes/${id}`, payload);
+}
+
+export async function postSuperadminManualTestimonial(payload: {
+  customer_name: string;
+  rating: number;
+  review: string;
+  source_text: string;
+}): Promise<void> {
+  await apiClient.post("/public/feedbacks", payload);
+}
+
+export async function patchSuperadminTestimonialStatus(
+  id: string,
+  publicationStatus: FeedbackStatus,
+  version: number,
+): Promise<void> {
+  await apiClient.patch(`/feedbacks/${id}/moderation`, {
+    publication_status: publicationStatus,
+    version,
+  });
+}
+
+export async function deleteSuperadminTestimonial(id: string): Promise<void> {
+  await apiClient.delete(`/feedbacks/${id}`);
+}
+
+export async function postSuperadminFaq(payload: {
+  question: string;
+  answer: string;
+  is_active: boolean;
+}): Promise<void> {
+  await apiClient.post("/faqs", payload);
+}
+
+export async function patchSuperadminFaq(
+  id: string,
+  payload: {
+    question?: string;
+    answer?: string;
+    is_active?: boolean;
+    version: number;
+  },
+): Promise<void> {
+  await apiClient.patch(`/faqs/${id}`, payload);
+}
+
+export async function deleteSuperadminFaq(id: string): Promise<void> {
+  await apiClient.delete(`/faqs/${id}`);
+}
+
+export async function postSuperadminNonSaleIncome(payload: {
+  category_id: string;
+  transaction_date: string;
+  amount: number;
+  payment_method: PaymentMethod;
+  description?: string;
+}): Promise<void> {
+  await apiClient.post("/incomes", payload);
+}
+
+export async function postSuperadminManualSale(payload: {
+  channel_id: string;
+  transaction_date: string;
+  payment_method: PaymentMethod;
+  customer_name?: string;
+  entry_reason?: string;
+  items: Array<{
+    product_id?: string;
+    custom_name?: string;
+    quantity: number;
+    unit_price: number;
+    unit_hpp?: number;
+  }>;
+}): Promise<void> {
+  await apiClient.post("/sales", {
+    entry_mode: "OWNER_MANUAL",
+    timing_basis: "DATE_ONLY",
+    ...payload,
+  });
+}
+
+export async function postVoidSaleOrIncome(
+  kind: "SALE" | "NON_SALE",
+  id: string,
+  version: number,
+  voidReason: string,
+): Promise<void> {
+  const path = kind === "SALE" ? `/sales/${id}/void` : `/incomes/${id}/void`;
+  await apiClient.post(path, { version, void_reason: voidReason });
+}
+
+export async function postSuperadminExpense(payload: {
+  category_id: string;
+  transaction_date: string;
+  amount: number;
+  payment_method: PaymentMethod;
+  description?: string;
+}): Promise<void> {
+  await apiClient.post("/expenses", payload);
+}
+
+export async function postVoidExpense(
+  id: string,
+  version: number,
+  voidReason: string,
+): Promise<void> {
+  await apiClient.post(`/expenses/${id}/void`, {
+    version,
+    void_reason: voidReason,
+  });
+}
+
+export async function postSuperadminEvent(payload: {
+  name: string;
+  description?: string;
+  image_url?: string | null;
+  is_published?: boolean;
+}): Promise<string> {
+  const { data } = await apiClient.post<{ event?: { id: string } }>(
+    "/events",
+    payload,
+  );
+  const unwrapped = unwrapData<{ event?: { id: string } }>(data);
+  return unwrapped.event?.id ?? "";
+}
+
+export async function patchSuperadminEvent(
+  id: string,
+  payload: Record<string, unknown> & { version: number },
+): Promise<void> {
+  await apiClient.patch(`/events/${id}`, payload);
+}
+
+export async function postSuperadminEventPeriod(payload: {
+  event_id: string;
+  starts_at: string;
+  ends_at: string;
+  location: string;
+}): Promise<void> {
+  await apiClient.post("/event-periods", payload);
+}
+
+export async function postSuperadminEventAssignment(payload: {
+  period_id: string;
+  user_id: string;
+}): Promise<void> {
+  await apiClient.post("/event-assignments", payload);
+}
+
+export async function postRevokeEventAssignment(
+  assignmentId: string,
+  version: number,
+): Promise<void> {
+  await apiClient.post(`/event-assignments/${assignmentId}/revoke`, {
+    version,
+  });
+}
+
+export async function postSuperadminStockDelivery(payload: {
+  period_id: string;
+  target_date: string;
+  dispatch_note?: string;
+  items: Array<{ product_id: string; quantity: number }>;
+}): Promise<void> {
+  await apiClient.post("/stock-deliveries", payload);
+}
+
+export async function postReviseDeliveryItem(
+  itemId: string,
+  version: number,
+  quantity: number,
+  reason: string,
+): Promise<void> {
+  await apiClient.post(`/stock-delivery-items/${itemId}/revise`, {
+    version,
+    quantity,
+    reason,
+  });
+}
+
+export async function postCancelDeliveryItem(
+  itemId: string,
+  version: number,
+  cancelReason: string,
+): Promise<void> {
+  await apiClient.post(`/stock-delivery-items/${itemId}/cancel`, {
+    version,
+    cancel_reason: cancelReason,
+  });
+}
+
+export async function postSuperadminUser(payload: {
+  full_name: string;
+  username: string;
+  email: string;
+  phone_number: string;
+  address: string;
+  role: AuthRole;
+  temporary_password: string;
+}): Promise<void> {
+  await apiClient.post("/users", payload);
+}
+
+export async function patchSuperadminUser(
+  id: string,
+  payload: Record<string, unknown> & { version: number },
+): Promise<void> {
+  await apiClient.patch(`/users/${id}`, payload);
+}

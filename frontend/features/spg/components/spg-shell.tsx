@@ -1,12 +1,15 @@
 "use client";
 
 import {
+  AlertTriangle,
   Bell,
   CalendarDays,
   CircleDollarSign,
   Home,
+  Loader2,
   Package,
   Plus,
+  RefreshCw,
   User,
   type LucideIcon,
 } from "lucide-react";
@@ -39,7 +42,14 @@ function isRouteActive(pathname: string, item: NavLinkDef): boolean {
 
 export function SpgShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { profile, activeAssignment, pendingDeliveriesCount } = useSpgStore();
+  const {
+    profile,
+    activeAssignment,
+    pendingDeliveriesCount,
+    isLoading,
+    loadError,
+    refreshData,
+  } = useSpgStore();
   const [profileOpen, setProfileOpen] = useState(false);
 
   const isPosPage = pathname === "/spg/penjualan";
@@ -215,7 +225,43 @@ export function SpgShell({ children }: { children: ReactNode }) {
             !isPosPage && "pb-24 md:pb-8",
           )}
         >
-          {children}
+          {loadError && (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-danger bg-surface-card px-4 py-3 text-ink"
+            >
+              <p className="inline-flex items-center gap-2 type-secondary font-bold text-danger">
+                <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+                <span>{loadError}</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => void refreshData()}
+                className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface-subtle"
+              >
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+                Muat ulang
+              </button>
+            </div>
+          )}
+
+          {isLoading ? (
+            <div
+              role="status"
+              aria-busy="true"
+              className="flex items-center justify-center gap-2.5 rounded-panel border border-ink/15 bg-surface-card px-5 py-12 text-muted"
+            >
+              <Loader2
+                aria-hidden="true"
+                className="size-5 shrink-0 animate-spin text-primary"
+              />
+              <span className="type-secondary font-bold">
+                Memuat data operasional SPG…
+              </span>
+            </div>
+          ) : (
+            children
+          )}
         </main>
 
         {/* Bottom Navigation Bar Mobile (tersembunyi di /spg/penjualan agar tidak menabrak sticky POS bar) */}

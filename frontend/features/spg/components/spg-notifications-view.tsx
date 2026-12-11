@@ -62,6 +62,7 @@ function getStatusPresentation(state: DeliveryCardState): {
 
 export function SpgNotificationsView() {
   const {
+    todayKey,
     deliveries,
     confirmDeliveryReceived,
     reportDeliveryDiscrepancy,
@@ -390,34 +391,57 @@ export function SpgNotificationsView() {
                 )}
 
                 {/* Aksi untuk kiriman IN_TRANSIT */}
-                {cardState === "IN_TRANSIT" && (
-                  <div className="space-y-3 pt-1">
-                    {!isReporting ? (
-                      <div className="flex flex-col gap-2 md:flex-row">
-                        <button
-                          type="button"
-                          onClick={() => handleConfirmReceived(delivery.id)}
-                          disabled={isBusy}
-                          aria-busy={isBusy}
-                          className="hit-target flex-1 rounded-control bg-surface-warm px-4 py-2.5 type-label text-ink transition-colors duration-150 hover:bg-warning disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
-                        >
-                          {isBusy ? "Mengonfirmasi…" : "Konfirmasi Sesuai"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openReportForm(delivery)}
-                          disabled={isBusy}
-                          className="hit-target rounded-control border border-cream/60 px-4 py-2.5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-cream disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Lapor Selisih
-                        </button>
+                {cardState === "IN_TRANSIT" && (() => {
+                  const hasNonTodayStock = delivery.items.some(
+                    (item) =>
+                      item.status === "IN_TRANSIT" &&
+                      Boolean(item.stockDate) &&
+                      item.stockDate !== todayKey,
+                  );
+
+                  if (hasNonTodayStock) {
+                    return (
+                      <div className="rounded-control border border-ink/15 bg-surface-card px-3.5 py-3 text-ink">
+                        <p className="type-secondary font-bold text-ink">
+                          Konfirmasi baca-saja (bukan tanggal hari ini)
+                        </p>
+                        <p className="mt-1 type-meta text-muted">
+                          SPG hanya dapat mengonfirmasi kiriman stok untuk
+                          tanggal hari ini (WIB). Hubungi Owner untuk
+                          penyelesaian kiriman historis atau terjadwal.
+                        </p>
                       </div>
-                    ) : (
-                      /* Panel form Lapor Selisih berlatar putih solid kontras tajam di dalam kartu maroon */
-                      <div className="space-y-3 rounded-control border border-ink/15 bg-surface-card p-4 text-ink">
-                        <div className="flex items-center justify-between gap-2 border-b border-ink/12 pb-2.5">
-                          <h3 className="type-label text-ink">
-                            Laporkan Jumlah Aktual
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-3 pt-1">
+                      {!isReporting ? (
+                        <div className="flex flex-col gap-2 md:flex-row">
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmReceived(delivery.id)}
+                            disabled={isBusy}
+                            aria-busy={isBusy}
+                            className="hit-target flex-1 rounded-control bg-surface-warm px-4 py-2.5 type-label text-ink transition-colors duration-150 hover:bg-warning disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
+                          >
+                            {isBusy ? "Mengonfirmasi…" : "Konfirmasi Sesuai"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openReportForm(delivery)}
+                            disabled={isBusy}
+                            className="hit-target rounded-control border border-cream/60 px-4 py-2.5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-cream disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Lapor Selisih
+                          </button>
+                        </div>
+                      ) : (
+                        /* Panel form Lapor Selisih berlatar putih solid kontras tajam di dalam kartu maroon */
+                        <div className="space-y-3 rounded-control border border-ink/15 bg-surface-card p-4 text-ink">
+                          <div className="flex items-center justify-between gap-2 border-b border-ink/12 pb-2.5">
+                            <h3 className="type-label text-ink">
+                              Laporkan Jumlah Aktual
                           </h3>
                           <button
                             type="button"
@@ -532,7 +556,8 @@ export function SpgNotificationsView() {
                       </div>
                     )}
                   </div>
-                )}
+                  );
+                })()}
               </article>
             );
           })}

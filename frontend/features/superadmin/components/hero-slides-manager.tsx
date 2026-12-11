@@ -14,6 +14,7 @@ import {
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/lib/cn";
+import { env } from "@/lib/env";
 import { validateDuplicate, validateRequiredText } from "../lib/validators";
 import type { ActionFeedback, SuperadminHeroSlide } from "../types";
 import {
@@ -358,7 +359,9 @@ export function HeroSlidesManager({
             <h1 className="type-heading text-ink">Poster Hero (Carousel)</h1>
             <span className="inline-flex items-center gap-1 rounded-full border border-ink/25 bg-surface-card px-2.5 py-0.5 type-meta font-bold text-ink">
               <Database aria-hidden="true" className="size-3 text-primary" />
-              Placeholder · Siap Integrasi DB
+              {env.dataSource === "api"
+                ? "Terhubung ke API · hero_slides"
+                : "Mode Mock · Siap API hero_slides"}
             </span>
           </div>
           <p className="mt-1 type-secondary text-muted">{subtitle}</p>
@@ -374,27 +377,30 @@ export function HeroSlidesManager({
         </button>
       </div>
 
-      {/* Catatan transparan status kontrak backend & database */}
-      <aside
-        aria-label="Informasi placeholder integrasi backend"
-        className="flex items-center gap-2.5 rounded-panel border border-warning bg-surface-warm px-4 py-3 text-ink"
-      >
-        <Database
-          aria-hidden="true"
-          className="size-4 shrink-0 text-primary"
-        />
-        <p className="type-secondary text-ink">
-          <strong>Status Placeholder:</strong> Halaman ini disiapkan untuk
-          endpoint{" "}
-          <code className="font-bold text-ink">
-            /website-settings/hero-slides
-          </code>
-          . Karena tabel database <code className="font-bold text-ink">hero_slides</code>{" "}
-          belum dikunci di skema backend, seluruh operasi CRUD, pengurutan
-          slide, dan konversi WebP (maks. 5 MB) berjalan dalam mode mock
-          interaktif.
-        </p>
-      </aside>
+      {/* Catatan status sumber data hero_slides */}
+      {env.dataSource === "mock" && (
+        <aside
+          aria-label="Informasi mode data poster hero"
+          className="flex items-center gap-2.5 rounded-panel border border-warning bg-surface-warm px-4 py-3 text-ink"
+        >
+          <Database
+            aria-hidden="true"
+            className="size-4 shrink-0 text-primary"
+          />
+          <p className="type-secondary text-ink">
+            <strong>Mode Mock Aktif:</strong> Operasi CRUD, pengurutan slide,
+            dan konversi WebP (maks. 5 MB) sedang berjalan secara lokal. Saat{" "}
+            <code className="font-bold text-ink">
+              NEXT_PUBLIC_DATA_SOURCE=api
+            </code>{" "}
+            diaktifkan, perubahan otomatis disimpan ke endpoint{" "}
+            <code className="font-bold text-ink">
+              PUT /api/v1/website-settings/hero_slides
+            </code>
+            .
+          </p>
+        </aside>
+      )}
 
       {extraNotice}
 

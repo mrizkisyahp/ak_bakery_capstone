@@ -2,11 +2,24 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
+import { useAuthSession } from "@/features/auth/components/internal-auth-guard";
+import { ApiError, isApiErrorCode } from "@/lib/api-client";
+import { env } from "@/lib/env";
+import {
+  fetchAdminRemoteBundle,
+  patchAdminEventVisibility,
+  patchAdminFeedbackModeration,
+  patchAdminProductVisibility,
+  patchAdminSnackBoxVisibility,
+  saveHeroSlidesSetting,
+} from "../api";
 import {
   buildAdminMockData,
   type AdminInitialMockData,
@@ -40,6 +53,9 @@ interface AdminStoreValue {
   events: AdminEventItem[];
   feedbacks: AdminFeedbackItem[];
   pendingFeedbackCount: number;
+  isLoading: boolean;
+  loadError: string | null;
+  refreshData: () => Promise<void>;
   createHeroSlide: (input: AdminHeroSlideInput) => Promise<AdminActionResult>;
   updateHeroSlide: (
     slideId: string,
@@ -70,23 +86,113 @@ export function AdminStoreProvider({
   initialData?: AdminInitialMockData;
   children: ReactNode;
 }) {
+  const authUser = useAuthSession();
+  const isApiMode = env.dataSource === "api";
+
   const [seed] = useState<AdminInitialMockData>(
     () => initialData ?? buildAdminMockData(),
   );
-  const [heroSlides, setHeroSlides] = useState<AdminHeroSlideItem[]>(
-    seed.heroSlides,
+  const profile = useMemo<AdminProfile>(
+    () =>
+      authUser
+        ? {
+            id: authUser.id,
+            fullName: authUser.fullName,
+            username: authUser.username,
+            email: authUser.email,
+            phoneNumber: authUser.phoneNumber ?? seed.profile.phoneNumber,
+            address: authUser.address ?? seed.profile.address,
+            role: "ADMIN",
+          }
+        : seed.profile,
+    [authUser, seed.profile],
   );
-  const [products, setProducts] = useState<AdminProductItem[]>(seed.products);
-  const [snackBoxes, setSnackBoxes] = useState<AdminSnackBoxItem[]>(
-    seed.snackBoxes,
+
+  const [heroSlides, setHeroSlides] = useState<AdminHeroSlideItem[]>(() =>
+    isApiMode ? [] : seed.heroSlides,
   );
-  const [snackItems, setSnackItems] = useState<AdminSnackItem[]>(
-    seed.snackItems,
+  const [heroSettingVersion, setHeroSettingVersion] = useState<
+    number | undefined
+  >(undefined);
+  const [products, setProducts] = useState<AdminProductItem[]>(() =>
+    isApiMode ? [] : seed.products,
   );
-  const [events, setEvents] = useState<AdminEventItem[]>(seed.events);
-  const [feedbacks, setFeedbacks] = useState<AdminFeedbackItem[]>(
-    seed.feedbacks,
+  const [snackBoxes, setSnackBoxes] = useState<AdminSnackBoxItem[]>(() =>
+    isApiMode ? [] : seed.snackBoxes,
   );
+  const [snackItems, setSnackItems] = useState<AdminSnackItem[]>(() =>
+    isApiMode ? [] : seed.snackItems,
+  );
+  const [events, setEvents] = useState<AdminEventItem[]>(() =>
+    isApiMode ? [] : seed.events,
+  );
+  const [feedbacks, setFeedbacks] = useState<AdminFeedbackItem[]>(() =>
+    isApiMode ? [] : seed.feedbacks,
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(isApiMode);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadFromApi = useCallback(async () => {
+    if (!isApiMode) return;
+    try {
+      const bundle = await fetchAdminRemoteBundle();
+      setLoadError(null);
+      setHeroSlides(bundle.heroSlides);
+      setHeroSettingVersion(bundle.heroSettingVersion);
+      setProducts(bundle.products);
+      setSnackBoxes(bundle.snackBoxes);
+      setSnackItems(bundle.snackItems);
+      setEvents(bundle.events);
+      setFeedbacks(bundle.feedbacks);
+    } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Gagal memuat data konten Admin dari server.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isApiMode]);
+
+  useEffect(() => {
+    if (!isApiMode) return;
+    let active = true;
+    async function bootstrap() {
+      try {
+        const bundle = await fetchAdminRemoteBundle();
+        if (!active) return;
+        setLoadError(null);
+        setHeroSlides(bundle.heroSlides);
+        setHeroSettingVersion(bundle.heroSettingVersion);
+        setProducts(bundle.products);
+        setSnackBoxes(bundle.snackBoxes);
+        setSnackItems(bundle.snackItems);
+        setEvents(bundle.events);
+        setFeedbacks(bundle.feedbacks);
+      } catch (error) {
+        if (!active) return;
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat data konten Admin dari server.",
+        );
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [isApiMode]);
+
+  const refreshData = useCallback(async () => {
+    if (!isApiMode) return;
+    setIsLoading(true);
+    setLoadError(null);
+    await loadFromApi();
+  }, [isApiMode, loadFromApi]);
 
   const pendingFeedbackCount = useMemo(
     () =>
@@ -94,10 +200,45 @@ export function AdminStoreProvider({
     [feedbacks],
   );
 
+  async function persistHeroSlides(
+    nextSlides: AdminHeroSlideItem[],
+    successMsg: string,
+  ): Promise<AdminActionResult> {
+    if (!isApiMode) {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      setHeroSlides(nextSlides);
+      return { ok: true, message: successMsg };
+    }
+    try {
+      const nextVersion = await saveHeroSlidesSetting(
+        nextSlides,
+        heroSettingVersion,
+      );
+      setHeroSettingVersion(nextVersion);
+      setHeroSlides(nextSlides);
+      return { ok: true, message: successMsg };
+    } catch (error) {
+      if (isApiErrorCode(error, "STALE_VERSION")) {
+        await loadFromApi();
+        return {
+          ok: false,
+          message:
+            "Pengaturan Poster Hero baru saja diubah pengguna lain. Data telah disegarkan.",
+        };
+      }
+      return {
+        ok: false,
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Gagal menyimpan pengaturan Poster Hero.",
+      };
+    }
+  }
+
   async function createHeroSlide(
     input: AdminHeroSlideInput,
   ): Promise<AdminActionResult> {
-    await new Promise((resolve) => setTimeout(resolve, 180));
     const nextOrder =
       heroSlides.reduce((max, s) => Math.max(max, s.sortOrder), 0) + 1;
     const id =
@@ -111,8 +252,10 @@ export function AdminStoreProvider({
       sortOrder: nextOrder,
       updatedAt: new Date().toISOString(),
     };
-    setHeroSlides((prev) => [...prev, created]);
-    return { ok: true, message: `Poster "${created.title}" berhasil ditambahkan.` };
+    return persistHeroSlides(
+      [...heroSlides, created],
+      `Poster "${created.title}" berhasil ditambahkan.`,
+    );
   }
 
   async function updateHeroSlide(
@@ -121,23 +264,20 @@ export function AdminStoreProvider({
   ): Promise<AdminActionResult> {
     const target = heroSlides.find((s) => s.id === slideId);
     if (!target) return { ok: false, message: "Poster hero tidak ditemukan." };
-    await new Promise((resolve) => setTimeout(resolve, 180));
-    setHeroSlides((prev) =>
-      prev.map((s) =>
-        s.id === slideId
-          ? {
-              ...s,
-              ...input,
-              version: s.version + 1,
-              updatedAt: new Date().toISOString(),
-            }
-          : s,
-      ),
+    const nextSlides = heroSlides.map((s) =>
+      s.id === slideId
+        ? {
+            ...s,
+            ...input,
+            version: s.version + 1,
+            updatedAt: new Date().toISOString(),
+          }
+        : s,
     );
-    return {
-      ok: true,
-      message: `Perubahan poster "${input.title}" berhasil disimpan.`,
-    };
+    return persistHeroSlides(
+      nextSlides,
+      `Perubahan poster "${input.title}" berhasil disimpan.`,
+    );
   }
 
   async function toggleHeroSlideVisibility(
@@ -145,26 +285,23 @@ export function AdminStoreProvider({
   ): Promise<AdminActionResult> {
     const target = heroSlides.find((s) => s.id === slideId);
     if (!target) return { ok: false, message: "Poster hero tidak ditemukan." };
-    await new Promise((resolve) => setTimeout(resolve, 180));
     const next = !target.isPublished;
-    setHeroSlides((prev) =>
-      prev.map((s) =>
-        s.id === slideId
-          ? {
-              ...s,
-              isPublished: next,
-              version: s.version + 1,
-              updatedAt: new Date().toISOString(),
-            }
-          : s,
-      ),
+    const nextSlides = heroSlides.map((s) =>
+      s.id === slideId
+        ? {
+            ...s,
+            isPublished: next,
+            version: s.version + 1,
+            updatedAt: new Date().toISOString(),
+          }
+        : s,
     );
-    return {
-      ok: true,
-      message: next
+    return persistHeroSlides(
+      nextSlides,
+      next
         ? `Poster "${target.title}" kini ditampilkan di Hero Landing Page.`
         : `Poster "${target.title}" kini disembunyikan dari Hero Landing Page.`,
-    };
+    );
   }
 
   async function moveHeroSlide(
@@ -181,43 +318,69 @@ export function AdminStoreProvider({
     const cur = ordered[idx];
     const neighbor = ordered[swapIdx];
     const nowIso = new Date().toISOString();
-    setHeroSlides((prev) =>
-      prev.map((s) => {
-        if (s.id === cur.id) {
-          return {
-            ...s,
-            sortOrder: neighbor.sortOrder,
-            version: s.version + 1,
-            updatedAt: nowIso,
-          };
-        }
-        if (s.id === neighbor.id) {
-          return {
-            ...s,
-            sortOrder: cur.sortOrder,
-            version: s.version + 1,
-            updatedAt: nowIso,
-          };
-        }
-        return s;
-      }),
+    const nextSlides = heroSlides.map((s) => {
+      if (s.id === cur.id) {
+        return {
+          ...s,
+          sortOrder: neighbor.sortOrder,
+          version: s.version + 1,
+          updatedAt: nowIso,
+        };
+      }
+      if (s.id === neighbor.id) {
+        return {
+          ...s,
+          sortOrder: cur.sortOrder,
+          version: s.version + 1,
+          updatedAt: nowIso,
+        };
+      }
+      return s;
+    });
+    return persistHeroSlides(
+      nextSlides,
+      `Urutan "${cur.title}" dipindahkan ke slide #${neighbor.sortOrder}.`,
     );
-    return {
-      ok: true,
-      message: `Urutan "${cur.title}" dipindahkan ke slide #${neighbor.sortOrder}.`,
-    };
   }
 
   async function deleteHeroSlide(slideId: string): Promise<AdminActionResult> {
     const target = heroSlides.find((s) => s.id === slideId);
     if (!target) return { ok: false, message: "Poster tidak ditemukan." };
-    await new Promise((resolve) => setTimeout(resolve, 180));
     const remaining = heroSlides
       .filter((s) => s.id !== slideId)
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((s, idx) => ({ ...s, sortOrder: idx + 1 }));
-    setHeroSlides(remaining);
-    return { ok: true, message: `Poster "${target.title}" berhasil dihapus.` };
+    return persistHeroSlides(
+      remaining,
+      `Poster "${target.title}" berhasil dihapus.`,
+    );
+  }
+
+  async function handleRemoteMutation(
+    request: () => Promise<void>,
+    successMsg: string,
+  ): Promise<AdminActionResult> {
+    try {
+      await request();
+      await loadFromApi();
+      return { ok: true, message: successMsg };
+    } catch (error) {
+      if (isApiErrorCode(error, "STALE_VERSION")) {
+        await loadFromApi();
+        return {
+          ok: false,
+          message:
+            "Data baru saja diubah pengguna lain. Tampilan telah disegarkan, silakan ulangi bila masih diperlukan.",
+        };
+      }
+      return {
+        ok: false,
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Gagal memperbarui visibilitas di server.",
+      };
+    }
   }
 
   async function toggleProductVisibility(
@@ -227,11 +390,20 @@ export function AdminStoreProvider({
     if (!target) {
       return { ok: false, message: "Produk tidak ditemukan." };
     }
+    const nextPublished = !target.isPublished;
+    const msg = nextPublished
+      ? `${target.name} kini ditampilkan di Landing Page.`
+      : `${target.name} kini disembunyikan dari Landing Page.`;
+
+    if (isApiMode) {
+      return handleRemoteMutation(
+        () => patchAdminProductVisibility(productId, nextPublished, target.version),
+        msg,
+      );
+    }
 
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const nextPublished = !target.isPublished;
     const nowIso = new Date().toISOString();
-
     setProducts((prev) =>
       prev.map((item) =>
         item.id === productId
@@ -244,13 +416,7 @@ export function AdminStoreProvider({
           : item,
       ),
     );
-
-    return {
-      ok: true,
-      message: nextPublished
-        ? `${target.name} kini ditampilkan di Landing Page.`
-        : `${target.name} kini disembunyikan dari Landing Page.`,
-    };
+    return { ok: true, message: msg };
   }
 
   async function toggleSnackBoxVisibility(
@@ -260,11 +426,21 @@ export function AdminStoreProvider({
     if (!target) {
       return { ok: false, message: "Paket snack box tidak ditemukan." };
     }
+    const nextPublished = !target.isPublished;
+    const msg = nextPublished
+      ? `${target.name} kini ditampilkan di Landing Page.`
+      : `${target.name} kini disembunyikan dari Landing Page.`;
+
+    if (isApiMode) {
+      return handleRemoteMutation(
+        () =>
+          patchAdminSnackBoxVisibility(snackBoxId, nextPublished, target.version),
+        msg,
+      );
+    }
 
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const nextPublished = !target.isPublished;
     const nowIso = new Date().toISOString();
-
     setSnackBoxes((prev) =>
       prev.map((item) =>
         item.id === snackBoxId
@@ -277,13 +453,7 @@ export function AdminStoreProvider({
           : item,
       ),
     );
-
-    return {
-      ok: true,
-      message: nextPublished
-        ? `${target.name} kini ditampilkan di Landing Page.`
-        : `${target.name} kini disembunyikan dari Landing Page.`,
-    };
+    return { ok: true, message: msg };
   }
 
   async function toggleSnackItemVisibility(
@@ -293,11 +463,22 @@ export function AdminStoreProvider({
     if (!target) {
       return { ok: false, message: "Item isian snack box tidak ditemukan." };
     }
+    const nextPublished = !target.isPublished;
+    const msg = nextPublished
+      ? `Isian "${target.name}" kini ditampilkan di pilihan custom Snack Box.`
+      : `Isian "${target.name}" kini disembunyikan dari pilihan custom Snack Box.`;
+
+    if (isApiMode) {
+      // Sesuai buat fe.md §4C: snackbox items disimpan di tabel products (can_sell_individually=false)
+      return handleRemoteMutation(
+        () =>
+          patchAdminProductVisibility(snackItemId, nextPublished, target.version),
+        msg,
+      );
+    }
 
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const nextPublished = !target.isPublished;
     const nowIso = new Date().toISOString();
-
     setSnackItems((prev) =>
       prev.map((item) =>
         item.id === snackItemId
@@ -310,13 +491,7 @@ export function AdminStoreProvider({
           : item,
       ),
     );
-
-    return {
-      ok: true,
-      message: nextPublished
-        ? `Item ${target.name} kini ditampilkan di pilihan custom Snack Box.`
-        : `Item ${target.name} kini disembunyikan dari pilihan custom Snack Box.`,
-    };
+    return { ok: true, message: msg };
   }
 
   async function toggleEventVisibility(
@@ -326,11 +501,20 @@ export function AdminStoreProvider({
     if (!target) {
       return { ok: false, message: "Event tidak ditemukan." };
     }
+    const nextPublished = !target.isPublished;
+    const msg = nextPublished
+      ? `Event ${target.name} kini ditampilkan di Landing Page.`
+      : `Event ${target.name} kini disembunyikan dari Landing Page.`;
+
+    if (isApiMode) {
+      return handleRemoteMutation(
+        () => patchAdminEventVisibility(eventId, nextPublished, target.version),
+        msg,
+      );
+    }
 
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const nextPublished = !target.isPublished;
     const nowIso = new Date().toISOString();
-
     setEvents((prev) =>
       prev.map((item) =>
         item.id === eventId
@@ -343,13 +527,7 @@ export function AdminStoreProvider({
           : item,
       ),
     );
-
-    return {
-      ok: true,
-      message: nextPublished
-        ? `Event ${target.name} kini ditampilkan di Landing Page.`
-        : `Event ${target.name} kini disembunyikan dari Landing Page.`,
-    };
+    return { ok: true, message: msg };
   }
 
   async function setFeedbackPublicationStatus(
@@ -360,38 +538,41 @@ export function AdminStoreProvider({
     if (!target) {
       return { ok: false, message: "Testimoni tidak ditemukan." };
     }
+    const msg =
+      status === "PUBLISHED"
+        ? `Ulasan dari ${target.customerName} kini ditampilkan di Landing Page.`
+        : status === "HIDDEN"
+          ? `Ulasan dari ${target.customerName} disembunyikan dari Landing Page.`
+          : `Ulasan dari ${target.customerName} dikembalikan ke Perlu Ditinjau.`;
+
+    if (isApiMode) {
+      return handleRemoteMutation(
+        () => patchAdminFeedbackModeration(feedbackId, status, target.version),
+        msg,
+      );
+    }
 
     await new Promise((resolve) => setTimeout(resolve, 200));
     const nowIso = new Date().toISOString();
-
     setFeedbacks((prev) =>
       prev.map((item) =>
         item.id === feedbackId
           ? {
               ...item,
               publicationStatus: status,
-              moderatedBy: status === "PENDING" ? null : seed.profile.fullName,
+              moderatedBy: status === "PENDING" ? null : profile.fullName,
               moderatedAt: status === "PENDING" ? null : nowIso,
               version: item.version + 1,
             }
           : item,
       ),
     );
-
-    return {
-      ok: true,
-      message:
-        status === "PUBLISHED"
-          ? `Ulasan dari ${target.customerName} kini ditampilkan di Landing Page.`
-          : status === "HIDDEN"
-            ? `Ulasan dari ${target.customerName} disembunyikan dari Landing Page.`
-            : `Ulasan dari ${target.customerName} dikembalikan ke Perlu Ditinjau.`,
-    };
+    return { ok: true, message: msg };
   }
 
   const value: AdminStoreValue = {
     todayKey: seed.todayKey,
-    profile: seed.profile,
+    profile,
     heroSlides,
     products,
     snackBoxes,
@@ -399,6 +580,9 @@ export function AdminStoreProvider({
     events,
     feedbacks,
     pendingFeedbackCount,
+    isLoading,
+    loadError,
+    refreshData,
     createHeroSlide,
     updateHeroSlide,
     toggleHeroSlideVisibility,

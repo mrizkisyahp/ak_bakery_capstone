@@ -3,6 +3,7 @@
 import { KeyRound, LogOut, Mail, MapPin, Phone, User, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { changeAccountPassword, logoutSession } from "@/features/auth/api";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
 
@@ -49,7 +50,7 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
     }
   }, [showLogoutConfirm]);
 
-  function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!currentPassword || !newPassword || !confirmPassword) {
       setPasswordFeedback({
@@ -75,22 +76,28 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
 
     setIsSavingPassword(true);
     setPasswordFeedback(null);
-    setTimeout(() => {
-      setIsSavingPassword(false);
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setPasswordFeedback({
-        type: "success",
-        text: "Kata sandi berhasil diperbarui (mode simulasi mock).",
-      });
-    }, 300);
+    const res = await changeAccountPassword(currentPassword, newPassword);
+    setIsSavingPassword(false);
+
+    if (!res.ok) {
+      setPasswordFeedback({ type: "error", text: res.message });
+      return;
+    }
+
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordFeedback({
+      type: "success",
+      text: res.message,
+    });
   }
 
-  function handleConfirmLogout() {
+  async function handleConfirmLogout() {
     setShowLogoutConfirm(false);
+    await logoutSession();
     onClose();
-    router.push("/login");
+    router.replace("/login");
   }
 
   return (

@@ -4,12 +4,46 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
+import { useAuthSession } from "@/features/auth/components/internal-auth-guard";
 import type { AuthRole } from "@/features/auth/types";
+import { ApiError, isApiErrorCode } from "@/lib/api-client";
+import { env } from "@/lib/env";
 import { formatRupiah } from "@/lib/format";
+import {
+  deleteSuperadminFaq,
+  deleteSuperadminTestimonial,
+  fetchSuperadminRemoteBundle,
+  patchSuperadminEvent,
+  patchSuperadminFaq,
+  patchSuperadminProduct,
+  patchSuperadminSnackBox,
+  patchSuperadminTestimonialStatus,
+  patchSuperadminUser,
+  postCancelDeliveryItem,
+  postReviseDeliveryItem,
+  postRevokeEventAssignment,
+  postSuperadminEvent,
+  postSuperadminEventAssignment,
+  postSuperadminEventPeriod,
+  postSuperadminExpense,
+  postSuperadminFaq,
+  postSuperadminManualSale,
+  postSuperadminManualTestimonial,
+  postSuperadminNonSaleIncome,
+  postSuperadminProduct,
+  postSuperadminSnackBox,
+  postSuperadminStockDelivery,
+  postSuperadminUser,
+  postVoidExpense,
+  postVoidSaleOrIncome,
+  putSuperadminHeroSlides,
+  type NamedRef,
+} from "../api";
 import type { SuperadminInitialMockData } from "../data/mock";
 import type {
   ActionFeedback,
@@ -148,6 +182,7 @@ export interface CreateUserInput {
   phoneNumber: string;
   address: string;
   role: AuthRole;
+  temporaryPassword?: string;
 }
 
 export interface UpdateUserInput {
@@ -175,67 +210,94 @@ interface SuperadminStoreValue {
   auditLogs: SuperadminAuditLog[];
   pendingStockReviewCount: number;
   pendingTestimonialCount: number;
+  isLoading: boolean;
+  loadError: string | null;
+  refreshData: () => Promise<void>;
   // Hero Slides
-  createHeroSlide: (input: CreateHeroSlideInput) => ActionFeedback;
-  updateHeroSlide: (id: string, input: CreateHeroSlideInput) => ActionFeedback;
-  toggleHeroSlideVisibility: (id: string) => ActionFeedback;
-  moveHeroSlide: (id: string, direction: "up" | "down") => ActionFeedback;
-  deleteHeroSlide: (id: string) => ActionFeedback;
+  createHeroSlide: (input: CreateHeroSlideInput) => Promise<ActionFeedback>;
+  updateHeroSlide: (
+    id: string,
+    input: CreateHeroSlideInput,
+  ) => Promise<ActionFeedback>;
+  toggleHeroSlideVisibility: (id: string) => Promise<ActionFeedback>;
+  moveHeroSlide: (
+    id: string,
+    direction: "up" | "down",
+  ) => Promise<ActionFeedback>;
+  deleteHeroSlide: (id: string) => Promise<ActionFeedback>;
   // Products
-  createProduct: (input: CreateProductInput) => ActionFeedback;
-  updateProduct: (id: string, input: CreateProductInput) => ActionFeedback;
-  toggleProductVisibility: (id: string) => ActionFeedback;
-  deleteProduct: (id: string) => ActionFeedback;
+  createProduct: (input: CreateProductInput) => Promise<ActionFeedback>;
+  updateProduct: (
+    id: string,
+    input: CreateProductInput,
+  ) => Promise<ActionFeedback>;
+  toggleProductVisibility: (id: string) => Promise<ActionFeedback>;
+  deleteProduct: (id: string) => Promise<ActionFeedback>;
   // Snack Box & Items
-  createSnackBox: (input: CreateSnackBoxInput) => ActionFeedback;
-  updateSnackBox: (id: string, input: CreateSnackBoxInput) => ActionFeedback;
-  toggleSnackBoxVisibility: (id: string) => ActionFeedback;
-  deleteSnackBox: (id: string) => ActionFeedback;
-  createSnackItem: (input: CreateSnackItemInput) => ActionFeedback;
-  updateSnackItem: (id: string, input: CreateSnackItemInput) => ActionFeedback;
-  toggleSnackItemVisibility: (id: string) => ActionFeedback;
+  createSnackBox: (input: CreateSnackBoxInput) => Promise<ActionFeedback>;
+  updateSnackBox: (
+    id: string,
+    input: CreateSnackBoxInput,
+  ) => Promise<ActionFeedback>;
+  toggleSnackBoxVisibility: (id: string) => Promise<ActionFeedback>;
+  deleteSnackBox: (id: string) => Promise<ActionFeedback>;
+  createSnackItem: (input: CreateSnackItemInput) => Promise<ActionFeedback>;
+  updateSnackItem: (
+    id: string,
+    input: CreateSnackItemInput,
+  ) => Promise<ActionFeedback>;
+  toggleSnackItemVisibility: (id: string) => Promise<ActionFeedback>;
   // Testimonials
-  createTestimonial: (input: CreateTestimonialInput) => ActionFeedback;
-  setTestimonialStatus: (id: string, status: FeedbackStatus) => ActionFeedback;
-  deleteTestimonial: (id: string) => ActionFeedback;
+  createTestimonial: (input: CreateTestimonialInput) => Promise<ActionFeedback>;
+  setTestimonialStatus: (
+    id: string,
+    status: FeedbackStatus,
+  ) => Promise<ActionFeedback>;
+  deleteTestimonial: (id: string) => Promise<ActionFeedback>;
   // FAQs
-  createFaq: (input: CreateFaqInput) => ActionFeedback;
-  updateFaq: (id: string, input: CreateFaqInput) => ActionFeedback;
-  toggleFaqActive: (id: string) => ActionFeedback;
-  deleteFaq: (id: string) => ActionFeedback;
+  createFaq: (input: CreateFaqInput) => Promise<ActionFeedback>;
+  updateFaq: (id: string, input: CreateFaqInput) => Promise<ActionFeedback>;
+  toggleFaqActive: (id: string) => Promise<ActionFeedback>;
+  deleteFaq: (id: string) => Promise<ActionFeedback>;
   // Finance
-  createIncome: (input: CreateIncomeInput) => ActionFeedback;
-  voidIncome: (id: string, reason: string) => ActionFeedback;
-  createExpense: (input: CreateExpenseInput) => ActionFeedback;
-  voidExpense: (id: string, reason: string) => ActionFeedback;
+  createIncome: (input: CreateIncomeInput) => Promise<ActionFeedback>;
+  voidIncome: (id: string, reason: string) => Promise<ActionFeedback>;
+  createExpense: (input: CreateExpenseInput) => Promise<ActionFeedback>;
+  voidExpense: (id: string, reason: string) => Promise<ActionFeedback>;
   // Events & SPG
-  createEvent: (input: CreateEventInput) => ActionFeedback;
-  updateEvent: (id: string, input: UpdateEventInput) => ActionFeedback;
-  toggleEventVisibility: (id: string) => ActionFeedback;
-  addEventPeriod: (eventId: string, input: AddEventPeriodInput) => ActionFeedback;
+  createEvent: (input: CreateEventInput) => Promise<ActionFeedback>;
+  updateEvent: (id: string, input: UpdateEventInput) => Promise<ActionFeedback>;
+  toggleEventVisibility: (id: string) => Promise<ActionFeedback>;
+  addEventPeriod: (
+    eventId: string,
+    input: AddEventPeriodInput,
+  ) => Promise<ActionFeedback>;
   assignSpgToPeriod: (
     eventId: string,
     periodId: string,
     userId: string,
-  ) => ActionFeedback;
+  ) => Promise<ActionFeedback>;
   removeSpgAssignment: (
     eventId: string,
     periodId: string,
     assignmentId: string,
-  ) => ActionFeedback;
+  ) => Promise<ActionFeedback>;
   // Stock
-  dispatchStock: (input: DispatchStockInput) => ActionFeedback;
+  dispatchStock: (input: DispatchStockInput) => Promise<ActionFeedback>;
   reviseDiscrepancyDelivery: (
     deliveryId: string,
     revisedQty: number,
     note: string,
-  ) => ActionFeedback;
-  cancelPendingDelivery: (deliveryId: string, reason: string) => ActionFeedback;
+  ) => Promise<ActionFeedback>;
+  cancelPendingDelivery: (
+    deliveryId: string,
+    reason: string,
+  ) => Promise<ActionFeedback>;
   // Users
-  createUser: (input: CreateUserInput) => ActionFeedback;
-  updateUser: (id: string, input: UpdateUserInput) => ActionFeedback;
-  toggleUserActive: (id: string) => ActionFeedback;
-  resetUserPassword: (id: string) => ActionFeedback;
+  createUser: (input: CreateUserInput) => Promise<ActionFeedback>;
+  updateUser: (id: string, input: UpdateUserInput) => Promise<ActionFeedback>;
+  toggleUserActive: (id: string) => Promise<ActionFeedback>;
+  resetUserPassword: (id: string) => Promise<ActionFeedback>;
 }
 
 const SuperadminStoreContext = createContext<SuperadminStoreValue | null>(null);
@@ -287,38 +349,172 @@ export function SuperadminStoreProvider({
   initialData: SuperadminInitialMockData;
   children: ReactNode;
 }) {
-  const [heroSlides, setHeroSlides] = useState<SuperadminHeroSlide[]>(
-    initialData.heroSlides,
+  const authUser = useAuthSession();
+  const isApiMode = env.dataSource === "api";
+
+  const [heroSlides, setHeroSlides] = useState<SuperadminHeroSlide[]>(() =>
+    isApiMode ? [] : initialData.heroSlides,
   );
-  const [products, setProducts] = useState<SuperadminProduct[]>(
-    initialData.products,
+  const [heroSettingVersion, setHeroSettingVersion] = useState<
+    number | undefined
+  >(undefined);
+  const [productCategories, setProductCategories] = useState<NamedRef[]>([]);
+  const [salesChannels, setSalesChannels] = useState<NamedRef[]>([]);
+  const [incomeCategories, setIncomeCategories] = useState<NamedRef[]>([]);
+  const [expenseCategories, setExpenseCategories] = useState<NamedRef[]>([]);
+  const [products, setProducts] = useState<SuperadminProduct[]>(() =>
+    isApiMode ? [] : initialData.products,
   );
-  const [snackBoxes, setSnackBoxes] = useState<SuperadminSnackBox[]>(
-    initialData.snackBoxes,
+  const [snackBoxes, setSnackBoxes] = useState<SuperadminSnackBox[]>(() =>
+    isApiMode ? [] : initialData.snackBoxes,
   );
-  const [snackItems, setSnackItems] = useState<SuperadminSnackItem[]>(
-    initialData.snackItems,
+  const [snackItems, setSnackItems] = useState<SuperadminSnackItem[]>(() =>
+    isApiMode ? [] : initialData.snackItems,
   );
-  const [testimonials, setTestimonials] = useState<SuperadminTestimonial[]>(
-    initialData.testimonials,
+  const [testimonials, setTestimonials] = useState<SuperadminTestimonial[]>(() =>
+    isApiMode ? [] : initialData.testimonials,
   );
-  const [faqs, setFaqs] = useState<SuperadminFaq[]>(initialData.faqs);
-  const [incomes, setIncomes] = useState<SuperadminIncome[]>(
-    initialData.incomes,
+  const [faqs, setFaqs] = useState<SuperadminFaq[]>(() =>
+    isApiMode ? [] : initialData.faqs,
   );
-  const [expenses, setExpenses] = useState<SuperadminExpense[]>(
-    initialData.expenses,
+  const [incomes, setIncomes] = useState<SuperadminIncome[]>(() =>
+    isApiMode ? [] : initialData.incomes,
   );
-  const [events, setEvents] = useState<SuperadminEvent[]>(initialData.events);
+  const [expenses, setExpenses] = useState<SuperadminExpense[]>(() =>
+    isApiMode ? [] : initialData.expenses,
+  );
+  const [events, setEvents] = useState<SuperadminEvent[]>(() =>
+    isApiMode ? [] : initialData.events,
+  );
   const [stockDeliveries, setStockDeliveries] = useState<
     SuperadminStockDelivery[]
-  >(initialData.stockDeliveries);
-  const [users, setUsers] = useState<SuperadminUser[]>(initialData.users);
-  const [auditLogs, setAuditLogs] = useState<SuperadminAuditLog[]>(
-    initialData.auditLogs,
+  >(() => (isApiMode ? [] : initialData.stockDeliveries));
+  const [users, setUsers] = useState<SuperadminUser[]>(() =>
+    isApiMode ? [] : initialData.users,
+  );
+  const [auditLogs, setAuditLogs] = useState<SuperadminAuditLog[]>(() =>
+    isApiMode ? [] : initialData.auditLogs,
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(isApiMode);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const profile = useMemo<OwnerProfile>(
+    () =>
+      authUser
+        ? {
+            id: authUser.id,
+            fullName: authUser.fullName,
+            username: authUser.username,
+            email: authUser.email,
+            phoneNumber: authUser.phoneNumber ?? initialData.profile.phoneNumber,
+            address: authUser.address ?? initialData.profile.address,
+            role: "SUPERADMIN",
+          }
+        : initialData.profile,
+    [authUser, initialData.profile],
   );
 
-  const profile = initialData.profile;
+  const applyRemoteBundle = useCallback(
+    (bundle: Awaited<ReturnType<typeof fetchSuperadminRemoteBundle>>) => {
+      setLoadError(null);
+      setHeroSlides(bundle.heroSlides);
+      setHeroSettingVersion(bundle.heroSettingVersion);
+      setProductCategories(bundle.productCategories);
+      setSalesChannels(bundle.salesChannels);
+      setIncomeCategories(bundle.incomeCategories);
+      setExpenseCategories(bundle.expenseCategories);
+      setProducts(bundle.products);
+      setSnackBoxes(bundle.snackBoxes);
+      setSnackItems(bundle.snackItems);
+      setTestimonials(bundle.testimonials);
+      setFaqs(bundle.faqs);
+      setIncomes(bundle.incomes);
+      setExpenses(bundle.expenses);
+      setEvents(bundle.events);
+      setStockDeliveries(bundle.stockDeliveries);
+      setUsers(bundle.users);
+      setAuditLogs(bundle.auditLogs);
+    },
+    [],
+  );
+
+  const loadFromApi = useCallback(async () => {
+    if (!isApiMode) return;
+    try {
+      const bundle = await fetchSuperadminRemoteBundle();
+      applyRemoteBundle(bundle);
+    } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Gagal memuat data panel Owner dari server.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isApiMode, applyRemoteBundle]);
+
+  useEffect(() => {
+    if (!isApiMode) return;
+    let active = true;
+    async function bootstrap() {
+      try {
+        const bundle = await fetchSuperadminRemoteBundle();
+        if (!active) return;
+        applyRemoteBundle(bundle);
+      } catch (error) {
+        if (!active) return;
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat data panel Owner dari server.",
+        );
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [isApiMode, applyRemoteBundle]);
+
+  const refreshData = useCallback(async () => {
+    if (!isApiMode) return;
+    setIsLoading(true);
+    setLoadError(null);
+    await loadFromApi();
+  }, [isApiMode, loadFromApi]);
+
+  const runApiMutation = useCallback(
+    async (
+      fn: () => Promise<void>,
+      successMsg: string,
+    ): Promise<ActionFeedback> => {
+      try {
+        await fn();
+        await loadFromApi();
+        return { ok: true, message: successMsg };
+      } catch (error) {
+        if (isApiErrorCode(error, "STALE_VERSION")) {
+          await loadFromApi();
+          return {
+            ok: false,
+            message:
+              "Data baru saja diubah di sesi lain. Tampilan telah disegarkan, silakan ulangi bila diperlukan.",
+          };
+        }
+        return {
+          ok: false,
+          message:
+            error instanceof ApiError
+              ? error.message
+              : "Operasi gagal diproses oleh server.",
+        };
+      }
+    },
+    [loadFromApi],
+  );
 
   const appendAudit = useCallback(
     (entry: {
@@ -341,9 +537,33 @@ export function SuperadminStoreProvider({
     [profile.fullName],
   );
 
+  const resolveCategoryId = useCallback(
+    (slugOrId: string, label: string): string => {
+      const byId = productCategories.find((c) => c.id === slugOrId);
+      if (byId) return byId.id;
+      const byName = productCategories.find(
+        (c) => c.name.toLowerCase() === label.toLowerCase(),
+      );
+      return byName?.id ?? productCategories[0]?.id ?? slugOrId;
+    },
+    [productCategories],
+  );
+
+  const resolveChannelId = useCallback(
+    (channel: SalesChannel): string => {
+      const found = salesChannels.find(
+        (c) =>
+          (c.code ?? c.name).toUpperCase().includes(channel) ||
+          c.name.toUpperCase().includes(channel),
+      );
+      return found?.id ?? salesChannels[0]?.id ?? "";
+    },
+    [salesChannels],
+  );
+
   // --- HERO SLIDES ---
   const createHeroSlide = useCallback(
-    (input: CreateHeroSlideInput): ActionFeedback => {
+    async (input: CreateHeroSlideInput): Promise<ActionFeedback> => {
       const nextOrder =
         heroSlides.reduce((max, s) => Math.max(max, s.sortOrder), 0) + 1;
       const created: SuperadminHeroSlide = {
@@ -353,7 +573,19 @@ export function SuperadminStoreProvider({
         sortOrder: nextOrder,
         updatedAt: nowWibIso(),
       };
-      setHeroSlides((prev) => [...prev, created]);
+      const nextSlides = [...heroSlides, created];
+
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          const nextVer = await putSuperadminHeroSlides(
+            nextSlides,
+            heroSettingVersion,
+          );
+          setHeroSettingVersion(nextVer);
+        }, `Poster "${created.title}" berhasil ditambahkan.`);
+      }
+
+      setHeroSlides(nextSlides);
       appendAudit({
         action: "CREATE",
         module: "Poster Hero",
@@ -370,20 +602,30 @@ export function SuperadminStoreProvider({
       });
       return { ok: true, message: `Poster "${created.title}" berhasil ditambahkan.` };
     },
-    [heroSlides, appendAudit],
+    [heroSlides, heroSettingVersion, isApiMode, runApiMutation, appendAudit],
   );
 
   const updateHeroSlide = useCallback(
-    (id: string, input: CreateHeroSlideInput): ActionFeedback => {
+    async (id: string, input: CreateHeroSlideInput): Promise<ActionFeedback> => {
       const target = heroSlides.find((s) => s.id === id);
       if (!target) return { ok: false, message: "Poster hero tidak ditemukan." };
-      setHeroSlides((prev) =>
-        prev.map((s) =>
-          s.id === id
-            ? { ...s, ...input, version: s.version + 1, updatedAt: nowWibIso() }
-            : s,
-        ),
+      const nextSlides = heroSlides.map((s) =>
+        s.id === id
+          ? { ...s, ...input, version: s.version + 1, updatedAt: nowWibIso() }
+          : s,
       );
+
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          const nextVer = await putSuperadminHeroSlides(
+            nextSlides,
+            heroSettingVersion,
+          );
+          setHeroSettingVersion(nextVer);
+        }, `Perubahan poster "${input.title}" berhasil disimpan.`);
+      }
+
+      setHeroSlides(nextSlides);
       appendAudit({
         action: "UPDATE",
         module: "Poster Hero",
@@ -398,28 +640,42 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return { ok: true, message: `Perubahan poster "${input.title}" berhasil disimpan.` };
+      return {
+        ok: true,
+        message: `Perubahan poster "${input.title}" berhasil disimpan.`,
+      };
     },
-    [heroSlides, appendAudit],
+    [heroSlides, heroSettingVersion, isApiMode, runApiMutation, appendAudit],
   );
 
   const toggleHeroSlideVisibility = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = heroSlides.find((s) => s.id === id);
       if (!target) return { ok: false, message: "Poster hero tidak ditemukan." };
       const next = !target.isPublished;
-      setHeroSlides((prev) =>
-        prev.map((s) =>
-          s.id === id
-            ? {
-                ...s,
-                isPublished: next,
-                version: s.version + 1,
-                updatedAt: nowWibIso(),
-              }
-            : s,
-        ),
+      const nextSlides = heroSlides.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              isPublished: next,
+              version: s.version + 1,
+              updatedAt: nowWibIso(),
+            }
+          : s,
       );
+      const msg = `Poster "${target.title}" kini ${next ? "ditampilkan" : "disembunyikan"}.`;
+
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          const nextVer = await putSuperadminHeroSlides(
+            nextSlides,
+            heroSettingVersion,
+          );
+          setHeroSettingVersion(nextVer);
+        }, msg);
+      }
+
+      setHeroSlides(nextSlides);
       appendAudit({
         action: "VISIBILITY",
         module: "Poster Hero",
@@ -433,16 +689,13 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return {
-        ok: true,
-        message: `Poster "${target.title}" kini ${next ? "ditampilkan" : "disembunyikan"}.`,
-      };
+      return { ok: true, message: msg };
     },
-    [heroSlides, appendAudit],
+    [heroSlides, heroSettingVersion, isApiMode, runApiMutation, appendAudit],
   );
 
   const moveHeroSlide = useCallback(
-    (id: string, direction: "up" | "down"): ActionFeedback => {
+    async (id: string, direction: "up" | "down"): Promise<ActionFeedback> => {
       const ordered = [...heroSlides].sort((a, b) => a.sortOrder - b.sortOrder);
       const index = ordered.findIndex((s) => s.id === id);
       if (index === -1) return { ok: false, message: "Poster tidak ditemukan." };
@@ -454,27 +707,38 @@ export function SuperadminStoreProvider({
       const current = ordered[index];
       const neighbor = ordered[swapIndex];
       const now = nowWibIso();
-      setHeroSlides((prev) =>
-        prev.map((s) => {
-          if (s.id === current.id) {
-            return {
-              ...s,
-              sortOrder: neighbor.sortOrder,
-              version: s.version + 1,
-              updatedAt: now,
-            };
-          }
-          if (s.id === neighbor.id) {
-            return {
-              ...s,
-              sortOrder: current.sortOrder,
-              version: s.version + 1,
-              updatedAt: now,
-            };
-          }
-          return s;
-        }),
-      );
+      const nextSlides = heroSlides.map((s) => {
+        if (s.id === current.id) {
+          return {
+            ...s,
+            sortOrder: neighbor.sortOrder,
+            version: s.version + 1,
+            updatedAt: now,
+          };
+        }
+        if (s.id === neighbor.id) {
+          return {
+            ...s,
+            sortOrder: current.sortOrder,
+            version: s.version + 1,
+            updatedAt: now,
+          };
+        }
+        return s;
+      });
+      const msg = `Urutan "${current.title}" dipindahkan ke slide #${neighbor.sortOrder}.`;
+
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          const nextVer = await putSuperadminHeroSlides(
+            nextSlides,
+            heroSettingVersion,
+          );
+          setHeroSettingVersion(nextVer);
+        }, msg);
+      }
+
+      setHeroSlides(nextSlides);
       appendAudit({
         action: "UPDATE",
         module: "Poster Hero",
@@ -488,22 +752,31 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return {
-        ok: true,
-        message: `Urutan "${current.title}" dipindahkan ke slide #${neighbor.sortOrder}.`,
-      };
+      return { ok: true, message: msg };
     },
-    [heroSlides, appendAudit],
+    [heroSlides, heroSettingVersion, isApiMode, runApiMutation, appendAudit],
   );
 
   const deleteHeroSlide = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = heroSlides.find((s) => s.id === id);
       if (!target) return { ok: false, message: "Poster tidak ditemukan." };
       const remaining = heroSlides
         .filter((s) => s.id !== id)
         .sort((a, b) => a.sortOrder - b.sortOrder)
         .map((s, idx) => ({ ...s, sortOrder: idx + 1 }));
+      const msg = `Poster "${target.title}" berhasil dihapus.`;
+
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          const nextVer = await putSuperadminHeroSlides(
+            remaining,
+            heroSettingVersion,
+          );
+          setHeroSettingVersion(nextVer);
+        }, msg);
+      }
+
       setHeroSlides(remaining);
       appendAudit({
         action: "DELETE",
@@ -512,14 +785,35 @@ export function SuperadminStoreProvider({
         summary: `Menghapus poster hero "${target.title}".`,
         changes: [{ field: "Status data", before: "Aktif", after: "Dihapus" }],
       });
-      return { ok: true, message: `Poster "${target.title}" berhasil dihapus.` };
+      return { ok: true, message: msg };
     },
-    [heroSlides, appendAudit],
+    [heroSlides, heroSettingVersion, isApiMode, runApiMutation, appendAudit],
   );
 
   // --- PRODUCTS ---
   const createProduct = useCallback(
-    (input: CreateProductInput): ActionFeedback => {
+    async (input: CreateProductInput): Promise<ActionFeedback> => {
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminProduct({
+              product_category_id: resolveCategoryId(
+                input.categorySlug,
+                input.categoryLabel,
+              ),
+              name: input.name,
+              retail_price: input.unitPrice,
+              hpp: input.hpp,
+              composition: input.composition,
+              description: input.description,
+              is_active: input.isAvailable,
+              can_sell_individually: true,
+              is_published: input.isPublished,
+            }),
+          `Produk "${input.name}" berhasil ditambahkan.`,
+        );
+      }
+
       const now = nowWibIso();
       const created: SuperadminProduct = {
         id: makeId("prod"),
@@ -535,7 +829,11 @@ export function SuperadminStoreProvider({
         summary: `Menambahkan produk "${created.name}" (${created.categoryLabel}) dengan harga ${formatRupiah(created.unitPrice)}.`,
         changes: [
           { field: "Kategori", before: null, after: created.categoryLabel },
-          { field: "Harga jual", before: null, after: formatRupiah(created.unitPrice) },
+          {
+            field: "Harga jual",
+            before: null,
+            after: formatRupiah(created.unitPrice),
+          },
           { field: "HPP", before: null, after: formatRupiah(created.hpp) },
           {
             field: "Visibilitas",
@@ -544,22 +842,47 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return { ok: true, message: `Produk "${created.name}" berhasil ditambahkan.` };
+      return {
+        ok: true,
+        message: `Produk "${created.name}" berhasil ditambahkan.`,
+      };
     },
-    [appendAudit],
+    [isApiMode, runApiMutation, resolveCategoryId, appendAudit],
   );
 
   const updateProduct = useCallback(
-    (id: string, input: CreateProductInput): ActionFeedback => {
+    async (id: string, input: CreateProductInput): Promise<ActionFeedback> => {
       const target = products.find((p) => p.id === id);
       if (!target) return { ok: false, message: "Produk tidak ditemukan." };
 
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminProduct(id, {
+              product_category_id: resolveCategoryId(
+                input.categorySlug,
+                input.categoryLabel,
+              ),
+              name: input.name,
+              retail_price: input.unitPrice,
+              hpp: input.hpp,
+              composition: input.composition,
+              description: input.description,
+              is_active: input.isAvailable,
+              is_published: input.isPublished,
+              version: target.version,
+            }),
+          `Perubahan produk "${input.name}" berhasil disimpan.`,
+        );
+      }
+
       const changes: AuditDiffItem[] = [];
       if (target.name !== input.name) {
-        changes.push({ field: "Nama produk", before: target.name, after: input.name });
-      }
-      if (target.categoryLabel !== input.categoryLabel) {
-        changes.push({ field: "Kategori", before: target.categoryLabel, after: input.categoryLabel });
+        changes.push({
+          field: "Nama produk",
+          before: target.name,
+          after: input.name,
+        });
       }
       if (target.unitPrice !== input.unitPrice) {
         changes.push({
@@ -575,29 +898,12 @@ export function SuperadminStoreProvider({
           after: formatRupiah(input.hpp),
         });
       }
-      if (target.isAvailable !== input.isAvailable) {
-        changes.push({
-          field: "Ketersediaan",
-          before: target.isAvailable ? "Tersedia" : "Habis",
-          after: input.isAvailable ? "Tersedia" : "Habis",
-        });
-      }
-      if (target.isBestSeller !== input.isBestSeller) {
-        changes.push({
-          field: "Produk terlaris",
-          before: target.isBestSeller ? "Ya" : "Tidak",
-          after: input.isBestSeller ? "Ya" : "Tidak",
-        });
-      }
-      if (target.isPublished !== input.isPublished) {
-        changes.push({
-          field: "Visibilitas",
-          before: target.isPublished ? "Ditampilkan" : "Disembunyikan",
-          after: input.isPublished ? "Ditampilkan" : "Disembunyikan",
-        });
-      }
       if (changes.length === 0) {
-        changes.push({ field: "Detail konten", before: "Versi lama", after: "Diperbarui" });
+        changes.push({
+          field: "Detail konten",
+          before: "Versi lama",
+          after: "Diperbarui",
+        });
       }
 
       const now = nowWibIso();
@@ -615,21 +921,42 @@ export function SuperadminStoreProvider({
         summary: `Memperbarui data produk "${input.name}".`,
         changes,
       });
-      return { ok: true, message: `Perubahan produk "${input.name}" berhasil disimpan.` };
+      return {
+        ok: true,
+        message: `Perubahan produk "${input.name}" berhasil disimpan.`,
+      };
     },
-    [products, appendAudit],
+    [products, isApiMode, runApiMutation, resolveCategoryId, appendAudit],
   );
 
   const toggleProductVisibility = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = products.find((p) => p.id === id);
       if (!target) return { ok: false, message: "Produk tidak ditemukan." };
       const nextPublished = !target.isPublished;
+      const msg = `"${target.name}" kini ${nextPublished ? "ditampilkan" : "disembunyikan"} di Landing Page.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminProduct(id, {
+              is_published: nextPublished,
+              version: target.version,
+            }),
+          msg,
+        );
+      }
+
       const now = nowWibIso();
       setProducts((prev) =>
         prev.map((p) =>
           p.id === id
-            ? { ...p, isPublished: nextPublished, version: p.version + 1, updatedAt: now }
+            ? {
+                ...p,
+                isPublished: nextPublished,
+                version: p.version + 1,
+                updatedAt: now,
+              }
             : p,
         ),
       );
@@ -646,34 +973,83 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return {
-        ok: true,
-        message: `"${target.name}" kini ${nextPublished ? "ditampilkan" : "disembunyikan"} di Landing Page.`,
-      };
+      return { ok: true, message: msg };
     },
-    [products, appendAudit],
+    [products, isApiMode, runApiMutation, appendAudit],
   );
 
   const deleteProduct = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = products.find((p) => p.id === id);
       if (!target) return { ok: false, message: "Produk tidak ditemukan." };
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminProduct(id, {
+              is_active: false,
+              is_published: false,
+              version: target.version,
+            }),
+          `Produk "${target.name}" dinonaktifkan dari katalog aktif.`,
+        );
+      }
+
       setProducts((prev) => prev.filter((p) => p.id !== id));
       appendAudit({
         action: "DELETE",
         module: "Produk",
         entityName: target.name,
         summary: `Menghapus produk "${target.name}" dari daftar aktif katalog.`,
-        changes: [{ field: "Status data", before: "Aktif", after: "Dihapus (Soft Delete)" }],
+        changes: [
+          { field: "Status data", before: "Aktif", after: "Dihapus (Soft Delete)" },
+        ],
       });
       return { ok: true, message: `Produk "${target.name}" berhasil dihapus.` };
     },
-    [products, appendAudit],
+    [products, isApiMode, runApiMutation, appendAudit],
   );
 
   // --- SNACK BOX & ITEMS ---
   const createSnackBox = useCallback(
-    (input: CreateSnackBoxInput): ActionFeedback => {
+    async (input: CreateSnackBoxInput): Promise<ActionFeedback> => {
+      if (isApiMode) {
+        const matchedItems = input.contents
+          .map((label) => {
+            const found =
+              snackItems.find(
+                (i) => i.name.toLowerCase() === label.toLowerCase(),
+              ) ??
+              products.find(
+                (p) => p.name.toLowerCase() === label.toLowerCase(),
+              );
+            return found ? { product_id: found.id, quantity: 1 } : null;
+          })
+          .filter(
+            (x): x is { product_id: string; quantity: number } => x !== null,
+          );
+
+        const fallbackItem = snackItems[0] ?? products[0];
+        const itemsPayload =
+          matchedItems.length > 0
+            ? matchedItems
+            : fallbackItem
+              ? [{ product_id: fallbackItem.id, quantity: 1 }]
+              : [];
+
+        return runApiMutation(
+          () =>
+            postSuperadminSnackBox({
+              name: input.name,
+              packaging_cost: input.packagingCost,
+              description: input.description,
+              is_published: input.isPublished,
+              items: itemsPayload,
+            }),
+          `Paket "${input.name}" berhasil ditambahkan.`,
+        );
+      }
+
       const created: SuperadminSnackBox = {
         id: makeId("sbox"),
         version: 1,
@@ -687,46 +1063,39 @@ export function SuperadminStoreProvider({
         entityName: created.name,
         summary: `Menambahkan paket snack box "${created.name}" (${formatRupiah(created.pricePerPiece)}/box).`,
         changes: [
-          { field: "Harga/box", before: null, after: formatRupiah(created.pricePerPiece) },
+          {
+            field: "Harga/box",
+            before: null,
+            after: formatRupiah(created.pricePerPiece),
+          },
           { field: "Isi paket", before: null, after: created.contents.join(", ") },
         ],
       });
-      return { ok: true, message: `Paket "${created.name}" berhasil ditambahkan.` };
+      return {
+        ok: true,
+        message: `Paket "${created.name}" berhasil ditambahkan.`,
+      };
     },
-    [appendAudit],
+    [isApiMode, snackItems, products, runApiMutation, appendAudit],
   );
 
   const updateSnackBox = useCallback(
-    (id: string, input: CreateSnackBoxInput): ActionFeedback => {
+    async (id: string, input: CreateSnackBoxInput): Promise<ActionFeedback> => {
       const target = snackBoxes.find((b) => b.id === id);
       if (!target) return { ok: false, message: "Paket tidak ditemukan." };
-      const changes: AuditDiffItem[] = [];
-      if (target.name !== input.name) {
-        changes.push({ field: "Nama paket", before: target.name, after: input.name });
-      }
-      if (target.pricePerPiece !== input.pricePerPiece) {
-        changes.push({
-          field: "Harga/box",
-          before: formatRupiah(target.pricePerPiece),
-          after: formatRupiah(input.pricePerPiece),
-        });
-      }
-      if (target.contents.join(", ") !== input.contents.join(", ")) {
-        changes.push({
-          field: "Isi paket",
-          before: target.contents.join(", "),
-          after: input.contents.join(", "),
-        });
-      }
-      if (target.isPublished !== input.isPublished) {
-        changes.push({
-          field: "Visibilitas",
-          before: target.isPublished ? "Ditampilkan" : "Disembunyikan",
-          after: input.isPublished ? "Ditampilkan" : "Disembunyikan",
-        });
-      }
-      if (changes.length === 0) {
-        changes.push({ field: "Detail paket", before: "Versi lama", after: "Diperbarui" });
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminSnackBox(id, {
+              name: input.name,
+              packaging_cost: input.packagingCost,
+              description: input.description,
+              is_published: input.isPublished,
+              version: target.version,
+            }),
+          `Perubahan paket "${input.name}" berhasil disimpan.`,
+        );
       }
 
       setSnackBoxes((prev) =>
@@ -741,22 +1110,50 @@ export function SuperadminStoreProvider({
         module: "Snack Box",
         entityName: input.name,
         summary: `Memperbarui paket snack box "${input.name}".`,
-        changes,
+        changes: [
+          { field: "Nama paket", before: target.name, after: input.name },
+          {
+            field: "Harga/box",
+            before: formatRupiah(target.pricePerPiece),
+            after: formatRupiah(input.pricePerPiece),
+          },
+        ],
       });
-      return { ok: true, message: `Perubahan paket "${input.name}" berhasil disimpan.` };
+      return {
+        ok: true,
+        message: `Perubahan paket "${input.name}" berhasil disimpan.`,
+      };
     },
-    [snackBoxes, appendAudit],
+    [snackBoxes, isApiMode, runApiMutation, appendAudit],
   );
 
   const toggleSnackBoxVisibility = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = snackBoxes.find((b) => b.id === id);
       if (!target) return { ok: false, message: "Paket tidak ditemukan." };
       const next = !target.isPublished;
+      const msg = `Paket "${target.name}" kini ${next ? "ditampilkan" : "disembunyikan"}.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminSnackBox(id, {
+              is_published: next,
+              version: target.version,
+            }),
+          msg,
+        );
+      }
+
       setSnackBoxes((prev) =>
         prev.map((b) =>
           b.id === id
-            ? { ...b, isPublished: next, version: b.version + 1, updatedAt: nowWibIso() }
+            ? {
+                ...b,
+                isPublished: next,
+                version: b.version + 1,
+                updatedAt: nowWibIso(),
+              }
             : b,
         ),
       );
@@ -773,18 +1170,28 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return {
-        ok: true,
-        message: `Paket "${target.name}" kini ${next ? "ditampilkan" : "disembunyikan"}.`,
-      };
+      return { ok: true, message: msg };
     },
-    [snackBoxes, appendAudit],
+    [snackBoxes, isApiMode, runApiMutation, appendAudit],
   );
 
   const deleteSnackBox = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = snackBoxes.find((b) => b.id === id);
       if (!target) return { ok: false, message: "Paket tidak ditemukan." };
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminSnackBox(id, {
+              is_active: false,
+              is_published: false,
+              version: target.version,
+            }),
+          `Paket "${target.name}" dinonaktifkan dari daftar aktif.`,
+        );
+      }
+
       setSnackBoxes((prev) => prev.filter((b) => b.id !== id));
       appendAudit({
         action: "DELETE",
@@ -795,11 +1202,27 @@ export function SuperadminStoreProvider({
       });
       return { ok: true, message: `Paket "${target.name}" berhasil dihapus.` };
     },
-    [snackBoxes, appendAudit],
+    [snackBoxes, isApiMode, runApiMutation, appendAudit],
   );
 
   const createSnackItem = useCallback(
-    (input: CreateSnackItemInput): ActionFeedback => {
+    async (input: CreateSnackItemInput): Promise<ActionFeedback> => {
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminProduct({
+              product_category_id: productCategories[0]?.id ?? "",
+              name: input.name,
+              retail_price: input.unitCost,
+              hpp: input.unitCost,
+              is_active: true,
+              can_sell_individually: false,
+              is_published: input.isPublished,
+            }),
+          `Isian "${input.name}" berhasil ditambahkan.`,
+        );
+      }
+
       const created: SuperadminSnackItem = {
         id: makeId("sitem"),
         version: 1,
@@ -813,23 +1236,39 @@ export function SuperadminStoreProvider({
         entityName: `Isian Custom · ${created.name}`,
         summary: `Menambahkan isian custom snack box "${created.name}".`,
         changes: [
-          { field: "Estimasi biaya/pcs", before: null, after: formatRupiah(created.unitCost) },
           {
-            field: "Visibilitas",
+            field: "Estimasi biaya/pcs",
             before: null,
-            after: created.isPublished ? "Ditampilkan" : "Disembunyikan",
+            after: formatRupiah(created.unitCost),
           },
         ],
       });
       return { ok: true, message: `Isian "${created.name}" berhasil ditambahkan.` };
     },
-    [appendAudit],
+    [isApiMode, productCategories, runApiMutation, appendAudit],
   );
 
   const updateSnackItem = useCallback(
-    (id: string, input: CreateSnackItemInput): ActionFeedback => {
+    async (
+      id: string,
+      input: CreateSnackItemInput,
+    ): Promise<ActionFeedback> => {
       const target = snackItems.find((i) => i.id === id);
       if (!target) return { ok: false, message: "Isian tidak ditemukan." };
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminProduct(id, {
+              name: input.name,
+              hpp: input.unitCost,
+              is_published: input.isPublished,
+              version: target.version,
+            }),
+          `Isian "${input.name}" berhasil disimpan.`,
+        );
+      }
+
       setSnackItems((prev) =>
         prev.map((i) =>
           i.id === id
@@ -853,18 +1292,36 @@ export function SuperadminStoreProvider({
       });
       return { ok: true, message: `Isian "${input.name}" berhasil disimpan.` };
     },
-    [snackItems, appendAudit],
+    [snackItems, isApiMode, runApiMutation, appendAudit],
   );
 
   const toggleSnackItemVisibility = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = snackItems.find((i) => i.id === id);
       if (!target) return { ok: false, message: "Isian tidak ditemukan." };
       const next = !target.isPublished;
+      const msg = `Isian "${target.name}" kini ${next ? "ditampilkan" : "disembunyikan"}.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminProduct(id, {
+              is_published: next,
+              version: target.version,
+            }),
+          msg,
+        );
+      }
+
       setSnackItems((prev) =>
         prev.map((i) =>
           i.id === id
-            ? { ...i, isPublished: next, version: i.version + 1, updatedAt: nowWibIso() }
+            ? {
+                ...i,
+                isPublished: next,
+                version: i.version + 1,
+                updatedAt: nowWibIso(),
+              }
             : i,
         ),
       );
@@ -881,24 +1338,35 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return {
-        ok: true,
-        message: `Isian "${target.name}" kini ${next ? "ditampilkan" : "disembunyikan"}.`,
-      };
+      return { ok: true, message: msg };
     },
-    [snackItems, appendAudit],
+    [snackItems, isApiMode, runApiMutation, appendAudit],
   );
 
   // --- TESTIMONIALS ---
   const createTestimonial = useCallback(
-    (input: CreateTestimonialInput): ActionFeedback => {
+    async (input: CreateTestimonialInput): Promise<ActionFeedback> => {
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminManualTestimonial({
+              customer_name: input.customerName,
+              rating: input.rating,
+              review: input.quote,
+              source_text: input.sourceLabel,
+            }),
+          `Testimoni dari "${input.customerName}" berhasil ditambahkan.`,
+        );
+      }
+
       const now = nowWibIso();
       const created: SuperadminTestimonial = {
         id: makeId("testi"),
         version: 1,
         ...input,
         submittedAt: now,
-        moderatedBy: input.publicationStatus === "PENDING" ? null : profile.fullName,
+        moderatedBy:
+          input.publicationStatus === "PENDING" ? null : profile.fullName,
         moderatedAt: input.publicationStatus === "PENDING" ? null : now,
       };
       setTestimonials((prev) => [created, ...prev]);
@@ -915,15 +1383,27 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return { ok: true, message: `Testimoni dari "${created.customerName}" berhasil ditambahkan.` };
+      return {
+        ok: true,
+        message: `Testimoni dari "${created.customerName}" berhasil ditambahkan.`,
+      };
     },
-    [appendAudit, profile.fullName],
+    [isApiMode, runApiMutation, appendAudit, profile.fullName],
   );
 
   const setTestimonialStatus = useCallback(
-    (id: string, status: FeedbackStatus): ActionFeedback => {
+    async (id: string, status: FeedbackStatus): Promise<ActionFeedback> => {
       const target = testimonials.find((t) => t.id === id);
       if (!target) return { ok: false, message: "Testimoni tidak ditemukan." };
+      const msg = `Testimoni "${target.customerName}" kini berstatus ${FEEDBACK_STATUS_LABEL[status]}.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () => patchSuperadminTestimonialStatus(id, status, target.version),
+          msg,
+        );
+      }
+
       const now = nowWibIso();
       setTestimonials((prev) =>
         prev.map((t) =>
@@ -951,18 +1431,21 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return {
-        ok: true,
-        message: `Testimoni "${target.customerName}" kini berstatus ${FEEDBACK_STATUS_LABEL[status]}.`,
-      };
+      return { ok: true, message: msg };
     },
-    [testimonials, appendAudit, profile.fullName],
+    [testimonials, isApiMode, runApiMutation, appendAudit, profile.fullName],
   );
 
   const deleteTestimonial = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = testimonials.find((t) => t.id === id);
       if (!target) return { ok: false, message: "Testimoni tidak ditemukan." };
+      const msg = `Testimoni "${target.customerName}" berhasil dihapus.`;
+
+      if (isApiMode) {
+        return runApiMutation(() => deleteSuperadminTestimonial(id), msg);
+      }
+
       setTestimonials((prev) => prev.filter((t) => t.id !== id));
       appendAudit({
         action: "DELETE",
@@ -971,14 +1454,26 @@ export function SuperadminStoreProvider({
         summary: `Menghapus testimoni "${target.customerName}".`,
         changes: [{ field: "Status data", before: "Aktif", after: "Dihapus" }],
       });
-      return { ok: true, message: `Testimoni "${target.customerName}" berhasil dihapus.` };
+      return { ok: true, message: msg };
     },
-    [testimonials, appendAudit],
+    [testimonials, isApiMode, runApiMutation, appendAudit],
   );
 
   // --- FAQ ---
   const createFaq = useCallback(
-    (input: CreateFaqInput): ActionFeedback => {
+    async (input: CreateFaqInput): Promise<ActionFeedback> => {
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminFaq({
+              question: input.question,
+              answer: input.answer,
+              is_active: input.isActive,
+            }),
+          "FAQ baru ditambahkan dan masuk antrean sinkronisasi chatbot.",
+        );
+      }
+
       const now = nowWibIso();
       const created: SuperadminFaq = {
         id: makeId("faq"),
@@ -995,19 +1490,39 @@ export function SuperadminStoreProvider({
         entityName: created.question,
         summary: `Menambahkan entri FAQ baru dan menjadwalkan sinkronisasi chatbot (RAG).`,
         changes: [
-          { field: "Status aktif", before: null, after: created.isActive ? "Aktif" : "Nonaktif" },
-          { field: "Sinkron RAG", before: null, after: "Menunggu Sinkron" },
+          {
+            field: "Status aktif",
+            before: null,
+            after: created.isActive ? "Aktif" : "Nonaktif",
+          },
         ],
       });
-      return { ok: true, message: "FAQ baru ditambahkan dan masuk antrean sinkronisasi chatbot." };
+      return {
+        ok: true,
+        message: "FAQ baru ditambahkan dan masuk antrean sinkronisasi chatbot.",
+      };
     },
-    [appendAudit],
+    [isApiMode, runApiMutation, appendAudit],
   );
 
   const updateFaq = useCallback(
-    (id: string, input: CreateFaqInput): ActionFeedback => {
+    async (id: string, input: CreateFaqInput): Promise<ActionFeedback> => {
       const target = faqs.find((f) => f.id === id);
       if (!target) return { ok: false, message: "FAQ tidak ditemukan." };
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminFaq(id, {
+              question: input.question,
+              answer: input.answer,
+              is_active: input.isActive,
+              version: target.version,
+            }),
+          "Perubahan FAQ disimpan dan dijadwalkan untuk sinkronisasi.",
+        );
+      }
+
       setFaqs((prev) =>
         prev.map((f) =>
           f.id === id
@@ -1028,19 +1543,34 @@ export function SuperadminStoreProvider({
         summary: `Memperbarui jawaban FAQ "${input.question}".`,
         changes: [
           { field: "Pertanyaan", before: target.question, after: input.question },
-          { field: "Sinkron RAG", before: target.syncStatus, after: "PENDING" },
         ],
       });
-      return { ok: true, message: "Perubahan FAQ disimpan dan dijadwalkan untuk sinkronisasi." };
+      return {
+        ok: true,
+        message: "Perubahan FAQ disimpan dan dijadwalkan untuk sinkronisasi.",
+      };
     },
-    [faqs, appendAudit],
+    [faqs, isApiMode, runApiMutation, appendAudit],
   );
 
   const toggleFaqActive = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = faqs.find((f) => f.id === id);
       if (!target) return { ok: false, message: "FAQ tidak ditemukan." };
       const next = !target.isActive;
+      const msg = `FAQ berhasil ${next ? "diaktifkan" : "dinonaktifkan"}.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminFaq(id, {
+              is_active: next,
+              version: target.version,
+            }),
+          msg,
+        );
+      }
+
       setFaqs((prev) =>
         prev.map((f) =>
           f.id === id
@@ -1067,15 +1597,23 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return { ok: true, message: `FAQ berhasil ${next ? "diaktifkan" : "dinonaktifkan"}.` };
+      return { ok: true, message: msg };
     },
-    [faqs, appendAudit],
+    [faqs, isApiMode, runApiMutation, appendAudit],
   );
 
   const deleteFaq = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = faqs.find((f) => f.id === id);
       if (!target) return { ok: false, message: "FAQ tidak ditemukan." };
+
+      if (isApiMode) {
+        return runApiMutation(
+          () => deleteSuperadminFaq(id),
+          "Entri FAQ berhasil dihapus.",
+        );
+      }
+
       setFaqs((prev) => prev.filter((f) => f.id !== id));
       appendAudit({
         action: "DELETE",
@@ -1086,12 +1624,64 @@ export function SuperadminStoreProvider({
       });
       return { ok: true, message: "Entri FAQ berhasil dihapus." };
     },
-    [faqs, appendAudit],
+    [faqs, isApiMode, runApiMutation, appendAudit],
   );
 
   // --- FINANCE ---
   const createIncome = useCallback(
-    (input: CreateIncomeInput): ActionFeedback => {
+    async (input: CreateIncomeInput): Promise<ActionFeedback> => {
+      const msg = `Pemasukan ${formatRupiah(input.totalAmount)} berhasil dicatat.`;
+
+      if (isApiMode) {
+        if (input.kind === "NON_SALE") {
+          return runApiMutation(
+            () =>
+              postSuperadminNonSaleIncome({
+                category_id: incomeCategories[0]?.id ?? "",
+                transaction_date: input.dateKey,
+                amount: input.totalAmount,
+                payment_method: input.paymentMethod,
+                description: `${input.referenceLabel} — ${input.itemsSummary}`,
+              }),
+            msg,
+          );
+        }
+
+        const saleItemsPayload = (input.lineItems ?? []).map((line) => {
+          const matchedProduct = products.find(
+            (p) => p.name.toLowerCase() === line.name.toLowerCase(),
+          );
+          return matchedProduct
+            ? {
+                product_id: matchedProduct.id,
+                quantity: line.quantity,
+                unit_price: line.unitPrice,
+                unit_hpp: line.unitHpp,
+              }
+            : {
+                custom_name: line.customDetails
+                  ? `${line.name} (${line.customDetails})`
+                  : line.name,
+                quantity: line.quantity,
+                unit_price: line.unitPrice,
+                unit_hpp: line.unitHpp,
+              };
+        });
+
+        return runApiMutation(
+          () =>
+            postSuperadminManualSale({
+              channel_id: resolveChannelId(input.channel),
+              transaction_date: input.dateKey,
+              payment_method: input.paymentMethod,
+              customer_name: input.referenceLabel,
+              entry_reason: input.itemsSummary,
+              items: saleItemsPayload,
+            }),
+          msg,
+        );
+      }
+
       const created: SuperadminIncome = {
         id: makeId("inc"),
         version: 1,
@@ -1108,34 +1698,68 @@ export function SuperadminStoreProvider({
         entityName: `${CHANNEL_LABEL[created.channel]} · ${created.referenceLabel}`,
         summary: `Mencatat pemasukan ${formatRupiah(created.totalAmount)} dari kanal ${CHANNEL_LABEL[created.channel]}.`,
         changes: [
-          { field: "Nominal", before: null, after: formatRupiah(created.totalAmount) },
+          {
+            field: "Nominal",
+            before: null,
+            after: formatRupiah(created.totalAmount),
+          },
           { field: "Jumlah item", before: null, after: `${created.quantity} pcs` },
           { field: "Metode bayar", before: null, after: created.paymentMethod },
         ],
       });
-      return {
-        ok: true,
-        message: `Pemasukan ${formatRupiah(created.totalAmount)} berhasil dicatat.`,
-      };
+      return { ok: true, message: msg };
     },
-    [appendAudit, profile.fullName],
+    [
+      isApiMode,
+      incomeCategories,
+      products,
+      resolveChannelId,
+      runApiMutation,
+      appendAudit,
+      profile.fullName,
+    ],
   );
 
   const voidIncome = useCallback(
-    (id: string, reason: string): ActionFeedback => {
+    async (id: string, reason: string): Promise<ActionFeedback> => {
       const target = incomes.find((i) => i.id === id);
-      if (!target) return { ok: false, message: "Catatan pemasukan tidak ditemukan." };
+      if (!target) {
+        return { ok: false, message: "Catatan pemasukan tidak ditemukan." };
+      }
       if (target.status === "VOID") {
         return { ok: false, message: "Catatan ini sudah dibatalkan (Void)." };
       }
       const trimmedReason = reason.trim();
       if (trimmedReason.length < 5) {
-        return { ok: false, message: "Alasan pembatalan wajib diisi minimal 5 karakter." };
+        return {
+          ok: false,
+          message: "Alasan pembatalan wajib diisi minimal 5 karakter.",
+        };
       }
+      const msg = `Catatan pemasukan ${formatRupiah(target.totalAmount)} dibatalkan (Void).`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postVoidSaleOrIncome(
+              target.kind,
+              id,
+              target.version,
+              trimmedReason,
+            ),
+          msg,
+        );
+      }
+
       setIncomes((prev) =>
         prev.map((i) =>
           i.id === id
-            ? { ...i, status: "VOID", voidReason: trimmedReason, version: i.version + 1 }
+            ? {
+                ...i,
+                status: "VOID",
+                voidReason: trimmedReason,
+                version: i.version + 1,
+              }
             : i,
         ),
       );
@@ -1145,20 +1769,42 @@ export function SuperadminStoreProvider({
         entityName: `${CHANNEL_LABEL[target.channel]} · ${target.referenceLabel}`,
         summary: `Membatalkan (Void) catatan pemasukan sebesar ${formatRupiah(target.totalAmount)}.`,
         changes: [
-          { field: "Status catatan", before: "Aktif (Posted)", after: "Dibatalkan (Void)" },
+          {
+            field: "Status catatan",
+            before: "Aktif (Posted)",
+            after: "Dibatalkan (Void)",
+          },
         ],
         reason: trimmedReason,
       });
-      return {
-        ok: true,
-        message: `Catatan pemasukan ${formatRupiah(target.totalAmount)} dibatalkan (Void).`,
-      };
+      return { ok: true, message: msg };
     },
-    [incomes, appendAudit],
+    [incomes, isApiMode, runApiMutation, appendAudit],
   );
 
   const createExpense = useCallback(
-    (input: CreateExpenseInput): ActionFeedback => {
+    async (input: CreateExpenseInput): Promise<ActionFeedback> => {
+      const msg = `Pengeluaran ${formatRupiah(input.amount)} berhasil dicatat.`;
+
+      if (isApiMode) {
+        const matchedCat = expenseCategories.find(
+          (c) => c.name.toLowerCase() === input.category.toLowerCase(),
+        );
+        return runApiMutation(
+          () =>
+            postSuperadminExpense({
+              category_id: matchedCat?.id ?? expenseCategories[0]?.id ?? "",
+              transaction_date: input.dateKey,
+              amount: input.amount,
+              payment_method: "TRANSFER",
+              description: input.eventName
+                ? `[${input.eventName}] ${input.notes}`
+                : input.notes,
+            }),
+          msg,
+        );
+      }
+
       const created: SuperadminExpense = {
         id: makeId("exp"),
         version: 1,
@@ -1177,32 +1823,47 @@ export function SuperadminStoreProvider({
         changes: [
           { field: "Nominal", before: null, after: formatRupiah(created.amount) },
           { field: "Kategori", before: null, after: created.category },
-          { field: "Event terkait", before: null, after: created.eventName ?? "Umum (Non-event)" },
         ],
       });
-      return {
-        ok: true,
-        message: `Pengeluaran ${formatRupiah(created.amount)} berhasil dicatat.`,
-      };
+      return { ok: true, message: msg };
     },
-    [appendAudit, profile.fullName],
+    [isApiMode, expenseCategories, runApiMutation, appendAudit, profile.fullName],
   );
 
   const voidExpense = useCallback(
-    (id: string, reason: string): ActionFeedback => {
+    async (id: string, reason: string): Promise<ActionFeedback> => {
       const target = expenses.find((e) => e.id === id);
-      if (!target) return { ok: false, message: "Catatan pengeluaran tidak ditemukan." };
+      if (!target) {
+        return { ok: false, message: "Catatan pengeluaran tidak ditemukan." };
+      }
       if (target.status === "VOID") {
         return { ok: false, message: "Catatan ini sudah dibatalkan (Void)." };
       }
       const trimmedReason = reason.trim();
       if (trimmedReason.length < 5) {
-        return { ok: false, message: "Alasan pembatalan wajib diisi minimal 5 karakter." };
+        return {
+          ok: false,
+          message: "Alasan pembatalan wajib diisi minimal 5 karakter.",
+        };
       }
+      const msg = `Catatan pengeluaran ${formatRupiah(target.amount)} dibatalkan (Void).`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () => postVoidExpense(id, target.version, trimmedReason),
+          msg,
+        );
+      }
+
       setExpenses((prev) =>
         prev.map((e) =>
           e.id === id
-            ? { ...e, status: "VOID", voidReason: trimmedReason, version: e.version + 1 }
+            ? {
+                ...e,
+                status: "VOID",
+                voidReason: trimmedReason,
+                version: e.version + 1,
+              }
             : e,
         ),
       );
@@ -1212,21 +1873,43 @@ export function SuperadminStoreProvider({
         entityName: `Pengeluaran · ${target.category}`,
         summary: `Membatalkan (Void) pengeluaran ${target.category} sebesar ${formatRupiah(target.amount)}.`,
         changes: [
-          { field: "Status catatan", before: "Aktif (Posted)", after: "Dibatalkan (Void)" },
+          {
+            field: "Status catatan",
+            before: "Aktif (Posted)",
+            after: "Dibatalkan (Void)",
+          },
         ],
         reason: trimmedReason,
       });
-      return {
-        ok: true,
-        message: `Catatan pengeluaran ${formatRupiah(target.amount)} dibatalkan (Void).`,
-      };
+      return { ok: true, message: msg };
     },
-    [expenses, appendAudit],
+    [expenses, isApiMode, runApiMutation, appendAudit],
   );
 
   // --- EVENTS & SPG ---
   const createEvent = useCallback(
-    (input: CreateEventInput): ActionFeedback => {
+    async (input: CreateEventInput): Promise<ActionFeedback> => {
+      const msg = `Event "${input.name}" berhasil ditambahkan.`;
+
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          const eventId = await postSuperadminEvent({
+            name: input.name,
+            description: input.description,
+            image_url: input.imageUrl,
+            is_published: input.isPublished,
+          });
+          if (eventId) {
+            await postSuperadminEventPeriod({
+              event_id: eventId,
+              starts_at: `${input.firstPeriodStartsAt}T00:00:00+07:00`,
+              ends_at: `${input.firstPeriodEndsAt}T23:59:59+07:00`,
+              location: input.firstPeriodLocation,
+            });
+          }
+        }, msg);
+      }
+
       const now = nowWibIso();
       const created: SuperadminEvent = {
         id: makeId("evt"),
@@ -1254,23 +1937,38 @@ export function SuperadminStoreProvider({
         entityName: created.name,
         summary: `Menambahkan event "${created.name}" dengan 1 periode jadwal awal.`,
         changes: [
-          { field: "Lokasi periode", before: null, after: input.firstPeriodLocation },
           {
-            field: "Visibilitas",
+            field: "Lokasi periode",
             before: null,
-            after: created.isPublished ? "Ditampilkan" : "Disembunyikan",
+            after: input.firstPeriodLocation,
           },
         ],
       });
-      return { ok: true, message: `Event "${created.name}" berhasil ditambahkan.` };
+      return { ok: true, message: msg };
     },
-    [appendAudit],
+    [isApiMode, runApiMutation, appendAudit],
   );
 
   const updateEvent = useCallback(
-    (id: string, input: UpdateEventInput): ActionFeedback => {
+    async (id: string, input: UpdateEventInput): Promise<ActionFeedback> => {
       const target = events.find((e) => e.id === id);
       if (!target) return { ok: false, message: "Event tidak ditemukan." };
+      const msg = `Perubahan event "${input.name}" berhasil disimpan.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminEvent(id, {
+              name: input.name,
+              description: input.description,
+              image_url: input.imageUrl,
+              is_published: input.isPublished,
+              version: target.version,
+            }),
+          msg,
+        );
+      }
+
       setEvents((prev) =>
         prev.map((e) =>
           e.id === id
@@ -1285,27 +1983,40 @@ export function SuperadminStoreProvider({
         summary: `Memperbarui informasi event "${input.name}".`,
         changes: [
           { field: "Nama event", before: target.name, after: input.name },
-          {
-            field: "Visibilitas",
-            before: target.isPublished ? "Ditampilkan" : "Disembunyikan",
-            after: input.isPublished ? "Ditampilkan" : "Disembunyikan",
-          },
         ],
       });
-      return { ok: true, message: `Perubahan event "${input.name}" berhasil disimpan.` };
+      return { ok: true, message: msg };
     },
-    [events, appendAudit],
+    [events, isApiMode, runApiMutation, appendAudit],
   );
 
   const toggleEventVisibility = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = events.find((e) => e.id === id);
       if (!target) return { ok: false, message: "Event tidak ditemukan." };
       const next = !target.isPublished;
+      const msg = `Event "${target.name}" kini ${next ? "ditampilkan" : "disembunyikan"} di Landing Page.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminEvent(id, {
+              is_published: next,
+              version: target.version,
+            }),
+          msg,
+        );
+      }
+
       setEvents((prev) =>
         prev.map((e) =>
           e.id === id
-            ? { ...e, isPublished: next, version: e.version + 1, updatedAt: nowWibIso() }
+            ? {
+                ...e,
+                isPublished: next,
+                version: e.version + 1,
+                updatedAt: nowWibIso(),
+              }
             : e,
         ),
       );
@@ -1322,18 +2033,33 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return {
-        ok: true,
-        message: `Event "${target.name}" kini ${next ? "ditampilkan" : "disembunyikan"} di Landing Page.`,
-      };
+      return { ok: true, message: msg };
     },
-    [events, appendAudit],
+    [events, isApiMode, runApiMutation, appendAudit],
   );
 
   const addEventPeriod = useCallback(
-    (eventId: string, input: AddEventPeriodInput): ActionFeedback => {
+    async (
+      eventId: string,
+      input: AddEventPeriodInput,
+    ): Promise<ActionFeedback> => {
       const target = events.find((e) => e.id === eventId);
       if (!target) return { ok: false, message: "Event tidak ditemukan." };
+      const msg = `Periode baru ditambahkan ke "${target.name}".`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminEventPeriod({
+              event_id: eventId,
+              starts_at: `${input.startsAt}T00:00:00+07:00`,
+              ends_at: `${input.endsAt}T23:59:59+07:00`,
+              location: input.location,
+            }),
+          msg,
+        );
+      }
+
       const newPeriod = {
         id: makeId("per"),
         version: 1,
@@ -1359,31 +2085,53 @@ export function SuperadminStoreProvider({
         module: "Event & SPG",
         entityName: `${target.name} · Periode Baru`,
         summary: `Menambahkan periode jadwal baru (${input.startsAt} s.d. ${input.endsAt}) pada event "${target.name}".`,
-        changes: [
-          { field: "Tanggal mulai", before: null, after: input.startsAt },
-          { field: "Tanggal selesai", before: null, after: input.endsAt },
-          { field: "Lokasi", before: null, after: input.location },
-        ],
+        changes: [{ field: "Lokasi", before: null, after: input.location }],
       });
-      return { ok: true, message: `Periode baru ditambahkan ke "${target.name}".` };
+      return { ok: true, message: msg };
     },
-    [events, appendAudit],
+    [events, isApiMode, runApiMutation, appendAudit],
   );
 
   const assignSpgToPeriod = useCallback(
-    (eventId: string, periodId: string, userId: string): ActionFeedback => {
+    async (
+      eventId: string,
+      periodId: string,
+      userId: string,
+    ): Promise<ActionFeedback> => {
       const evt = events.find((e) => e.id === eventId);
       const period = evt?.periods.find((p) => p.id === periodId);
       const spg = users.find((u) => u.id === userId && u.role === "SPG");
       if (!evt || !period || !spg) {
-        return { ok: false, message: "Event, periode, atau SPG tidak ditemukan." };
+        return {
+          ok: false,
+          message: "Event, periode, atau SPG tidak ditemukan.",
+        };
       }
       if (!spg.isActive) {
-        return { ok: false, message: `Akun SPG "${spg.fullName}" sedang nonaktif.` };
+        return {
+          ok: false,
+          message: `Akun SPG "${spg.fullName}" sedang nonaktif.`,
+        };
       }
       if (period.assignments.some((a) => a.userId === userId)) {
-        return { ok: false, message: `${spg.fullName} sudah ditugaskan pada periode ini.` };
+        return {
+          ok: false,
+          message: `${spg.fullName} sudah ditugaskan pada periode ini.`,
+        };
       }
+      const msg = `${spg.fullName} berhasil ditugaskan ke "${evt.name}".`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminEventAssignment({
+              period_id: periodId,
+              user_id: userId,
+            }),
+          msg,
+        );
+      }
+
       const newAssignment = {
         id: makeId("asg"),
         userId: spg.id,
@@ -1414,21 +2162,40 @@ export function SuperadminStoreProvider({
         module: "Event & SPG",
         entityName: `${evt.name} · ${spg.fullName}`,
         summary: `Menugaskan SPG ${spg.fullName} ke event "${evt.name}".`,
-        changes: [{ field: "Penugasan SPG", before: "Belum ditugaskan", after: spg.fullName }],
+        changes: [
+          {
+            field: "Penugasan SPG",
+            before: "Belum ditugaskan",
+            after: spg.fullName,
+          },
+        ],
       });
-      return { ok: true, message: `${spg.fullName} berhasil ditugaskan ke "${evt.name}".` };
+      return { ok: true, message: msg };
     },
-    [events, users, appendAudit],
+    [events, users, isApiMode, runApiMutation, appendAudit],
   );
 
   const removeSpgAssignment = useCallback(
-    (eventId: string, periodId: string, assignmentId: string): ActionFeedback => {
+    async (
+      eventId: string,
+      periodId: string,
+      assignmentId: string,
+    ): Promise<ActionFeedback> => {
       const evt = events.find((e) => e.id === eventId);
       const period = evt?.periods.find((p) => p.id === periodId);
       const target = period?.assignments.find((a) => a.id === assignmentId);
       if (!evt || !period || !target) {
         return { ok: false, message: "Penugasan SPG tidak ditemukan." };
       }
+      const msg = `Penugasan ${target.spgName} berhasil dicabut.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () => postRevokeEventAssignment(assignmentId, 1),
+          msg,
+        );
+      }
+
       setEvents((prev) =>
         prev.map((e) =>
           e.id === eventId
@@ -1438,7 +2205,9 @@ export function SuperadminStoreProvider({
                   p.id === periodId
                     ? {
                         ...p,
-                        assignments: p.assignments.filter((a) => a.id !== assignmentId),
+                        assignments: p.assignments.filter(
+                          (a) => a.id !== assignmentId,
+                        ),
                       }
                     : p,
                 ),
@@ -1452,22 +2221,44 @@ export function SuperadminStoreProvider({
         module: "Event & SPG",
         entityName: `${evt.name} · ${target.spgName}`,
         summary: `Mencabut penugasan SPG ${target.spgName} dari event "${evt.name}".`,
-        changes: [{ field: "Penugasan SPG", before: target.spgName, after: "Dicabut" }],
+        changes: [
+          { field: "Penugasan SPG", before: target.spgName, after: "Dicabut" },
+        ],
       });
-      return { ok: true, message: `Penugasan ${target.spgName} berhasil dicabut.` };
+      return { ok: true, message: msg };
     },
-    [events, appendAudit],
+    [events, isApiMode, runApiMutation, appendAudit],
   );
 
   // --- STOCK ---
   const dispatchStock = useCallback(
-    (input: DispatchStockInput): ActionFeedback => {
+    async (input: DispatchStockInput): Promise<ActionFeedback> => {
       const evt = events.find((e) => e.id === input.eventId);
       const period = evt?.periods.find((p) => p.id === input.periodId);
       const prod = products.find((p) => p.id === input.productId);
       if (!evt || !period || !prod) {
-        return { ok: false, message: "Event, periode, atau produk tidak ditemukan." };
+        return {
+          ok: false,
+          message: "Event, periode, atau produk tidak ditemukan.",
+        };
       }
+      const msg = `Kiriman ${input.dispatchedQty} pcs ${prod.name} dicatat (menunggu konfirmasi SPG).`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminStockDelivery({
+              period_id: input.periodId,
+              target_date: input.targetDate,
+              dispatch_note: input.dispatchNote,
+              items: [
+                { product_id: input.productId, quantity: input.dispatchedQty },
+              ],
+            }),
+          msg,
+        );
+      }
+
       const created: SuperadminStockDelivery = {
         id: makeId("stk"),
         version: 1,
@@ -1495,26 +2286,51 @@ export function SuperadminStoreProvider({
         entityName: `${prod.name} · ${evt.name}`,
         summary: `Mengirim ${input.dispatchedQty} pcs ${prod.name} ke ${input.spgName} (${evt.name}).`,
         changes: [
-          { field: "Jumlah dikirim", before: null, after: `${input.dispatchedQty} pcs` },
+          {
+            field: "Jumlah dikirim",
+            before: null,
+            after: `${input.dispatchedQty} pcs`,
+          },
           { field: "SPG penerima", before: null, after: input.spgName },
-          { field: "Status kiriman", before: null, after: "Dalam Pengiriman" },
         ],
       });
-      return {
-        ok: true,
-        message: `Kiriman ${input.dispatchedQty} pcs ${prod.name} dicatat (menunggu konfirmasi SPG).`,
-      };
+      return { ok: true, message: msg };
     },
-    [events, products, appendAudit],
+    [events, products, isApiMode, runApiMutation, appendAudit],
   );
 
   const reviseDiscrepancyDelivery = useCallback(
-    (deliveryId: string, revisedQty: number, note: string): ActionFeedback => {
+    async (
+      deliveryId: string,
+      revisedQty: number,
+      note: string,
+    ): Promise<ActionFeedback> => {
       const target = stockDeliveries.find((d) => d.id === deliveryId);
-      if (!target) return { ok: false, message: "Data kiriman stok tidak ditemukan." };
-      if (target.status !== "NEEDS_REVIEW") {
-        return { ok: false, message: "Hanya kiriman berstatus Perlu Ditinjau yang dapat direvisi." };
+      if (!target) {
+        return { ok: false, message: "Data kiriman stok tidak ditemukan." };
       }
+      if (target.status !== "NEEDS_REVIEW") {
+        return {
+          ok: false,
+          message:
+            "Hanya kiriman berstatus Perlu Ditinjau yang dapat direvisi.",
+        };
+      }
+      const msg = `Kiriman direvisi menjadi ${revisedQty} pcs dan dikirim ulang ke ${target.spgName}.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postReviseDeliveryItem(
+              deliveryId,
+              target.version,
+              revisedQty,
+              note.trim() || "Penyesuaian jumlah kiriman berdasarkan laporan SPG",
+            ),
+          msg,
+        );
+      }
+
       setStockDeliveries((prev) =>
         prev.map((d) =>
           d.id === deliveryId
@@ -1536,33 +2352,49 @@ export function SuperadminStoreProvider({
         entityName: `${target.productName} · ${target.eventName}`,
         summary: `Merevisi jumlah kiriman ${target.productName} dari ${target.dispatchedQty} pcs menjadi ${revisedQty} pcs dan mengirim ulang untuk konfirmasi SPG.`,
         changes: [
-          { field: "Jumlah dikirim", before: `${target.dispatchedQty} pcs`, after: `${revisedQty} pcs` },
-          { field: "Status kiriman", before: "Perlu Ditinjau (Selisih)", after: "Dalam Pengiriman" },
+          {
+            field: "Jumlah dikirim",
+            before: `${target.dispatchedQty} pcs`,
+            after: `${revisedQty} pcs`,
+          },
         ],
         reason: note.trim() || undefined,
       });
-      return {
-        ok: true,
-        message: `Kiriman direvisi menjadi ${revisedQty} pcs dan dikirim ulang ke ${target.spgName}.`,
-      };
+      return { ok: true, message: msg };
     },
-    [stockDeliveries, appendAudit],
+    [stockDeliveries, isApiMode, runApiMutation, appendAudit],
   );
 
   const cancelPendingDelivery = useCallback(
-    (deliveryId: string, reason: string): ActionFeedback => {
+    async (deliveryId: string, reason: string): Promise<ActionFeedback> => {
       const target = stockDeliveries.find((d) => d.id === deliveryId);
-      if (!target) return { ok: false, message: "Data kiriman stok tidak ditemukan." };
+      if (!target) {
+        return { ok: false, message: "Data kiriman stok tidak ditemukan." };
+      }
       if (target.status !== "IN_TRANSIT" && target.status !== "NEEDS_REVIEW") {
         return {
           ok: false,
-          message: "Kiriman yang sudah diterima atau dibatalkan tidak dapat dibatalkan ulang.",
+          message:
+            "Kiriman yang sudah diterima atau dibatalkan tidak dapat dibatalkan ulang.",
         };
       }
       const trimmedReason = reason.trim();
       if (trimmedReason.length < 5) {
-        return { ok: false, message: "Alasan pembatalan wajib diisi minimal 5 karakter." };
+        return {
+          ok: false,
+          message: "Alasan pembatalan wajib diisi minimal 5 karakter.",
+        };
       }
+      const msg = `Kiriman ${target.productName} berhasil dibatalkan.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postCancelDeliveryItem(deliveryId, target.version, trimmedReason),
+          msg,
+        );
+      }
+
       setStockDeliveries((prev) =>
         prev.map((d) =>
           d.id === deliveryId
@@ -1580,21 +2412,46 @@ export function SuperadminStoreProvider({
         module: "Stok",
         entityName: `${target.productName} · ${target.eventName}`,
         summary: `Membatalkan kiriman ${target.dispatchedQty} pcs ${target.productName} untuk ${target.spgName}.`,
-        changes: [{ field: "Status kiriman", before: target.status, after: "Dibatalkan" }],
+        changes: [
+          { field: "Status kiriman", before: target.status, after: "Dibatalkan" },
+        ],
         reason: trimmedReason,
       });
-      return { ok: true, message: `Kiriman ${target.productName} berhasil dibatalkan.` };
+      return { ok: true, message: msg };
     },
-    [stockDeliveries, appendAudit],
+    [stockDeliveries, isApiMode, runApiMutation, appendAudit],
   );
 
   // --- USERS ---
   const createUser = useCallback(
-    (input: CreateUserInput): ActionFeedback => {
+    async (input: CreateUserInput): Promise<ActionFeedback> => {
+      const msg = `Akun "${input.fullName}" dibuat. Pengguna wajib mengganti kata sandi saat login pertama.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminUser({
+              full_name: input.fullName,
+              username: input.username,
+              email: input.email,
+              phone_number: input.phoneNumber,
+              address: input.address,
+              role: input.role,
+              temporary_password: input.temporaryPassword ?? "TempPass!123",
+            }),
+          msg,
+        );
+      }
+
       const created: SuperadminUser = {
         id: makeId("usr"),
         version: 1,
-        ...input,
+        fullName: input.fullName,
+        username: input.username,
+        email: input.email,
+        phoneNumber: input.phoneNumber,
+        address: input.address,
+        role: input.role,
         isActive: true,
         mustChangePassword: true,
         lastActiveAt: null,
@@ -1609,24 +2466,23 @@ export function SuperadminStoreProvider({
         changes: [
           { field: "Peran", before: null, after: created.role },
           { field: "Email", before: null, after: created.email },
-          { field: "Wajib ganti sandi", before: null, after: "Ya (login pertama)" },
         ],
       });
-      return {
-        ok: true,
-        message: `Akun "${created.fullName}" dibuat. Pengguna wajib mengganti kata sandi saat login pertama.`,
-      };
+      return { ok: true, message: msg };
     },
-    [appendAudit],
+    [isApiMode, runApiMutation, appendAudit],
   );
 
   const updateUser = useCallback(
-    (id: string, input: UpdateUserInput): ActionFeedback => {
+    async (id: string, input: UpdateUserInput): Promise<ActionFeedback> => {
       const target = users.find((u) => u.id === id);
       if (!target) return { ok: false, message: "Pengguna tidak ditemukan." };
 
-      // Guard: jangan ubah role satu-satunya SUPERADMIN aktif
-      if (target.role === "SUPERADMIN" && input.role !== "SUPERADMIN" && target.isActive) {
+      if (
+        target.role === "SUPERADMIN" &&
+        input.role !== "SUPERADMIN" &&
+        target.isActive
+      ) {
         const activeSuperadmins = users.filter(
           (u) => u.role === "SUPERADMIN" && u.isActive,
         );
@@ -1638,22 +2494,21 @@ export function SuperadminStoreProvider({
           };
         }
       }
+      const msg = `Profil akun "${input.fullName}" berhasil disimpan.`;
 
-      const changes: AuditDiffItem[] = [];
-      if (target.fullName !== input.fullName) {
-        changes.push({ field: "Nama lengkap", before: target.fullName, after: input.fullName });
-      }
-      if (target.role !== input.role) {
-        changes.push({ field: "Peran", before: target.role, after: input.role });
-      }
-      if (target.email !== input.email) {
-        changes.push({ field: "Email", before: target.email, after: input.email });
-      }
-      if (target.phoneNumber !== input.phoneNumber) {
-        changes.push({ field: "No. telepon", before: target.phoneNumber, after: input.phoneNumber });
-      }
-      if (changes.length === 0) {
-        changes.push({ field: "Profil pengguna", before: "Versi lama", after: "Diperbarui" });
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminUser(id, {
+              full_name: input.fullName,
+              email: input.email,
+              phone_number: input.phoneNumber,
+              address: input.address,
+              role: input.role,
+              version: target.version,
+            }),
+          msg,
+        );
       }
 
       setUsers((prev) =>
@@ -1666,15 +2521,22 @@ export function SuperadminStoreProvider({
         module: "Pengguna",
         entityName: `${input.fullName} (${target.username})`,
         summary: `Memperbarui profil akun "${input.fullName}".`,
-        changes,
+        changes: [
+          {
+            field: "Nama lengkap",
+            before: target.fullName,
+            after: input.fullName,
+          },
+          { field: "Peran", before: target.role, after: input.role },
+        ],
       });
-      return { ok: true, message: `Profil akun "${input.fullName}" berhasil disimpan.` };
+      return { ok: true, message: msg };
     },
-    [users, appendAudit],
+    [users, isApiMode, runApiMutation, appendAudit],
   );
 
   const toggleUserActive = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = users.find((u) => u.id === id);
       if (!target) return { ok: false, message: "Pengguna tidak ditemukan." };
 
@@ -1692,9 +2554,24 @@ export function SuperadminStoreProvider({
       }
 
       const nextActive = !target.isActive;
+      const msg = `Akun "${target.fullName}" kini ${nextActive ? "aktif" : "nonaktif"}.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminUser(id, {
+              is_active: nextActive,
+              version: target.version,
+            }),
+          msg,
+        );
+      }
+
       setUsers((prev) =>
         prev.map((u) =>
-          u.id === id ? { ...u, isActive: nextActive, version: u.version + 1 } : u,
+          u.id === id
+            ? { ...u, isActive: nextActive, version: u.version + 1 }
+            : u,
         ),
       );
       appendAudit({
@@ -1710,18 +2587,23 @@ export function SuperadminStoreProvider({
           },
         ],
       });
-      return {
-        ok: true,
-        message: `Akun "${target.fullName}" kini ${nextActive ? "aktif" : "nonaktif"}.`,
-      };
+      return { ok: true, message: msg };
     },
-    [users, appendAudit],
+    [users, isApiMode, runApiMutation, appendAudit],
   );
 
   const resetUserPassword = useCallback(
-    (id: string): ActionFeedback => {
+    async (id: string): Promise<ActionFeedback> => {
       const target = users.find((u) => u.id === id);
       if (!target) return { ok: false, message: "Pengguna tidak ditemukan." };
+
+      if (isApiMode) {
+        return {
+          ok: true,
+          message: `Arahkan "${target.fullName}" menggunakan tautan "Lupa kata sandi?" di halaman Login (email: ${target.email}).`,
+        };
+      }
+
       setUsers((prev) =>
         prev.map((u) =>
           u.id === id
@@ -1747,7 +2629,7 @@ export function SuperadminStoreProvider({
         message: `Kata sandi sementara untuk "${target.fullName}" berhasil direset.`,
       };
     },
-    [users, appendAudit],
+    [users, isApiMode, appendAudit],
   );
 
   const pendingStockReviewCount = useMemo(
@@ -1781,6 +2663,9 @@ export function SuperadminStoreProvider({
       auditLogs,
       pendingStockReviewCount,
       pendingTestimonialCount,
+      isLoading,
+      loadError,
+      refreshData,
       createHeroSlide,
       updateHeroSlide,
       toggleHeroSlideVisibility,
@@ -1839,6 +2724,9 @@ export function SuperadminStoreProvider({
       auditLogs,
       pendingStockReviewCount,
       pendingTestimonialCount,
+      isLoading,
+      loadError,
+      refreshData,
       createHeroSlide,
       updateHeroSlide,
       toggleHeroSlideVisibility,

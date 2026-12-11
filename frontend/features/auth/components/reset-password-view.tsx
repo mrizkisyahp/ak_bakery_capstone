@@ -4,7 +4,8 @@ import { AlertTriangle, Eye, EyeOff, KeyRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
-import { mockCompletePasswordReset } from "../data/mock-auth";
+import { env } from "@/lib/env";
+import { completePasswordReset } from "../api";
 
 export function ResetPasswordView() {
   const router = useRouter();
@@ -12,7 +13,8 @@ export function ResetPasswordView() {
   const baseId = useId();
 
   const token = searchParams.get("token") ?? "";
-  const isInvalidToken = !token || token === "expired";
+  const isInvalidToken =
+    !token || (env.dataSource === "mock" && token === "expired");
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -34,7 +36,7 @@ export function ResetPasswordView() {
 
     setIsSubmitting(true);
     setError(null);
-    const result = await mockCompletePasswordReset(token, newPassword);
+    const result = await completePasswordReset(token, newPassword);
     setIsSubmitting(false);
 
     if (!result.ok) {

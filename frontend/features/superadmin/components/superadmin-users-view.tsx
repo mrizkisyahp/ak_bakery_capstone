@@ -160,7 +160,7 @@ export function SuperadminUsersView() {
           },
           { field: "Email", before: editingUser.email, after: payload.email },
         ],
-        onConfirm: () => setFeedback(updateUser(editingUser.id, payload)),
+        onConfirm: async () => setFeedback(await updateUser(editingUser.id, payload)),
       });
     } else {
       const payload = {
@@ -170,6 +170,7 @@ export function SuperadminUsersView() {
         phoneNumber: form.phoneNumber.trim(),
         address: form.address.trim(),
         role: form.role,
+        temporaryPassword: form.tempPassword.trim(),
       };
       setConfirmConfig({
         title: `Buat akun baru untuk "${payload.fullName}"?`,
@@ -182,7 +183,7 @@ export function SuperadminUsersView() {
           { field: "Username", before: null, after: payload.username },
           { field: "Peran", before: null, after: ROLE_LABELS[payload.role] },
         ],
-        onConfirm: () => setFeedback(createUser(payload)),
+        onConfirm: async () => setFeedback(await createUser(payload)),
       });
     }
   }
@@ -297,7 +298,7 @@ export function SuperadminUsersView() {
                     after: "Ya (reset oleh Owner)",
                   },
                 ],
-                onConfirm: () => setFeedback(resetUserPassword(u.id)),
+                onConfirm: async () => setFeedback(await resetUserPassword(u.id)),
               })
             }
             aria-label={`Reset kata sandi ${u.fullName}`}
@@ -323,7 +324,7 @@ export function SuperadminUsersView() {
                     after: u.isActive ? "Nonaktif" : "Aktif",
                   },
                 ],
-                onConfirm: () => setFeedback(toggleUserActive(u.id)),
+                onConfirm: async () => setFeedback(await toggleUserActive(u.id)),
               })
             }
             aria-label={`${u.isActive ? "Nonaktifkan" : "Aktifkan"} ${u.fullName}`}

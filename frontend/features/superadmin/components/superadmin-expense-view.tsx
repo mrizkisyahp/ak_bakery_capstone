@@ -100,15 +100,18 @@ export function SuperadminExpenseView() {
           after: payload.eventName ?? "Umum (Non-event)",
         },
       ],
-      onConfirm: () => {
-        setFeedback(createExpense(payload));
-        setForm({
-          dateKey: todayKey,
-          category: EXPENSE_CATEGORIES[0],
-          amount: "",
-          eventName: "",
-          notes: "",
-        });
+      onConfirm: async () => {
+        const res = await createExpense(payload);
+        setFeedback(res);
+        if (res.ok) {
+          setForm({
+            dateKey: todayKey,
+            category: EXPENSE_CATEGORIES[0],
+            amount: "",
+            eventName: "",
+            notes: "",
+          });
+        }
       },
     });
   }
@@ -127,7 +130,7 @@ export function SuperadminExpenseView() {
         { field: "Kategori", before: exp.category, after: exp.category },
         { field: "Status", before: "Aktif (Posted)", after: "Dibatalkan (Void)" },
       ],
-      onConfirm: (reason) => setFeedback(voidExpense(exp.id, reason ?? "")),
+      onConfirm: async (reason) => setFeedback(await voidExpense(exp.id, reason ?? "")),
     });
   }
 
