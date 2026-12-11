@@ -22,7 +22,7 @@ function uploadSingleImage(req, res, next) {
 
         if (err instanceof multer.MulterError) {
             if (err.code === 'LIMIT_FILE_SIZE') {
-                return next(new AppError('Ukuran file gambar maksimal 2 MB.', 413));
+                return next(new AppError('Ukuran file gambar maksimal 5 MB.', 413));
             }
             if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
                 return next(

@@ -19,6 +19,7 @@ const {
   createChangePasswordRateLimiter,
   createForgotPasswordRateLimiter,
   createResetPasswordRateLimiter,
+  createAdminPasswordResetRateLimiter,
   createPublicChatRateLimiter,
   createPublicChatReadRateLimiter,
   createPublicFeedbackRateLimiter,
@@ -68,6 +69,7 @@ const { createAuditRouter } = require('./routes/audit.routes');
 const { createProductCategoriesRouter } = require('./routes/productCategory.routes');
 const { createProductsRouter } = require('./routes/product.routes');
 const { createSnackboxesRouter } = require('./routes/snackbox.routes');
+const { createMediaUploadRouter } = require('./routes/mediaUpload.routes');
 const { createPublicCatalogRouter } = require('./routes/publicCatalog.routes');
 const { createSalesChannelsRouter } = require('./routes/salesChannel.routes');
 const { createConsignmentPartnersRouter } = require('./routes/consignmentPartner.routes');
@@ -140,6 +142,7 @@ function createApp({
   changePasswordRateLimiter,
   forgotPasswordRateLimiter,
   resetPasswordRateLimiter,
+  adminPasswordResetRateLimiter,
   publicChatRateLimiter,
   publicChatReadRateLimiter,
   publicFeedbackRateLimiter,
@@ -235,6 +238,14 @@ function createApp({
   const rpLimiter =
     resetPasswordRateLimiter ||
     createResetPasswordRateLimiter({
+      store: sharedRateLimitStore,
+      windowMs: authConfig.passwordResetRateLimitWindowMs,
+      maxPerKey: authConfig.passwordResetRateLimitMax,
+      maxPerIp: authConfig.passwordResetRateLimitIpMax,
+    });
+  const adminRpLimiter =
+    adminPasswordResetRateLimiter ||
+    createAdminPasswordResetRateLimiter({
       store: sharedRateLimitStore,
       windowMs: authConfig.passwordResetRateLimitWindowMs,
       maxPerKey: authConfig.passwordResetRateLimitMax,
@@ -412,6 +423,7 @@ function createApp({
   app.use('/api/v1/product-categories', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/products', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/snackboxes', authMiddleware.noStoreAuthHeaders);
+  app.use('/api/v1/media', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/sales-channels', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/consignment-partners', authMiddleware.noStoreAuthHeaders);
   app.use('/api/v1/consignment-branches', authMiddleware.noStoreAuthHeaders);
@@ -470,8 +482,10 @@ function createApp({
     createUsersRouter({
       authConfig,
       userService,
+      authService,
       authMiddleware,
       originCheck,
+      adminPasswordResetRateLimiter: adminRpLimiter,
     })
   );
 
@@ -826,6 +840,15 @@ function createApp({
     })
   );
 
+  app.use(
+    '/api/v1/media',
+    createMediaUploadRouter({
+      mediaService,
+      authMiddleware,
+      originCheck,
+    })
+  );
+
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
@@ -892,6 +915,7 @@ function createApp({
       mailProvider,
       forgotPasswordRateLimiter: fpLimiter,
       resetPasswordRateLimiter: rpLimiter,
+      adminPasswordResetRateLimiter: adminRpLimiter,
       publicChatRateLimiter: chatLimiter,
       publicChatReadRateLimiter: chatReadLimiter,
       publicFeedbackRateLimiter: feedbackSubmitLimiter,
@@ -929,6 +953,7 @@ function createApp({
   app.locals.changePasswordRateLimiter = cpLimiter;
   app.locals.forgotPasswordRateLimiter = fpLimiter;
   app.locals.resetPasswordRateLimiter = rpLimiter;
+  app.locals.adminPasswordResetRateLimiter = adminRpLimiter;
   app.locals.mailProvider = mailProvider;
   app.locals.publicChatRateLimiter = chatLimiter;
   app.locals.publicChatReadRateLimiter = chatReadLimiter;

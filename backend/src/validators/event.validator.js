@@ -307,6 +307,7 @@ const listEventAssignmentsQuerySchema = Joi.object({
     user_id: uuidField('user_id').optional(),
     include_revoked: boolQueryField('include_revoked').default('false'),
     active_only: boolQueryField('active_only').optional(),
+    include_summary: boolQueryField('include_summary').default('false'),
     sort_by: Joi.string()
         .valid('starts_at', 'ends_at', 'created_at')
         .default('starts_at')

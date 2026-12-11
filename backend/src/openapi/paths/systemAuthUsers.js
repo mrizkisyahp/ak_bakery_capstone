@@ -446,6 +446,26 @@ const paths = {
             },
         }),
     },
+    '/api/v1/users/{id}/reset-password': {
+        parameters: [pathUuidParam('id', 'UUID pengguna.')],
+        post: op({
+            operationId: 'triggerUserPasswordReset',
+            tags: ['Users'],
+            summary: 'Kirim tautan reset kata sandi ke email pengguna (SUPERADMIN)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Tautan reset password telah dikirim ke email pengguna.', {
+                    type: 'object',
+                    required: ['user_id', 'expires_at'],
+                    properties: {
+                        user_id: uuidSchema(),
+                        expires_at: timestampSchema(),
+                    },
+                }),
+                429: { $ref: '#/components/responses/RateLimitError' },
+            },
+        }),
+    },
     '/api/v1/audit-logs': {
         get: op({
             operationId: 'listAuditLogs',

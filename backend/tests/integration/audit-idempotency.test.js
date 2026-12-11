@@ -509,6 +509,33 @@ describe('Integration: Slice 5 (audit_logs, idempotency_records, WIB filter & ba
             assert.match(row.operation_id, /^[0-9a-f-]{36}$/);
         }
 
+        // Verifikasi actor_name, actor_username, actor_role (user actor & null system actor)
+        assert.equal(logs[0].actor_id, owner.id);
+        assert.equal(logs[0].actor_name, owner.full_name);
+        assert.equal(logs[0].actor_username, owner.username);
+        assert.equal(logs[0].actor_role, 'SUPERADMIN');
+        assert.equal(logs[2].actor_id, targetId);
+        assert.equal(logs[2].actor_name, 'Nama Baru Rahasia');
+        assert.equal(logs[2].actor_username, createdUsername);
+        assert.equal(logs[2].actor_role, 'ADMIN');
+
+        await pool.query(
+            `INSERT INTO public.audit_logs (actor_id, action, entity_type, entity_id, operation_id)
+             VALUES (NULL, 'SYSTEM_ACTOR_NULL_TEST', 'USER', $1, $2)`,
+            [owner.id, randomUUID()]
+        );
+        const sysAuditRes = await fetch(
+            `${ctx.baseUrl}/api/v1/audit-logs?action=SYSTEM_ACTOR_NULL_TEST&entity_type=USER&entity_id=${owner.id}`,
+            { headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader } }
+        );
+        assert.equal(sysAuditRes.status, 200);
+        const sysAuditLogs = (await sysAuditRes.json()).data.audit_logs;
+        assert.equal(sysAuditLogs.length, 1);
+        assert.equal(sysAuditLogs[0].actor_id, null);
+        assert.equal(sysAuditLogs[0].actor_name, null);
+        assert.equal(sysAuditLogs[0].actor_username, null);
+        assert.equal(sysAuditLogs[0].actor_role, null);
+
         // Uji batas WIB di GET /api/v1/audit-logs (2026-12-03T16:59:59Z = 2026-12-03 WIB vs 17:00:00Z = 2026-12-04 WIB)
         const op1 = randomUUID();
         const op2 = randomUUID();

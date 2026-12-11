@@ -33,11 +33,13 @@ function createEventAssignmentsRouter({
                     user_id: userId,
                     include_revoked: rawIncludeRevoked,
                     active_only: rawActiveOnly,
+                    include_summary: rawIncludeSummary,
                     sort_by,
                     sort_order,
                 } = req.validatedQuery;
 
                 const includeRevoked = rawIncludeRevoked === 'true';
+                const includeSummary = rawIncludeSummary === 'true';
                 const activeOnly =
                     rawActiveOnly === 'true'
                         ? true
@@ -52,6 +54,7 @@ function createEventAssignmentsRouter({
                     userId,
                     includeRevoked,
                     activeOnly,
+                    includeSummary,
                     sortBy: sort_by,
                     sortOrder: sort_order.toUpperCase(),
                 });

@@ -2,7 +2,7 @@ const defaultDb = require('../config/db');
 const { createAuditService } = require('./audit.service');
 const AppError = require('../utils/appError');
 const { verifyActorInTx } = require('../utils/actorTx.util');
-const { buildHalfOpenEventRange } = require('../utils/wibDate.util');
+const { buildHalfOpenEventRange, getTodayWib } = require('../utils/wibDate.util');
 const {
     normalizeUuid,
     isValidUuid,
@@ -146,6 +146,73 @@ function createEventAssignmentService({
     db = defaultDb,
     auditService = createAuditService({ db }),
 } = {}) {
+    async function loadAssignmentPerformanceSummaries(rows) {
+        const periodIds = [...new Set(rows.map((r) => normalizeUuid(r.period_id)))];
+        const userIds = [...new Set(rows.map((r) => normalizeUuid(r.user_id)))];
+        const todayWib = getTodayWib();
+
+        const salesRes = await db.query(
+            `WITH item_totals AS (
+                 SELECT si.sale_id, COALESCE(SUM(si.quantity), 0)::int AS item_qty
+                 FROM public.sale_items si
+                 INNER JOIN public.sales s2 ON s2.id = si.sale_id
+                 WHERE s2.period_id = ANY($1::uuid[])
+                   AND s2.created_by = ANY($2::uuid[])
+                   AND s2.status = 'POSTED'
+                 GROUP BY si.sale_id
+             )
+             SELECT
+                 s.period_id,
+                 s.created_by AS user_id,
+                 COUNT(s.id)::int AS total_transactions,
+                 COALESCE(SUM(s.total_amount), 0)::numeric(18,2) AS total_revenue,
+                 COALESCE(SUM(COALESCE(it.item_qty, 0)), 0)::int AS total_items_sold
+             FROM public.sales s
+             LEFT JOIN item_totals it ON it.sale_id = s.id
+             WHERE s.period_id = ANY($1::uuid[])
+               AND s.created_by = ANY($2::uuid[])
+               AND s.status = 'POSTED'
+             GROUP BY s.period_id, s.created_by`,
+            [periodIds, userIds]
+        );
+
+        const stockRes = await db.query(
+            `WITH target_dates AS (
+                 SELECT
+                     eds.period_id,
+                     COALESCE(
+                         MAX(eds.stock_date) FILTER (WHERE eds.stock_date = $2::date),
+                         MAX(eds.stock_date)
+                     ) AS target_stock_date
+                 FROM public.event_daily_stocks eds
+                 WHERE eds.period_id = ANY($1::uuid[])
+                 GROUP BY eds.period_id
+             )
+             SELECT
+                 eds.period_id,
+                 td.target_stock_date::text AS stock_date,
+                 COALESCE(SUM(eds.real_time_stock), 0)::int AS remaining_stock_pcs
+             FROM public.event_daily_stocks eds
+             INNER JOIN target_dates td
+                 ON td.period_id = eds.period_id
+                AND eds.stock_date = td.target_stock_date
+             GROUP BY eds.period_id, td.target_stock_date`,
+            [periodIds, todayWib]
+        );
+
+        const salesByPair = new Map();
+        for (const sr of salesRes.rows || []) {
+            salesByPair.set(`${normalizeUuid(sr.period_id)}:${normalizeUuid(sr.user_id)}`, sr);
+        }
+
+        const stockByPeriod = new Map();
+        for (const str of stockRes.rows || []) {
+            stockByPeriod.set(normalizeUuid(str.period_id), str);
+        }
+
+        return { salesByPair, stockByPeriod };
+    }
+
     async function listAssignments({
         page = 1,
         limit = 20,
@@ -153,6 +220,7 @@ function createEventAssignmentService({
         userId,
         includeRevoked = false,
         activeOnly,
+        includeSummary = false,
         sortBy = 'starts_at',
         sortOrder = 'DESC',
     } = {}) {
@@ -173,6 +241,9 @@ function createEventAssignmentService({
         }
         if (activeOnly !== undefined && typeof activeOnly !== 'boolean') {
             throw new AppError('Parameter active_only wajib berupa boolean.', 400);
+        }
+        if (typeof includeSummary !== 'boolean') {
+            throw new AppError('Parameter include_summary wajib berupa boolean.', 400);
         }
 
         const normalizedDir = String(sortOrder || 'DESC').toUpperCase();
@@ -245,8 +316,30 @@ function createEventAssignmentService({
 
         const { rows } = await db.query(listSql, dataParams);
 
+        let assignments;
+        if (includeSummary && rows.length > 0) {
+            const { salesByPair, stockByPeriod } = await loadAssignmentPerformanceSummaries(rows);
+            assignments = rows.map((row) => {
+                const pairKey = `${normalizeUuid(row.period_id)}:${normalizeUuid(row.user_id)}`;
+                const salesRow = salesByPair.get(pairKey);
+                const stockRow = stockByPeriod.get(normalizeUuid(row.period_id));
+                return {
+                    ...formatAssignment(row),
+                    performance_summary: {
+                        total_revenue: salesRow ? String(salesRow.total_revenue) : '0.00',
+                        total_items_sold: salesRow ? Number(salesRow.total_items_sold) : 0,
+                        total_transactions: salesRow ? Number(salesRow.total_transactions) : 0,
+                        remaining_stock_pcs: stockRow ? Number(stockRow.remaining_stock_pcs) : 0,
+                        remaining_stock_date: stockRow ? stockRow.stock_date : null,
+                    },
+                };
+            });
+        } else {
+            assignments = rows.map(formatAssignment);
+        }
+
         return {
-            assignments: rows.map(formatAssignment),
+            assignments,
             pagination: buildPaginationMeta({ page, limit, total }),
         };
     }

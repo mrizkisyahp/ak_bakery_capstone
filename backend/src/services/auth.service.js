@@ -5,6 +5,8 @@ const defaultTokenUtil = require('../utils/token.util');
 const { createAuditService } = require('./audit.service');
 const { createMailProvider } = require('./mailProvider.service');
 const AppError = require('../utils/appError');
+const { verifyActorInTx } = require('../utils/actorTx.util');
+const { isValidUuid, normalizeUuid } = require('../utils/query.util');
 const { defaultLogger, extractSafeErrorCode } = require('../utils/logger.util');
 
 const GENERIC_LOGIN_ERROR = 'Username/email atau password salah.';
@@ -405,6 +407,7 @@ function createAuthService({
         expiresAt,
         ttlMinutes,
         operationId,
+        auditActorId = null,
     }) {
         await new Promise((resolve) => setImmediate(resolve));
 
@@ -512,7 +515,7 @@ function createAuthService({
                 );
 
                 await auditService.recordAuditLog(client2, {
-                    actorId: null,
+                    actorId: auditActorId,
                     action: 'USER_PASSWORD_RESET_DELIVERY_FAILED',
                     entityType: 'USER',
                     entityId: userId,
@@ -542,6 +545,29 @@ function createAuthService({
                 ...(safeCode ? { error_code: safeCode } : {}),
             });
         }
+    }
+
+    async function insertPasswordResetTokenInTx(client, { userId, targetEmail, tokenHash, ttlMinutes }) {
+        const { rows: tokenRows } = await client.query(
+            `WITH ts AS (
+               SELECT GREATEST(
+                 clock_timestamp(),
+                 COALESCE(
+                   (SELECT MAX(created_at) + interval '1 microsecond'
+                    FROM public.account_tokens
+                    WHERE user_id = $1
+                      AND purpose = 'PASSWORD_RESET'),
+                   '-infinity'::timestamptz
+                 )
+               ) AS now_ts
+             )
+             INSERT INTO public.account_tokens (user_id, purpose, target_email, token, expires_at, created_at)
+             SELECT $1, 'PASSWORD_RESET', lower($2), $3::text, ts.now_ts + make_interval(mins => $4), ts.now_ts
+             FROM ts
+             RETURNING id, created_at, expires_at`,
+            [userId, targetEmail, tokenHash, ttlMinutes]
+        );
+        return tokenRows[0];
     }
 
     async function requestPasswordReset({ email } = {}) {
@@ -582,27 +608,12 @@ function createAuthService({
 
             rawToken = tokenUtil.generateToken();
             const tokenHash = tokenUtil.hashToken(rawToken);
-
-            const { rows: tokenRows } = await client1.query(
-                `WITH ts AS (
-           SELECT GREATEST(
-             clock_timestamp(),
-             COALESCE(
-               (SELECT MAX(created_at) + interval '1 microsecond'
-                FROM public.account_tokens
-                WHERE user_id = $1
-                  AND purpose = 'PASSWORD_RESET'),
-               '-infinity'::timestamptz
-             )
-           ) AS now_ts
-         )
-         INSERT INTO public.account_tokens (user_id, purpose, target_email, token, expires_at, created_at)
-         SELECT $1, 'PASSWORD_RESET', lower($2), $3::text, ts.now_ts + make_interval(mins => $4), ts.now_ts
-         FROM ts
-         RETURNING id, created_at, expires_at`,
-                [user.id, user.email, tokenHash, ttlMinutes]
-            );
-            insertedToken = tokenRows[0];
+            insertedToken = await insertPasswordResetTokenInTx(client1, {
+                userId: user.id,
+                targetEmail: user.email,
+                tokenHash,
+                ttlMinutes,
+            });
 
             await auditService.recordAuditLog(client1, {
                 actorId: null,
@@ -643,6 +654,110 @@ function createAuthService({
         );
 
         return { accepted: true };
+    }
+
+    async function triggerPasswordResetForUser({ actorId, actorSessionId, targetUserId } = {}) {
+        if (!isValidUuid(targetUserId)) {
+            throw new AppError('Format ID pengguna harus berupa UUID yang valid.', 400);
+        }
+
+        const normalizedTargetId = normalizeUuid(targetUserId);
+        const ttlMinutes = authConfig.passwordResetTtlMinutes || 30;
+        const operationId = randomUUID();
+        let actor = null;
+        let targetUser = null;
+        let insertedToken = null;
+        let rawToken = null;
+
+        const client1 = await db.pool.connect();
+        let inTx1 = false;
+        let rollbackErr1;
+
+        try {
+            await client1.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+            inTx1 = true;
+
+            actor = await verifyActorInTx(client1, {
+                actorId,
+                actorSessionId,
+                allowedRoles: ['SUPERADMIN'],
+            });
+
+            const { rows: userRows } = await client1.query(
+                `SELECT id, full_name, username, email, role, is_active
+                 FROM public.users
+                 WHERE id = $1
+                 FOR UPDATE`,
+                [normalizedTargetId]
+            );
+
+            targetUser = userRows[0] || null;
+            if (!targetUser) {
+                throw new AppError('Pengguna tidak ditemukan.', 404);
+            }
+            if (!targetUser.is_active) {
+                throw new AppError(
+                    'Pengguna nonaktif tidak dapat menerima tautan reset password.',
+                    400
+                );
+            }
+            if (!targetUser.email || !String(targetUser.email).trim()) {
+                throw new AppError('Pengguna belum memiliki alamat email yang valid.', 400);
+            }
+
+            rawToken = tokenUtil.generateToken();
+            const tokenHash = tokenUtil.hashToken(rawToken);
+            insertedToken = await insertPasswordResetTokenInTx(client1, {
+                userId: targetUser.id,
+                targetEmail: targetUser.email,
+                tokenHash,
+                ttlMinutes,
+            });
+
+            await auditService.recordAuditLog(client1, {
+                actorId: actor.id,
+                action: 'USER_PASSWORD_RESET_TRIGGERED_BY_ADMIN',
+                entityType: 'USER',
+                entityId: targetUser.id,
+                operationId,
+                afterData: {
+                    purpose: 'PASSWORD_RESET',
+                    expires_at: insertedToken.expires_at,
+                    target_role: targetUser.role,
+                },
+            });
+
+            await client1.query('COMMIT');
+            inTx1 = false;
+        } catch (error) {
+            if (inTx1) {
+                await client1.query('ROLLBACK').catch((failure) => {
+                    rollbackErr1 = failure;
+                });
+            }
+            throw error;
+        } finally {
+            client1.release(rollbackErr1);
+        }
+
+        trackMailTask(
+            dispatchPasswordResetMail({
+                userId: targetUser.id,
+                toEmail: targetUser.email,
+                toName: targetUser.full_name,
+                tokenId: insertedToken.id,
+                rawToken,
+                expiresAt: insertedToken.expires_at,
+                ttlMinutes,
+                operationId,
+                auditActorId: actor.id,
+            })
+        );
+
+        return {
+            user_id: targetUser.id,
+            expires_at: insertedToken.expires_at,
+        };
     }
 
     async function resetPassword({ token, newPassword } = {}) {
@@ -808,6 +923,7 @@ function createAuthService({
         logout,
         changePassword,
         requestPasswordReset,
+        triggerPasswordResetForUser,
         resetPassword,
         flushPendingMailTasks,
     };

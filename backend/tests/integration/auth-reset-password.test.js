@@ -190,7 +190,6 @@ describe('Auth Reset Password Integration & Race Conditions', () => {
             NODE_ENV: 'test',
             MAIL_PROVIDER: 'outbox',
             FRONTEND_BASE_URL: 'http://localhost:3000',
-            PASSWORD_RESET_PATH: '/reset-password',
         }),
     });
     let forceMailFailure = false;
@@ -266,6 +265,7 @@ describe('Auth Reset Password Integration & Race Conditions', () => {
         ctx.app.locals.changePasswordRateLimiter.reset();
         ctx.app.locals.forgotPasswordRateLimiter.reset();
         ctx.app.locals.resetPasswordRateLimiter.reset();
+        ctx.app.locals.adminPasswordResetRateLimiter.reset();
     });
 
     after(async () => {
@@ -1386,5 +1386,117 @@ describe('Auth Reset Password Integration & Race Conditions', () => {
                 unconfirmedRaceUsers,
             });
         }
+    });
+
+    it('POST /api/v1/users/:id/reset-password (SUPERADMIN): RBAC 401/403, 404/400, audit log, email /reset-kata-sandi end-to-end, & rate limit 429', async () => {
+        const owner = await createTestUser({ suffix: 'adm_rp_owner', role: 'SUPERADMIN' });
+        const admin = await createTestUser({ suffix: 'adm_rp_admin', role: 'ADMIN' });
+        const spg = await createTestUser({ suffix: 'adm_rp_spg', role: 'SPG', mustChangePassword: true });
+        const inactive = await createTestUser({ suffix: 'adm_rp_inactive', role: 'SPG', isActive: false });
+        const rateTarget = await createTestUser({ suffix: 'adm_rp_rl', role: 'SPG' });
+
+        const ownerSession = await insertActiveSession(owner.id);
+        const adminSession = await insertActiveSession(admin.id);
+        const spgSession = await insertActiveSession(spg.id);
+
+        // Unauth -> 401
+        const unauthRes = await fetch(`${ctx.baseUrl}/api/v1/users/${spg.id}/reset-password`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN },
+        });
+        assert.equal(unauthRes.status, 401);
+
+        // ADMIN -> 403, SPG -> 403
+        const adminRes = await fetch(`${ctx.baseUrl}/api/v1/users/${spg.id}/reset-password`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: adminSession.cookieHeader },
+        });
+        assert.equal(adminRes.status, 403);
+
+        const spgRes = await fetch(`${ctx.baseUrl}/api/v1/users/${spg.id}/reset-password`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: spgSession.cookieHeader },
+        });
+        assert.equal(spgRes.status, 403);
+
+        // Unknown UUID -> 404
+        const missingRes = await fetch(
+            `${ctx.baseUrl}/api/v1/users/00000000-0000-4000-8000-000000000999/reset-password`,
+            {
+                method: 'POST',
+                headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader },
+            }
+        );
+        assert.equal(missingRes.status, 404);
+
+        // Inactive user -> 400
+        const inactiveRes = await fetch(`${ctx.baseUrl}/api/v1/users/${inactive.id}/reset-password`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader },
+        });
+        assert.equal(inactiveRes.status, 400);
+
+        // Happy path (bodyless POST) -> 200, no token leaked, outbox uses /reset-kata-sandi?token=..., reset completes end-to-end
+        const okRes = await fetch(`${ctx.baseUrl}/api/v1/users/${spg.id}/reset-password`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader },
+        });
+        assert.equal(okRes.status, 200);
+        assert.equal(okRes.headers.get('cache-control'), 'no-store');
+        const okBody = await okRes.json();
+        assert.equal(okBody.data.user_id, spg.id);
+        assert.ok(okBody.data.expires_at);
+        assert.equal('token' in okBody.data, false);
+        assert.equal('reset_url' in okBody.data, false);
+
+        await ctx.app.locals.flushPendingMailTasks();
+
+        const outbox = outboxProvider.getOutbox();
+        assert.equal(outbox.length, 1);
+        const resetUrl = new URL(outbox[0].resetUrl);
+        assert.equal(resetUrl.pathname, '/reset-kata-sandi');
+        const rawResetToken = resetUrl.searchParams.get('token');
+        assert.match(rawResetToken, /^[0-9a-f]{64}$/);
+
+        const { rows: auditRows } = await pool.query(
+            `SELECT actor_id, action, entity_type, entity_id, after_data
+             FROM public.audit_logs
+             WHERE actor_id = $1 AND entity_id = $2 AND action = 'USER_PASSWORD_RESET_TRIGGERED_BY_ADMIN'`,
+            [owner.id, spg.id]
+        );
+        assert.equal(auditRows.length, 1);
+        assert.equal(auditRows[0].entity_type, 'USER');
+        assert.equal(auditRows[0].after_data.target_role, 'SPG');
+
+        // Complete reset via /api/v1/auth/reset-password
+        const completeRes = await fetch(`${ctx.baseUrl}/api/v1/auth/reset-password`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: rawResetToken, new_password: 'ResetByOwner123!' }),
+        });
+        assert.equal(completeRes.status, 200);
+
+        const loginNewRes = await fetch(`${ctx.baseUrl}/api/v1/auth/login`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifier: spg.username, password: 'ResetByOwner123!' }),
+        });
+        assert.equal(loginNewRes.status, 200);
+
+        // Rate limit 429 on 6th call for rateTarget
+        for (let i = 0; i < 5; i += 1) {
+            const rlPass = await fetch(`${ctx.baseUrl}/api/v1/users/${rateTarget.id}/reset-password`, {
+                method: 'POST',
+                headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader },
+            });
+            assert.equal(rlPass.status, 200);
+        }
+        const rlBlocked = await fetch(`${ctx.baseUrl}/api/v1/users/${rateTarget.id}/reset-password`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader },
+        });
+        assert.equal(rlBlocked.status, 429);
+        assert.ok(Number(rlBlocked.headers.get('retry-after')) >= 1);
+        await ctx.app.locals.flushPendingMailTasks();
     });
 });

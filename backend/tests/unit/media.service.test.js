@@ -160,4 +160,110 @@ describe('media.service', () => {
             (err) => err.statusCode === 400
         );
     });
+
+    it('uploadStandaloneImage memvalidasi folder, memeriksa aktor sebelum upload, mengembalikan metadata media, dan membersihkan upload jika audit gagal', async () => {
+        const deletedFromStorage = [];
+        const uploadedArgs = [];
+        const auditLogs = [];
+        let actorActive = true;
+        let failAudit = false;
+
+        const webpBuf = Buffer.from('RIFF\x00\x00\x00\x00WEBP', 'latin1');
+
+        const client = {
+            query: async (sql) => {
+                if (/^BEGIN|^COMMIT|^ROLLBACK/.test(sql)) return { rows: [] };
+                if (/FROM public\.users/.test(sql)) {
+                    return { rows: [{ id: ADMIN_ID, role: 'ADMIN', is_active: actorActive }] };
+                }
+                if (/FROM public\.user_sessions/.test(sql) && /FOR SHARE/.test(sql)) {
+                    return { rows: [{ id: SESSION_ID, revoked_at: null }] };
+                }
+                if (/is_unexpired/.test(sql)) return { rows: [{ is_unexpired: true }] };
+                return { rows: [] };
+            },
+            release: () => {},
+        };
+
+        const service = createMediaService({
+            db: { query: async () => ({ rows: [] }), pool: { connect: async () => client } },
+            auditService: {
+                recordAuditLog: async (_client, payload) => {
+                    if (failAudit) throw new Error('Audit failed');
+                    auditLogs.push(payload);
+                },
+            },
+            mediaStorage: {
+                uploadImage: async (args) => {
+                    uploadedArgs.push(args);
+                    return {
+                        secure_url: `https://res.cloudinary.com/demo/image/upload/v1/ak-bakery/${args.folderPrefix}/banner.webp`,
+                        public_id: `ak-bakery/${args.folderPrefix}/banner`,
+                    };
+                },
+                deleteImage: async (publicId) => {
+                    deletedFromStorage.push(publicId);
+                    return { deleted: true };
+                },
+            },
+        });
+
+        // Happy path: ADMIN uploading WebP to hero folder
+        const media = await service.uploadStandaloneImage({
+            actorId: ADMIN_ID,
+            actorSessionId: SESSION_ID,
+            file: { mimetype: 'image/webp', buffer: webpBuf },
+            folder: ' HERO ',
+        });
+        assert.equal(media.folder, 'hero');
+        assert.equal(media.mime_type, 'image/webp');
+        assert.equal(media.size_bytes, webpBuf.length);
+        assert.ok(media.url.startsWith('https://'));
+        assert.equal(media.public_id, 'ak-bakery/hero/banner');
+        assert.equal(uploadedArgs[0].folderPrefix, 'hero');
+        assert.equal(auditLogs.length, 1);
+        assert.equal(auditLogs[0].action, 'CMS_MEDIA_UPLOADED');
+        assert.equal(auditLogs[0].entityType, 'CMS_MEDIA');
+        assert.equal(auditLogs[0].afterData.folder, 'hero');
+
+        // Reject invalid / path-traversal folder before upload
+        await assert.rejects(
+            () =>
+                service.uploadStandaloneImage({
+                    actorId: ADMIN_ID,
+                    actorSessionId: SESSION_ID,
+                    file: { mimetype: 'image/webp', buffer: webpBuf },
+                    folder: '../products',
+                }),
+            (err) => err.statusCode === 400
+        );
+        assert.equal(uploadedArgs.length, 1);
+
+        // Reject inactive actor before external upload
+        actorActive = false;
+        await assert.rejects(
+            () =>
+                service.uploadStandaloneImage({
+                    actorId: ADMIN_ID,
+                    actorSessionId: SESSION_ID,
+                    file: { mimetype: 'image/webp', buffer: webpBuf },
+                    folder: 'events',
+                }),
+            (err) => err.statusCode === 401
+        );
+        assert.equal(uploadedArgs.length, 1);
+
+        // Compensating delete when DB audit fails
+        actorActive = true;
+        failAudit = true;
+        await assert.rejects(() =>
+            service.uploadStandaloneImage({
+                actorId: ADMIN_ID,
+                actorSessionId: SESSION_ID,
+                file: { mimetype: 'image/webp', buffer: webpBuf },
+                folder: 'events',
+            })
+        );
+        assert.deepEqual(deletedFromStorage, ['ak-bakery/events/banner']);
+    });
 });

@@ -2,6 +2,26 @@ const Joi = require('joi');
 const { UUID_REGEX, DEFAULT_PAGE, DEFAULT_LIMIT, MAX_LIMIT } = require('../utils/query.util');
 
 const NO_NUL_BYTE_REGEX = /^[^\u0000]+$/;
+const ALLOWED_MEDIA_UPLOAD_FOLDERS = Object.freeze(['events', 'hero']);
+
+const uploadGenericMediaFieldsSchema = Joi.object({
+    folder: Joi.string()
+        .trim()
+        .lowercase()
+        .valid(...ALLOWED_MEDIA_UPLOAD_FOLDERS)
+        .required()
+        .messages({
+            'string.base': 'Field folder wajib berupa teks (events atau hero).',
+            'string.empty': 'Field folder wajib diisi (events atau hero).',
+            'any.only': `Field folder harus salah satu dari ${ALLOWED_MEDIA_UPLOAD_FOLDERS.join(', ')}.`,
+            'any.required': 'Field folder wajib diisi (events atau hero).',
+        }),
+})
+    .unknown(false)
+    .required()
+    .messages({
+        'object.unknown': 'Field "{#label}" tidak diizinkan.',
+    });
 
 const strictBoolField = (label) =>
     Joi.boolean().strict().messages({
@@ -162,6 +182,8 @@ const listPublicSnackboxItemsQuerySchema = Joi.object({
 }).unknown(false);
 
 module.exports = {
+    ALLOWED_MEDIA_UPLOAD_FOLDERS,
+    uploadGenericMediaFieldsSchema,
     uploadImageFieldsSchema,
     updateImageSchema,
     listPublicProductsQuerySchema,

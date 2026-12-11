@@ -35,7 +35,7 @@ describe('mail.config', () => {
         assert.equal(cfg.fromName, 'Adis Kirani Bakery');
         assert.equal(cfg.timeoutMs, 10000);
         assert.equal(cfg.frontendBaseUrl, 'http://localhost:3000');
-        assert.equal(cfg.passwordResetPath, '/reset-password');
+        assert.equal(cfg.passwordResetPath, '/reset-kata-sandi');
     });
 
     it('memaksa provider brevo dan menolak outbox/console saat production', () => {
@@ -120,6 +120,13 @@ describe('mailProvider.service', () => {
                 rawToken: 'abc123',
             }),
             'https://adiskirani.com/reset-password?token=abc123'
+        );
+        assert.equal(
+            buildResetPasswordUrl({
+                frontendBaseUrl: 'https://adiskirani.com/',
+                rawToken: 'abc123',
+            }),
+            'https://adiskirani.com/reset-kata-sandi?token=abc123'
         );
     });
 

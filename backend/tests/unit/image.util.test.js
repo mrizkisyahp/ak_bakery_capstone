@@ -21,7 +21,14 @@ describe('image.util', () => {
         assert.equal(okPng.size, VALID_PNG.length);
     });
 
-    it('menolak file kosong, >2MB (413), SVG/GIF, dan spoofing MIME vs magic bytes (400)', () => {
+    it('menolak file kosong, >5MB (413), SVG/GIF, dan spoofing MIME vs magic bytes (400)', () => {
+        assert.equal(MAX_IMAGE_BYTES, 5 * 1024 * 1024);
+
+        const webp3Mb = Buffer.concat([VALID_WEBP, Buffer.alloc(3 * 1024 * 1024)]);
+        const okWebp = validateUploadedImageFile({ mimetype: 'image/webp', buffer: webp3Mb });
+        assert.equal(okWebp.mimeType, 'image/webp');
+        assert.equal(okWebp.size, webp3Mb.length);
+
         assert.throws(
             () => validateUploadedImageFile(null),
             (err) => err.statusCode === 400
@@ -35,7 +42,7 @@ describe('image.util', () => {
         const oversized = Buffer.concat([VALID_PNG, Buffer.alloc(MAX_IMAGE_BYTES + 1)]);
         assert.throws(
             () => validateUploadedImageFile({ mimetype: 'image/png', buffer: oversized }),
-            (err) => err.statusCode === 413
+            (err) => err.statusCode === 413 && /5 MB/.test(err.message)
         );
 
         const svgBuf = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');

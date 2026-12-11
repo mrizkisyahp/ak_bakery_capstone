@@ -88,6 +88,7 @@ function formatProductForOwner(row) {
         description: row.description,
         composition: row.composition,
         is_published: row.is_published,
+        primary_image_url: row.primary_image_url ?? null,
         version: Number(row.version),
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -108,6 +109,7 @@ function formatProductForCms(row) {
         description: row.description,
         composition: row.composition,
         is_published: row.is_published,
+        primary_image_url: row.primary_image_url ?? null,
         version: Number(row.version),
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -291,9 +293,16 @@ function createProductService({
         const dataParams = [...params, limit, offset];
 
         const listSql = `
-            SELECT ${selectColumns}
+            SELECT ${selectColumns}, pi_primary.url AS primary_image_url
             FROM public.products p
             INNER JOIN public.product_categories c ON c.id = p.product_category_id
+            LEFT JOIN LATERAL (
+                SELECT pi.url
+                FROM public.product_images pi
+                WHERE pi.product_id = p.id
+                ORDER BY pi.is_primary DESC, pi.position ASC, pi.id ASC
+                LIMIT 1
+            ) pi_primary ON true
             ${whereClause}
             ORDER BY ${sort.orderClause}
             LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}
@@ -320,9 +329,16 @@ function createProductService({
         const normalizedProductId = normalizeUuid(productId);
 
         const { rows } = await db.query(
-            `SELECT ${selectColumns}
+            `SELECT ${selectColumns}, pi_primary.url AS primary_image_url
              FROM public.products p
              INNER JOIN public.product_categories c ON c.id = p.product_category_id
+             LEFT JOIN LATERAL (
+                 SELECT pi.url
+                 FROM public.product_images pi
+                 WHERE pi.product_id = p.id
+                 ORDER BY pi.is_primary DESC, pi.position ASC, pi.id ASC
+                 LIMIT 1
+             ) pi_primary ON true
              WHERE p.id = $1`,
             [normalizedProductId]
         );
@@ -552,6 +568,15 @@ function createProductService({
                     afterData: buildCmsAuditSnapshot(updated),
                 });
 
+                const { rows: [cmsImg] } = await client.query(
+                    `SELECT url
+                     FROM public.product_images
+                     WHERE product_id = $1
+                     ORDER BY is_primary DESC, position ASC, id ASC
+                     LIMIT 1`,
+                    [updated.id]
+                );
+
                 await client.query('COMMIT');
                 inTransaction = false;
 
@@ -559,6 +584,7 @@ function createProductService({
                     ...updated,
                     category_name: category ? category.category_name : null,
                     category_is_active: category ? category.category_is_active : null,
+                    primary_image_url: cmsImg ? cmsImg.url : null,
                 });
             }
 
@@ -702,6 +728,15 @@ function createProductService({
                 afterData: buildOwnerAuditSnapshot(updated),
             });
 
+            const { rows: [ownerImg] } = await client.query(
+                `SELECT url
+                 FROM public.product_images
+                 WHERE product_id = $1
+                 ORDER BY is_primary DESC, position ASC, id ASC
+                 LIMIT 1`,
+                [updated.id]
+            );
+
             await client.query('COMMIT');
             inTransaction = false;
 
@@ -709,6 +744,7 @@ function createProductService({
                 ...updated,
                 category_name: categoryInfo.category_name,
                 category_is_active: categoryInfo.category_is_active,
+                primary_image_url: ownerImg ? ownerImg.url : null,
             });
         } catch (error) {
             if (inTransaction && client) {

@@ -438,6 +438,7 @@ const paths = {
                 qParam('user_id', uuidSchema(), 'Filter UUID SPG.'),
                 boolStringParam('include_revoked', 'Sertakan penugasan yang sudah dicabut.', 'false'),
                 boolStringParam('active_only', 'Tampilkan hanya penugasan aktif saat ini.'),
+                boolStringParam('include_summary', 'Sertakan ringkasan performa penjualan SPG & sisa stok booth periode.', 'false'),
             ],
             responses: {
                 200: okRes('Daftar penugasan event.', {
