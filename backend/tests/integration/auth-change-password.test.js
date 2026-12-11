@@ -598,10 +598,20 @@ describe('Integration: Auth Slice 2 (POST /api/v1/auth/change-password)', () => 
             assert.equal(res.status, 400, `Harus 400 untuk payload: ${JSON.stringify(payload)}`);
         }
 
-        // POST tanpa body
-        const emptyPost = await fetch(`${ctx.baseUrl}/api/v1/auth/change-password`, {
+        // POST tanpa Content-Type -> 415; POST dengan application/json tanpa body -> 400
+        const missingCtPost = await fetch(`${ctx.baseUrl}/api/v1/auth/change-password`, {
             method: 'POST',
             headers: { Origin: ORIGIN, Cookie: session.cookieHeader },
+        });
+        assert.equal(missingCtPost.status, 415);
+
+        const emptyPost = await fetch(`${ctx.baseUrl}/api/v1/auth/change-password`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: session.cookieHeader,
+            },
         });
         assert.equal(emptyPost.status, 400);
 

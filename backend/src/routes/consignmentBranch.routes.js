@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createConsignmentBranchSchema,
     updateConsignmentBranchSchema,
@@ -60,6 +60,7 @@ function createConsignmentBranchesRouter({
         requireAuth(),
         requireRole('SUPERADMIN'),
         validateUuidParam('id', 'cabang konsinyasi'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const branch = await consignmentService.getBranchById(req.params.id);

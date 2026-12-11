@@ -170,6 +170,7 @@ function createSalesRouter({
                     to_date: toDate,
                     sort_by: sortBy,
                     sort_order: sortOrder,
+                    include_items: includeItems,
                 } = req.validatedQuery;
 
                 const data = await saleService.listSales({
@@ -188,6 +189,7 @@ function createSalesRouter({
                     toDate,
                     sortBy,
                     sortOrder: sortOrder.toUpperCase(),
+                    includeItems: includeItems !== 'false',
                 });
 
                 return successResponse(res, 200, 'Daftar penjualan berhasil dimuat.', data);

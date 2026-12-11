@@ -379,6 +379,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
         assert.ok(activePublicCode.length >= 32);
         assert.equal(activeLink.status, 'ACTIVE');
         assert.equal(activeLink.is_accepting_feedback, true);
+        assert.ok(typeof activeLink.created_by_name === 'string' && activeLink.created_by_name.length > 0);
 
         const dupCreate = await apiJson('/api/v1/feedback-links', {
             method: 'POST',
@@ -702,6 +703,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
             body: { version: 1, publication_status: 'HIDDEN' },
         });
         assert.equal(staleMod.res.status, 409);
+        assert.equal(staleMod.json.code, 'STALE_VERSION');
 
         const ownerPublishGeneral = await apiJson(`/api/v1/feedbacks/${generalFeedbackId}/moderation`, {
             method: 'PATCH',
@@ -730,6 +732,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
         assert.equal(softDeleteGeneral.res.status, 200);
         assert.ok(softDeleteGeneral.json.data.feedback.deleted_at);
         assert.equal(softDeleteGeneral.json.data.feedback.version, 3);
+        assert.ok(typeof softDeleteGeneral.json.data.feedback.moderated_by_name === 'string');
 
         const adminGetDeleted = await apiJson(`/api/v1/feedbacks/${generalFeedbackId}`, {
             cookie: adminCookie,
@@ -814,6 +817,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
         assert.equal(createBrand.res.status, 201);
         createdWebsiteSettingKeys.push('brand_profile');
         assert.equal(createBrand.json.data.setting.version, 1);
+        assert.ok(typeof createBrand.json.data.setting.updated_by_name === 'string' && createBrand.json.data.setting.updated_by_name.length > 0);
 
         const noopBrand = await apiJson('/api/v1/website-settings/brand_profile', {
             method: 'PUT',
@@ -843,6 +847,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
         });
         assert.equal(updateBrand.res.status, 200);
         assert.equal(updateBrand.json.data.setting.version, 2);
+        assert.ok(typeof updateBrand.json.data.setting.updated_by_name === 'string' && updateBrand.json.data.setting.updated_by_name.length > 0);
 
         const staleBrand = await apiJson('/api/v1/website-settings/brand_profile', {
             method: 'PUT',
@@ -853,6 +858,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
             },
         });
         assert.equal(staleBrand.res.status, 409);
+        assert.equal(staleBrand.json.code, 'STALE_VERSION');
 
         const pubBrand = await apiJson('/api/v1/public/website-settings/brand_profile');
         assert.equal(pubBrand.res.status, 200);
@@ -913,7 +919,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
                             if (
                                 pauseArmed &&
                                 !holdOnFeedbackLink &&
-                                /SELECT \* FROM public\.feedback_links WHERE id = \$1 FOR UPDATE/i.test(
+                                /FROM public\.feedback_links WHERE id = \$1 FOR UPDATE/i.test(
                                     sql
                                 )
                             ) {
@@ -1027,7 +1033,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
                             if (
                                 armModPause &&
                                 !pausedModHere &&
-                                /SELECT \* FROM public\.feedbacks WHERE id = \$1 FOR UPDATE/i.test(
+                                /FROM public\.feedbacks WHERE id = \$1 FOR UPDATE/i.test(
                                     sql
                                 )
                             ) {

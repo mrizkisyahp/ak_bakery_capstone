@@ -108,6 +108,7 @@ const createApiRouter = require('./routes');
 const { createErrorHandler } = require('./middlewares/error.middleware');
 const { createRequestLoggerMiddleware } = require('./middlewares/requestLogger.middleware');
 const { createProxySecretGuard } = require('./middlewares/proxySecret.middleware');
+const { mountApiDocs } = require('./middlewares/docs.middleware');
 const { createLogger } = require('./utils/logger.util');
 const AppError = require('./utils/appError');
 
@@ -146,6 +147,7 @@ function createApp({
   publicFeedbackLinkReadRateLimiter,
   dsReadRateLimiter,
   publicContentReadRateLimiter,
+  enableApiDocs = true,
   onConfigureRoutes,
 } = {}) {
   if (aiConfig.chatCookieName === authConfig.sessionCookieName) {
@@ -833,6 +835,10 @@ function createApp({
       message: 'Welcome to Adiskirani Bakery (AK) API. Use /api/v1/health to check service status.',
     });
   });
+
+  if (!authConfig.isProd && enableApiDocs !== false) {
+    mountApiDocs(app, { logger: appLogger });
+  }
 
   app.use(
     '/api/v1',

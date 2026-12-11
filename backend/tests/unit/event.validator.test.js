@@ -12,6 +12,7 @@ const {
     updateEventAssignmentSchema,
     revokeEventAssignmentSchema,
     listEventAssignmentsQuerySchema,
+    listSpgAssignmentsQuerySchema,
 } = require('../../src/validators/event.validator');
 
 const VALID_UUID = '00000000-0000-4000-8000-000000000010';
@@ -27,9 +28,22 @@ describe('event.validator', () => {
         assert.equal(created.value.name, 'Bazaar Kampus');
         assert.equal(created.value.description, null);
         assert.equal(created.value.is_active, true);
+        assert.equal(created.value.is_published, false);
+
+        const publishedCreate = createEventSchema.validate({
+            name: 'Bazaar Publish',
+            is_published: true,
+        });
+        assert.equal(publishedCreate.error, undefined);
+        assert.equal(publishedCreate.value.is_published, true);
+        assert.ok(createEventSchema.validate({ name: 'Bad Pub', is_published: 'true' }).error);
 
         const emptyPatch = updateEventSchema.validate({ version: 1 });
         assert.ok(emptyPatch.error);
+
+        const pubPatch = updateEventSchema.validate({ is_published: true, version: 1 });
+        assert.equal(pubPatch.error, undefined);
+        assert.equal(pubPatch.value.is_published, true);
 
         const clearDesc = updateEventSchema.validate({ description: null, version: 1 });
         assert.equal(clearDesc.error, undefined);
@@ -38,8 +52,14 @@ describe('event.validator', () => {
         const badBool = createEventSchema.validate({ name: 'Bazaar', is_active: 'true' });
         assert.ok(badBool.error);
 
-        const queryRes = listEventsQuerySchema.validate({ is_active: 'false', sort_by: 'name' });
+        const queryRes = listEventsQuerySchema.validate({
+            is_active: 'false',
+            is_published: 'true',
+            sort_by: 'name',
+        });
         assert.equal(queryRes.error, undefined);
+        assert.equal(queryRes.value.is_published, 'true');
+        assert.ok(listEventsQuerySchema.validate({ is_published: 'yes' }).error);
 
         const validImageUrl = createEventSchema.validate({
             name: 'Bazaar Ramadan',
@@ -165,5 +185,31 @@ describe('event.validator', () => {
         assert.ok(listPublicEventsQuerySchema.validate({ status: 'draft' }).error);
         assert.ok(listPublicEventsQuerySchema.validate({ limit: 101 }).error);
         assert.ok(listPublicEventsQuerySchema.validate({ search: 'test' }).error);
+    });
+
+    it('listSpgAssignmentsQuerySchema memvalidasi default, status enum, sort_order, dan menolak user_id/field asing', () => {
+        const defaults = listSpgAssignmentsQuerySchema.validate({});
+        assert.equal(defaults.error, undefined);
+        assert.equal(defaults.value.page, 1);
+        assert.equal(defaults.value.limit, 20);
+        assert.equal(defaults.value.status, 'active');
+        assert.equal(defaults.value.sort_order, 'asc');
+
+        for (const status of ['active', 'ongoing', 'upcoming', 'completed', 'all']) {
+            const ok = listSpgAssignmentsQuerySchema.validate({
+                status,
+                page: 2,
+                limit: 10,
+                sort_order: 'DESC',
+            });
+            assert.equal(ok.error, undefined, `Status ${status} harus valid`);
+            assert.equal(ok.value.sort_order, 'desc');
+        }
+
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ status: 'revoked' }).error);
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ user_id: VALID_UUID }).error);
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ include_revoked: 'true' }).error);
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ limit: 101 }).error);
+        assert.ok(listSpgAssignmentsQuerySchema.validate({ extra: 'x' }).error);
     });
 });

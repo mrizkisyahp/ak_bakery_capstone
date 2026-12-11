@@ -14,7 +14,7 @@ const SESSION_ID = '22222222-2222-4222-8222-222222222222';
 function createActorVerifyQuery(role = 'ADMIN') {
     return (sql) => {
         if (/FROM public\.users\s+WHERE id = \$1/i.test(sql)) {
-            return { rows: [{ id: ACTOR_ID, role, is_active: true, username: 'admin1' }] };
+            return { rows: [{ id: ACTOR_ID, role, is_active: true, username: 'admin1', full_name: 'Admin AK' }] };
         }
         if (/FROM public\.user_sessions/i.test(sql)) {
             if (/is_unexpired/i.test(sql)) {
@@ -119,6 +119,7 @@ describe('Slice 18 Unit: websiteSetting.service', () => {
         });
         assert.equal(created.created, true);
         assert.equal(created.setting.version, 1);
+        assert.equal(created.setting.updated_by_name, 'Admin AK');
         assert.equal(auditLogs.length, 1);
         assert.equal(auditLogs[0].action, 'WEBSITE_SETTING_CREATED');
         assert.equal(
@@ -232,5 +233,6 @@ describe('Slice 18 Unit: websiteSetting.service', () => {
         });
         assert.equal(updated.created, false);
         assert.equal(updated.setting.version, 3);
+        assert.equal(updated.setting.updated_by_name, 'Admin AK');
     });
 });

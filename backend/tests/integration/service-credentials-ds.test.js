@@ -1118,6 +1118,16 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
         assert.equal(sb.components.find((c) => c.product_id === prodAId).product_code, 'P001');
         assert.equal(sb.components.find((c) => c.product_id === prodBId).product_code, null);
         assert.equal(collectObjectKeys(catRes.json).has('changed_by'), false);
+
+        const dsTooWide = await apiJson('/api/v1/ds/sales-items?from_date=2024-01-01&to_date=2026-01-02', {
+            headers: { 'X-Service-Token': dsToken },
+        });
+        assert.equal(dsTooWide.res.status, 400);
+
+        const dsTooDeep = await apiJson('/api/v1/ds/daily-stocks?page=201&limit=500', {
+            headers: { 'X-Service-Token': dsToken },
+        });
+        assert.equal(dsTooDeep.res.status, 400);
     });
 
     it('5. Computes W-TUE Transmart features and proxies POST /api/v1/forecasts/demand securely (200/404/503/504/502)', async () => {

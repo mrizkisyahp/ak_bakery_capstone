@@ -28,6 +28,35 @@ const DELIVERY_SORT_COLUMNS = Object.freeze({
     created_at: 'sd.created_at',
 });
 
+function deriveDeliveryStatusFromCounts(counts = {}) {
+    const input = counts && typeof counts === 'object' ? counts : {};
+    const safeCounts = {
+        total: Number(input.total || 0),
+        in_transit: Number(input.in_transit || 0),
+        needs_review: Number(input.needs_review || 0),
+        received: Number(input.received || 0),
+        cancelled: Number(input.cancelled || 0),
+    };
+
+    let status = 'IN_TRANSIT';
+    if (safeCounts.total === 0) {
+        status = 'EMPTY';
+    } else if (safeCounts.received === safeCounts.total) {
+        status = 'RECEIVED';
+    } else if (safeCounts.cancelled === safeCounts.total) {
+        status = 'CANCELLED';
+    } else if (safeCounts.needs_review > 0) {
+        status = 'NEEDS_REVIEW';
+    } else if (safeCounts.received > 0) {
+        status = 'PARTIALLY_RECEIVED';
+    }
+
+    return {
+        status,
+        item_counts: safeCounts,
+    };
+}
+
 function deriveDeliveryStatus(items = []) {
     const counts = {
         total: items.length,
@@ -44,23 +73,7 @@ function deriveDeliveryStatus(items = []) {
         else if (item.status === 'CANCELLED') counts.cancelled += 1;
     }
 
-    let status = 'IN_TRANSIT';
-    if (counts.total === 0) {
-        status = 'EMPTY';
-    } else if (counts.received === counts.total) {
-        status = 'RECEIVED';
-    } else if (counts.cancelled === counts.total) {
-        status = 'CANCELLED';
-    } else if (counts.needs_review > 0) {
-        status = 'NEEDS_REVIEW';
-    } else if (counts.received > 0) {
-        status = 'PARTIALLY_RECEIVED';
-    }
-
-    return {
-        status,
-        item_counts: counts,
-    };
+    return deriveDeliveryStatusFromCounts(counts);
 }
 
 function formatDailyStock(row) {
@@ -73,6 +86,16 @@ function formatDailyStock(row) {
         stock_date: row.stock_date,
         product_id: row.product_id,
         product_name: row.product_name !== undefined ? row.product_name : undefined,
+        retail_price:
+            row.retail_price !== undefined && row.retail_price !== null
+                ? String(row.retail_price)
+                : row.retail_price === null
+                  ? null
+                  : undefined,
+        category_name:
+            row.category_name !== undefined ? (row.category_name ?? null) : undefined,
+        primary_image_url:
+            row.primary_image_url !== undefined ? (row.primary_image_url ?? null) : undefined,
         initial_stock: Number(row.initial_stock),
         real_time_stock: Number(row.real_time_stock),
         version: Number(row.version),
@@ -123,8 +146,11 @@ function formatDeliveryItem(row) {
     };
 }
 
-function formatDeliveryHeader(row, items = []) {
-    const derived = deriveDeliveryStatus(items);
+function formatDeliveryHeader(row, items = [], countsOverride = null) {
+    const derived =
+        items === null
+            ? deriveDeliveryStatusFromCounts(countsOverride)
+            : deriveDeliveryStatus(items);
     return {
         id: row.id,
         period_id: row.period_id,
@@ -137,7 +163,7 @@ function formatDeliveryHeader(row, items = []) {
         dispatch_note: row.dispatch_note ?? null,
         status: derived.status,
         item_counts: derived.item_counts,
-        items,
+        ...(items === null ? {} : { items }),
         version: Number(row.version),
         created_at: row.created_at,
     };
@@ -159,6 +185,31 @@ function formatStockHistory(row) {
         reason: row.reason ?? null,
         occurred_at: row.occurred_at,
         operation_key: row.operation_key,
+        created_at: row.created_at,
+    };
+}
+
+function formatStockHistoryForSpg(row, actorId) {
+    const normalizedActorId = actorId ? normalizeUuid(actorId) : null;
+    const isOwnEntry = Boolean(
+        normalizedActorId && row.actor_id && normalizeUuid(row.actor_id) === normalizedActorId
+    );
+    const isSuperadminEntry = row.actor_role === 'SUPERADMIN';
+
+    return {
+        id: row.id,
+        daily_stock_id: row.daily_stock_id,
+        delivery_item_id: row.delivery_item_id ?? null,
+        sale_id: isOwnEntry ? (row.sale_id ?? null) : null,
+        action: row.action,
+        initial_before: Number(row.initial_before),
+        initial_after: Number(row.initial_after),
+        available_before: Number(row.available_before),
+        available_after: Number(row.available_after),
+        actor_id: isOwnEntry ? row.actor_id : null,
+        actor_username: isOwnEntry && !isSuperadminEntry ? (row.actor_username ?? null) : null,
+        reason: isOwnEntry && !isSuperadminEntry ? (row.reason ?? null) : null,
+        occurred_at: row.occurred_at,
         created_at: row.created_at,
     };
 }
@@ -243,16 +294,58 @@ function createEventStockService({
                     p.location AS period_location,
                     to_char(ds.stock_date, 'YYYY-MM-DD') AS stock_date,
                     ds.product_id, pr.name AS product_name,
+                    pr.retail_price,
+                    pc.name AS category_name,
+                    img.url AS primary_image_url,
                     ds.initial_stock, ds.real_time_stock, ds.version,
                     ds.created_at, ds.updated_at
              FROM public.event_daily_stocks ds
              JOIN public.event_periods p ON p.id = ds.period_id
              JOIN public.events e ON e.id = p.event_id
              JOIN public.products pr ON pr.id = ds.product_id
+             LEFT JOIN public.product_categories pc ON pc.id = pr.product_category_id
+             LEFT JOIN LATERAL (
+                 SELECT pi.url
+                 FROM public.product_images pi
+                 WHERE pi.product_id = pr.id
+                 ORDER BY pi.is_primary DESC, pi.position ASC, pi.id ASC
+                 LIMIT 1
+             ) img ON true
              WHERE ds.id = $1`,
             [dailyStockId]
         );
         return rows[0] ? formatDailyStock(rows[0]) : null;
+    }
+
+    async function loadDeliveryItemCountsByDeliveryIds(executor, deliveryIds) {
+        if (!Array.isArray(deliveryIds) || deliveryIds.length === 0) {
+            return new Map();
+        }
+
+        const { rows } = await executor.query(
+            `SELECT sdi.delivery_id,
+                    COUNT(*)::int AS total,
+                    COUNT(*) FILTER (WHERE sdi.status = 'IN_TRANSIT')::int AS in_transit,
+                    COUNT(*) FILTER (WHERE sdi.status = 'NEEDS_REVIEW')::int AS needs_review,
+                    COUNT(*) FILTER (WHERE sdi.status = 'RECEIVED')::int AS received,
+                    COUNT(*) FILTER (WHERE sdi.status = 'CANCELLED')::int AS cancelled
+             FROM public.stock_delivery_items sdi
+             WHERE sdi.delivery_id = ANY($1::uuid[])
+             GROUP BY sdi.delivery_id`,
+            [deliveryIds]
+        );
+
+        const countsByDeliveryId = new Map();
+        for (const row of rows) {
+            countsByDeliveryId.set(row.delivery_id, {
+                total: Number(row.total),
+                in_transit: Number(row.in_transit),
+                needs_review: Number(row.needs_review),
+                received: Number(row.received),
+                cancelled: Number(row.cancelled),
+            });
+        }
+        return countsByDeliveryId;
     }
 
     async function loadDeliveryItemsByDeliveryIds(executor, deliveryIds) {
@@ -832,7 +925,8 @@ function createEventStockService({
             if (Number(lockedItem.version) !== expectedVersion) {
                 throw new AppError(
                     'Data item pengiriman telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1103,7 +1197,8 @@ function createEventStockService({
             if (Number(lockedItem.version) !== expectedVersion) {
                 throw new AppError(
                     'Data item pengiriman telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1118,6 +1213,13 @@ function createEventStockService({
                 throw new AppError(
                     'Tanggal target stok berada di masa depan dan belum dapat dilaporkan.',
                     400
+                );
+            }
+
+            if (actor.role === 'SPG' && lockedStock.stock_date < period.today_wib_date) {
+                throw new AppError(
+                    'SPG hanya dapat melaporkan selisih pengiriman untuk tanggal hari ini (WIB). Hubungi owner untuk tindakan historis.',
+                    403
                 );
             }
 
@@ -1264,7 +1366,8 @@ function createEventStockService({
             if (Number(lockedItem.version) !== expectedVersion) {
                 throw new AppError(
                     'Data item pengiriman telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1459,7 +1562,8 @@ function createEventStockService({
             if (Number(lockedItem.version) !== expectedVersion) {
                 throw new AppError(
                     'Data item pengiriman telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1688,7 +1792,8 @@ function createEventStockService({
             if (Number(lockedItem.version) !== expectedVersion) {
                 throw new AppError(
                     'Data item pengiriman telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1880,7 +1985,8 @@ function createEventStockService({
             if (Number(lockedStock.version) !== expectedVersion) {
                 throw new AppError(
                     'Data stok harian telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -2034,12 +2140,23 @@ function createEventStockService({
                     p.location AS period_location,
                     to_char(ds.stock_date, 'YYYY-MM-DD') AS stock_date,
                     ds.product_id, pr.name AS product_name,
+                    pr.retail_price,
+                    pc.name AS category_name,
+                    img.url AS primary_image_url,
                     ds.initial_stock, ds.real_time_stock, ds.version,
                     ds.created_at, ds.updated_at
              FROM public.event_daily_stocks ds
              JOIN public.event_periods p ON p.id = ds.period_id
              JOIN public.events e ON e.id = p.event_id
              JOIN public.products pr ON pr.id = ds.product_id
+             LEFT JOIN public.product_categories pc ON pc.id = pr.product_category_id
+             LEFT JOIN LATERAL (
+                 SELECT pi.url
+                 FROM public.product_images pi
+                 WHERE pi.product_id = pr.id
+                 ORDER BY pi.is_primary DESC, pi.position ASC, pi.id ASC
+                 LIMIT 1
+             ) img ON true
              ${whereClause}
              ORDER BY ${orderClause}
              LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -2077,14 +2194,29 @@ function createEventStockService({
         page = 1,
         limit = 20,
         sortOrder = 'DESC',
+        enforcedPeriodId,
+        actorRole,
+        actorId,
     } = {}) {
         if (!isValidUuid(dailyStockId)) {
             throw new AppError('Format ID stok harian tidak valid.', 400);
+        }
+        if (enforcedPeriodId !== undefined && !isValidUuid(enforcedPeriodId)) {
+            throw new AppError('Format period_id harus berupa UUID yang valid.', 400);
         }
         const normalizedStockId = normalizeUuid(dailyStockId);
         const dailyStock = await loadDailyStockById(db, normalizedStockId);
         if (!dailyStock) {
             throw new AppError('Stok harian event tidak ditemukan.', 404);
+        }
+        if (
+            enforcedPeriodId !== undefined &&
+            dailyStock.period_id !== normalizeUuid(enforcedPeriodId)
+        ) {
+            throw new AppError(
+                'Anda tidak memiliki izin mengakses riwayat stok periode event lain.',
+                403
+            );
         }
 
         const orderDirection = sortOrder === 'ASC' ? 'ASC' : 'DESC';
@@ -2102,7 +2234,7 @@ function createEventStockService({
             `SELECT h.id, h.daily_stock_id, h.delivery_item_id, h.sale_id,
                     h.action, h.initial_before, h.initial_after,
                     h.available_before, h.available_after,
-                    h.actor_id, u.username AS actor_username,
+                    h.actor_id, u.username AS actor_username, u.role AS actor_role,
                     h.reason, h.occurred_at, h.operation_key, h.created_at
              FROM public.stock_history h
              JOIN public.users u ON u.id = h.actor_id
@@ -2112,9 +2244,12 @@ function createEventStockService({
             [normalizedStockId, limit, offset]
         );
 
+        const isSpgActor = actorRole === 'SPG';
         return {
             daily_stock: dailyStock,
-            history: rows.map(formatStockHistory),
+            history: rows.map((row) =>
+                isSpgActor ? formatStockHistoryForSpg(row, actorId) : formatStockHistory(row)
+            ),
             pagination: buildPaginationMeta({ page, limit, total }),
         };
     }
@@ -2129,6 +2264,7 @@ function createEventStockService({
         sortBy = 'sent_at',
         sortOrder = 'DESC',
         enforcedPeriodId,
+        includeItems = true,
     } = {}) {
         let effectivePeriodId = periodId !== undefined ? normalizeUuid(periodId) : undefined;
         if (enforcedPeriodId !== undefined) {
@@ -2198,6 +2334,16 @@ function createEventStockService({
         );
 
         const deliveryIds = headerRows.map((row) => row.id);
+        if (!includeItems) {
+            const countsByDeliveryId = await loadDeliveryItemCountsByDeliveryIds(db, deliveryIds);
+            return {
+                deliveries: headerRows.map((header) =>
+                    formatDeliveryHeader(header, null, countsByDeliveryId.get(header.id) || {})
+                ),
+                pagination: buildPaginationMeta({ page, limit, total }),
+            };
+        }
+
         const itemsByDeliveryId = await loadDeliveryItemsByDeliveryIds(db, deliveryIds);
 
         return {

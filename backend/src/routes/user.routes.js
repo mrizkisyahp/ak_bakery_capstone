@@ -1,6 +1,7 @@
 const express = require('express');
+const AppError = require('../utils/appError');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createUserSchema,
     updateUserByOwnerSchema,
@@ -9,6 +10,13 @@ const {
 } = require('../validators/user.validator');
 const { successResponse } = require('../utils/response');
 const { getSessionCookieOptions } = require('../utils/cookie.util');
+
+function requireJsonContentType(req, res, next) {
+    if (!req.is('application/json')) {
+        return next(new AppError('Content-Type harus application/json.', 415));
+    }
+    return next();
+}
 
 function createUsersRouter({
     authConfig,
@@ -21,7 +29,7 @@ function createUsersRouter({
 
     router.use(originCheck);
 
-    router.get('/me', requireAuth({ allowMustChangePassword: true }), async (req, res, next) => {
+    router.get('/me', requireAuth({ allowMustChangePassword: true }), validateQuery(emptyQuerySchema), async (req, res, next) => {
         try {
             const user = await userService.getUserById(req.auth.user.id);
             return successResponse(res, 200, 'Profil akun aktif.', { user });
@@ -33,6 +41,7 @@ function createUsersRouter({
     router.patch(
         '/me',
         requireAuth(),
+        requireJsonContentType,
         express.json({ limit: '10kb' }),
         validate(updateSelfProfileSchema, { stripUnknown: false }),
         async (req, res, next) => {
@@ -82,6 +91,7 @@ function createUsersRouter({
         requireAuth(),
         requireRole('SUPERADMIN'),
         validateUuidParam('id', 'pengguna'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const user = await userService.getUserById(req.params.id);
@@ -96,6 +106,7 @@ function createUsersRouter({
         '/',
         requireAuth(),
         requireRole('SUPERADMIN'),
+        requireJsonContentType,
         express.json({ limit: '10kb' }),
         validate(createUserSchema, { stripUnknown: false }),
         async (req, res, next) => {
@@ -117,6 +128,7 @@ function createUsersRouter({
         requireAuth(),
         requireRole('SUPERADMIN'),
         validateUuidParam('id', 'pengguna'),
+        requireJsonContentType,
         express.json({ limit: '10kb' }),
         validate(updateUserByOwnerSchema, { stripUnknown: false }),
         async (req, res, next) => {

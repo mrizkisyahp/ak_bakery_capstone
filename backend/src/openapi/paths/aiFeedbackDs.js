@@ -16,8 +16,8 @@ const {
 const WEBSITE_SETTING_KEYS = ['brand_profile', 'whatsapp_order', 'contact_info', 'social_links', 'announcement_banner', 'hero_slides'];
 
 const dsScopeParams = [
-    qParam('from_date', wibDateSchema(), 'Filter tanggal awal WIB.'),
-    qParam('to_date', wibDateSchema(), 'Filter tanggal akhir WIB.'),
+    qParam('from_date', wibDateSchema(), 'Filter tanggal awal WIB (rentang from_date..to_date maksimal 731 hari inklusif).'),
+    qParam('to_date', wibDateSchema(), 'Filter tanggal akhir WIB (rentang from_date..to_date maksimal 731 hari inklusif).'),
     qParam('channel_id', uuidSchema(), 'Filter UUID kanal penjualan.'),
     enumParam('channel_kind', ['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT'], 'Filter jenis kanal penjualan.'),
     qParam('partner_id', uuidSchema(), 'Filter UUID mitra konsinyasi.'),
@@ -33,7 +33,8 @@ const paths = {
             tags: ['FAQ & AI Sync'],
             summary: 'Daftar FAQ knowledge base beserta status sync Qdrant terakhir (SUPERADMIN)',
             parameters: [
-                ...stdListParams({ sortFields: ['created_at', 'updated_at', 'is_active', 'question'], defaultSortBy: 'updated_at', defaultSortOrder: 'desc' }),
+                ...stdListParams({ sortFields: ['created_at', 'updated_at', 'is_active', 'question'], defaultSortBy: 'updated_at', defaultSortOrder: 'desc', includeSearch: false }),
+                qParam('search', { type: 'string', maxLength: 200 }, 'Kata kunci pencarian parsial pada pertanyaan/jawaban FAQ (maks 200 karakter).'),
                 boolStringParam('is_active', 'Filter status aktif FAQ.'),
                 enumParam('sync_status', ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED'], 'Filter status sync_jobs terakhir.'),
             ],
@@ -118,7 +119,14 @@ const paths = {
             parameters: [qParam('version', { type: 'integer', minimum: 1 }, 'Optimistic lock version opsional.')],
             errorCodes: [400, 401, 403, 404, 409, 500],
             responses: {
-                200: okRes('FAQ chatbot berhasil dihapus.', { type: 'object', additionalProperties: true }),
+                200: okRes('FAQ chatbot berhasil dihapus.', {
+                    type: 'object',
+                    required: ['deleted_faq_id', 'sync_job'],
+                    properties: {
+                        deleted_faq_id: uuidSchema(),
+                        sync_job: { $ref: '#/components/schemas/SyncJobRecord' },
+                    },
+                }),
             },
         }),
     },
@@ -137,8 +145,10 @@ const paths = {
             responses: {
                 200: okRes('Daftar antrean sync_jobs.', {
                     type: 'object',
+                    required: ['sync_jobs', 'summary', 'pagination'],
                     properties: {
-                        sync_jobs: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        sync_jobs: { type: 'array', items: { $ref: '#/components/schemas/SyncJobRecord' } },
+                        summary: { $ref: '#/components/schemas/SyncJobListSummary' },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -155,7 +165,7 @@ const paths = {
             responses: {
                 200: okRes('Detail sync job.', {
                     type: 'object',
-                    properties: { sync_job: { type: 'object', additionalProperties: true } },
+                    properties: { sync_job: { $ref: '#/components/schemas/SyncJobRecord' } },
                 }),
             },
         }),
@@ -172,8 +182,9 @@ const paths = {
                     limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
                 },
             }, false),
+            errorCodes: [400, 401, 403, 415, 500],
             responses: {
-                200: okRes('Pemrosesan sync_jobs selesai.', { type: 'object', additionalProperties: true }),
+                200: okRes('Pemrosesan sync_jobs selesai.', { $ref: '#/components/schemas/SyncJobProcessResult' }),
             },
         }),
     },
@@ -187,7 +198,7 @@ const paths = {
             responses: {
                 200: okRes('Retry sync job diproses.', {
                     type: 'object',
-                    properties: { sync_job: { type: 'object', additionalProperties: true } },
+                    properties: { sync_job: { $ref: '#/components/schemas/SyncJobRecord' } },
                 }),
             },
         }),
@@ -205,10 +216,9 @@ const paths = {
                     limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
                 },
             }, false),
-            errorCodes: [400, 401, 500],
+            errorCodes: [400, 401, 415, 500],
             responses: {
-                200: okRes('Pemrosesan antrean sync_jobs selesai.', { type: 'object', additionalProperties: true }),
-                415: { $ref: '#/components/responses/GenericError' },
+                200: okRes('Pemrosesan antrean sync_jobs selesai.', { $ref: '#/components/schemas/SyncJobProcessResult' }),
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
             },
         }),
@@ -216,7 +226,7 @@ const paths = {
     '/api/v1/internal/idempotency/prune': {
         post: op({
             operationId: 'pruneIdempotencyInternalCron',
-            tags: ['Health & System'],
+            tags: ['System'],
             summary: 'Bersihkan record idempotency final yang melewati batas retensi (wajib header X-Cron-Secret)',
             security: [{ cronSecretAuth: [] }],
             requestBody: jsonBody({
@@ -227,7 +237,7 @@ const paths = {
                     limit: { type: 'integer', minimum: 1, maximum: 10000, default: 1000 },
                 },
             }, false),
-            errorCodes: [400, 401, 500],
+            errorCodes: [400, 401, 415, 500],
             responses: {
                 200: okRes('Pembersihan record idempotency selesai.', {
                     type: 'object',
@@ -238,7 +248,6 @@ const paths = {
                         limit: { type: 'integer', minimum: 1 },
                     },
                 }),
-                415: { $ref: '#/components/responses/GenericError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
             },
         }),
@@ -258,9 +267,13 @@ const paths = {
             responses: {
                 200: okRes('Riwayat percakapan chatbot.', {
                     type: 'object',
+                    required: ['session', 'messages', 'pagination'],
                     properties: {
-                        session: { type: 'object', nullable: true, additionalProperties: true },
-                        messages: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        session: {
+                            allOf: [{ $ref: '#/components/schemas/ChatSessionRecord' }],
+                            nullable: true,
+                        },
+                        messages: { type: 'array', items: { $ref: '#/components/schemas/PublicChatMessage' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -272,7 +285,7 @@ const paths = {
             operationId: 'sendPublicChatMessage',
             tags: ['Chatbot'],
             summary: 'Kirim pesan ke gateway chatbot AI dan simpan sesi anonim cookie HttpOnly',
-            description: 'Menyimpan pesan USER & `chat_requests(PENDING)` di TX1 -> memanggil FastAPI AI di luar transaksi -> menyimpan balasan ASSISTANT atau FAILED di TX2. Wajib mengirim salah satu antara header `Idempotency-Key` atau field body `request_key` (jika keduanya dikirim nilainya harus identik).',
+            description: 'Menyimpan pesan USER & `chat_requests(PENDING)` di TX1 -> memanggil FastAPI AI di luar transaksi -> menyimpan balasan ASSISTANT atau FAILED di TX2. Wajib mengirim salah satu antara header `Idempotency-Key` atau field body `request_key` (jika keduanya dikirim nilainya harus identik). Pesan publik tidak membocorkan `model_name`, `intent`, maupun `error_code`.',
             security: [{ chatCookieAuth: [] }, {}],
             parameters: [
                 {
@@ -292,33 +305,85 @@ const paths = {
                     request_key: { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$' },
                 },
             }),
-            errorCodes: [400, 403, 409, 500],
+            errorCodes: [400, 403, 409, 415, 500],
             responses: {
                 200: okRes('Respons chatbot (replay idempotent).', {
                     type: 'object',
+                    required: ['session', 'request', 'user_message', 'assistant_message', 'idempotent_replay'],
                     properties: {
-                        session: { type: 'object', additionalProperties: true },
-                        request: { type: 'object', additionalProperties: true },
-                        user_message: { type: 'object', additionalProperties: true },
-                        assistant_message: { type: 'object', additionalProperties: true, nullable: true },
+                        session: { $ref: '#/components/schemas/ChatSessionRecord' },
+                        request: { $ref: '#/components/schemas/PublicChatRequest' },
+                        user_message: { $ref: '#/components/schemas/PublicChatMessage' },
+                        assistant_message: {
+                            allOf: [{ $ref: '#/components/schemas/PublicChatMessage' }],
+                            nullable: true,
+                        },
                         idempotent_replay: { type: 'boolean', example: true },
                     },
                 }),
                 201: createdRes('Pesan diproses oleh layanan chatbot.', {
                     type: 'object',
+                    required: ['session', 'request', 'user_message', 'assistant_message', 'idempotent_replay'],
                     properties: {
-                        session: { type: 'object', additionalProperties: true },
-                        request: { type: 'object', additionalProperties: true },
-                        user_message: { type: 'object', additionalProperties: true },
-                        assistant_message: { type: 'object', additionalProperties: true },
+                        session: { $ref: '#/components/schemas/ChatSessionRecord' },
+                        request: { $ref: '#/components/schemas/PublicChatRequest' },
+                        user_message: { $ref: '#/components/schemas/PublicChatMessage' },
+                        assistant_message: { $ref: '#/components/schemas/PublicChatMessage' },
                         idempotent_replay: { type: 'boolean', example: false },
                     },
                 }),
-                415: { $ref: '#/components/responses/GenericError' },
                 429: { $ref: '#/components/responses/RateLimitError' },
-                502: { $ref: '#/components/responses/UpstreamGatewayError' },
+                502: {
+                    description: 'AI-Service gagal merespons dengan valid (`502 Bad Gateway`); pesan USER & status `FAILED` tetap tersimpan.',
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['status', 'message', 'data'],
+                                properties: {
+                                    status: { type: 'string', enum: ['error'] },
+                                    message: { type: 'string' },
+                                    data: {
+                                        type: 'object',
+                                        properties: {
+                                            session: { $ref: '#/components/schemas/ChatSessionRecord' },
+                                            request: { $ref: '#/components/schemas/PublicChatRequest' },
+                                            user_message: { $ref: '#/components/schemas/PublicChatMessage' },
+                                            assistant_message: { allOf: [{ $ref: '#/components/schemas/PublicChatMessage' }], nullable: true },
+                                            idempotent_replay: { type: 'boolean', example: false },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
-                504: { $ref: '#/components/responses/UpstreamGatewayError' },
+                504: {
+                    description: 'AI-Service melewati batas waktu (`504 Gateway Timeout`); pesan USER tetap tersimpan.',
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['status', 'message', 'data'],
+                                properties: {
+                                    status: { type: 'string', enum: ['error'] },
+                                    message: { type: 'string' },
+                                    data: {
+                                        type: 'object',
+                                        properties: {
+                                            session: { $ref: '#/components/schemas/ChatSessionRecord' },
+                                            request: { $ref: '#/components/schemas/PublicChatRequest' },
+                                            user_message: { $ref: '#/components/schemas/PublicChatMessage' },
+                                            assistant_message: { allOf: [{ $ref: '#/components/schemas/PublicChatMessage' }], nullable: true },
+                                            idempotent_replay: { type: 'boolean', example: false },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
             },
         }),
     },
@@ -337,8 +402,9 @@ const paths = {
             responses: {
                 200: okRes('Daftar sesi chatbot.', {
                     type: 'object',
+                    required: ['sessions', 'pagination'],
                     properties: {
-                        sessions: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        sessions: { type: 'array', items: { $ref: '#/components/schemas/ChatSessionRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -349,10 +415,11 @@ const paths = {
         post: op({
             operationId: 'cleanupChatRetentionAsOwner',
             tags: ['Chatbot'],
-            summary: 'Jalankan manual cleanup retensi pesan chat > 30 hari & sesi kosong (SUPERADMIN)',
+            summary: 'Jalankan manual cleanup retensi pesan chat > 30 hari & sesi kosong ber-batch (SUPERADMIN)',
             requestBody: jsonBody({ type: 'object', additionalProperties: false, properties: {} }, false),
+            errorCodes: [400, 401, 403, 415, 500],
             responses: {
-                200: okRes('Pembersihan retensi chat selesai.', { type: 'object', additionalProperties: true }),
+                200: okRes('Pembersihan retensi chat selesai.', { $ref: '#/components/schemas/ChatRetentionCleanupResult' }),
             },
         }),
     },
@@ -366,7 +433,7 @@ const paths = {
             responses: {
                 200: okRes('Detail sesi chatbot.', {
                     type: 'object',
-                    properties: { session: { type: 'object', additionalProperties: true } },
+                    properties: { session: { $ref: '#/components/schemas/ChatSessionRecord' } },
                 }),
             },
         }),
@@ -387,8 +454,10 @@ const paths = {
             responses: {
                 200: okRes('Riwayat pesan sesi chatbot.', {
                     type: 'object',
+                    required: ['session', 'messages', 'pagination'],
                     properties: {
-                        messages: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        session: { $ref: '#/components/schemas/ChatSessionRecord' },
+                        messages: { type: 'array', items: { $ref: '#/components/schemas/ChatMessageRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -411,8 +480,9 @@ const paths = {
             responses: {
                 200: okRes('Daftar permintaan chatbot.', {
                     type: 'object',
+                    required: ['requests', 'pagination'],
                     properties: {
-                        requests: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        requests: { type: 'array', items: { $ref: '#/components/schemas/ChatRequestRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -426,10 +496,9 @@ const paths = {
             summary: 'Cron cleanup retensi chat 30 hari (wajib header X-Cron-Secret)',
             security: [{ cronSecretAuth: [] }],
             requestBody: jsonBody({ type: 'object', additionalProperties: false, properties: {} }, false),
-            errorCodes: [400, 401, 500],
+            errorCodes: [400, 401, 415, 500],
             responses: {
-                200: okRes('Pembersihan retensi chat selesai.', { type: 'object', additionalProperties: true }),
-                415: { $ref: '#/components/responses/GenericError' },
+                200: okRes('Pembersihan retensi chat selesai.', { $ref: '#/components/schemas/ChatRetentionCleanupResult' }),
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
             },
         }),
@@ -448,8 +517,9 @@ const paths = {
             responses: {
                 200: okRes('Daftar tautan feedback QR.', {
                     type: 'object',
+                    required: ['feedback_links', 'pagination'],
                     properties: {
-                        feedback_links: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        feedback_links: { type: 'array', items: { $ref: '#/components/schemas/FeedbackLinkRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -467,11 +537,11 @@ const paths = {
                     period_id: uuidSchema(),
                 },
             }),
-            errorCodes: [400, 401, 403, 404, 409, 500],
+            errorCodes: [400, 401, 403, 404, 409, 415, 500],
             responses: {
                 201: createdRes('Tautan feedback QR berhasil dibuat.', {
                     type: 'object',
-                    properties: { feedback_link: { type: 'object', additionalProperties: true } },
+                    properties: { feedback_link: { $ref: '#/components/schemas/FeedbackLinkRecord' } },
                 }),
             },
         }),
@@ -486,7 +556,7 @@ const paths = {
             responses: {
                 200: okRes('Detail tautan feedback QR.', {
                     type: 'object',
-                    properties: { feedback_link: { type: 'object', additionalProperties: true } },
+                    properties: { feedback_link: { $ref: '#/components/schemas/FeedbackLinkRecord' } },
                 }),
             },
         }),
@@ -504,11 +574,11 @@ const paths = {
                     reason: { type: 'string', nullable: true, maxLength: 500 },
                 },
             }, false),
-            errorCodes: [400, 401, 403, 404, 409, 500],
+            errorCodes: [400, 401, 403, 404, 409, 415, 500],
             responses: {
                 200: okRes('Tautan feedback QR berhasil dicabut.', {
                     type: 'object',
-                    properties: { feedback_link: { type: 'object', additionalProperties: true } },
+                    properties: { feedback_link: { $ref: '#/components/schemas/FeedbackLinkRecord' } },
                 }),
             },
         }),
@@ -580,7 +650,7 @@ const paths = {
                     publication_status: { type: 'string', enum: ['PUBLISHED', 'HIDDEN'] },
                 },
             }),
-            errorCodes: [400, 401, 403, 404, 409, 500],
+            errorCodes: [400, 401, 403, 404, 409, 415, 500],
             responses: {
                 200: okRes('Status moderasi feedback berhasil diperbarui.', {
                     type: 'object',
@@ -597,7 +667,11 @@ const paths = {
             responses: {
                 200: okRes('Daftar pengaturan website.', {
                     type: 'object',
-                    properties: { settings: { type: 'array', items: { type: 'object', additionalProperties: true } } },
+                    required: ['settings', 'available_keys'],
+                    properties: {
+                        settings: { type: 'array', items: { $ref: '#/components/schemas/WebsiteSettingRecord' } },
+                        available_keys: { type: 'array', items: { type: 'string', enum: WEBSITE_SETTING_KEYS } },
+                    },
                 }),
             },
         }),
@@ -620,7 +694,7 @@ const paths = {
             responses: {
                 200: okRes('Detail pengaturan website.', {
                     type: 'object',
-                    properties: { setting: { type: 'object', additionalProperties: true } },
+                    properties: { setting: { $ref: '#/components/schemas/WebsiteSettingRecord' } },
                 }),
             },
         }),
@@ -634,20 +708,19 @@ const paths = {
                 additionalProperties: false,
                 properties: {
                     version: { type: 'integer', minimum: 1, description: 'Wajib saat update setting yang sudah ada.' },
-                    value: { type: 'object', additionalProperties: true },
+                    value: { type: 'object', description: 'Objek JSON konfigurasi spesifik untuk key CMS terkait.' },
                 },
             }),
-            errorCodes: [400, 401, 403, 409, 500],
+            errorCodes: [400, 401, 403, 409, 415, 500],
             responses: {
                 200: okRes('Pengaturan website berhasil diperbarui.', {
                     type: 'object',
-                    properties: { setting: { type: 'object', additionalProperties: true } },
+                    properties: { setting: { $ref: '#/components/schemas/WebsiteSettingRecord' } },
                 }),
                 201: createdRes('Pengaturan website berhasil dibuat.', {
                     type: 'object',
-                    properties: { setting: { type: 'object', additionalProperties: true } },
+                    properties: { setting: { $ref: '#/components/schemas/WebsiteSettingRecord' } },
                 }),
-                415: { $ref: '#/components/responses/GenericError' },
             },
         }),
     },
@@ -658,7 +731,7 @@ const paths = {
                 in: 'path',
                 required: true,
                 description: 'Public code URL-safe dari QR feedback event.',
-                schema: { type: 'string', minLength: 16, maxLength: 64 },
+                schema: { type: 'string', minLength: 16, maxLength: 128 },
             },
         ],
         get: op({
@@ -670,7 +743,7 @@ const paths = {
             responses: {
                 200: okRes('Metadata tautan feedback QR.', {
                     type: 'object',
-                    properties: { feedback_link: { type: 'object', additionalProperties: true } },
+                    properties: { feedback_link: { $ref: '#/components/schemas/PublicFeedbackLinkDto' } },
                 }),
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
@@ -716,7 +789,7 @@ const paths = {
                     },
                 ],
             }),
-            errorCodes: [400, 403, 404, 409, 500],
+            errorCodes: [400, 403, 404, 409, 415, 500],
             responses: {
                 201: createdRes('Feedback berhasil dikirim dan menunggu moderasi.', {
                     type: 'object',
@@ -726,7 +799,6 @@ const paths = {
                     description: 'Tautan QR feedback telah dicabut, kedaluwarsa, atau event sudah tidak aktif (`410 Gone`).',
                     content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } },
                 },
-                415: { $ref: '#/components/responses/GenericError' },
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
             },
@@ -744,9 +816,10 @@ const paths = {
             responses: {
                 200: okRes('Daftar ulasan pelanggan terpublikasi.', {
                     type: 'object',
+                    required: ['feedbacks', 'pagination', 'summary'],
                     properties: {
-                        summary: { type: 'object', additionalProperties: true },
-                        feedbacks: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        summary: { $ref: '#/components/schemas/FeedbackListSummary' },
+                        feedbacks: { type: 'array', items: { $ref: '#/components/schemas/PublicFeedbackRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -765,10 +838,11 @@ const paths = {
             responses: {
                 200: okRes('Pengaturan publik website.', {
                     type: 'object',
+                    required: ['settings'],
                     properties: {
                         settings: {
                             type: 'array',
-                            items: { type: 'object', additionalProperties: true },
+                            items: { $ref: '#/components/schemas/PublicWebsiteSettingRecord' },
                         },
                     },
                 }),
@@ -796,7 +870,7 @@ const paths = {
             responses: {
                 200: okRes('Detail pengaturan publik website.', {
                     type: 'object',
-                    properties: { setting: { type: 'object', additionalProperties: true } },
+                    properties: { setting: { $ref: '#/components/schemas/PublicWebsiteSettingRecord' } },
                 }),
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
@@ -838,8 +912,9 @@ const paths = {
             responses: {
                 200: okRes('Daftar kredensial layanan.', {
                     type: 'object',
+                    required: ['items', 'pagination'],
                     properties: {
-                        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        items: { type: 'array', items: { $ref: '#/components/schemas/ServiceCredentialRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -854,18 +929,19 @@ const paths = {
                 required: ['label'],
                 additionalProperties: false,
                 properties: {
-                    label: { type: 'string', minLength: 2, maxLength: 100, example: 'DS Notebook Pipeline' },
+                    label: { type: 'string', minLength: 1, maxLength: 120, example: 'DS Notebook Pipeline' },
                     scope: { type: 'string', enum: ['DS_READ'], default: 'DS_READ' },
                     expires_in_days: { type: 'integer', minimum: 1, maximum: 365 },
                     expires_at: timestampSchema(),
                 },
             }),
-            errorCodes: [400, 401, 403, 500],
+            errorCodes: [400, 401, 403, 415, 500],
             responses: {
                 201: createdRes('Kredensial layanan berhasil dibuat.', {
                     type: 'object',
+                    required: ['service_credential', 'token'],
                     properties: {
-                        service_credential: { type: 'object', additionalProperties: true },
+                        service_credential: { $ref: '#/components/schemas/ServiceCredentialRecord' },
                         token: { type: 'string', example: 'ak_ds_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' },
                     },
                 }),
@@ -882,7 +958,7 @@ const paths = {
             responses: {
                 200: okRes('Detail kredensial layanan.', {
                     type: 'object',
-                    properties: { service_credential: { type: 'object', additionalProperties: true } },
+                    properties: { service_credential: { $ref: '#/components/schemas/ServiceCredentialRecord' } },
                 }),
             },
         }),
@@ -900,11 +976,11 @@ const paths = {
                     reason: { type: 'string', minLength: 1, maxLength: 500, nullable: true },
                 },
             }, false),
-            errorCodes: [400, 401, 403, 404, 409, 500],
+            errorCodes: [400, 401, 403, 404, 409, 415, 500],
             responses: {
                 200: okRes('Kredensial layanan berhasil dicabut.', {
                     type: 'object',
-                    properties: { service_credential: { type: 'object', additionalProperties: true } },
+                    properties: { service_credential: { $ref: '#/components/schemas/ServiceCredentialRecord' } },
                 }),
             },
         }),
@@ -914,6 +990,7 @@ const paths = {
             operationId: 'getDsSalesItemsDataset',
             tags: ['Data Science & Forecast'],
             summary: 'Ekspor kurasi dataset sales-items (PRODUCT/SNACKBOX/PACKAGE_COMPONENT, bebas PII) (DS_READ)',
+            description: 'Mendukung paginasi hingga `page * limit <= 100000` dan rentang `from_date..to_date` maksimal 731 hari inklusif.',
             security: [{ serviceBearerAuth: [] }, { serviceTokenHeader: [] }],
             parameters: [
                 ...stdListParams({ defaultLimit: 100, maxLimit: 500, includeSearch: false }).filter((p) => p.name !== 'sort_order'),
@@ -928,10 +1005,29 @@ const paths = {
             responses: {
                 200: okRes('Dataset item penjualan Data Science.', {
                     type: 'object',
+                    required: ['dataset', 'dataset_meta', 'filters', 'items', 'pagination'],
                     properties: {
                         dataset: { type: 'string', example: 'sales_items' },
-                        dataset_meta: { type: 'object', additionalProperties: true },
-                        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        dataset_meta: { $ref: '#/components/schemas/DsDatasetMeta' },
+                        filters: {
+                            type: 'object',
+                            properties: {
+                                from_date: { ...wibDateSchema(), nullable: true },
+                                to_date: { ...wibDateSchema(), nullable: true },
+                                channel_id: { ...uuidSchema(), nullable: true },
+                                channel_kind: { type: 'string', nullable: true },
+                                partner_id: { ...uuidSchema(), nullable: true },
+                                branch_id: { ...uuidSchema(), nullable: true },
+                                event_id: { ...uuidSchema(), nullable: true },
+                                period_id: { ...uuidSchema(), nullable: true },
+                                product_id: { ...uuidSchema(), nullable: true },
+                                snackbox_id: { ...uuidSchema(), nullable: true },
+                                payment_method: { type: 'string', nullable: true },
+                                line_type: { type: 'string', nullable: true },
+                                include_void: { type: 'boolean' },
+                            },
+                        },
+                        items: { type: 'array', items: { $ref: '#/components/schemas/DsSalesItemRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -945,11 +1041,12 @@ const paths = {
             operationId: 'getDsDailyStocksDataset',
             tags: ['Data Science & Forecast'],
             summary: 'Ekspor kurasi dataset stok harian & sell-through event (DS_READ)',
+            description: 'Mendukung paginasi hingga `page * limit <= 100000` dan rentang `from_date..to_date` maksimal 731 hari inklusif.',
             security: [{ serviceBearerAuth: [] }, { serviceTokenHeader: [] }],
             parameters: [
                 ...stdListParams({ defaultLimit: 100, maxLimit: 500, includeSearch: false }).filter((p) => p.name !== 'sort_order'),
-                qParam('from_date', wibDateSchema(), 'Filter tanggal stok awal WIB.'),
-                qParam('to_date', wibDateSchema(), 'Filter tanggal stok akhir WIB.'),
+                qParam('from_date', wibDateSchema(), 'Filter tanggal stok awal WIB (maks 731 hari inklusif).'),
+                qParam('to_date', wibDateSchema(), 'Filter tanggal stok akhir WIB (maks 731 hari inklusif).'),
                 qParam('event_id', uuidSchema(), 'Filter UUID event.'),
                 qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
                 qParam('product_id', uuidSchema(), 'Filter UUID produk.'),
@@ -959,10 +1056,22 @@ const paths = {
             responses: {
                 200: okRes('Dataset stok harian event Data Science.', {
                     type: 'object',
+                    required: ['dataset', 'dataset_meta', 'filters', 'items', 'pagination'],
                     properties: {
                         dataset: { type: 'string', example: 'daily_stocks' },
-                        dataset_meta: { type: 'object', additionalProperties: true },
-                        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        dataset_meta: { $ref: '#/components/schemas/DsDatasetMeta' },
+                        filters: {
+                            type: 'object',
+                            properties: {
+                                from_date: { ...wibDateSchema(), nullable: true },
+                                to_date: { ...wibDateSchema(), nullable: true },
+                                event_id: { ...uuidSchema(), nullable: true },
+                                period_id: { ...uuidSchema(), nullable: true },
+                                product_id: { ...uuidSchema(), nullable: true },
+                                category_id: { ...uuidSchema(), nullable: true },
+                            },
+                        },
+                        items: { type: 'array', items: { $ref: '#/components/schemas/DsDailyStockRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -976,11 +1085,12 @@ const paths = {
             operationId: 'getDsExpensesDataset',
             tags: ['Data Science & Forecast'],
             summary: 'Ekspor kurasi dataset pengeluaran & klasifikasi report_treatment (DS_READ)',
+            description: 'Mendukung paginasi hingga `page * limit <= 100000` dan rentang `from_date..to_date` maksimal 731 hari inklusif.',
             security: [{ serviceBearerAuth: [] }, { serviceTokenHeader: [] }],
             parameters: [
                 ...stdListParams({ defaultLimit: 100, maxLimit: 500, includeSearch: false }).filter((p) => p.name !== 'sort_order'),
-                qParam('from_date', wibDateSchema(), 'Filter tanggal awal WIB.'),
-                qParam('to_date', wibDateSchema(), 'Filter tanggal akhir WIB.'),
+                qParam('from_date', wibDateSchema(), 'Filter tanggal awal WIB (maks 731 hari inklusif).'),
+                qParam('to_date', wibDateSchema(), 'Filter tanggal akhir WIB (maks 731 hari inklusif).'),
                 qParam('category_id', uuidSchema(), 'Filter UUID kategori pengeluaran.'),
                 enumParam('report_treatment', ['OPERATING_EXPENSE', 'COGS_PURCHASE', 'OWNER_DRAW_OR_PETTY_CASH', 'UNCLASSIFIED'], 'Filter perlakuan laporan D1.'),
                 enumParam('payment_method', ['TUNAI', 'QRIS', 'TRANSFER'], 'Filter metode pembayaran.'),
@@ -994,10 +1104,26 @@ const paths = {
             responses: {
                 200: okRes('Dataset pengeluaran Data Science.', {
                     type: 'object',
+                    required: ['dataset', 'dataset_meta', 'filters', 'items', 'pagination'],
                     properties: {
                         dataset: { type: 'string', example: 'expenses' },
-                        dataset_meta: { type: 'object', additionalProperties: true },
-                        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        dataset_meta: { $ref: '#/components/schemas/DsDatasetMeta' },
+                        filters: {
+                            type: 'object',
+                            properties: {
+                                from_date: { ...wibDateSchema(), nullable: true },
+                                to_date: { ...wibDateSchema(), nullable: true },
+                                category_id: { ...uuidSchema(), nullable: true },
+                                report_treatment: { type: 'string', nullable: true },
+                                payment_method: { type: 'string', nullable: true },
+                                event_id: { ...uuidSchema(), nullable: true },
+                                period_id: { ...uuidSchema(), nullable: true },
+                                partner_id: { ...uuidSchema(), nullable: true },
+                                branch_id: { ...uuidSchema(), nullable: true },
+                                include_void: { type: 'boolean' },
+                            },
+                        },
+                        items: { type: 'array', items: { $ref: '#/components/schemas/DsExpenseRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -1015,17 +1141,7 @@ const paths = {
             parameters: [boolStringParam('include_inactive', 'Sertakan entitas nonaktif.', 'true')],
             errorCodes: [400, 401, 403, 500],
             responses: {
-                200: okRes('Dataset referensi katalog Data Science.', {
-                    type: 'object',
-                    properties: {
-                        dataset: { type: 'string', example: 'catalog' },
-                        dataset_meta: { type: 'object', additionalProperties: true },
-                        product_categories: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        products: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        snackboxes: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        sales_channels: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                    },
-                }),
+                200: okRes('Dataset referensi katalog Data Science.', { $ref: '#/components/schemas/DsCatalogData' }),
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
             },
@@ -1047,10 +1163,9 @@ const paths = {
                     partner_id: uuidSchema(),
                 },
             }),
-            errorCodes: [400, 401, 403, 404, 500],
+            errorCodes: [400, 401, 403, 404, 415, 500],
             responses: {
                 200: okRes('Prediksi permintaan produk berhasil diambil.', { $ref: '#/components/schemas/DemandForecastData' }),
-                415: { $ref: '#/components/responses/GenericError' },
                 502: { $ref: '#/components/responses/UpstreamGatewayError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
                 504: { $ref: '#/components/responses/UpstreamGatewayError' },

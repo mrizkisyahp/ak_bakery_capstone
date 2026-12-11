@@ -295,7 +295,7 @@ const INCOME_SELECT_SQL = `
            cb.username AS created_by_username,
            i.voided_by,
            vb.username AS voided_by_username,
-           to_char(i.voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS voided_at_iso,
+           to_char(i.voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS voided_at_iso,
            i.void_reason,
            i.created_at,
            i.updated_at
@@ -329,7 +329,7 @@ const EXPENSE_SELECT_SQL = `
            cb.username AS created_by_username,
            e.voided_by,
            vb.username AS voided_by_username,
-           to_char(e.voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS voided_at_iso,
+           to_char(e.voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS voided_at_iso,
            e.void_reason,
            e.created_at,
            e.updated_at
@@ -798,7 +798,7 @@ function createFinanceService({
                 `SELECT id, category_id, to_char(transaction_date, 'YYYY-MM-DD') AS transaction_date,
                         amount, payment_method, description, status, version,
                         created_by, voided_by, voided_at,
-                        to_char(voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS voided_at_iso,
+                        to_char(voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS voided_at_iso,
                         void_reason
                  FROM public.incomes
                  WHERE id = $1
@@ -818,7 +818,8 @@ function createFinanceService({
             ) {
                 throw new AppError(
                     'Data pemasukan telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -971,7 +972,7 @@ function createFinanceService({
                 `SELECT id, category_id, to_char(transaction_date, 'YYYY-MM-DD') AS transaction_date,
                         amount, payment_method, description, status, version,
                         created_by, voided_by, voided_at,
-                        to_char(voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS voided_at_iso,
+                        to_char(voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS voided_at_iso,
                         void_reason
                  FROM public.incomes
                  WHERE id = $1
@@ -991,7 +992,8 @@ function createFinanceService({
             ) {
                 throw new AppError(
                     'Data pemasukan telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1686,7 +1688,7 @@ function createFinanceService({
                 `SELECT id, category_id, to_char(transaction_date, 'YYYY-MM-DD') AS transaction_date,
                         amount, payment_method, description, period_id, branch_id,
                         status, version, created_by, voided_by, voided_at,
-                        to_char(voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS voided_at_iso,
+                        to_char(voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS voided_at_iso,
                         void_reason
                  FROM public.expenses
                  WHERE id = $1
@@ -1706,7 +1708,8 @@ function createFinanceService({
             ) {
                 throw new AppError(
                     'Data pengeluaran telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1953,7 +1956,7 @@ function createFinanceService({
                 `SELECT id, category_id, to_char(transaction_date, 'YYYY-MM-DD') AS transaction_date,
                         amount, payment_method, description, period_id, branch_id,
                         status, version, created_by, voided_by, voided_at,
-                        to_char(voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS voided_at_iso,
+                        to_char(voided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS voided_at_iso,
                         void_reason
                  FROM public.expenses
                  WHERE id = $1
@@ -1973,7 +1976,8 @@ function createFinanceService({
             ) {
                 throw new AppError(
                     'Data pengeluaran telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 

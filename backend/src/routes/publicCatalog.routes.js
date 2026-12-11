@@ -1,5 +1,5 @@
 const express = require('express');
-const { validateQuery, validateUuidParam } = require('../middlewares/validate.middleware');
+const { validateQuery, validateUuidParam, emptyQuerySchema } = require('../middlewares/validate.middleware');
 const {
     listPublicProductsQuerySchema,
     listPublicSnackboxesQuerySchema,
@@ -18,7 +18,7 @@ function createPublicCatalogRouter({
 
     router.use(contentReadLimiter);
 
-    router.get('/categories', async (req, res, next) => {
+    router.get('/categories', validateQuery(emptyQuerySchema), async (req, res, next) => {
         try {
             const data = await publicCatalogService.listPublicCategories();
             return successResponse(res, 200, 'Daftar kategori katalog publik.', data);
@@ -96,6 +96,7 @@ function createPublicCatalogRouter({
     router.get(
         '/products/:id',
         validateUuidParam('id', 'produk'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const product = await publicCatalogService.getPublicProductById(req.params.id);
@@ -131,6 +132,7 @@ function createPublicCatalogRouter({
     router.get(
         '/snackboxes/:id',
         validateUuidParam('id', 'snackbox'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const snackbox = await publicCatalogService.getPublicSnackboxById(req.params.id);

@@ -51,15 +51,7 @@ const paths = {
                     properties: {
                         categories: {
                             type: 'array',
-                            items: {
-                                type: 'object',
-                                properties: {
-                                    id: uuidSchema(),
-                                    name: { type: 'string' },
-                                    is_active: { type: 'boolean' },
-                                    version: { type: 'integer' },
-                                },
-                            },
+                            items: { $ref: '#/components/schemas/ProductCategory' },
                         },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
@@ -83,7 +75,7 @@ const paths = {
             responses: {
                 201: createdRes('Kategori produk berhasil dibuat.', {
                     type: 'object',
-                    properties: { category: { type: 'object', additionalProperties: true } },
+                    properties: { category: { $ref: '#/components/schemas/ProductCategory' } },
                 }),
             },
         }),
@@ -98,7 +90,7 @@ const paths = {
             responses: {
                 200: okRes('Detail kategori produk.', {
                     type: 'object',
-                    properties: { category: { type: 'object', additionalProperties: true } },
+                    properties: { category: { $ref: '#/components/schemas/ProductCategory' } },
                 }),
             },
         }),
@@ -120,7 +112,7 @@ const paths = {
             responses: {
                 200: okRes('Kategori produk berhasil diperbarui.', {
                     type: 'object',
-                    properties: { category: { type: 'object', additionalProperties: true } },
+                    properties: { category: { $ref: '#/components/schemas/ProductCategory' } },
                 }),
             },
         }),
@@ -130,7 +122,11 @@ const paths = {
             summary: 'Hapus kategori produk jika belum direferensikan (SUPERADMIN)',
             errorCodes: [400, 401, 403, 404, 409, 500],
             responses: {
-                200: okRes('Kategori produk berhasil dihapus.', { type: 'object', additionalProperties: true }),
+                200: okRes('Kategori produk berhasil dihapus.', {
+                    type: 'object',
+                    required: ['deleted_id'],
+                    properties: { deleted_id: uuidSchema() },
+                }),
             },
         }),
     },
@@ -259,7 +255,7 @@ const paths = {
                 200: okRes('Riwayat harga produk.', {
                     type: 'object',
                     properties: {
-                        price_histories: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        price_histories: { type: 'array', items: { $ref: '#/components/schemas/PriceHistoryRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -276,7 +272,11 @@ const paths = {
             responses: {
                 200: okRes('Daftar gambar produk.', {
                     type: 'object',
-                    properties: { images: { type: 'array', items: { $ref: '#/components/schemas/MediaImage' } } },
+                    required: ['product_id', 'images'],
+                    properties: {
+                        product_id: uuidSchema(),
+                        images: { type: 'array', items: { $ref: '#/components/schemas/MediaImage' } },
+                    },
                 }),
             },
         }),
@@ -326,7 +326,7 @@ const paths = {
             summary: 'Hapus gambar produk (SUPERADMIN & ADMIN)',
             errorCodes: [400, 401, 403, 404, 500],
             responses: {
-                200: okRes('Gambar produk berhasil dihapus.', { type: 'object', additionalProperties: true }),
+                200: okRes('Gambar produk berhasil dihapus.', { $ref: '#/components/schemas/MediaDeleteResult' }),
             },
         }),
     },
@@ -457,7 +457,8 @@ const paths = {
                 200: okRes('Riwayat versi snackbox.', {
                     type: 'object',
                     properties: {
-                        versions: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        snackbox_id: uuidSchema(),
+                        versions: { type: 'array', items: { $ref: '#/components/schemas/SnackboxVersionRecord' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -474,7 +475,11 @@ const paths = {
             responses: {
                 200: okRes('Daftar gambar snackbox.', {
                     type: 'object',
-                    properties: { images: { type: 'array', items: { $ref: '#/components/schemas/MediaImage' } } },
+                    required: ['snackbox_id', 'images'],
+                    properties: {
+                        snackbox_id: uuidSchema(),
+                        images: { type: 'array', items: { $ref: '#/components/schemas/MediaImage' } },
+                    },
                 }),
             },
         }),
@@ -524,7 +529,7 @@ const paths = {
             summary: 'Hapus gambar snackbox (SUPERADMIN & ADMIN)',
             errorCodes: [400, 401, 403, 404, 500],
             responses: {
-                200: okRes('Gambar snackbox berhasil dihapus.', { type: 'object', additionalProperties: true }),
+                200: okRes('Gambar snackbox berhasil dihapus.', { $ref: '#/components/schemas/MediaDeleteResult' }),
             },
         }),
     },
@@ -534,21 +539,14 @@ const paths = {
             tags: ['Public Catalog'],
             summary: 'Daftar kategori aktif katalog publik (tanpa login)',
             security: [],
-            errorCodes: [500],
+            errorCodes: [400, 500],
             responses: {
                 200: okRes('Daftar kategori katalog publik.', {
                     type: 'object',
                     properties: {
                         categories: {
                             type: 'array',
-                            items: {
-                                type: 'object',
-                                properties: {
-                                    id: uuidSchema(),
-                                    name: { type: 'string' },
-                                    published_product_count: { type: 'integer' },
-                                },
-                            },
+                            items: { $ref: '#/components/schemas/PublicCategory' },
                         },
                     },
                 }),
@@ -572,7 +570,7 @@ const paths = {
                 200: okRes('Daftar produk katalog publik.', {
                     type: 'object',
                     properties: {
-                        products: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        products: { type: 'array', items: { $ref: '#/components/schemas/PublicProduct' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -636,7 +634,7 @@ const paths = {
             responses: {
                 200: okRes('Detail produk katalog publik.', {
                     type: 'object',
-                    properties: { product: { type: 'object', additionalProperties: true } },
+                    properties: { product: { $ref: '#/components/schemas/PublicProduct' } },
                 }),
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
@@ -655,7 +653,7 @@ const paths = {
                 200: okRes('Daftar snackbox katalog publik.', {
                     type: 'object',
                     properties: {
-                        snackboxes: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        snackboxes: { type: 'array', items: { $ref: '#/components/schemas/PublicSnackbox' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -675,7 +673,7 @@ const paths = {
             responses: {
                 200: okRes('Detail snackbox katalog publik.', {
                     type: 'object',
-                    properties: { snackbox: { type: 'object', additionalProperties: true } },
+                    properties: { snackbox: { $ref: '#/components/schemas/PublicSnackbox' } },
                 }),
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },

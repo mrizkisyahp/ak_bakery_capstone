@@ -187,7 +187,8 @@ function createWebsiteSettingService({ db = defaultDb, auditService } = {}) {
                 if (expectedVersion !== undefined) {
                     throw new AppError(
                         'Versi pengaturan website tidak cocok karena pengaturan belum pernah dibuat.',
-                        409
+                        409,
+                        'STALE_VERSION'
                     );
                 }
 
@@ -202,7 +203,7 @@ function createWebsiteSettingService({ db = defaultDb, auditService } = {}) {
                             version
                          )
                          VALUES ($1, $2::jsonb, $3, clock_timestamp(), 1)
-                         RETURNING *`,
+                         RETURNING key, value, version, updated_by, updated_at`,
                         [key, JSON.stringify(normalizedValue), actor.id]
                     );
                     inserted = insertedRows[0];
@@ -235,7 +236,7 @@ function createWebsiteSettingService({ db = defaultDb, auditService } = {}) {
                     created: true,
                     setting: formatAdminWebsiteSettingRow({
                         ...inserted,
-                        updated_by_name: null,
+                        updated_by_name: actor.full_name ?? null,
                     }),
                 };
             }
@@ -243,14 +244,16 @@ function createWebsiteSettingService({ db = defaultDb, auditService } = {}) {
             if (expectedVersion === undefined) {
                 throw new AppError(
                     'Version wajib diisi saat memperbarui pengaturan website yang sudah ada.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
             if (Number(existing.version) !== expectedVersion) {
                 throw new AppError(
                     'Versi pengaturan website sudah berubah. Muat ulang data terbaru sebelum menyimpan.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -268,7 +271,7 @@ function createWebsiteSettingService({ db = defaultDb, auditService } = {}) {
                      updated_at = clock_timestamp(),
                      version = version + 1
                  WHERE key = $1
-                 RETURNING *`,
+                 RETURNING key, value, version, updated_by, updated_at`,
                 [key, JSON.stringify(normalizedValue), actor.id]
             );
             const updated = updatedRows[0];
@@ -296,7 +299,7 @@ function createWebsiteSettingService({ db = defaultDb, auditService } = {}) {
                 created: false,
                 setting: formatAdminWebsiteSettingRow({
                     ...updated,
-                    updated_by_name: null,
+                    updated_by_name: actor.full_name ?? null,
                 }),
             };
         } catch (error) {

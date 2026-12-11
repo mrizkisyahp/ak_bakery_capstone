@@ -484,9 +484,15 @@ describe('Integration: Auth Slice 1 (login, me, logout, security)', () => {
         assert.equal(badOriginLargeBody.status, 403);
         assert.equal(badOriginLargeBody.headers.get('cache-control'), 'no-store');
 
-        const noBody = await fetch(`${ctx.baseUrl}/api/v1/auth/login`, {
+        const missingCt = await fetch(`${ctx.baseUrl}/api/v1/auth/login`, {
             method: 'POST',
             headers: { Origin: ORIGIN },
+        });
+        assert.equal(missingCt.status, 415);
+
+        const noBody = await fetch(`${ctx.baseUrl}/api/v1/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
         });
         assert.equal(noBody.status, 400);
     });

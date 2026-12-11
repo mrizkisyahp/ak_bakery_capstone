@@ -396,7 +396,8 @@ function createFinanceCategoryService({
             if (Number(target.version) !== expectedVersion) {
                 throw new AppError(
                     'Data kategori pemasukan telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -701,7 +702,8 @@ function createFinanceCategoryService({
             if (Number(target.version) !== expectedVersion) {
                 throw new AppError(
                     'Data kategori pengeluaran telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 

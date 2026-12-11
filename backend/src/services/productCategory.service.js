@@ -263,7 +263,8 @@ function createProductCategoryService({
             if (data.version === undefined || String(target.version) !== String(data.version)) {
                 throw new AppError(
                     'Data kategori produk telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 

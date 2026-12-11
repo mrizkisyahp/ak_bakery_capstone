@@ -517,4 +517,89 @@ describe('eventAssignment.service', () => {
             );
         }
     });
+
+    it('listAssignmentsForSpg memvalidasi argumen, mengisolasi user_id/SPG aktif/non-revoked, dan memfilter status', async () => {
+        const calls = [];
+        const startsAt = new Date('2026-06-10T01:00:00Z');
+        const endsAt = new Date('2026-06-12T10:00:00Z');
+
+        const service = createEventAssignmentService({
+            db: {
+                query: async (sql, params) => {
+                    calls.push({ sql, params });
+                    if (/count\(\*\)::int AS total/.test(sql)) {
+                        return { rows: [{ total: 1 }] };
+                    }
+                    return {
+                        rows: [
+                            {
+                                id: ASSIGN_ID,
+                                period_id: PERIOD_ID,
+                                user_id: SPG_ID,
+                                starts_at: startsAt,
+                                ends_at: endsAt,
+                                revoked_at: null,
+                                assigned_by: OWNER_ID,
+                                version: '1',
+                                created_at: startsAt,
+                                event_id: EVENT_ID,
+                                event_name: 'Expo Bekasi',
+                                event_is_active: true,
+                                period_location: 'Booth 1',
+                                period_starts_at: startsAt,
+                                period_ends_at: endsAt,
+                                is_active_now: false,
+                                assignment_status: 'upcoming',
+                            },
+                        ],
+                    };
+                },
+                pool: { connect: async () => ({ query: async () => ({ rows: [] }), release: () => {} }) },
+            },
+            auditService: { recordAuditLog: async () => {} },
+        });
+
+        await assert.rejects(
+            () => service.listAssignmentsForSpg({ userId: 'not-a-uuid' }),
+            (err) => err.statusCode === 400
+        );
+        await assert.rejects(
+            () => service.listAssignmentsForSpg({ userId: SPG_ID, page: 0 }),
+            (err) => err.statusCode === 400
+        );
+        await assert.rejects(
+            () => service.listAssignmentsForSpg({ userId: SPG_ID, limit: 101 }),
+            (err) => err.statusCode === 400
+        );
+        await assert.rejects(
+            () => service.listAssignmentsForSpg({ userId: SPG_ID, status: 'revoked' }),
+            (err) => err.statusCode === 400
+        );
+        await assert.rejects(
+            () => service.listAssignmentsForSpg({ userId: SPG_ID, status: '' }),
+            (err) => err.statusCode === 400
+        );
+
+        const res = await service.listAssignmentsForSpg({
+            userId: SPG_ID.toUpperCase(),
+            page: 1,
+            limit: 10,
+            status: 'upcoming',
+            sortOrder: 'DESC',
+        });
+
+        assert.equal(calls.length, 2);
+        assert.match(calls[1].sql, /a\.user_id = \$1/);
+        assert.match(calls[1].sql, /u\.role = 'SPG'/);
+        assert.match(calls[1].sql, /u\.is_active = true/);
+        assert.match(calls[1].sql, /a\.revoked_at IS NULL/);
+        assert.match(calls[1].sql, /a\.starts_at > statement_timestamp\(\) OR p\.starts_at > statement_timestamp\(\)/);
+        assert.match(calls[1].sql, /ORDER BY a\.starts_at DESC, a\.id DESC/);
+        assert.deepEqual(calls[1].params, [SPG_ID, 10, 0]);
+        assert.equal(res.assignments.length, 1);
+        assert.equal(res.assignments[0].status, 'upcoming');
+        assert.equal(res.assignments[0].is_active_now, false);
+        assert.equal(res.assignments[0].period.event_name, 'Expo Bekasi');
+        assert.equal(res.pagination.total, 1);
+    });
 });

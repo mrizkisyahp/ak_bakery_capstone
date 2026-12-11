@@ -191,13 +191,13 @@ const paths = {
                     password: { type: 'string', format: 'password', example: 'KataSandiContoh!123' },
                 },
             }),
-            errorCodes: [400, 401, 403, 500],
+            errorCodes: [400, 401, 403, 415, 500],
             responses: {
                 200: okRes('Login berhasil.', {
                     type: 'object',
                     required: ['user'],
                     properties: {
-                        user: { $ref: '#/components/schemas/UserSummary' },
+                        user: { $ref: '#/components/schemas/AuthUser' },
                     },
                 }),
                 429: { $ref: '#/components/responses/RateLimitError' },
@@ -211,13 +211,13 @@ const paths = {
             tags: ['Auth'],
             summary: 'Ambil data sesi aktif',
             description: 'Diizinkan bahkan saat `must_change_password = true` agar frontend dapat mengarahkan ke alur ganti password.',
-            errorCodes: [401, 500],
+            errorCodes: [400, 401, 500],
             responses: {
                 200: okRes('Data sesi aktif.', {
                     type: 'object',
                     required: ['user'],
                     properties: {
-                        user: { $ref: '#/components/schemas/UserSummary' },
+                        user: { $ref: '#/components/schemas/AuthUser' },
                     },
                 }),
             },
@@ -248,12 +248,13 @@ const paths = {
                     new_password: { type: 'string', format: 'password', minLength: 8 },
                 },
             }),
-            errorCodes: [400, 401, 403, 500],
+            errorCodes: [400, 401, 403, 415, 500],
             responses: {
                 200: okRes('Password berhasil diperbarui dan sesi dirotasi.', {
                     type: 'object',
+                    required: ['user'],
                     properties: {
-                        user: { $ref: '#/components/schemas/UserSummary' },
+                        user: { $ref: '#/components/schemas/AuthUser' },
                     },
                 }),
                 429: { $ref: '#/components/responses/RateLimitError' },
@@ -276,10 +277,9 @@ const paths = {
                     email: { type: 'string', format: 'email', example: 'user@example.invalid' },
                 },
             }),
-            errorCodes: [400, 403, 500],
+            errorCodes: [400, 403, 415, 500],
             responses: {
                 200: okRes('Permintaan reset password diterima.', { type: 'object', nullable: true, example: null }),
-                415: { $ref: '#/components/responses/GenericError' },
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
             },
@@ -306,14 +306,13 @@ const paths = {
                     new_password: { type: 'string', format: 'password', minLength: 8 },
                 },
             }),
-            errorCodes: [400, 403, 500],
+            errorCodes: [400, 403, 415, 500],
             responses: {
                 200: okRes('Password berhasil direset.', {
                     type: 'object',
                     nullable: true,
                     example: null,
                 }),
-                415: { $ref: '#/components/responses/GenericError' },
                 429: { $ref: '#/components/responses/RateLimitError' },
                 503: { $ref: '#/components/responses/UpstreamUnavailableError' },
             },
@@ -324,7 +323,7 @@ const paths = {
             operationId: 'getMyUserProfile',
             tags: ['Users'],
             summary: 'Ambil profil pengguna aktif',
-            errorCodes: [401, 500],
+            errorCodes: [400, 401, 500],
             responses: {
                 200: okRes('Profil akun aktif.', {
                     type: 'object',
@@ -347,7 +346,7 @@ const paths = {
                     version: { type: 'integer', minimum: 1 },
                 },
             }),
-            errorCodes: [400, 401, 403, 409, 500],
+            errorCodes: [400, 401, 403, 409, 415, 500],
             responses: {
                 200: okRes('Profil berhasil diperbarui.', {
                     type: 'object',
@@ -396,7 +395,7 @@ const paths = {
                     temporary_password: { type: 'string', format: 'password', minLength: 8 },
                 },
             }),
-            errorCodes: [400, 401, 403, 409, 500],
+            errorCodes: [400, 401, 403, 409, 415, 500],
             responses: {
                 201: createdRes('Pengguna berhasil dibuat.', {
                     type: 'object',
@@ -438,7 +437,7 @@ const paths = {
                     version: { type: 'integer', minimum: 1 },
                 },
             }),
-            errorCodes: [400, 401, 403, 404, 409, 500],
+            errorCodes: [400, 401, 403, 404, 409, 415, 500],
             responses: {
                 200: okRes('Pengguna berhasil diperbarui.', {
                     type: 'object',
@@ -468,21 +467,7 @@ const paths = {
                     properties: {
                         audit_logs: {
                             type: 'array',
-                            items: {
-                                type: 'object',
-                                properties: {
-                                    id: uuidSchema(),
-                                    actor_id: { ...uuidSchema(), nullable: true },
-                                    action: { type: 'string' },
-                                    entity_type: { type: 'string' },
-                                    entity_id: uuidSchema(),
-                                    operation_id: uuidSchema(),
-                                    before_data: { type: 'object', additionalProperties: true, nullable: true },
-                                    after_data: { type: 'object', additionalProperties: true, nullable: true },
-                                    reason: { type: 'string', nullable: true },
-                                    created_at: timestampSchema(),
-                                },
-                            },
+                            items: { $ref: '#/components/schemas/AuditLogRecord' },
                         },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },

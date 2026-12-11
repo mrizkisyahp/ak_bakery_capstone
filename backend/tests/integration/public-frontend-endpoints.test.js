@@ -422,27 +422,38 @@ describe('Integration: Public Frontend Endpoints (best-sellers, snackbox-items, 
         const evCompleted = randomUUID();
         const evInactive = randomUUID();
         const evNoPeriod = randomUUID();
-        createdEventIds.push(evOngoing, evUpcoming, evCompleted, evInactive, evNoPeriod);
+        const evUnpublished = randomUUID();
+        createdEventIds.push(
+            evOngoing,
+            evUpcoming,
+            evCompleted,
+            evInactive,
+            evNoPeriod,
+            evUnpublished
+        );
 
         await pool.query(
-            `INSERT INTO public.events (id, name, description, image_url, is_active)
+            `INSERT INTO public.events (id, name, description, image_url, is_active, is_published)
              VALUES
-                ($1, $6, 'Sedang berlangsung', 'https://cdn.example.com/ongoing.webp', true),
-                ($2, $7, 'Segera hadir', NULL, true),
-                ($3, $8, 'Sudah selesai', 'https://cdn.example.com/completed.webp', true),
-                ($4, $9, 'Nonaktif', NULL, false),
-                ($5, $10, 'Tanpa periode', NULL, true)`,
+                ($1, $7, 'Sedang berlangsung', 'https://cdn.example.com/ongoing.webp', true, true),
+                ($2, $8, 'Segera hadir', NULL, true, true),
+                ($3, $9, 'Sudah selesai', 'https://cdn.example.com/completed.webp', true, true),
+                ($4, $10, 'Nonaktif', NULL, false, true),
+                ($5, $11, 'Tanpa periode', NULL, true, true),
+                ($6, $12, 'Aktif belum publish', NULL, true, false)`,
             [
                 evOngoing,
                 evUpcoming,
                 evCompleted,
                 evInactive,
                 evNoPeriod,
+                evUnpublished,
                 `${TEST_PREFIX} Bazar Ongoing`,
                 `${TEST_PREFIX} Bazar Upcoming`,
                 `${TEST_PREFIX} Bazar Completed`,
                 `${TEST_PREFIX} Bazar Inactive`,
                 `${TEST_PREFIX} Bazar NoPeriod`,
+                `${TEST_PREFIX} Bazar Unpublished`,
             ]
         );
 
@@ -451,6 +462,7 @@ describe('Integration: Public Frontend Endpoints (best-sellers, snackbox-items, 
         const pUpcoming = randomUUID();
         const pCompleted = randomUUID();
         const pInactive = randomUUID();
+        const pUnpublished = randomUUID();
 
         await pool.query(
             `INSERT INTO public.event_periods (id, event_id, starts_at, ends_at, location)
@@ -459,7 +471,8 @@ describe('Integration: Public Frontend Endpoints (best-sellers, snackbox-items, 
                 ($5, $2, $6, $7, 'Lokasi Sekarang'),
                 ($8, $9, $10, $11, 'Lokasi Mendatang'),
                 ($12, $13, $14, $15, 'Lokasi Selesai'),
-                ($16, $17, $6, $7, 'Lokasi Inactive')`,
+                ($16, $17, $6, $7, 'Lokasi Inactive'),
+                ($18, $19, $6, $7, 'Lokasi Unpublished')`,
             [
                 pOngoingPast,
                 evOngoing,
@@ -478,6 +491,8 @@ describe('Integration: Public Frontend Endpoints (best-sellers, snackbox-items, 
                 new Date(nowMs - 7 * 86400000).toISOString(),
                 pInactive,
                 evInactive,
+                pUnpublished,
+                evUnpublished,
             ]
         );
 
@@ -531,6 +546,7 @@ describe('Integration: Public Frontend Endpoints (best-sellers, snackbox-items, 
         assert.equal(ongoingEvent.periods.length, 2);
         assert.equal('version' in ongoingEvent, false);
         assert.equal('is_active' in ongoingEvent, false);
+        assert.equal('is_published' in ongoingEvent, false);
         assert.equal('spg' in ongoingEvent, false);
 
         const completedRes = await apiJson('/api/v1/public/events?status=completed');

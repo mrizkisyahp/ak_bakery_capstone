@@ -1,7 +1,7 @@
 const Joi = require('joi');
 const { UUID_REGEX } = require('../utils/query.util');
 
-const validate = (schema, { stripUnknown = true } = {}) => (req, res, next) => {
+const validate = (schema, { stripUnknown = false } = {}) => (req, res, next) => {
   const { error, value } = schema.validate(req.body, {
     abortEarly: false,
     stripUnknown,
@@ -53,7 +53,12 @@ const validateUuidParam = (paramName = 'id', label = 'resource') => {
   };
 };
 
+const emptyQuerySchema = Joi.object({}).unknown(false).messages({
+  'object.unknown': 'Parameter query "{#label}" tidak diizinkan.',
+});
+
 validate.validateQuery = validateQuery;
 validate.validateUuidParam = validateUuidParam;
+validate.emptyQuerySchema = emptyQuerySchema;
 
 module.exports = validate;

@@ -54,6 +54,31 @@ function formatChatRequest(row) {
     };
 }
 
+function formatPublicChatRequest(row) {
+    if (!row) return null;
+    return {
+        id: row.id,
+        session_id: row.session_id,
+        user_message_id: row.user_message_id,
+        request_key: row.request_key,
+        status: row.status,
+        finished_at: row.finished_at ?? null,
+        created_at: row.created_at,
+    };
+}
+
+function formatPublicChatMessage(row) {
+    if (!row) return null;
+    return {
+        id: row.id,
+        session_id: row.session_id,
+        role: row.role,
+        content: row.content,
+        reply_to_id: row.reply_to_id ?? null,
+        created_at: row.created_at,
+    };
+}
+
 function formatChatMessage(row, requestRow = null) {
     if (!row) return null;
     const request = requestRow
@@ -157,19 +182,8 @@ function createChatService({
                     m.role,
                     m.content,
                     m.reply_to_id,
-                    m.model_name,
-                    m.intent,
-                    m.created_at,
-                    cr.id AS request_id,
-                    cr.request_key,
-                    cr.status AS request_status,
-                    cr.error_code AS request_error_code,
-                    cr.finished_at AS request_finished_at,
-                    cr.created_at AS request_created_at
+                    m.created_at
              FROM public.chat_messages m
-             LEFT JOIN public.chat_requests cr
-               ON cr.user_message_id = m.id
-              AND cr.session_id = m.session_id
              WHERE m.session_id = $1
              ORDER BY m.created_at ${dir}, m.id ${dir}
              LIMIT $2 OFFSET $3`,
@@ -180,7 +194,7 @@ function createChatService({
             hasCookie: true,
             cookieInvalid: false,
             session: formatChatSession(session),
-            messages: messageRows.map((row) => formatChatMessage(row)),
+            messages: messageRows.map((row) => formatPublicChatMessage(row)),
             pagination: buildPaginationMeta({ page, limit, total }),
         };
     }
@@ -292,10 +306,10 @@ function createChatService({
                             idempotentReplay: true,
                             setCookieToken: activeRawToken,
                             session: formatChatSession(session),
-                            request: formatChatRequest(existingReq),
-                            userMessage: formatChatMessage(existingUserMsg, existingReq),
+                            request: formatPublicChatRequest(existingReq),
+                            userMessage: formatPublicChatMessage(existingUserMsg),
                             assistantMessage: assistantRows[0]
-                                ? formatChatMessage(assistantRows[0], null)
+                                ? formatPublicChatMessage(assistantRows[0])
                                 : null,
                         };
                     }
@@ -332,8 +346,8 @@ function createChatService({
                             idempotentReplay: false,
                             setCookieToken: activeRawToken,
                             session: formatChatSession(session),
-                            request: formatChatRequest(staleReq),
-                            userMessage: formatChatMessage(existingUserMsg, staleReq),
+                            request: formatPublicChatRequest(staleReq),
+                            userMessage: formatPublicChatMessage(existingUserMsg),
                             assistantMessage: null,
                         };
                     }
@@ -454,10 +468,10 @@ function createChatService({
                     idempotentReplay: true,
                     setCookieToken: activeRawToken,
                     session: formatChatSession(session),
-                    request: formatChatRequest(lockedReq),
-                    userMessage: formatChatMessage(userMsg, lockedReq),
+                    request: formatPublicChatRequest(lockedReq),
+                    userMessage: formatPublicChatMessage(userMsg),
                     assistantMessage: assistantRows[0]
-                        ? formatChatMessage(assistantRows[0], null)
+                        ? formatPublicChatMessage(assistantRows[0])
                         : null,
                 };
             }
@@ -474,8 +488,8 @@ function createChatService({
                     idempotentReplay: false,
                     setCookieToken: activeRawToken,
                     session: formatChatSession(session),
-                    request: formatChatRequest(lockedReq),
-                    userMessage: formatChatMessage(userMsg, lockedReq),
+                    request: formatPublicChatRequest(lockedReq),
+                    userMessage: formatPublicChatMessage(userMsg),
                     assistantMessage: null,
                 };
             }
@@ -536,9 +550,9 @@ function createChatService({
                     idempotentReplay: false,
                     setCookieToken: activeRawToken,
                     session: formatChatSession(updatedSession),
-                    request: formatChatRequest(updatedReq),
-                    userMessage: formatChatMessage(userMsg, updatedReq),
-                    assistantMessage: formatChatMessage(assistantMsg, null),
+                    request: formatPublicChatRequest(updatedReq),
+                    userMessage: formatPublicChatMessage(userMsg),
+                    assistantMessage: formatPublicChatMessage(assistantMsg),
                 };
             }
 
@@ -571,8 +585,8 @@ function createChatService({
                 idempotentReplay: false,
                 setCookieToken: activeRawToken,
                 session: formatChatSession(session),
-                request: formatChatRequest(failedReq),
-                userMessage: formatChatMessage(userMsg, failedReq),
+                request: formatPublicChatRequest(failedReq),
+                userMessage: formatPublicChatMessage(userMsg),
                 assistantMessage: null,
             };
         } catch (err) {
@@ -874,32 +888,55 @@ function createChatService({
     }
 
     async function runRetentionCleanupInternal(client) {
+        const BATCH_SIZE = 5000;
         const { rows: cutoffRows } = await client.query(
             `SELECT (transaction_timestamp() - ($1::int * interval '1 day')) AS cutoff_at`,
             [aiConfig.chatRetentionDays]
         );
         const cutoffAt = cutoffRows[0]?.cutoff_at ?? null;
 
-        const deletedMessagesResult = await client.query(
-            `DELETE FROM public.chat_messages
-             WHERE created_at < (transaction_timestamp() - ($1::int * interval '1 day'))`,
-            [aiConfig.chatRetentionDays]
-        );
-
-        const { rows: candidateRows } = await client.query(
-            `SELECT s.id
-             FROM public.chat_sessions s
-             WHERE NOT EXISTS (
-                 SELECT 1
-                 FROM public.chat_messages m
-                 WHERE m.session_id = s.id
-             )
-             FOR UPDATE OF s SKIP LOCKED`
-        );
-        const candidateIds = candidateRows.map((row) => row.id);
+        let deletedMessagesCount = 0;
+        while (true) {
+            const batchResult = await client.query(
+                `WITH batch AS (
+                    SELECT id
+                    FROM public.chat_messages
+                    WHERE created_at < (transaction_timestamp() - ($1::int * interval '1 day'))
+                    ORDER BY created_at ASC, id ASC
+                    LIMIT $2
+                 )
+                 DELETE FROM public.chat_messages m
+                 USING batch b
+                 WHERE m.id = b.id`,
+                [aiConfig.chatRetentionDays, BATCH_SIZE]
+            );
+            const count = batchResult.rowCount || 0;
+            deletedMessagesCount += count;
+            if (count < BATCH_SIZE) {
+                break;
+            }
+        }
 
         let deletedSessionsCount = 0;
-        if (candidateIds.length > 0) {
+        while (true) {
+            const { rows: candidateRows } = await client.query(
+                `SELECT s.id
+                 FROM public.chat_sessions s
+                 WHERE NOT EXISTS (
+                     SELECT 1
+                     FROM public.chat_messages m
+                     WHERE m.session_id = s.id
+                 )
+                 ORDER BY s.id ASC
+                 LIMIT $1
+                 FOR UPDATE OF s SKIP LOCKED`,
+                [BATCH_SIZE]
+            );
+            const candidateIds = candidateRows.map((row) => row.id);
+            if (candidateIds.length === 0) {
+                break;
+            }
+
             const deletedSessionsResult = await client.query(
                 `DELETE FROM public.chat_sessions s
                  WHERE s.id = ANY($1::uuid[])
@@ -910,13 +947,17 @@ function createChatService({
                    )`,
                 [candidateIds]
             );
-            deletedSessionsCount = deletedSessionsResult.rowCount || 0;
+            const deletedCount = deletedSessionsResult.rowCount || 0;
+            deletedSessionsCount += deletedCount;
+            if (candidateIds.length < BATCH_SIZE || deletedCount === 0) {
+                break;
+            }
         }
 
         return {
             retention_days: aiConfig.chatRetentionDays,
             cutoff_at: cutoffAt,
-            deleted_messages_count: deletedMessagesResult.rowCount || 0,
+            deleted_messages_count: deletedMessagesCount,
             deleted_sessions_count: deletedSessionsCount,
         };
     }
@@ -1008,4 +1049,6 @@ module.exports = {
     formatChatSession,
     formatChatMessage,
     formatChatRequest,
+    formatPublicChatMessage,
+    formatPublicChatRequest,
 };

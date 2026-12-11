@@ -250,9 +250,9 @@ describe('Integration: Slice 10 (Events, Event Periods, SPG Assignments & EXCLUD
         const spgSession = await insertActiveSession(spg.id);
 
         const fakeId = randomUUID();
-        const ownerPrefixes = ['/api/v1/events', '/api/v1/event-periods', '/api/v1/event-assignments'];
+        const allPrefixes = ['/api/v1/events', '/api/v1/event-periods', '/api/v1/event-assignments'];
 
-        for (const prefix of ownerPrefixes) {
+        for (const prefix of allPrefixes) {
             const unauthRes = await fetch(`${baseUrl}${prefix}`);
             assert.equal(unauthRes.status, 401);
             assert.equal(unauthRes.headers.get('cache-control'), 'no-store');
@@ -268,49 +268,48 @@ describe('Integration: Slice 10 (Events, Event Periods, SPG Assignments & EXCLUD
             });
             assert.equal(csrfRes.status, 403);
 
-            for (const session of [adminSession, spgSession]) {
-                assert.equal(
-                    (await fetch(`${baseUrl}${prefix}`, { headers: { Cookie: session.cookieHeader } }))
-                        .status,
-                    403
-                );
-                assert.equal(
-                    (
-                        await fetch(`${baseUrl}${prefix}/${fakeId}`, {
-                            headers: { Cookie: session.cookieHeader },
-                        })
-                    ).status,
-                    403
-                );
-                assert.equal(
-                    (
-                        await fetch(`${baseUrl}${prefix}`, {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                Origin: ORIGIN,
-                                Cookie: session.cookieHeader,
-                            },
-                            body: JSON.stringify({}),
-                        })
-                    ).status,
-                    403
-                );
-                assert.equal(
-                    (
-                        await fetch(`${baseUrl}${prefix}/${fakeId}`, {
-                            method: 'PATCH',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                Origin: ORIGIN,
-                                Cookie: session.cookieHeader,
-                            },
-                            body: JSON.stringify({ version: 1 }),
-                        })
-                    ).status,
-                    403
-                );
-            }
+            // SPG dilarang di seluruh /events, /event-periods, & /event-assignments
+            assert.equal(
+                (await fetch(`${baseUrl}${prefix}`, { headers: { Cookie: spgSession.cookieHeader } }))
+                    .status,
+                403
+            );
+            assert.equal(
+                (
+                    await fetch(`${baseUrl}${prefix}/${fakeId}`, {
+                        headers: { Cookie: spgSession.cookieHeader },
+                    })
+                ).status,
+                403
+            );
+            assert.equal(
+                (
+                    await fetch(`${baseUrl}${prefix}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Origin: ORIGIN,
+                            Cookie: spgSession.cookieHeader,
+                        },
+                        body: JSON.stringify({}),
+                    })
+                ).status,
+                403
+            );
+            assert.equal(
+                (
+                    await fetch(`${baseUrl}${prefix}/${fakeId}`, {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Origin: ORIGIN,
+                            Cookie: spgSession.cookieHeader,
+                        },
+                        body: JSON.stringify({ version: 1 }),
+                    })
+                ).status,
+                403
+            );
 
             assert.equal(
                 (
@@ -322,6 +321,166 @@ describe('Integration: Slice 10 (Events, Event Periods, SPG Assignments & EXCLUD
                 404
             );
         }
+
+        // ADMIN dilarang total di /event-assignments serta mutasi master /events POST dan /event-periods POST/PATCH
+        for (const [method, path, body] of [
+            ['GET', '/api/v1/event-assignments'],
+            ['GET', `/api/v1/event-assignments/${fakeId}`],
+            ['POST', '/api/v1/event-assignments', {}],
+            ['PATCH', `/api/v1/event-assignments/${fakeId}`, { version: 1 }],
+            ['POST', `/api/v1/event-assignments/${fakeId}/revoke`, { version: 1 }],
+            ['POST', '/api/v1/events', { name: 'Forbidden Admin Create' }],
+            ['POST', '/api/v1/event-periods', {}],
+            ['PATCH', `/api/v1/event-periods/${fakeId}`, { version: 1 }],
+            // Pre-validation 403 saat ADMIN coba ubah master field event (tanpa version sekalipun)
+            ['PATCH', `/api/v1/events/${fakeId}`, { name: 'Ubah Nama' }],
+            ['PATCH', `/api/v1/events/${fakeId}`, { is_active: false }],
+        ]) {
+            const adminBlocked = await fetch(`${baseUrl}${path}`, {
+                method,
+                headers: {
+                    ...(body ? { 'Content-Type': 'application/json', Origin: ORIGIN } : {}),
+                    Cookie: adminSession.cookieHeader,
+                },
+                body: body ? JSON.stringify(body) : undefined,
+            });
+            assert.equal(adminBlocked.status, 403, `ADMIN harus 403 di ${method} ${path}`);
+        }
+
+        // Owner create event (default is_published=false) + period -> ADMIN boleh GET & PATCH CMS fields (is_published/description/image_url)
+        const ownerCreateEv = await fetch(`${baseUrl}/api/v1/events`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ name: `${TEST_PREFIX} RBAC CMS Event` }),
+        });
+        assert.equal(ownerCreateEv.status, 201);
+        const createdRbacEv = (await ownerCreateEv.json()).data.event;
+        createdEventIds.add(createdRbacEv.id);
+        assert.equal(createdRbacEv.is_active, true);
+        assert.equal(createdRbacEv.is_published, false);
+
+        const ownerCreatePer = await fetch(`${baseUrl}/api/v1/event-periods`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                event_id: createdRbacEv.id,
+                starts_at: '2026-07-01',
+                ends_at: '2026-07-02',
+                location: 'Booth CMS',
+            }),
+        });
+        assert.equal(ownerCreatePer.status, 201);
+        const createdRbacPer = (await ownerCreatePer.json()).data.period;
+        createdPeriodIds.add(createdRbacPer.id);
+        assert.equal(createdRbacPer.event_is_published, false);
+
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/events?is_published=invalid`, {
+                    headers: { Cookie: adminSession.cookieHeader },
+                })
+            ).status,
+            400
+        );
+
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/events?is_published=false`, {
+                    headers: { Cookie: adminSession.cookieHeader },
+                })
+            ).status,
+            200
+        );
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/events/${createdRbacEv.id}`, {
+                    headers: { Cookie: adminSession.cookieHeader },
+                })
+            ).status,
+            200
+        );
+        const adminPeriodsRes = await fetch(`${baseUrl}/api/v1/event-periods?event_id=${createdRbacEv.id}`, {
+            headers: { Cookie: adminSession.cookieHeader },
+        });
+        assert.equal(adminPeriodsRes.status, 200);
+        const adminPeriodsBody = (await adminPeriodsRes.json()).data;
+        assert.equal(adminPeriodsBody.periods[0].event_is_published, false);
+
+        assert.equal(
+            (
+                await fetch(`${baseUrl}/api/v1/event-periods/${createdRbacPer.id}`, {
+                    headers: { Cookie: adminSession.cookieHeader },
+                })
+            ).status,
+            200
+        );
+
+        const adminPatchCms = await fetch(`${baseUrl}/api/v1/events/${createdRbacEv.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: adminSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                is_published: true,
+                description: 'Visibilitas diatur Admin',
+                image_url: 'https://cdn.example.com/cms-ev.jpg',
+                version: 1,
+            }),
+        });
+        assert.equal(adminPatchCms.status, 200);
+        const adminPatchedEv = (await adminPatchCms.json()).data.event;
+        assert.equal(adminPatchedEv.is_published, true);
+        assert.equal(adminPatchedEv.is_active, true);
+        assert.equal(adminPatchedEv.description, 'Visibilitas diatur Admin');
+        assert.equal(adminPatchedEv.version, 2);
+
+        const { rows: eventAuditRows } = await pool.query(
+            `SELECT before_data, after_data
+             FROM public.audit_logs
+             WHERE actor_id = $1
+               AND entity_type = 'EVENT'
+               AND entity_id = $2
+               AND action = 'EVENT_UPDATED'
+             ORDER BY created_at DESC`,
+            [admin.id, createdRbacEv.id]
+        );
+        assert.equal(eventAuditRows.length, 1);
+        assert.equal(eventAuditRows[0].before_data.is_published, false);
+        assert.equal(eventAuditRows[0].after_data.is_published, true);
+
+        const ownerPatchPer = await fetch(`${baseUrl}/api/v1/event-periods/${createdRbacPer.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                location: 'Booth CMS Updated',
+                version: 1,
+            }),
+        });
+        assert.equal(ownerPatchPer.status, 200);
+        const ownerPatchedPerBody = await ownerPatchPer.json();
+        assert.equal(ownerPatchedPerBody.data.period.event_is_published, true);
+        assert.equal(ownerPatchedPerBody.data.period.location, 'Booth CMS Updated');
+
+        const filterPublishedRes = await fetch(
+            `${baseUrl}/api/v1/events?is_published=true&search=${encodeURIComponent(TEST_PREFIX + ' RBAC CMS Event')}`,
+            { headers: { Cookie: adminSession.cookieHeader } }
+        );
+        assert.equal(filterPublishedRes.status, 200);
+        assert.equal((await filterPublishedRes.json()).data.events[0].id, createdRbacEv.id);
 
         // /spg/active-assignment: hanya SPG (SUPERADMIN & ADMIN -> 403, unauth -> 401)
         const unauthSpg = await fetch(`${baseUrl}/api/v1/spg/active-assignment`);
@@ -342,6 +501,230 @@ describe('Integration: Slice 10 (Events, Event Periods, SPG Assignments & EXCLUD
         const spgEmptyBody = await spgEmptyRes.json();
         assert.equal(spgEmptyBody.data.has_active_assignment, false);
         assert.equal(spgEmptyBody.data.assignment, null);
+
+        // /spg/assignments: hanya SPG (SUPERADMIN & ADMIN -> 403, unauth -> 401, query invalid -> 400)
+        const unauthSpgList = await fetch(`${baseUrl}/api/v1/spg/assignments`);
+        assert.equal(unauthSpgList.status, 401);
+        assert.equal(unauthSpgList.headers.get('cache-control'), 'no-store');
+
+        for (const nonSpgSession of [ownerSession, adminSession]) {
+            const forbiddenRes = await fetch(`${baseUrl}/api/v1/spg/assignments`, {
+                headers: { Cookie: nonSpgSession.cookieHeader },
+            });
+            assert.equal(forbiddenRes.status, 403);
+        }
+
+        for (const invalidQuery of ['?user_id=' + spg.id, '?status=invalid']) {
+            const badRes = await fetch(`${baseUrl}/api/v1/spg/assignments${invalidQuery}`, {
+                headers: { Cookie: spgSession.cookieHeader },
+            });
+            assert.equal(badRes.status, 400);
+        }
+
+        const spgListEmptyRes = await fetch(`${baseUrl}/api/v1/spg/assignments`, {
+            headers: { Cookie: spgSession.cookieHeader },
+        });
+        assert.equal(spgListEmptyRes.status, 200);
+        assert.equal(spgListEmptyRes.headers.get('cache-control'), 'no-store');
+        const spgListEmptyBody = await spgListEmptyRes.json();
+        assert.deepEqual(spgListEmptyBody.data.assignments, []);
+        assert.equal(spgListEmptyBody.data.pagination.total, 0);
+    });
+
+    it('Live GET /spg/assignments mengembalikan jadwal milik SPG sendiri (ongoing + upcoming default, filter status, sort_order) tanpa mewajibkan shift aktif hari ini', async () => {
+        const owner = await createTestUser({ suffix: 'sched_owner', role: 'SUPERADMIN' });
+        const spg1 = await createTestUser({ suffix: 'sched_spg1', role: 'SPG' });
+        const spg2 = await createTestUser({ suffix: 'sched_spg2', role: 'SPG' });
+        const spgUpcomingOnly = await createTestUser({ suffix: 'sched_spg3', role: 'SPG' });
+
+        const spg1Session = await insertActiveSession(spg1.id);
+        const spgUpcomingSession = await insertActiveSession(spgUpcomingOnly.id);
+
+        const nowMs = Date.now();
+        const insertEventAndPeriod = async ({ suffix, isActive = true, startsAt, endsAt, location }) => {
+            const { rows: [ev] } = await pool.query(
+                `INSERT INTO public.events (name, description, is_active)
+                 VALUES ($1, $2, $3)
+                 RETURNING id`,
+                [`${TEST_PREFIX}_${suffix}`, 'Jadwal test', isActive]
+            );
+            createdEventIds.add(ev.id);
+
+            const { rows: [period] } = await pool.query(
+                `INSERT INTO public.event_periods (event_id, starts_at, ends_at, location)
+                 VALUES ($1, $2, $3, $4)
+                 RETURNING id`,
+                [ev.id, startsAt, endsAt, location]
+            );
+            createdPeriodIds.add(period.id);
+            return { eventId: ev.id, periodId: period.id };
+        };
+
+        const insertAssign = async ({ periodId, userId, startsAt, endsAt, revokedAt = null }) => {
+            const { rows: [asg] } = await pool.query(
+                `INSERT INTO public.event_assignments (period_id, user_id, starts_at, ends_at, revoked_at, assigned_by)
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 RETURNING id`,
+                [periodId, userId, startsAt, endsAt, revokedAt, owner.id]
+            );
+            createdAssignmentIds.add(asg.id);
+            return asg.id;
+        };
+
+        // 1. Ongoing active event untuk spg1
+        const ongoingEv = await insertEventAndPeriod({
+            suffix: 'sched_ongoing',
+            startsAt: new Date(nowMs - 3600_000).toISOString(),
+            endsAt: new Date(nowMs + 7200_000).toISOString(),
+            location: 'Booth Ongoing',
+        });
+        const ongoingAssignId = await insertAssign({
+            periodId: ongoingEv.periodId,
+            userId: spg1.id,
+            startsAt: new Date(nowMs - 1800_000).toISOString(),
+            endsAt: new Date(nowMs + 3600_000).toISOString(),
+        });
+
+        // 2. Upcoming active event untuk spg1 (juga dipakai spgUpcomingOnly pada event terpisah)
+        const upcomingEv = await insertEventAndPeriod({
+            suffix: 'sched_upcoming',
+            startsAt: new Date(nowMs + 86400_000).toISOString(),
+            endsAt: new Date(nowMs + 3 * 86400_000).toISOString(),
+            location: 'Booth Upcoming',
+        });
+        const upcomingAssignId = await insertAssign({
+            periodId: upcomingEv.periodId,
+            userId: spg1.id,
+            startsAt: new Date(nowMs + 86400_000).toISOString(),
+            endsAt: new Date(nowMs + 2 * 86400_000).toISOString(),
+        });
+        const onlyUpcomingAssignId = await insertAssign({
+            periodId: upcomingEv.periodId,
+            userId: spgUpcomingOnly.id,
+            startsAt: new Date(nowMs + 2 * 86400_000).toISOString(),
+            endsAt: new Date(nowMs + 3 * 86400_000).toISOString(),
+        });
+
+        // 3. Completed assignment untuk spg1
+        const completedEv = await insertEventAndPeriod({
+            suffix: 'sched_completed',
+            startsAt: new Date(nowMs - 5 * 86400_000).toISOString(),
+            endsAt: new Date(nowMs - 3 * 86400_000).toISOString(),
+            location: 'Booth Selesai',
+        });
+        const completedAssignId = await insertAssign({
+            periodId: completedEv.periodId,
+            userId: spg1.id,
+            startsAt: new Date(nowMs - 5 * 86400_000).toISOString(),
+            endsAt: new Date(nowMs - 4 * 86400_000).toISOString(),
+        });
+
+        // 4. Upcoming pada event nonaktif untuk spg1 (tidak boleh muncul)
+        const inactiveEv = await insertEventAndPeriod({
+            suffix: 'sched_inactive',
+            isActive: false,
+            startsAt: new Date(nowMs + 4 * 86400_000).toISOString(),
+            endsAt: new Date(nowMs + 5 * 86400_000).toISOString(),
+            location: 'Booth Nonaktif',
+        });
+        await insertAssign({
+            periodId: inactiveEv.periodId,
+            userId: spg1.id,
+            startsAt: new Date(nowMs + 4 * 86400_000).toISOString(),
+            endsAt: new Date(nowMs + 5 * 86400_000).toISOString(),
+        });
+
+        // 5. Revoked upcoming untuk spg1 (tidak boleh muncul)
+        const revokedEv = await insertEventAndPeriod({
+            suffix: 'sched_revoked',
+            startsAt: new Date(nowMs + 6 * 86400_000).toISOString(),
+            endsAt: new Date(nowMs + 7 * 86400_000).toISOString(),
+            location: 'Booth Dicabut',
+        });
+        await insertAssign({
+            periodId: revokedEv.periodId,
+            userId: spg1.id,
+            startsAt: new Date(nowMs + 6 * 86400_000).toISOString(),
+            endsAt: new Date(nowMs + 7 * 86400_000).toISOString(),
+            revokedAt: new Date(nowMs - 60_000).toISOString(),
+        });
+
+        // 6. Ongoing milik spg2 (isolasi lintas SPG)
+        await insertAssign({
+            periodId: ongoingEv.periodId,
+            userId: spg2.id,
+            startsAt: new Date(nowMs - 1200_000).toISOString(),
+            endsAt: new Date(nowMs + 3600_000).toISOString(),
+        });
+
+        // Default status=active -> [ongoing, upcoming] terurut starts_at ASC
+        const defaultRes = await fetch(`${baseUrl}/api/v1/spg/assignments`, {
+            headers: { Cookie: spg1Session.cookieHeader },
+        });
+        assert.equal(defaultRes.status, 200);
+        const defaultBody = (await defaultRes.json()).data;
+        assert.deepEqual(
+            defaultBody.assignments.map((a) => a.id),
+            [ongoingAssignId, upcomingAssignId]
+        );
+        assert.equal(defaultBody.assignments[0].is_active_now, true);
+        assert.equal(defaultBody.assignments[0].status, 'ongoing');
+        assert.equal(defaultBody.assignments[1].is_active_now, false);
+        assert.equal(defaultBody.assignments[1].status, 'upcoming');
+        assert.equal(defaultBody.pagination.total, 2);
+
+        // Filter status=ongoing, upcoming, completed, all + sort_order=desc
+        const ongoingRes = await fetch(`${baseUrl}/api/v1/spg/assignments?status=ongoing`, {
+            headers: { Cookie: spg1Session.cookieHeader },
+        });
+        assert.deepEqual(
+            (await ongoingRes.json()).data.assignments.map((a) => a.id),
+            [ongoingAssignId]
+        );
+
+        const upcomingRes = await fetch(`${baseUrl}/api/v1/spg/assignments?status=upcoming`, {
+            headers: { Cookie: spg1Session.cookieHeader },
+        });
+        assert.deepEqual(
+            (await upcomingRes.json()).data.assignments.map((a) => a.id),
+            [upcomingAssignId]
+        );
+
+        const completedRes = await fetch(`${baseUrl}/api/v1/spg/assignments?status=completed`, {
+            headers: { Cookie: spg1Session.cookieHeader },
+        });
+        assert.deepEqual(
+            (await completedRes.json()).data.assignments.map((a) => a.id),
+            [completedAssignId]
+        );
+
+        const allDescRes = await fetch(
+            `${baseUrl}/api/v1/spg/assignments?status=all&sort_order=desc`,
+            { headers: { Cookie: spg1Session.cookieHeader } }
+        );
+        assert.deepEqual(
+            (await allDescRes.json()).data.assignments.map((a) => a.id),
+            [upcomingAssignId, ongoingAssignId, completedAssignId]
+        );
+
+        // SPG dengan hanya jadwal upcoming tetap mendapat 200 di /spg/assignments meski /spg/active-assignment false
+        const activeCheckRes = await fetch(`${baseUrl}/api/v1/spg/active-assignment`, {
+            headers: { Cookie: spgUpcomingSession.cookieHeader },
+        });
+        assert.equal(activeCheckRes.status, 200);
+        assert.equal((await activeCheckRes.json()).data.has_active_assignment, false);
+
+        const schedOnlyUpcomingRes = await fetch(`${baseUrl}/api/v1/spg/assignments`, {
+            headers: { Cookie: spgUpcomingSession.cookieHeader },
+        });
+        assert.equal(schedOnlyUpcomingRes.status, 200);
+        const schedOnlyUpcomingBody = (await schedOnlyUpcomingRes.json()).data;
+        assert.deepEqual(
+            schedOnlyUpcomingBody.assignments.map((a) => a.id),
+            [onlyUpcomingAssignId]
+        );
+        assert.equal(schedOnlyUpcomingBody.assignments[0].is_active_now, false);
+        assert.equal(schedOnlyUpcomingBody.assignments[0].status, 'upcoming');
     });
 
     it('Events & Event Periods: date-only ends_at 00:00 WIB next day, inactive event guard, Range Mutation Guard, audit, & rollback', async () => {

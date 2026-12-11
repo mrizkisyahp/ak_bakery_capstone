@@ -19,6 +19,15 @@ const {
 
 const MAX_PUBLIC_CODE_GENERATION_ATTEMPTS = 5;
 
+const FEEDBACK_LINK_COLUMNS =
+    'id, period_id, public_code, revoked_at, created_by, created_at';
+
+const FEEDBACK_COLUMNS =
+    'version, id, feedback_link_id, period_id, customer_name, rating, review, source_text, publication_status, moderated_by, moderated_at, deleted_at, submitted_at';
+
+const FEEDBACK_COLUMNS_ALIASED =
+    'f.version, f.id, f.feedback_link_id, f.period_id, f.customer_name, f.rating, f.review, f.source_text, f.publication_status, f.moderated_by, f.moderated_at, f.deleted_at, f.submitted_at';
+
 const FEEDBACK_LINK_SORT_MAP = Object.freeze({
     created_at: 'fl.created_at',
     revoked_at: 'fl.revoked_at',
@@ -471,7 +480,7 @@ function createFeedbackService({
                             created_at
                          )
                          VALUES ($1, $2, $3, clock_timestamp())
-                         RETURNING *`,
+                         RETURNING ${FEEDBACK_LINK_COLUMNS}`,
                         [periodId, candidateCode, actor.id]
                     );
                     await client.query('RELEASE SAVEPOINT sp_insert_feedback_link');
@@ -529,7 +538,7 @@ function createFeedbackService({
                 ends_at: periodRow.ends_at,
                 not_started: periodRow.not_started,
                 has_ended: periodRow.has_ended,
-                created_by_name: null,
+                created_by_name: actor.full_name ?? null,
             });
         } catch (error) {
             if (inTransaction && client) {
@@ -615,7 +624,7 @@ function createFeedbackService({
             }
 
             const { rows: linkRows } = await client.query(
-                `SELECT * FROM public.feedback_links WHERE id = $1 FOR UPDATE`,
+                `SELECT ${FEEDBACK_LINK_COLUMNS} FROM public.feedback_links WHERE id = $1 FOR UPDATE`,
                 [linkId]
             );
             const existing = linkRows[0];
@@ -631,7 +640,7 @@ function createFeedbackService({
                 `UPDATE public.feedback_links
                  SET revoked_at = clock_timestamp()
                  WHERE id = $1
-                 RETURNING *`,
+                 RETURNING ${FEEDBACK_LINK_COLUMNS}`,
                 [linkId]
             );
             const updated = updatedRows[0];
@@ -657,6 +666,16 @@ function createFeedbackService({
                 reason: normalizedReason,
             });
 
+            let createdByName =
+                updated.created_by === actor.id ? (actor.full_name ?? null) : null;
+            if (!createdByName && updated.created_by) {
+                const { rows: creatorRows } = await client.query(
+                    `SELECT full_name FROM public.users WHERE id = $1`,
+                    [updated.created_by]
+                );
+                createdByName = creatorRows[0]?.full_name ?? null;
+            }
+
             await client.query('COMMIT');
             inTransaction = false;
 
@@ -670,7 +689,7 @@ function createFeedbackService({
                 ends_at: periodRow.ends_at,
                 not_started: periodRow.not_started,
                 has_ended: periodRow.has_ended,
-                created_by_name: null,
+                created_by_name: createdByName,
             });
         } catch (error) {
             if (inTransaction && client) {
@@ -841,7 +860,7 @@ function createFeedbackService({
                         submitted_at
                      )
                      VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7)
-                     RETURNING *`,
+                     RETURNING ${FEEDBACK_COLUMNS}`,
                     [
                         linkRow.id,
                         linkRow.period_id,
@@ -870,7 +889,7 @@ function createFeedbackService({
                     submitted_at
                  )
                  VALUES (NULL, NULL, $1, $2, $3, $4, 'PENDING', clock_timestamp())
-                 RETURNING *`,
+                 RETURNING ${FEEDBACK_COLUMNS}`,
                 [customerName, rating, review, sourceText]
             );
 
@@ -920,39 +939,39 @@ function createFeedbackService({
 
         const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
-        const countResult = await db.query(
-            `SELECT COUNT(*)::int AS total FROM public.feedbacks f ${whereClause}`,
-            params
-        );
-        const total = countResult.rows[0]?.total || 0;
-
-        const summaryResult = await db.query(
-            `SELECT
-                COUNT(*)::int AS total_published,
-                ROUND(AVG(rating)::numeric, 2) AS average_rating
-             FROM public.feedbacks
-             WHERE publication_status = 'PUBLISHED'
-               AND deleted_at IS NULL`
-        );
-        const summaryRow = summaryResult.rows[0];
-
         const dataParams = [...params, safeLimit, offset];
-        const { rows } = await db.query(
-            `SELECT
-                f.id,
-                f.feedback_link_id,
-                f.customer_name,
-                f.rating,
-                f.review,
-                f.source_text,
-                f.publication_status,
-                f.submitted_at
-             FROM public.feedbacks f
-             ${whereClause}
-             ORDER BY ${orderClause}
-             LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
-            dataParams
-        );
+        const [countResult, summaryResult, { rows }] = await Promise.all([
+            db.query(
+                `SELECT COUNT(*)::int AS total FROM public.feedbacks f ${whereClause}`,
+                params
+            ),
+            db.query(
+                `SELECT
+                    COUNT(*)::int AS total_published,
+                    ROUND(AVG(rating)::numeric, 2) AS average_rating
+                 FROM public.feedbacks
+                 WHERE publication_status = 'PUBLISHED'
+                   AND deleted_at IS NULL`
+            ),
+            db.query(
+                `SELECT
+                    f.id,
+                    f.feedback_link_id,
+                    f.customer_name,
+                    f.rating,
+                    f.review,
+                    f.source_text,
+                    f.publication_status,
+                    f.submitted_at
+                 FROM public.feedbacks f
+                 ${whereClause}
+                 ORDER BY ${orderClause}
+                 LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
+                dataParams
+            ),
+        ]);
+        const total = countResult.rows[0]?.total || 0;
+        const summaryRow = summaryResult.rows[0];
 
         return {
             feedbacks: rows.map(formatPublicFeedbackDto),
@@ -1056,7 +1075,7 @@ function createFeedbackService({
         const dataParams = [...params, safeLimit, offset];
         const { rows } = await db.query(
             `SELECT
-                f.*,
+                ${FEEDBACK_COLUMNS_ALIASED},
                 ep.event_id,
                 ep.location,
                 e.name AS event_name,
@@ -1082,7 +1101,7 @@ function createFeedbackService({
 
         const { rows } = await db.query(
             `SELECT
-                f.*,
+                ${FEEDBACK_COLUMNS_ALIASED},
                 ep.event_id,
                 ep.location,
                 e.name AS event_name,
@@ -1149,7 +1168,7 @@ function createFeedbackService({
             });
 
             const { rows: existingRows } = await client.query(
-                `SELECT * FROM public.feedbacks WHERE id = $1 FOR UPDATE`,
+                `SELECT ${FEEDBACK_COLUMNS} FROM public.feedbacks WHERE id = $1 FOR UPDATE`,
                 [feedbackId]
             );
             const existing = existingRows[0];
@@ -1160,7 +1179,8 @@ function createFeedbackService({
             if (Number(existing.version) !== expectedVersion) {
                 throw new AppError(
                     'Versi data feedback sudah berubah. Muat ulang data terbaru sebelum memoderasi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1182,7 +1202,7 @@ function createFeedbackService({
                      moderated_at = clock_timestamp(),
                      version = version + 1
                  WHERE id = $1
-                 RETURNING *`,
+                 RETURNING ${FEEDBACK_COLUMNS}`,
                 [feedbackId, publicationStatus, actor.id]
             );
             const updated = updatedRows[0];
@@ -1207,7 +1227,7 @@ function createFeedbackService({
 
             const { rows: joinedRows } = await client.query(
                 `SELECT
-                    f.*,
+                    ${FEEDBACK_COLUMNS_ALIASED},
                     ep.event_id,
                     ep.location,
                     e.name AS event_name,
@@ -1271,7 +1291,7 @@ function createFeedbackService({
             });
 
             const { rows: existingRows } = await client.query(
-                `SELECT * FROM public.feedbacks WHERE id = $1 FOR UPDATE`,
+                `SELECT ${FEEDBACK_COLUMNS} FROM public.feedbacks WHERE id = $1 FOR UPDATE`,
                 [feedbackId]
             );
             const existing = existingRows[0];
@@ -1282,7 +1302,8 @@ function createFeedbackService({
             if (Number(existing.version) !== safeExpectedVersion) {
                 throw new AppError(
                     'Versi data feedback sudah berubah. Muat ulang data terbaru sebelum menghapus.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -1295,7 +1316,7 @@ function createFeedbackService({
                  SET deleted_at = clock_timestamp(),
                      version = version + 1
                  WHERE id = $1
-                 RETURNING *`,
+                 RETURNING ${FEEDBACK_COLUMNS}`,
                 [feedbackId]
             );
             const updated = updatedRows[0];
@@ -1320,9 +1341,24 @@ function createFeedbackService({
                 },
             });
 
+            const { rows: joinedRows } = await client.query(
+                `SELECT
+                    ${FEEDBACK_COLUMNS_ALIASED},
+                    ep.event_id,
+                    ep.location,
+                    e.name AS event_name,
+                    u.full_name AS moderated_by_name
+                 FROM public.feedbacks f
+                 LEFT JOIN public.event_periods ep ON ep.id = f.period_id
+                 LEFT JOIN public.events e ON e.id = ep.event_id
+                 LEFT JOIN public.users u ON u.id = f.moderated_by
+                 WHERE f.id = $1`,
+                [updated.id]
+            );
+
             await client.query('COMMIT');
             inTransaction = false;
-            return formatAdminFeedbackRow(updated);
+            return formatAdminFeedbackRow(joinedRows[0] || updated);
         } catch (error) {
             if (inTransaction && client) {
                 await client.query('ROLLBACK').catch((failure) => {

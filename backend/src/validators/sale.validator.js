@@ -468,6 +468,12 @@ const listSalesQuerySchema = Joi.object({
             'any.only': `Parameter sort_by harus salah satu dari ${OWNER_SALES_SORT_FIELDS.join(', ')}.`,
         }),
     sort_order: sortOrderQueryField('desc'),
+    include_items: Joi.string()
+        .valid('true', 'false')
+        .default('true')
+        .messages({
+            'any.only': 'Parameter include_items harus bernilai "true" atau "false".',
+        }),
 })
     .unknown(false)
     .custom((value, helpers) => {

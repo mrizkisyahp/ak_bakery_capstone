@@ -19,8 +19,8 @@ const FEEDBACK_ID = '66666666-6666-4666-8666-666666666666';
 
 function createActorVerifyQuery(role = 'SUPERADMIN') {
     return (sql) => {
-        if (/FROM public\.users\s+WHERE id = \$1/i.test(sql)) {
-            return { rows: [{ id: ACTOR_ID, role, is_active: true, username: 'owner' }] };
+                    if (/FROM public\.users\s+WHERE id = \$1/i.test(sql)) {
+            return { rows: [{ id: ACTOR_ID, role, is_active: true, username: 'owner', full_name: 'Owner AK' }] };
         }
         if (/FROM public\.user_sessions/i.test(sql)) {
             if (/is_unexpired/i.test(sql)) {
@@ -179,6 +179,7 @@ describe('Slice 18 Unit: feedback.service & range guard', () => {
 
         assert.equal(insertAttempts, 2);
         assert.equal(result.public_code, 'unique_code_1234567890abcd');
+        assert.equal(result.created_by_name, 'Owner AK');
         assert.equal(auditLogs.length, 1);
         assert.equal(auditLogs[0].action, 'FEEDBACK_LINK_CREATED');
         assert.equal(auditLogs[0].afterData.public_code, undefined);
@@ -278,7 +279,7 @@ describe('Slice 18 Unit: feedback.service & range guard', () => {
                     }
                     const actorRes = actorCheck(sql);
                     if (actorRes) return actorRes;
-                    if (/SELECT \* FROM public\.feedbacks/i.test(sql)) {
+                    if (/FROM public\.feedbacks\s+WHERE id = \$1 FOR UPDATE/i.test(sql)) {
                         return {
                             rows: [{
                                 id: FEEDBACK_ID,

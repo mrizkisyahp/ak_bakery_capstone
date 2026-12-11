@@ -11,6 +11,13 @@ const PUBLIC_EVENT_STATUSES = Object.freeze([
     'upcoming',
     'completed',
 ]);
+const SPG_ASSIGNMENT_STATUSES = Object.freeze([
+    'active',
+    'ongoing',
+    'upcoming',
+    'completed',
+    'all',
+]);
 
 const versionField = Joi.number().integer().min(1).strict().messages({
     'number.base': 'Version wajib berupa angka bulat.',
@@ -185,6 +192,7 @@ const createEventSchema = Joi.object({
     description: nullableTextField('Deskripsi event', 2000).optional().default(null),
     image_url: nullableHttpUrlField('URL gambar event', 2048).optional().default(null),
     is_active: strictBoolField('Status is_active').optional().default(true),
+    is_published: strictBoolField('Status is_published').optional().default(false),
 })
     .unknown(false)
     .required();
@@ -194,19 +202,21 @@ const updateEventSchema = Joi.object({
     description: nullableTextField('Deskripsi event', 2000).optional(),
     image_url: nullableHttpUrlField('URL gambar event', 2048).optional(),
     is_active: strictBoolField('Status is_active').optional(),
+    is_published: strictBoolField('Status is_published').optional(),
     version: versionField.required(),
 })
-    .or('name', 'description', 'image_url', 'is_active')
+    .or('name', 'description', 'image_url', 'is_active', 'is_published')
     .unknown(false)
     .required()
     .messages({
         'object.missing':
-            'Minimal satu field (name, description, image_url, atau is_active) wajib diisi.',
+            'Minimal satu field (name, description, image_url, is_active, atau is_published) wajib diisi.',
     });
 
 const listEventsQuerySchema = Joi.object({
     ...paginationQueryFields,
     is_active: boolQueryField('is_active').optional(),
+    is_published: boolQueryField('is_published').optional(),
     search: searchQueryField,
     sort_by: Joi.string()
         .valid('name', 'created_at', 'updated_at')
@@ -307,8 +317,20 @@ const listEventAssignmentsQuerySchema = Joi.object({
     sort_order: sortOrderQueryField('desc'),
 }).unknown(false);
 
+const listSpgAssignmentsQuerySchema = Joi.object({
+    ...paginationQueryFields,
+    status: Joi.string()
+        .valid(...SPG_ASSIGNMENT_STATUSES)
+        .default('active')
+        .messages({
+            'any.only': `Parameter status harus salah satu dari ${SPG_ASSIGNMENT_STATUSES.join(', ')}.`,
+        }),
+    sort_order: sortOrderQueryField('asc'),
+}).unknown(false);
+
 module.exports = {
     PUBLIC_EVENT_STATUSES,
+    SPG_ASSIGNMENT_STATUSES,
     createEventSchema,
     updateEventSchema,
     listEventsQuerySchema,
@@ -320,4 +342,5 @@ module.exports = {
     updateEventAssignmentSchema,
     revokeEventAssignmentSchema,
     listEventAssignmentsQuerySchema,
+    listSpgAssignmentsQuerySchema,
 };

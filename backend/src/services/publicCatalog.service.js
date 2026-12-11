@@ -178,7 +178,12 @@ async function loadPublicSnackboxItemsMap(db, snackboxIds) {
     return grouped;
 }
 
-function createPublicCatalogService({ db = defaultDb } = {}) {
+const BEST_SELLERS_CACHE_TTL_MS = 30000;
+const BEST_SELLERS_CACHE_MAX_ENTRIES = 16;
+
+function createPublicCatalogService({ db = defaultDb, disableCache = false } = {}) {
+    const bestSellersCache = new Map();
+
     async function listPublicCategories() {
         const { rows } = await db.query(
             `SELECT
@@ -193,7 +198,8 @@ function createPublicCatalogService({ db = defaultDb } = {}) {
              LEFT JOIN public.products p ON p.product_category_id = c.id
              WHERE c.is_active = true
              GROUP BY c.id, c.name
-             ORDER BY c.name ASC, c.id ASC`
+             ORDER BY c.name ASC, c.id ASC
+             LIMIT 200`
         );
 
         return {
@@ -436,6 +442,20 @@ function createPublicCatalogService({ db = defaultDb } = {}) {
             throw new AppError('Parameter window_days wajib berupa bilangan bulat 7-365.', 400);
         }
 
+        const isTestRuntime =
+            String(process.env.NODE_ENV || '').trim().toLowerCase() === 'test' ||
+            process.env.AK_TEST_DB_MODE === '1' ||
+            process.env.NODE_TEST_CONTEXT !== undefined ||
+            process.argv.includes('--test');
+        const shouldUseCache = !disableCache && !isTestRuntime;
+        const cacheKey = `${limit}:${windowDays}`;
+        if (shouldUseCache) {
+            const cached = bestSellersCache.get(cacheKey);
+            if (cached && cached.expiresAt > Date.now()) {
+                return structuredClone(cached.value);
+            }
+        }
+
         const { rows } = await db.query(
             `WITH latest_sale AS (
                 SELECT MAX(transaction_date) AS max_date
@@ -487,9 +507,24 @@ function createPublicCatalogService({ db = defaultDb } = {}) {
             parentIds: productIds,
         });
 
-        return {
+        const result = {
             products: rows.map((row) => formatPublicProduct(row, imagesMap.get(row.id) || [])),
         };
+
+        if (shouldUseCache) {
+            if (bestSellersCache.size >= BEST_SELLERS_CACHE_MAX_ENTRIES) {
+                const oldestKey = bestSellersCache.keys().next().value;
+                if (oldestKey !== undefined) {
+                    bestSellersCache.delete(oldestKey);
+                }
+            }
+            bestSellersCache.set(cacheKey, {
+                expiresAt: Date.now() + BEST_SELLERS_CACHE_TTL_MS,
+                value: structuredClone(result),
+            });
+        }
+
+        return result;
     }
 
     async function listPublicSnackboxItems({

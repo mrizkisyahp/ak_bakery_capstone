@@ -751,6 +751,12 @@ describe('Slice 19 Integration: Owner Financial & Operational Reports Reconcilia
             { headers: { Cookie: ownerCookie } }
         );
         assert.equal(badQuery.status, 400);
+
+        const wideRangeRes = await fetch(
+            `${baseUrl}/api/v1/reports/sales-breakdown?from_date=2025-01-01&to_date=2026-01-03`,
+            { headers: { Cookie: ownerCookie } }
+        );
+        assert.equal(wideRangeRes.status, 400);
     });
 
     it('rekonsiliasi eksak 3 blok D1 GET /api/v1/reports/financial-summary (global, VOID, CAPITAL, COGS_PURCHASE, NULL warning, & scoped)', async () => {

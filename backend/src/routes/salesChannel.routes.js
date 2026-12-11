@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createSalesChannelSchema,
     updateSalesChannelSchema,
@@ -60,6 +60,7 @@ function createSalesChannelsRouter({
         requireAuth(),
         requireRole('SUPERADMIN'),
         validateUuidParam('id', 'kanal penjualan'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const salesChannel = await salesChannelService.getSalesChannelById(req.params.id);

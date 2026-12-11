@@ -95,6 +95,10 @@ function createErrorHandler({ logger = defaultLogger } = {}) {
       message,
     };
 
+    if (err?.isOperational && typeof err.errorCode === 'string' && err.errorCode.trim().length > 0) {
+      response.code = err.errorCode.trim();
+    }
+
     if (isDev && String(process.env.APP_DEBUG || '').trim().toLowerCase() === 'true') {
       response.stack = err.stack;
     }
