@@ -1589,6 +1589,17 @@ describe('Manual Sales & Owner Sales Read Integration (Slice 13)', () => {
         assert.equal(filterConsignBody.data.summary.total_hpp, '12500.00');
         assert.equal(filterConsignBody.data.summary.total_gross_margin, '15000.00');
 
+        const compactSalesRes = await fetch(
+            `${baseUrl}/api/v1/sales?channel_kind=CONSIGNMENT&partner_id=${partner.id}&branch_id=${branch.id}&include_items=false`,
+            { headers: { Cookie: ownerSession.cookieHeader } }
+        );
+        assert.equal(compactSalesRes.status, 200);
+        const compactSalesBody = await compactSalesRes.json();
+        assert.equal(compactSalesBody.data.sales.length, 1);
+        assert.equal('items' in compactSalesBody.data.sales[0], false);
+        assert.equal(compactSalesBody.data.sales[0].total_hpp, '12500.00');
+        assert.equal(compactSalesBody.data.sales[0].gross_margin, '15000.00');
+
         if (preRangeCount.cnt === 0) {
             const listAllRes = await fetch(
                 `${baseUrl}/api/v1/sales?from_date=${dates.yesterday}&to_date=${dates.today}&sort_by=total_amount&sort_order=DESC&limit=20`,

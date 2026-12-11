@@ -373,7 +373,8 @@ function createConsignmentService({
             if (data.version === undefined || String(target.version) !== String(data.version)) {
                 throw new AppError(
                     'Data mitra konsinyasi telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -692,7 +693,8 @@ function createConsignmentService({
             if (data.version === undefined || String(target.version) !== String(data.version)) {
                 throw new AppError(
                     'Data cabang konsinyasi telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 

@@ -73,30 +73,26 @@ describe('report.service & money signed helper (unit)', () => {
                     query: async (sql) => {
                         executedSql.push(sql.trim());
                         if (/^BEGIN|^COMMIT|^ROLLBACK/.test(sql.trim())) return { rows: [] };
-                        if (/COUNT\(\*\) FILTER[\s\S]*total_revenue/.test(sql) && !/GROUP BY fs\./.test(sql)) {
+                        if (/sales_enriched AS MATERIALIZED/.test(sql)) {
                             return {
                                 rows: [
                                     {
-                                        posted_transactions: 2,
-                                        void_transactions: 1,
-                                        total_revenue: '100000000000000.33',
-                                        total_hpp: '40000000000000.11',
-                                    },
-                                ],
-                            };
-                        }
-                        if (/GROUP BY fs\.channel_id/.test(sql)) {
-                            return { rows: [] };
-                        }
-                        if (/GROUP BY fs\.payment_method/.test(sql)) {
-                            return {
-                                rows: [
-                                    {
-                                        payment_method: 'TUNAI',
-                                        posted_transactions: 2,
-                                        void_transactions: 1,
-                                        total_revenue: '100000000000000.33',
-                                        total_hpp: '40000000000000.11',
+                                        overall: {
+                                            posted_transactions: 2,
+                                            void_transactions: 1,
+                                            total_revenue: '100000000000000.33',
+                                            total_hpp: '40000000000000.11',
+                                        },
+                                        by_channel: [],
+                                        by_payment_method: [
+                                            {
+                                                payment_method: 'TUNAI',
+                                                posted_transactions: 2,
+                                                void_transactions: 1,
+                                                total_revenue: '100000000000000.33',
+                                                total_hpp: '40000000000000.11',
+                                            },
+                                        ],
                                     },
                                 ],
                             };

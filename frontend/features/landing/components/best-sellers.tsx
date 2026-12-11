@@ -5,7 +5,7 @@ import { SafeImage } from "@/components/ui/safe-image";
 import { getBestSellers, safely } from "../api";
 
 export async function BestSellers() {
-  const items = await safely(() => getBestSellers());
+  const items = await safely(() => getBestSellers(), "best-sellers");
 
   return (
     <Section id="terlaris" title="Terlaris">

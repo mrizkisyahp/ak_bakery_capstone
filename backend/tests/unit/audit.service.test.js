@@ -70,6 +70,8 @@ describe('audit.service', () => {
         const saleCleaned = sanitizeAuditPayload(
             {
                 total_amount: 50000,
+                customer_name: 'Budi',
+                customerName: 'Budi Camel',
                 customer_whatsapp: '08123456789',
                 target_email: 'reset@example.test',
                 smtp_password: 'smtp',
@@ -86,6 +88,18 @@ describe('audit.service', () => {
             must_change_password: false,
             reset_tokens_invalidated: true,
         });
+
+        const longPayload = sanitizeAuditPayload(
+            {
+                long_text: 'a'.repeat(2500),
+                items: Array.from({ length: 65 }, (_, idx) => ({ idx })),
+            },
+            { entityType: 'SALE' }
+        );
+        assert.equal(longPayload.long_text.length, 2000 + '... [truncated]'.length);
+        assert.ok(longPayload.long_text.endsWith('... [truncated]'));
+        assert.equal(longPayload.items.length, 51);
+        assert.deepEqual(longPayload.items[50], { _truncated_items: 15 });
 
         const protoPayload = JSON.parse('{"__proto__":{"isAdmin":true},"safe":1}');
         const protoCleaned = sanitizeAuditPayload(protoPayload, { entityType: 'USER' });

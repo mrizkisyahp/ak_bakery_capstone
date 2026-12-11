@@ -427,7 +427,8 @@ function createFaqService({ db = defaultDb, auditService, syncJobService } = {})
             if (Number(target.version) !== expectedVersion) {
                 throw new AppError(
                     'Data FAQ telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -543,7 +544,8 @@ function createFaqService({ db = defaultDb, auditService, syncJobService } = {})
             if (expectedVersion !== undefined && Number(target.version) !== expectedVersion) {
                 throw new AppError(
                     'Data FAQ telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 

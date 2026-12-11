@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const { requireIdempotencyKey } = require('../middlewares/idempotency.middleware');
 const {
     createStockDeliverySchema,
@@ -37,6 +37,7 @@ function createStockDeliveriesRouter({
                     to_date: toDate,
                     sort_by: sortBy,
                     sort_order: sortOrder,
+                    include_items: includeItems,
                 } = req.validatedQuery;
 
                 const enforcedPeriodId =
@@ -52,6 +53,7 @@ function createStockDeliveriesRouter({
                     sortBy,
                     sortOrder: sortOrder.toUpperCase(),
                     enforcedPeriodId,
+                    includeItems: includeItems !== 'false',
                 });
 
                 return successResponse(res, 200, 'Daftar pengiriman stok event.', data);
@@ -67,6 +69,7 @@ function createStockDeliveriesRouter({
         requireRole('SUPERADMIN', 'SPG'),
         requireActiveEventAssignment({ allowSuperadminBypass: true }),
         validateUuidParam('id', 'pengiriman stok'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const enforcedPeriodId =

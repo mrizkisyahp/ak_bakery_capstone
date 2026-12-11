@@ -4,6 +4,8 @@ const { UUID_REGEX, DEFAULT_PAGE } = require('../utils/query.util');
 
 const DS_DEFAULT_LIMIT = 100;
 const DS_MAX_LIMIT = 500;
+const MAX_DS_DATE_RANGE_DAYS = 731;
+const MAX_DS_PAGINATION_WINDOW = 100000;
 const DS_CHANNEL_KINDS = Object.freeze(['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT']);
 const DS_PAYMENT_METHODS = Object.freeze(['TUNAI', 'QRIS', 'TRANSFER']);
 const DS_LINE_TYPES = Object.freeze(['PRODUCT', 'SNACKBOX', 'PACKAGE_COMPONENT']);
@@ -66,6 +68,8 @@ const limitQueryField = (defaultLimit = DS_DEFAULT_LIMIT) =>
 
 const SCOPE_MESSAGES = {
     'dateRange.invalid': 'Tanggal from_date tidak boleh melebihi to_date.',
+    'dateRange.tooWide': `Rentang tanggal dataset DS maksimal ${MAX_DS_DATE_RANGE_DAYS} hari.`,
+    'pagination.offsetTooLarge': `Kombinasi page dan limit melebihi batas maksimum ${MAX_DS_PAGINATION_WINDOW} baris. Persempit filter tanggal.`,
     'scope.conflictConsignmentEvent':
         'Filter konsinyasi (partner_id/branch_id) tidak dapat digabung dengan filter event (event_id/period_id).',
     'scope.conflictConsignmentChannel':
@@ -75,9 +79,23 @@ const SCOPE_MESSAGES = {
     'object.unknown': 'Parameter "{#label}" tidak diizinkan.',
 };
 
+function getInclusiveDateRangeDays(fromDate, toDate) {
+    const [fy, fm, fd] = fromDate.split('-').map(Number);
+    const [ty, tm, td] = toDate.split('-').map(Number);
+    return Math.floor((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000) + 1;
+}
+
 function validateScopeFilters(value, helpers) {
-    if (value.from_date && value.to_date && value.from_date > value.to_date) {
-        return helpers.error('dateRange.invalid');
+    if (value.from_date && value.to_date) {
+        if (value.from_date > value.to_date) {
+            return helpers.error('dateRange.invalid');
+        }
+        if (getInclusiveDateRangeDays(value.from_date, value.to_date) > MAX_DS_DATE_RANGE_DAYS) {
+            return helpers.error('dateRange.tooWide');
+        }
+    }
+    if (Number(value.page || DEFAULT_PAGE) * Number(value.limit || DS_DEFAULT_LIMIT) > MAX_DS_PAGINATION_WINDOW) {
+        return helpers.error('pagination.offsetTooLarge');
     }
     const hasConsignmentScope = Boolean(value.branch_id || value.partner_id);
     const hasEventScope = Boolean(value.period_id || value.event_id);
@@ -140,14 +158,24 @@ const dsDailyStocksQuerySchema = Joi.object({
     limit: limitQueryField(),
 })
     .custom((value, helpers) => {
-        if (value.from_date && value.to_date && value.from_date > value.to_date) {
-            return helpers.error('dateRange.invalid');
+        if (value.from_date && value.to_date) {
+            if (value.from_date > value.to_date) {
+                return helpers.error('dateRange.invalid');
+            }
+            if (getInclusiveDateRangeDays(value.from_date, value.to_date) > MAX_DS_DATE_RANGE_DAYS) {
+                return helpers.error('dateRange.tooWide');
+            }
+        }
+        if (Number(value.page || DEFAULT_PAGE) * Number(value.limit || DS_DEFAULT_LIMIT) > MAX_DS_PAGINATION_WINDOW) {
+            return helpers.error('pagination.offsetTooLarge');
         }
         return value;
     })
     .unknown(false)
     .messages({
         'dateRange.invalid': 'Tanggal from_date tidak boleh melebihi to_date.',
+        'dateRange.tooWide': `Rentang tanggal dataset DS maksimal ${MAX_DS_DATE_RANGE_DAYS} hari.`,
+        'pagination.offsetTooLarge': `Kombinasi page dan limit melebihi batas maksimum ${MAX_DS_PAGINATION_WINDOW} baris. Persempit filter tanggal.`,
         'object.unknown': 'Parameter "{#label}" tidak diizinkan.',
     });
 
@@ -225,6 +253,8 @@ const demandForecastBodySchema = Joi.object({
 module.exports = {
     DS_DEFAULT_LIMIT,
     DS_MAX_LIMIT,
+    MAX_DS_DATE_RANGE_DAYS,
+    MAX_DS_PAGINATION_WINDOW,
     DS_CHANNEL_KINDS,
     DS_PAYMENT_METHODS,
     DS_LINE_TYPES,

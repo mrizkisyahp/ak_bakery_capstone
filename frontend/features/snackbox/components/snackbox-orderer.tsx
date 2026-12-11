@@ -35,6 +35,8 @@ interface SnackBoxOrdererProps {
 type FieldName = "selection" | "customerName" | "boxCount" | "eventDate" | "paymentMethod";
 type FormErrors = Partial<Record<FieldName, string>>;
 
+const MAX_BOX_COUNT = 500;
+
 function parsePositiveInt(value: string): number | null {
   const trimmed = value.trim();
   if (!/^\d+$/.test(trimmed)) return null;
@@ -107,10 +109,16 @@ export function SnackBoxOrderer({
         return customerName.trim().length === 0
           ? "Masukkan nama Anda atau nama instansi."
           : undefined;
-      case "boxCount":
-        return parsePositiveInt(boxCountInput) === null
-          ? "Masukkan jumlah box berupa angka minimal 1."
-          : undefined;
+      case "boxCount": {
+        const count = parsePositiveInt(boxCountInput);
+        if (count === null) {
+          return "Masukkan jumlah box berupa angka minimal 1.";
+        }
+        if (count > MAX_BOX_COUNT) {
+          return `Maksimal pemesanan ${MAX_BOX_COUNT} box per pesanan.`;
+        }
+        return undefined;
+      }
       case "eventDate":
         if (!eventDate) return "Pilih tanggal acara Anda.";
         if (eventDate < todayDateKey) {
@@ -488,7 +496,8 @@ export function SnackBoxOrderer({
               onChange={(event) => {
                 const digitsOnly = event.target.value.replace(/\D/g, "");
                 setBoxCountInput(digitsOnly);
-                if (parsePositiveInt(digitsOnly) !== null) {
+                const parsed = parsePositiveInt(digitsOnly);
+                if (parsed !== null && parsed <= MAX_BOX_COUNT) {
                   clearError("boxCount");
                 }
               }}
@@ -498,13 +507,21 @@ export function SnackBoxOrderer({
                 errors.boxCount ? "border-danger" : "border-ink/60",
               )}
             />
-            {errors.boxCount && (
+            {errors.boxCount ? (
               <p
                 id={`${formId}-count-error`}
                 role="alert"
                 className="mt-1 type-secondary text-danger"
               >
                 {errors.boxCount}
+              </p>
+            ) : (
+              <p className="mt-1.5 type-meta text-muted">
+                {parsedBoxCount === null
+                  ? "Maks. 500 box · < 100 box pick up sendiri (bisa H-1) · >= 100 box layanan antar (maks. H-2)"
+                  : parsedBoxCount < 100
+                    ? "Di bawah 100 box: ambil sendiri (pick up) di AK Kitchen. Masih bisa pesan H-1."
+                    : "Minimal 100 box terpenuhi: tersedia layanan antar. Mohon pesan maksimal H-2 sebelum acara."}
               </p>
             )}
           </div>

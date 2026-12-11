@@ -536,7 +536,7 @@ describe('Integration: Slice 11 (Event Daily Stocks, Deliveries, Confirmation Fl
         );
         assert.equal(spg2History.status, 403);
 
-        // SPG1 dengan penugasan aktif pada p1 -> 200 pada /history milik p1 & bebas kebocoran HPP/PII
+        // SPG1 dengan penugasan aktif pada p1 -> 200 pada /history milik p1 & bebas kebocoran HPP/PII/operation_key
         const spg1OwnHistoryRes = await fetch(
             `${baseUrl}/api/v1/event-daily-stocks/${stock1Id}/history`,
             { headers: { Cookie: spg1Session.cookieHeader } }
@@ -546,11 +546,17 @@ describe('Integration: Slice 11 (Event Daily Stocks, Deliveries, Confirmation Fl
         const spg1OwnHistoryText = await spg1OwnHistoryRes.text();
         assert.doesNotMatch(
             spg1OwnHistoryText,
-            /"(hpp|retail_price|password|email|phone_number)"/i
+            /"(hpp|packaging_cost|estimated_hpp|product_code|password|email|phone_number|operation_key)"/i
         );
         const spg1OwnHistoryBody = JSON.parse(spg1OwnHistoryText).data;
         assert.equal(spg1OwnHistoryBody.daily_stock.id, stock1Id);
+        assert.equal(spg1OwnHistoryBody.daily_stock.retail_price, '15000.00');
+        assert.ok(typeof spg1OwnHistoryBody.daily_stock.category_name === 'string');
+        assert.equal(spg1OwnHistoryBody.daily_stock.primary_image_url, null);
         assert.ok(spg1OwnHistoryBody.history.length >= 1);
+        assert.equal(spg1OwnHistoryBody.history[0].actor_id, null);
+        assert.equal(spg1OwnHistoryBody.history[0].actor_username, null);
+        assert.equal(spg1OwnHistoryBody.history[0].reason, null);
 
         // SPG1 aktif mendapat 404 untuk UUID valid yang tidak ada dan 400 untuk UUID tidak valid
         const spg1MissingHistoryRes = await fetch(
@@ -1080,9 +1086,12 @@ describe('Integration: Slice 11 (Event Daily Stocks, Deliveries, Confirmation Fl
             assert.equal(listStocksRes.status, 200, `${label} GET /event-daily-stocks harus 200`);
             const listStocksBody = await listStocksRes.json();
             assert.ok(listStocksBody.data.daily_stocks.length >= 1);
+            assert.equal(listStocksBody.data.daily_stocks[0].retail_price, '15000.00');
+            assert.ok(typeof listStocksBody.data.daily_stocks[0].category_name === 'string');
+            assert.equal(listStocksBody.data.daily_stocks[0].primary_image_url, null);
             assert.doesNotMatch(
                 JSON.stringify(listStocksBody),
-                /"(hpp|retail_price|password|email|phone_number)"/i
+                /"(hpp|packaging_cost|estimated_hpp|product_code|password|email|phone_number)"/i
             );
 
             const getStockRes = await fetch(
@@ -1090,6 +1099,8 @@ describe('Integration: Slice 11 (Event Daily Stocks, Deliveries, Confirmation Fl
                 { headers: { Cookie: cookie } }
             );
             assert.equal(getStockRes.status, 200, `${label} GET /event-daily-stocks/:id harus 200`);
+            const getStockBody = await getStockRes.json();
+            assert.equal(getStockBody.data.daily_stock.retail_price, '15000.00');
 
             const listDelivRes = await fetch(
                 `${baseUrl}/api/v1/stock-deliveries?period_id=${periodId}&item_status=RECEIVED&from_date=${dates.today}&to_date=${dates.today}&sort_by=sent_at&sort_order=asc`,
@@ -1103,6 +1114,16 @@ describe('Integration: Slice 11 (Event Daily Stocks, Deliveries, Confirmation Fl
                 /"(hpp|retail_price|password|email|phone_number)"/i
             );
 
+            const listDelivCompactRes = await fetch(
+                `${baseUrl}/api/v1/stock-deliveries?period_id=${periodId}&include_items=false`,
+                { headers: { Cookie: cookie } }
+            );
+            assert.equal(listDelivCompactRes.status, 200);
+            const listDelivCompactBody = await listDelivCompactRes.json();
+            assert.ok(listDelivCompactBody.data.deliveries.length >= 1);
+            assert.equal('items' in listDelivCompactBody.data.deliveries[0], false);
+            assert.ok(listDelivCompactBody.data.deliveries[0].item_counts.total >= 1);
+
             const getItemRes = await fetch(
                 `${baseUrl}/api/v1/stock-delivery-items/${itemA.id}`,
                 { headers: { Cookie: cookie } }
@@ -1114,6 +1135,43 @@ describe('Integration: Slice 11 (Event Daily Stocks, Deliveries, Confirmation Fl
                 /"(hpp|retail_price|password|email|phone_number)"/i
             );
         }
+
+        // SPG dilarang melaporkan selisih pada item tanggal historis (< today WIB) -> 403
+        const dispYestRes = await fetch(`${baseUrl}/api/v1/stock-deliveries`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+                'Idempotency-Key': `spg-hist-discrep-${Date.now()}`,
+            },
+            body: JSON.stringify({
+                period_id: periodId,
+                target_date: dates.yesterday,
+                sent_at: `${dates.yesterday}T08:00:00+07:00`,
+                items: [{ product_id: prodA, quantity: 3 }],
+            }),
+        });
+        assert.equal(dispYestRes.status, 201);
+        const yestItem = (await dispYestRes.json()).data.delivery.items[0];
+
+        const spgHistDiscrep = await fetch(
+            `${baseUrl}/api/v1/stock-delivery-items/${yestItem.id}/report-discrepancy`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: spgSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    version: yestItem.version,
+                    reported_quantity: 2,
+                    review_note: 'Coba lapor tanggal kemarin',
+                }),
+            }
+        );
+        assert.equal(spgHistDiscrep.status, 403);
 
         // 7c. Reschedule validation & edge cases: RECEIVED -> 409, same date/out-of-period -> 400, NEEDS_REVIEW -> 200
         const reschedReceived = await fetch(

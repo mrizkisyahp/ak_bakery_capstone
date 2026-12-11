@@ -344,7 +344,7 @@ function createUserService({
             if (data.version !== undefined && String(targetUser.version) !== String(data.version)) {
                 await client.query('ROLLBACK');
                 inTransaction = false;
-                throw new AppError('Data akun telah berubah oleh proses lain. Muat ulang dan coba lagi.', 409);
+                throw new AppError('Data akun telah berubah oleh proses lain. Muat ulang dan coba lagi.', 409, 'STALE_VERSION');
             }
 
             const nextFullName = data.full_name !== undefined ? data.full_name : targetUser.full_name;
@@ -538,7 +538,7 @@ function createUserService({
             if (data.version !== undefined && String(user.version) !== String(data.version)) {
                 await client.query('ROLLBACK');
                 inTransaction = false;
-                throw new AppError('Data akun telah berubah oleh proses lain. Muat ulang dan coba lagi.', 409);
+                throw new AppError('Data akun telah berubah oleh proses lain. Muat ulang dan coba lagi.', 409, 'STALE_VERSION');
             }
 
             const nextFullName = data.full_name !== undefined ? data.full_name : user.full_name;

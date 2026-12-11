@@ -3,7 +3,7 @@ const AppError = require('../utils/appError');
 const { SUPERADMIN_ONLY_SNACKBOX_FIELDS } = require('../services/snackbox.service');
 const { mountMediaRoutes } = require('./media.routes');
 const validate = require('../middlewares/validate.middleware');
-const { validateQuery, validateUuidParam } = validate;
+const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createSnackboxSchema,
     updateSnackboxSchema,
@@ -89,6 +89,7 @@ function createSnackboxesRouter({
         requireAuth(),
         requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', 'snackbox'),
+        validateQuery(emptyQuerySchema),
         async (req, res, next) => {
             try {
                 const snackbox = await snackboxService.getSnackboxById({

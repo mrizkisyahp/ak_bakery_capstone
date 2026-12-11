@@ -1,6 +1,11 @@
 import axios, { AxiosError } from "axios";
 import { env } from "./env";
 
+export type BackendErrorCode =
+  | "STALE_VERSION"
+  | "INSUFFICIENT_STOCK"
+  | "IDEMPOTENCY_CONFLICT";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -8,7 +13,15 @@ export class ApiError extends Error {
     readonly code?: string,
   ) {
     super(message);
+    this.name = "ApiError";
   }
+}
+
+export function isApiErrorCode(
+  error: unknown,
+  code: BackendErrorCode,
+): boolean {
+  return error instanceof ApiError && error.code === code;
 }
 
 interface ApiErrorBody {
@@ -34,9 +47,15 @@ export function unwrapData<T>(payload: T | ApiEnvelope<T>): T {
   return payload as T;
 }
 
+/**
+ * Instance Axios utama ke Backend Express/FastAPI (`/api/v1`).
+ * `withCredentials: true` aktif secara global agar cookie sesi HttpOnly
+ * (`ak_chat_session` & `ak_session`) selalu dikirim otomatis oleh browser.
+ */
 export const apiClient = axios.create({
   baseURL: env.apiUrl,
   timeout: 10_000,
+  withCredentials: true,
 });
 
 apiClient.interceptors.response.use(

@@ -75,7 +75,7 @@ function resolveDefaultLogLevel(env = process.env) {
 }
 
 function extractSafeErrorCode(err) {
-    const code = err?.code;
+    const code = err?.errorCode || err?.code;
     if (typeof code === 'string' && /^[A-Z0-9_]{1,40}$/.test(code)) {
         return code;
     }

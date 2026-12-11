@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, CalendarClock, ReceiptText } from "lucide-react";
+import { CalendarClock, ChevronDown, ReceiptText } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { cn } from "@/lib/cn";
@@ -33,8 +33,12 @@ export function SpgTransactionsView() {
   if (!activeAssignment) {
     return (
       <div className="space-y-4">
-        <h1 className="type-heading">Riwayat Transaksi</h1>
-        <EmptyState message="Anda belum memiliki event aktif yang ditugaskan saat ini." />
+        <h1 className="type-heading text-ink">Riwayat Transaksi</h1>
+        <EmptyState
+          icon={<CalendarClock aria-hidden="true" className="size-8" />}
+          title="Belum ada event aktif"
+          message="Anda belum memiliki event aktif yang ditugaskan saat ini."
+        />
       </div>
     );
   }
@@ -82,8 +86,8 @@ export function SpgTransactionsView() {
       {/* Header Event Aktif */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="type-heading">Riwayat Transaksi</h1>
-          <p className="mt-1 inline-flex items-center gap-2 rounded-full bg-primary px-3.5 py-1 type-secondary font-bold text-cream">
+          <h1 className="type-heading text-ink">Riwayat Transaksi</h1>
+          <p className="mt-1.5 inline-flex items-center gap-2 rounded-full bg-primary px-3.5 py-1 type-secondary font-bold text-cream">
             <span
               aria-hidden="true"
               className="size-2 rounded-full bg-warning"
@@ -154,7 +158,7 @@ export function SpgTransactionsView() {
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-3 border-t border-ink/10 pt-4">
+        <div className="mt-4 grid grid-cols-3 gap-3 border-t border-ink/12 pt-4">
           <div>
             <p className="type-meta text-muted">Total Pendapatan</p>
             <p className="mt-1 type-heading tabular-nums text-primary">
@@ -176,21 +180,19 @@ export function SpgTransactionsView() {
         </div>
       </section>
 
-      {/* Daftar Kartu Transaksi */}
+      {/* Daftar Kartu Transaksi (Unified Accordion Card — Surface B) */}
       {activeDay.status === "future" ? (
-        <div className="flex flex-col items-center rounded-panel border border-ink/12 bg-surface-card px-6 py-10 text-center">
-          <CalendarClock aria-hidden="true" className="size-8 text-muted" />
-          <p className="mt-3 type-secondary font-bold text-muted">
-            Event pada hari ini belum dimulai.
-          </p>
-        </div>
+        <EmptyState
+          icon={<CalendarClock aria-hidden="true" className="size-8" />}
+          title="Hari event belum dimulai"
+          message="Transaksi untuk tanggal ini akan tercatat saat jadwal hari tersebut berjalan."
+        />
       ) : daySales.length === 0 ? (
-        <div className="flex flex-col items-center rounded-panel border border-ink/12 bg-surface-card px-6 py-10 text-center">
-          <ReceiptText aria-hidden="true" className="size-8 text-muted" />
-          <p className="mt-3 type-secondary font-bold text-muted">
-            Belum ada transaksi tercatat pada tanggal ini.
-          </p>
-        </div>
+        <EmptyState
+          icon={<ReceiptText aria-hidden="true" className="size-8" />}
+          title="Belum ada transaksi"
+          message="Belum ada transaksi yang tercatat pada tanggal ini."
+        />
       ) : (
         <ul className="space-y-4 xl:grid xl:grid-cols-2 xl:items-start xl:gap-5 xl:space-y-0">
           {daySales.map((sale) => (
@@ -223,88 +225,85 @@ function TransactionDetailCard({
 
   return (
     <li>
-      <article>
-        <div className="rounded-panel rounded-br-none bg-primary p-5 text-cream">
-          <div className="flex items-start justify-between gap-4">
+      <article className="overflow-hidden rounded-panel border border-ink/15 bg-surface-card">
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          aria-controls={detailsId}
+          onClick={onToggle}
+          className="hit-target flex w-full flex-col gap-3 p-5 text-left transition-colors duration-150 hover:bg-surface"
+        >
+          <div className="flex w-full items-start justify-between gap-4">
             <div className="min-w-0">
-              <h2 className="type-heading text-cream">
+              <h2 className="type-heading text-ink">
                 {displayCustomer}
                 {sale.customerWhatsapp && (
-                  <span className="ml-2 type-secondary font-normal tabular-nums text-cream/80">
+                  <span className="ml-2 type-secondary font-normal tabular-nums text-muted">
                     ({sale.customerWhatsapp})
                   </span>
                 )}
               </h2>
-              <p className="mt-1 type-meta text-cream/80">
+              <p className="mt-1 type-meta text-muted">
                 {formatWibDateTimeShort(sale.transactionAt)}
               </p>
             </div>
 
             <div className="shrink-0 text-right">
-              <p className="type-heading tabular-nums text-cream">
+              <p className="type-heading tabular-nums text-primary">
                 {formatRupiah(sale.totalAmount)}
               </p>
-              <span className="mt-1 inline-block rounded-full bg-cream/15 px-2.5 py-0.5 type-meta font-bold text-cream">
+              <span className="mt-1 inline-block rounded-full bg-surface-subtle px-2.5 py-0.5 type-meta font-bold text-ink">
                 {PAYMENT_LABELS[sale.paymentMethod]}
               </span>
             </div>
           </div>
 
-          <p className="mt-3 type-secondary text-cream/90">
-            Total:{" "}
-            <strong className="font-bold tabular-nums text-cream">
-              {sale.totalQuantity} Item
-            </strong>
-          </p>
+          <div className="flex w-full items-center justify-between gap-2 border-t border-ink/12 pt-3">
+            <span className="type-secondary text-muted">
+              Total:{" "}
+              <strong className="font-bold tabular-nums text-ink">
+                {sale.totalQuantity} Item
+              </strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 type-secondary font-bold text-primary">
+              {isExpanded ? "Tutup detail" : "Lihat detail"}
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-4 transition-transform duration-200 motion-reduce:transition-none",
+                  isExpanded && "rotate-180",
+                )}
+              />
+            </span>
+          </div>
+        </button>
 
-          {isExpanded && (
-            <div
-              id={detailsId}
-              className="mt-4 border-t border-cream/25 pt-4"
-            >
-              <ul className="space-y-2.5">
-                {sale.items.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-baseline justify-between gap-3 type-secondary"
-                  >
-                    <span className="font-bold text-cream">
-                      {item.productName}
-                    </span>
-                    <span className="shrink-0 tabular-nums text-cream/90">
-                      {item.quantity} × {formatRupiah(item.unitPrice)} ={" "}
-                      <strong className="font-bold text-cream">
-                        {formatRupiah(item.subtotal)}
-                      </strong>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-
-        <div className="flex justify-end">
-          <button
-            type="button"
-            aria-expanded={isExpanded}
-            aria-controls={detailsId}
-            onClick={onToggle}
-            className="hit-target -mt-px inline-flex items-center gap-1.5 rounded-b-panel bg-primary px-4 py-1.5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-secondary"
+        {isExpanded && (
+          <div
+            id={detailsId}
+            className="border-t border-dashed border-ink/25 bg-surface-subtle px-5 py-4"
           >
-            {isExpanded ? (
-              <>
-                Tutup detail
-                <ArrowUp aria-hidden="true" className="size-4" />
-              </>
-            ) : (
-              <>
-                Lihat detail
-                <ArrowDown aria-hidden="true" className="size-4" />
-              </>
-            )}
-          </button>
-        </div>
+            <p className="mb-2.5 type-meta font-bold text-muted">
+              Rincian item dibeli
+            </p>
+            <ul className="space-y-2.5">
+              {sale.items.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-baseline justify-between gap-3 type-secondary"
+                >
+                  <span className="font-bold text-ink">{item.productName}</span>
+                  <span className="shrink-0 tabular-nums text-muted">
+                    {item.quantity} × {formatRupiah(item.unitPrice)} ={" "}
+                    <strong className="font-bold text-ink">
+                      {formatRupiah(item.subtotal)}
+                    </strong>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </article>
     </li>
   );

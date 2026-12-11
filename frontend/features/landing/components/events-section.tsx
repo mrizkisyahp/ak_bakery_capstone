@@ -66,7 +66,7 @@ export function EventCard({ event }: { event: LandingEvent }) {
 }
 
 export async function EventSection() {
-  const events = await safely(() => getLandingEvents());
+  const events = await safely(() => getLandingEvents(), "landing-events");
   const eventsByStatus = (status: EventStatus) =>
     (events ?? [])
       .filter((event) => event.status === status)

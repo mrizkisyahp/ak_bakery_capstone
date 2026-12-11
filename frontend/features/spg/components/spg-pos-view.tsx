@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/shared/empty-state";
 import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
@@ -96,8 +97,7 @@ function PosCheckoutPanel({
       ? cashReceived - totalAmount
       : null;
 
-  const canSubmit =
-    items.length > 0 && !isSubmitting && !isCashInsufficient;
+  const canSubmit = items.length > 0 && !isSubmitting && !isCashInsufficient;
 
   const quickCashOptions = useMemo(() => {
     const base = [
@@ -111,22 +111,22 @@ function PosCheckoutPanel({
   return (
     <div className="flex flex-col gap-4">
       {/* Header panel */}
-      <div className="flex items-center justify-between gap-2 border-b border-ink/10 pb-3">
+      <div className="flex items-center justify-between gap-2 border-b border-ink/12 pb-3">
         <div className="flex items-center gap-2">
           <ShoppingBag
             aria-hidden="true"
             className="size-4 shrink-0 text-primary"
           />
-          <h2 className="type-card-title text-ink">Detail Transaksi</h2>
+          <h2 className="type-heading text-ink">Detail Transaksi</h2>
         </div>
         <div className="flex items-center gap-1">
           {items.length > 0 && !onCloseDialog && (
             <button
               type="button"
               onClick={onClearCart}
-              className="hit-target inline-flex items-center gap-1 rounded-control px-2.5 type-secondary text-ink-subtle transition-colors duration-150 hover:bg-surface-warm/60 hover:text-danger"
+              className="hit-target inline-flex items-center gap-1 rounded-control px-2.5 type-secondary font-bold text-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-danger"
             >
-              <Trash2 aria-hidden="true" className="size-3.5" />
+              <Trash2 aria-hidden="true" className="size-4" />
               Kosongkan
             </button>
           )}
@@ -135,7 +135,7 @@ function PosCheckoutPanel({
               type="button"
               onClick={onCloseDialog}
               aria-label="Tutup detail transaksi"
-              className="hit-target inline-flex items-center justify-center rounded-full text-ink-muted transition-colors duration-150 hover:bg-surface-warm/60 hover:text-ink"
+              className="hit-target inline-flex items-center justify-center rounded-control text-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-ink"
             >
               <X aria-hidden="true" className="size-5" />
             </button>
@@ -144,48 +144,40 @@ function PosCheckoutPanel({
       </div>
 
       {items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-control border border-dashed border-ink/15 bg-surface-app px-4 py-10 text-center">
-          <ShoppingBag
-            aria-hidden="true"
-            className="mb-2 size-7 text-ink-subtle"
-          />
-          <p className="type-body font-bold text-ink">Keranjang masih kosong</p>
-          <p className="mt-1 type-secondary text-ink-muted">
-            Tekan tombol + pada produk di sebelah kiri untuk mulai mencatat
-            pesanan pembeli.
-          </p>
-        </div>
+        <EmptyState
+          icon={<ShoppingBag aria-hidden="true" className="size-7" />}
+          title="Keranjang masih kosong"
+          message="Tekan tombol + pada produk di sebelah kiri untuk mulai mencatat pesanan pembeli."
+        />
       ) : (
         <>
           {/* Daftar item terpilih */}
-          <ul className="max-h-56 divide-y divide-ink/10 overflow-y-auto pr-1">
+          <ul className="max-h-56 divide-y divide-ink/12 overflow-y-auto pr-1">
             {items.map(({ stock, quantity, subtotal }) => (
               <li
                 key={stock.productId}
                 className="flex items-start justify-between gap-3 py-2.5 first:pt-0"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="type-body font-bold leading-snug text-ink">
-                    {stock.productName}
-                  </p>
-                  <p className="mt-0.5 type-secondary text-ink-muted tabular-nums">
+                  <p className="type-label text-ink">{stock.productName}</p>
+                  <p className="mt-0.5 type-secondary text-muted tabular-nums">
                     {quantity} × {formatRupiah(stock.unitPrice)}
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <p className="type-body font-bold text-ink tabular-nums">
+                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                  <p className="type-label text-ink tabular-nums">
                     {formatRupiah(subtotal)}
                   </p>
-                  <div className="inline-flex items-center gap-1">
+                  <div className="inline-flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity(stock.productId, -1)}
                       aria-label={`Kurangi ${stock.productName}`}
-                      className="inline-flex size-7 items-center justify-center rounded-full border border-ink/20 text-ink transition-colors duration-150 hover:bg-surface-warm/60"
+                      className="hit-target inline-flex items-center justify-center rounded-full border border-ink/50 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
                     >
-                      <Minus aria-hidden="true" className="size-3.5" />
+                      <Minus aria-hidden="true" className="size-4" />
                     </button>
-                    <span className="min-w-5 text-center type-secondary font-bold text-ink tabular-nums">
+                    <span className="min-w-6 text-center type-label text-ink tabular-nums">
                       {quantity}
                     </span>
                     <button
@@ -193,9 +185,9 @@ function PosCheckoutPanel({
                       onClick={() => onUpdateQuantity(stock.productId, 1)}
                       disabled={quantity >= stock.realTimeStock}
                       aria-label={`Tambah ${stock.productName}`}
-                      className="inline-flex size-7 items-center justify-center rounded-full bg-primary text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+                      className="hit-target inline-flex items-center justify-center rounded-full bg-primary text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
                     >
-                      <Plus aria-hidden="true" className="size-3.5" />
+                      <Plus aria-hidden="true" className="size-4" />
                     </button>
                   </div>
                 </div>
@@ -204,16 +196,16 @@ function PosCheckoutPanel({
           </ul>
 
           {/* Ringkasan total */}
-          <div className="rounded-control bg-surface-app px-3.5 py-3">
-            <div className="flex items-center justify-between type-secondary text-ink-muted">
+          <div className="rounded-control bg-surface-subtle px-3.5 py-3">
+            <div className="flex items-center justify-between type-secondary text-muted">
               <span>Total item</span>
               <span className="font-bold text-ink tabular-nums">
                 {totalQuantity} item
               </span>
             </div>
-            <div className="mt-1.5 flex items-baseline justify-between border-t border-ink/10 pt-2">
-              <span className="type-body font-bold text-ink">Total Bayar</span>
-              <span className="text-lg font-bold text-primary tabular-nums">
+            <div className="mt-2 flex items-baseline justify-between border-t border-ink/12 pt-2">
+              <span className="type-label text-ink">Total Bayar</span>
+              <span className="type-heading text-primary tabular-nums">
                 {formatRupiah(totalAmount)}
               </span>
             </div>
@@ -233,10 +225,10 @@ function PosCheckoutPanel({
                     key={method}
                     htmlFor={inputId}
                     className={cn(
-                      "hit-target flex cursor-pointer items-center justify-center rounded-control border px-2 text-center type-secondary font-bold transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary",
+                      "hit-target flex cursor-pointer items-center justify-center rounded-control border px-2 text-center type-secondary font-bold transition-colors duration-150 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-secondary",
                       isSelected
                         ? "border-primary bg-primary text-cream"
-                        : "border-ink/15 bg-surface-app text-ink hover:bg-surface-warm/50",
+                        : "border-ink/50 bg-surface-card text-ink hover:bg-surface-subtle",
                     )}
                   >
                     <input
@@ -256,15 +248,15 @@ function PosCheckoutPanel({
           </fieldset>
 
           {/* Kolom opsional pembeli */}
-          <div className="space-y-2 border-t border-ink/10 pt-3">
-            <p className="type-secondary font-bold text-ink-muted">
+          <div className="space-y-2.5 border-t border-ink/12 pt-3">
+            <p className="type-secondary font-bold text-muted">
               Data Pembeli (Opsional)
             </p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               <div>
                 <label
                   htmlFor={`${idPrefix}-customer-name`}
-                  className="mb-1 block type-caption text-ink-muted"
+                  className="mb-1 block type-meta font-bold text-ink"
                 >
                   Nama Pelanggan
                 </label>
@@ -275,13 +267,13 @@ function PosCheckoutPanel({
                   value={customerName}
                   onChange={(e) => onCustomerNameChange(e.target.value)}
                   placeholder="Mis. Siti"
-                  className="hit-target w-full rounded-control border border-ink/15 bg-surface-app px-3 type-secondary text-ink placeholder:text-ink-subtle"
+                  className="hit-target w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink placeholder:text-muted"
                 />
               </div>
               <div>
                 <label
                   htmlFor={`${idPrefix}-customer-wa`}
-                  className="mb-1 block type-caption text-ink-muted"
+                  className="mb-1 block type-meta font-bold text-ink"
                 >
                   Nomor WhatsApp
                 </label>
@@ -293,7 +285,7 @@ function PosCheckoutPanel({
                   value={customerWhatsapp}
                   onChange={(e) => onCustomerWhatsappChange(e.target.value)}
                   placeholder="Mis. 081234567890"
-                  className="hit-target w-full rounded-control border border-ink/15 bg-surface-app px-3 type-secondary text-ink placeholder:text-ink-subtle tabular-nums"
+                  className="hit-target w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink tabular-nums placeholder:text-muted"
                 />
               </div>
             </div>
@@ -301,7 +293,7 @@ function PosCheckoutPanel({
 
           {/* Kalkulator kembalian khusus Tunai */}
           {paymentMethod === "TUNAI" && (
-            <div className="space-y-2.5 border-t border-ink/10 pt-3">
+            <div className="space-y-2.5 border-t border-ink/12 pt-3">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor={`${idPrefix}-cash-received`}
@@ -313,14 +305,14 @@ function PosCheckoutPanel({
                   <button
                     type="button"
                     onClick={() => onCashReceivedChange("")}
-                    className="type-caption font-bold text-ink-subtle underline hover:text-ink"
+                    className="hit-target inline-flex items-center px-2 type-meta font-bold text-muted underline underline-offset-4 hover:text-ink"
                   >
                     Hapus nominal
                   </button>
                 )}
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {quickCashOptions.map((opt) => (
                   <button
                     key={opt.label}
@@ -328,21 +320,21 @@ function PosCheckoutPanel({
                     onClick={() =>
                       onCashReceivedChange(formatThousandDots(opt.amount))
                     }
-                    className="rounded-pill border border-ink/15 bg-surface-app px-2.5 py-1 type-caption font-bold text-ink transition-colors duration-150 hover:border-primary hover:bg-surface-warm/60 tabular-nums"
+                    className="hit-target rounded-full border border-ink/50 bg-surface-card px-3.5 type-secondary font-bold text-ink tabular-nums transition-colors duration-150 hover:bg-surface-warm"
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="type-secondary font-bold text-ink-muted">
+              <div className="flex items-center gap-2.5">
+                <span className="type-secondary font-bold text-muted">
                   Diterima:
                 </span>
                 <div className="relative flex-1">
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 type-secondary font-bold text-ink-muted"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 type-secondary font-bold text-muted"
                   >
                     Rp
                   </span>
@@ -358,7 +350,7 @@ function PosCheckoutPanel({
                       );
                     }}
                     placeholder="0"
-                    className="hit-target w-full rounded-control border border-ink/15 bg-surface-app pl-9 pr-3 text-right type-body font-bold text-ink tabular-nums placeholder:text-ink-subtle"
+                    className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-9 pr-3 text-right type-body font-bold text-ink tabular-nums placeholder:text-muted"
                   />
                 </div>
               </div>
@@ -366,7 +358,7 @@ function PosCheckoutPanel({
               {isCashInsufficient && (
                 <p
                   role="alert"
-                  className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2 type-secondary font-bold text-danger tabular-nums"
+                  className="rounded-control border border-danger bg-surface-card px-3 py-2 type-secondary font-bold text-danger tabular-nums"
                 >
                   Uang diterima kurang{" "}
                   {formatRupiah(totalAmount - cashReceived)}.
@@ -376,15 +368,15 @@ function PosCheckoutPanel({
               {changeAmount !== null && (
                 <div
                   aria-live="polite"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-secondary/30 bg-secondary/10 px-3 py-2"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-control border-2 border-success bg-surface-card px-3 py-2.5"
                 >
                   <span className="type-secondary font-bold text-ink">
                     Kembalian
                   </span>
-                  <span className="type-secondary text-ink-muted tabular-nums">
+                  <span className="type-secondary text-muted tabular-nums">
                     {formatThousandDots(cashReceived)} -{" "}
                     {formatThousandDots(totalAmount)} ={" "}
-                    <strong className="text-base font-bold text-secondary">
+                    <strong className="type-label text-success">
                       {formatRupiah(changeAmount)}
                     </strong>
                   </span>
@@ -396,7 +388,7 @@ function PosCheckoutPanel({
           {submitError && (
             <p
               role="alert"
-              className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2 type-secondary font-bold text-danger"
+              className="rounded-control border border-danger bg-surface-card px-3 py-2 type-secondary font-bold text-danger"
             >
               {submitError}
             </p>
@@ -407,7 +399,7 @@ function PosCheckoutPanel({
             onClick={onSubmit}
             disabled={!canSubmit}
             aria-busy={isSubmitting}
-            className="hit-target w-full rounded-control bg-primary px-4 py-3 type-body font-bold text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="hit-target w-full rounded-control bg-primary px-4 py-3 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
           >
             {isSubmitting ? "Menyimpan transaksi…" : "Selesaikan Transaksi"}
           </button>
@@ -590,31 +582,25 @@ export function SpgPosView() {
           <ArrowLeft aria-hidden="true" className="size-4" />
           Kembali ke Dashboard
         </Link>
-        <section className="rounded-panel border border-ink/15 bg-surface-card p-6 text-center">
-          <CalendarDays
-            aria-hidden="true"
-            className="mx-auto mb-3 size-8 text-ink-subtle"
-          />
-          <h1 className="type-card-title text-ink">
-            Tidak ada event aktif hari ini
-          </h1>
-          <p className="mt-1 type-body text-ink-muted">
-            Pencatatan transaksi hanya dapat dilakukan saat Anda sedang bertugas
-            di jadwal event aktif.
-          </p>
-          <Link
-            href="/spg/jadwal"
-            className="hit-target mt-4 inline-flex items-center justify-center rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
-          >
-            Lihat jadwal event
-          </Link>
-        </section>
+        <EmptyState
+          icon={<CalendarDays aria-hidden="true" className="size-8" />}
+          title="Tidak ada event aktif hari ini"
+          message="Pencatatan transaksi hanya dapat dilakukan saat Anda sedang bertugas di jadwal event aktif."
+          action={
+            <Link
+              href="/spg/jadwal"
+              className="hit-target inline-flex items-center justify-center rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover"
+            >
+              Lihat jadwal event
+            </Link>
+          }
+        />
       </div>
     );
   }
 
   return (
-    <div className="space-y-5 pb-32 lg:pb-6">
+    <div className="space-y-5 pb-32 xl:pb-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -625,9 +611,9 @@ export function SpgPosView() {
             <ArrowLeft aria-hidden="true" className="size-4" />
             Dashboard
           </Link>
-          <h1 className="mt-1 type-section-title text-ink">Catat Transaksi</h1>
+          <h1 className="mt-1 type-heading text-ink">Catat Transaksi</h1>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-pill bg-primary px-3.5 py-1.5 type-secondary font-bold text-cream">
+        <div className="inline-flex items-center gap-2 rounded-full bg-primary px-3.5 py-1.5 type-secondary font-bold text-cream">
           <span
             aria-hidden="true"
             className="size-2 rounded-full bg-warning"
@@ -640,15 +626,15 @@ export function SpgPosView() {
       {lastReceipt && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-secondary/40 bg-secondary/10 px-4 py-3 text-ink"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-success bg-surface-card px-4 py-3 text-ink"
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-center gap-2.5">
             <CheckCircle2
               aria-hidden="true"
-              className="mt-0.5 size-5 shrink-0 text-secondary"
+              className="size-5 shrink-0 text-success"
             />
             <div>
-              <p className="type-body font-bold text-ink">
+              <p className="type-label text-ink">
                 Transaksi tercatat ({lastReceipt.totalQuantity} item ·{" "}
                 <span className="tabular-nums">
                   {formatRupiah(lastReceipt.totalAmount)}
@@ -656,7 +642,7 @@ export function SpgPosView() {
                 · {PAYMENT_LABELS[lastReceipt.paymentMethod]})
               </p>
               {lastReceipt.changeAmount !== null && (
-                <p className="type-secondary text-ink-muted tabular-nums">
+                <p className="type-secondary text-muted tabular-nums">
                   Kembalian pembeli: {formatRupiah(lastReceipt.changeAmount)}
                 </p>
               )}
@@ -674,7 +660,7 @@ export function SpgPosView() {
               type="button"
               onClick={() => setLastReceipt(null)}
               aria-label="Tutup notifikasi transaksi"
-              className="hit-target inline-flex items-center justify-center rounded-full text-ink-muted hover:bg-surface-card hover:text-ink"
+              className="hit-target inline-flex items-center justify-center rounded-control text-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-ink"
             >
               <X aria-hidden="true" className="size-4" />
             </button>
@@ -682,19 +668,19 @@ export function SpgPosView() {
         </div>
       )}
 
-      {/* Split Layout: Kiri Katalog POS, Kanan Detail Transaksi persisten di Desktop */}
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_25rem]">
+      {/* Split Layout: Kiri Katalog POS, Kanan Detail Transaksi persisten di Desktop (xl:) */}
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start xl:gap-6">
         {/* Kolom Kiri: Pencarian + Filter + Grid Produk */}
         <section aria-label="Daftar produk booth" className="space-y-4">
           {/* Search & Category */}
-          <div className="space-y-3 rounded-panel border border-ink/10 bg-surface-card p-3.5 sm:p-4">
+          <div className="space-y-3 rounded-panel border border-ink/12 bg-surface-card p-4">
             <div className="relative">
               <label htmlFor={`${baseId}-search`} className="sr-only">
                 Cari nama produk
               </label>
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-subtle"
+                className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
               />
               <input
                 id={`${baseId}-search`}
@@ -702,14 +688,14 @@ export function SpgPosView() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nama produk…"
-                className="hit-target w-full rounded-control border border-ink/15 bg-surface-app pl-10 pr-10 type-body text-ink placeholder:text-ink-subtle"
+                className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-10 pr-11 type-body text-ink placeholder:text-muted"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
                   aria-label="Hapus pencarian"
-                  className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle hover:bg-surface-warm/60 hover:text-ink"
+                  className="hit-target absolute right-0 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
                 >
                   <X aria-hidden="true" className="size-4" />
                 </button>
@@ -720,7 +706,7 @@ export function SpgPosView() {
             <div className="flex items-center justify-between gap-2 md:hidden">
               <label
                 htmlFor={`${baseId}-category-select`}
-                className="type-secondary text-ink-muted"
+                className="type-secondary text-muted"
               >
                 Kategori
               </label>
@@ -728,7 +714,7 @@ export function SpgPosView() {
                 id={`${baseId}-category-select`}
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="hit-target rounded-pill bg-primary px-4 type-secondary font-bold text-cream"
+                className="hit-target rounded-full bg-primary px-4 type-secondary font-bold text-cream"
               >
                 <option value="semua">Semua</option>
                 {categories.map((cat) => (
@@ -750,10 +736,10 @@ export function SpgPosView() {
                 aria-pressed={selectedCategory === "semua"}
                 onClick={() => setSelectedCategory("semua")}
                 className={cn(
-                  "rounded-pill border px-3.5 py-1.5 type-secondary font-bold transition-colors duration-150",
+                  "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
                   selectedCategory === "semua"
-                    ? "border-primary bg-primary text-cream"
-                    : "border-ink/15 bg-surface-app text-ink hover:bg-surface-warm/50",
+                    ? "bg-primary text-cream"
+                    : "bg-surface-subtle text-ink hover:bg-surface-warm",
                 )}
               >
                 Semua
@@ -769,10 +755,10 @@ export function SpgPosView() {
                       setSelectedCategory(isActive ? "semua" : cat.slug)
                     }
                     className={cn(
-                      "rounded-pill border px-3.5 py-1.5 type-secondary font-bold transition-colors duration-150",
+                      "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
                       isActive
-                        ? "border-primary bg-primary text-cream"
-                        : "border-ink/15 bg-surface-app text-ink hover:bg-surface-warm/50",
+                        ? "bg-primary text-cream"
+                        : "bg-surface-subtle text-ink hover:bg-surface-warm",
                     )}
                   >
                     {cat.label}
@@ -784,16 +770,12 @@ export function SpgPosView() {
 
           {/* Grid produk */}
           {filteredStocks.length === 0 ? (
-            <div className="rounded-panel border border-ink/10 bg-surface-card p-8 text-center">
-              <p className="type-body font-bold text-ink">
-                Produk tidak ditemukan
-              </p>
-              <p className="mt-1 type-secondary text-ink-muted">
-                Coba ubah kata kunci pencarian atau pilih kategori Semua.
-              </p>
-            </div>
+            <EmptyState
+              title="Produk tidak ditemukan"
+              message="Coba ubah kata kunci pencarian atau pilih kategori Semua."
+            />
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
               {filteredStocks.map((stock) => {
                 const qty = quantities[stock.productId] ?? 0;
                 const isOutOfStock = stock.realTimeStock === 0;
@@ -804,31 +786,31 @@ export function SpgPosView() {
                   <article
                     key={stock.id}
                     className={cn(
-                      "flex flex-col rounded-panel border bg-surface-card p-2.5 transition-colors duration-150 sm:p-3",
+                      "flex flex-col rounded-panel border bg-surface-card p-3 transition-colors duration-150",
                       qty > 0
-                        ? "border-secondary ring-2 ring-secondary/25"
+                        ? "border-2 border-secondary"
                         : "border-ink/12",
-                      isOutOfStock && "opacity-70",
+                      isOutOfStock && "opacity-65",
                     )}
                   >
-                    <div className="relative aspect-square overflow-hidden rounded-control bg-surface-warm/40">
+                    <div className="relative aspect-square overflow-hidden rounded-control bg-surface-subtle">
                       <SafeImage
                         src={stock.imageUrl}
                         alt={stock.productName}
                         fill
-                        sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 220px"
+                        sizes="(max-width: 767px) 46vw, (max-width: 1279px) 28vw, 220px"
                         className="object-cover"
                       />
 
                       {/* Badge sisa stok */}
                       <span
                         className={cn(
-                          "absolute left-2 top-2 rounded-pill px-2 py-0.5 text-xs font-bold tabular-nums",
+                          "absolute left-2 top-2 rounded-full px-2.5 py-0.5 type-meta font-bold tabular-nums",
                           isOutOfStock
                             ? "bg-danger text-cream"
                             : isLowStock
                               ? "bg-warning text-ink"
-                              : "bg-ink/80 text-cream",
+                              : "bg-ink text-cream",
                         )}
                       >
                         {isOutOfStock ? "Habis" : `Sisa ${stock.realTimeStock}`}
@@ -836,16 +818,16 @@ export function SpgPosView() {
 
                       {/* Badge jumlah di keranjang */}
                       {qty > 0 && (
-                        <span className="absolute right-2 top-2 rounded-full bg-secondary px-2 py-0.5 text-xs font-bold text-cream tabular-nums shadow-sm">
+                        <span className="absolute right-2 top-2 rounded-full bg-secondary px-2.5 py-0.5 type-meta font-bold text-cream tabular-nums">
                           {qty}x
                         </span>
                       )}
                     </div>
 
-                    <h2 className="mt-2.5 line-clamp-2 min-h-[2.5rem] text-sm font-bold leading-snug text-ink">
+                    <h2 className="mt-2.5 line-clamp-2 min-h-[2.5rem] type-label leading-snug text-ink">
                       {stock.productName}
                     </h2>
-                    <p className="mt-0.5 text-sm font-bold text-primary tabular-nums">
+                    <p className="mt-0.5 type-label text-primary tabular-nums">
                       {formatRupiah(stock.unitPrice)}
                     </p>
 
@@ -855,12 +837,12 @@ export function SpgPosView() {
                         onClick={() => updateQuantity(stock.productId, -1)}
                         disabled={qty === 0}
                         aria-label={`Kurangi ${stock.productName}`}
-                        className="hit-target inline-flex size-11 items-center justify-center rounded-full border border-ink/15 bg-surface-app text-ink transition-colors duration-150 hover:bg-surface-warm/60 disabled:cursor-not-allowed disabled:opacity-35"
+                        className="hit-target inline-flex items-center justify-center rounded-full border border-ink/50 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-ink/12 disabled:bg-surface-subtle disabled:text-muted"
                       >
                         <Minus aria-hidden="true" className="size-4" />
                       </button>
 
-                      <span className="min-w-6 text-center text-sm font-bold text-ink tabular-nums">
+                      <span className="min-w-6 text-center type-label text-ink tabular-nums">
                         {qty}
                       </span>
 
@@ -869,7 +851,7 @@ export function SpgPosView() {
                         onClick={() => updateQuantity(stock.productId, 1)}
                         disabled={isOutOfStock || qty >= stock.realTimeStock}
                         aria-label={`Tambah ${stock.productName}`}
-                        className="hit-target inline-flex size-11 items-center justify-center rounded-full bg-primary text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-35"
+                        className="hit-target inline-flex items-center justify-center rounded-full bg-primary text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
                       >
                         <Plus aria-hidden="true" className="size-4" />
                       </button>
@@ -881,10 +863,10 @@ export function SpgPosView() {
           )}
         </section>
 
-        {/* Kolom Kanan (Desktop): Split POS Checkout Panel persisten */}
+        {/* Kolom Kanan (Desktop xl:): Split POS Checkout Panel persisten */}
         <aside
           aria-label="Ringkasan dan pembayaran transaksi"
-          className="hidden rounded-panel border border-ink/12 bg-surface-card p-5 lg:sticky lg:top-6 lg:block"
+          className="hidden rounded-panel border border-ink/12 bg-surface-card p-5 xl:sticky xl:top-6 xl:block"
         >
           <PosCheckoutPanel
             items={cartItems}
@@ -908,14 +890,14 @@ export function SpgPosView() {
         </aside>
       </div>
 
-      {/* Mobile & Tablet (< lg): Sticky Bottom Checkout Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-primary bg-surface-card px-4 py-3 shadow-[0_-6px_20px_rgba(30,27,24,0.08)] md:left-64 lg:hidden">
+      {/* Mobile & Tablet (< xl): Sticky Bottom Checkout Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-primary bg-surface-card px-4 py-3 shadow-[0_-6px_20px_rgba(0,0,0,0.08)] md:left-64 xl:hidden">
         <div className="mx-auto max-w-2xl space-y-2.5">
           <div className="flex items-baseline justify-between">
-            <span className="type-body font-bold text-ink tabular-nums">
+            <span className="type-label text-ink tabular-nums">
               {totalQuantity} Item
             </span>
-            <span className="text-lg font-bold text-primary tabular-nums">
+            <span className="type-heading text-primary tabular-nums">
               {formatRupiah(totalAmount)}
             </span>
           </div>
@@ -924,7 +906,7 @@ export function SpgPosView() {
               type="button"
               onClick={resetCartAndForm}
               disabled={totalQuantity === 0}
-              className="hit-target rounded-control border border-ink/15 bg-surface-app px-3 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-warm/50 disabled:cursor-not-allowed disabled:opacity-45"
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-ink/12 disabled:bg-surface-subtle disabled:text-muted"
             >
               Batalkan Transaksi
             </button>
@@ -932,7 +914,7 @@ export function SpgPosView() {
               type="button"
               onClick={() => setIsMobileDialogOpen(true)}
               disabled={totalQuantity === 0}
-              className="hit-target rounded-control bg-primary px-3 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-45"
+              className="hit-target rounded-control bg-primary px-3 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
             >
               Lanjutkan Transaksi
             </button>
@@ -940,7 +922,7 @@ export function SpgPosView() {
         </div>
       </div>
 
-      {/* Mobile & Tablet (< lg): Native <dialog> Detail Transaksi */}
+      {/* Mobile & Tablet (< xl): Native <dialog> Detail Transaksi */}
       <dialog
         ref={mobileDialogRef}
         onCancel={(event) => {
@@ -953,7 +935,7 @@ export function SpgPosView() {
           }
         }}
         aria-label="Detail Transaksi"
-        className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-panel border border-primary/40 bg-surface-card p-5 text-ink shadow-xl backdrop:bg-ink/50"
+        className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-panel border border-ink/12 bg-surface-card p-5 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.08)] backdrop:bg-ink/50"
       >
         <PosCheckoutPanel
           items={cartItems}

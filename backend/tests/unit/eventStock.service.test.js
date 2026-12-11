@@ -613,6 +613,9 @@ describe('eventStock.service', () => {
             stock_date: '2026-06-02',
             product_id: PRODUCT_A,
             product_name: 'Roti A',
+            retail_price: '12000.00',
+            category_name: 'Roti Manis',
+            primary_image_url: 'https://example.com/roti-a.webp',
             initial_stock: 10,
             real_time_stock: 10,
             version: 1,
@@ -636,7 +639,7 @@ describe('eventStock.service', () => {
                                 id: ITEM_ID,
                                 daily_stock_id: STOCK_A_ID,
                                 delivery_item_id: null,
-                                sale_id: null,
+                                sale_id: STOCK_A_ID,
                                 action: 'DELIVERY_RECEIVE',
                                 initial_before: 0,
                                 initial_after: 10,
@@ -644,10 +647,29 @@ describe('eventStock.service', () => {
                                 available_after: 10,
                                 actor_id: SPG_ID,
                                 actor_username: 'spg1',
+                                actor_role: 'SPG',
                                 reason: null,
                                 occurred_at: new Date('2026-06-02T03:00:00Z'),
                                 operation_key: 'OP-1',
                                 created_at: new Date('2026-06-02T03:00:00Z'),
+                            },
+                            {
+                                id: ITEM_ID,
+                                daily_stock_id: STOCK_A_ID,
+                                delivery_item_id: null,
+                                sale_id: PERIOD_ID,
+                                action: 'STOCK_CORRECTION',
+                                initial_before: 10,
+                                initial_after: 12,
+                                available_before: 10,
+                                available_after: 12,
+                                actor_id: OWNER_ID,
+                                actor_username: 'owner_ak',
+                                actor_role: 'SUPERADMIN',
+                                reason: 'Catatan internal owner',
+                                occurred_at: new Date('2026-06-02T04:00:00Z'),
+                                operation_key: 'OP-OWNER',
+                                created_at: new Date('2026-06-02T04:00:00Z'),
                             },
                         ],
                     };
@@ -680,10 +702,22 @@ describe('eventStock.service', () => {
         const okRes = await service.listStockHistory({
             dailyStockId: STOCK_A_ID,
             enforcedPeriodId: PERIOD_ID.toUpperCase(),
+            actorRole: 'SPG',
+            actorId: SPG_ID,
         });
         assert.equal(okRes.daily_stock.id, STOCK_A_ID);
-        assert.equal(okRes.history.length, 1);
+        assert.equal(okRes.daily_stock.retail_price, '12000.00');
+        assert.equal(okRes.daily_stock.category_name, 'Roti Manis');
+        assert.equal(okRes.history.length, 2);
         assert.equal(okRes.history[0].action, 'DELIVERY_RECEIVE');
+        assert.equal('operation_key' in okRes.history[0], false);
+        assert.equal(okRes.history[0].actor_username, 'spg1');
+        assert.equal(okRes.history[0].sale_id, STOCK_A_ID);
+        assert.equal('operation_key' in okRes.history[1], false);
+        assert.equal(okRes.history[1].actor_id, null);
+        assert.equal(okRes.history[1].actor_username, null);
+        assert.equal(okRes.history[1].reason, null);
+        assert.equal(okRes.history[1].sale_id, null);
 
         mockDailyStockRow = null;
         await assert.rejects(
@@ -694,5 +728,60 @@ describe('eventStock.service', () => {
                 }),
             (err) => err.statusCode === 404
         );
+    });
+
+    it('listDeliveries dengan includeItems=false pada delivery 0-item mengembalikan status EMPTY tanpa TypeError', async () => {
+        const mockDb = createMockDb({
+            queryHandler: async (sql) => {
+                if (/SELECT count\(\)::int AS total/i.test(sql)) {
+                    return { rows: [{ total: 1 }] };
+                }
+                if (/FROM public\.stock_deliveries sd/i.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                id: DELIVERY_ID,
+                                period_id: PERIOD_ID,
+                                event_id: EVENT_ID,
+                                event_name: 'Bazaar Smesco',
+                                period_location: 'Jakarta',
+                                sent_by: OWNER_ID,
+                                sent_by_username: 'owner_ak',
+                                sent_at: new Date('2026-06-02T02:00:00Z'),
+                                dispatch_note: null,
+                                version: 1,
+                                created_at: new Date('2026-06-02T02:00:00Z'),
+                            },
+                        ],
+                    };
+                }
+                if (/FROM public\.stock_delivery_items sdi/i.test(sql)) {
+                    return { rows: [] };
+                }
+                return { rows: [] };
+            },
+        });
+
+        const service = createEventStockService({
+            db: mockDb,
+            auditService: { recordAuditLog: async () => {} },
+            idempotencyService: { executeIdempotent: async () => ({}) },
+            eventAssignmentService: { verifyActiveEventAssignmentInTx: async () => ({}) },
+        });
+
+        const res = await service.listDeliveries({
+            periodId: PERIOD_ID,
+            includeItems: false,
+        });
+        assert.equal(res.deliveries.length, 1);
+        assert.equal(res.deliveries[0].status, 'EMPTY');
+        assert.deepEqual(res.deliveries[0].item_counts, {
+            total: 0,
+            in_transit: 0,
+            needs_review: 0,
+            received: 0,
+            cancelled: 0,
+        });
+        assert.equal('items' in res.deliveries[0], false);
     });
 });

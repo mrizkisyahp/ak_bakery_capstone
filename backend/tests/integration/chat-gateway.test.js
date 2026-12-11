@@ -361,18 +361,27 @@ describe('Slice 17 Integration: Public Chatbot Gateway & Retention', () => {
             postBody.data.assistant_message.reply_to_id,
             postBody.data.user_message.id
         );
-        assert.equal(postBody.data.assistant_message.intent, 'faq_snackbox');
-        assert.equal(postBody.data.assistant_message.model_name, 'qwen-2.5-7b');
+        assert.equal('intent' in postBody.data.assistant_message, false);
+        assert.equal('model_name' in postBody.data.assistant_message, false);
+        assert.equal('request' in postBody.data.user_message, false);
         assert.equal(postBody.data.request.status, 'SUCCEEDED');
+        assert.equal('error_code' in postBody.data.request, false);
         assert.equal(postBody.data.session.token_hash, undefined);
 
-        // Verifikasi token_hash di DB bukan raw token
+        // Verifikasi token_hash di DB bukan raw token, dan model_name/intent tetap tersimpan internal
         const { rows: [dbSession] } = await pool.query(
             `SELECT token_hash FROM public.chat_sessions WHERE id = $1`,
             [postBody.data.session.id]
         );
         assert.equal(dbSession.token_hash, hashToken(cookieInfo.value));
         assert.notEqual(dbSession.token_hash, cookieInfo.value);
+
+        const { rows: [dbAssistantMsg] } = await pool.query(
+            `SELECT model_name, intent FROM public.chat_messages WHERE id = $1`,
+            [postBody.data.assistant_message.id]
+        );
+        assert.equal(dbAssistantMsg.intent, 'faq_snackbox');
+        assert.equal(dbAssistantMsg.model_name, 'qwen-2.5-7b');
 
         // 3. Visitor A membaca riwayat miliknya via GET + cookie
         const visitorACookie = `${aiConfig.chatCookieName}=${cookieInfo.value}`;
@@ -384,8 +393,10 @@ describe('Slice 17 Integration: Public Chatbot Gateway & Retention', () => {
         assert.equal(historyABody.data.session.id, postBody.data.session.id);
         assert.equal(historyABody.data.messages.length, 2);
         assert.equal(historyABody.data.messages[0].role, 'USER');
-        assert.equal(historyABody.data.messages[0].request.request_key, 'rk-happy-1');
+        assert.equal('request' in historyABody.data.messages[0], false);
         assert.equal(historyABody.data.messages[1].role, 'ASSISTANT');
+        assert.equal('model_name' in historyABody.data.messages[1], false);
+        assert.equal('intent' in historyABody.data.messages[1], false);
 
         // 4. Header Idempotency-Key fallback + minimal FastAPI { answer } response (tanpa success/intent/model_name)
         aiBehavior = async () => ({
@@ -405,8 +416,8 @@ describe('Slice 17 Integration: Public Chatbot Gateway & Retention', () => {
         assert.equal(headerKeyRes.status, 201);
         const headerKeyBody = await headerKeyRes.json();
         assert.equal(headerKeyBody.data.session.id, postBody.data.session.id);
-        assert.equal(headerKeyBody.data.assistant_message.intent, null);
-        assert.equal(headerKeyBody.data.assistant_message.model_name, null);
+        assert.equal('intent' in headerKeyBody.data.assistant_message, false);
+        assert.equal('model_name' in headerKeyBody.data.assistant_message, false);
 
         // 5. Isolasi Visitor B (cookie palsu / tidak cocok -> kosong + clear-cookie, tidak bocor history A)
         const forgedRes = await fetch(`${baseUrl}/api/v1/public/chat/messages`, {
@@ -480,8 +491,14 @@ describe('Slice 17 Integration: Public Chatbot Gateway & Retention', () => {
         assert.equal(failBody.data.user_message.content, 'Apakah hari ini buka?');
         assert.equal(failBody.data.assistant_message, null);
         assert.equal(failBody.data.request.status, 'FAILED');
-        assert.equal(failBody.data.request.error_code, 'AI_AUTH_ERROR');
+        assert.equal('error_code' in failBody.data.request, false);
+        assert.equal('request' in failBody.data.user_message, false);
         assert.ok(failBody.data.request.finished_at);
+        const { rows: [dbFailedReq] } = await pool.query(
+            `SELECT error_code FROM public.chat_requests WHERE id = $1`,
+            [failBody.data.request.id]
+        );
+        assert.equal(dbFailedReq.error_code, 'AI_AUTH_ERROR');
 
         const cookieInfo = await trackSessionFromResponse(failRes);
         assert.ok(cookieInfo && /^[0-9a-f]{64}$/.test(cookieInfo.value));
@@ -493,7 +510,7 @@ describe('Slice 17 Integration: Public Chatbot Gateway & Retention', () => {
         });
         const histBody = await histRes.json();
         assert.equal(histBody.data.messages.length, 1);
-        assert.equal(histBody.data.messages[0].request.status, 'FAILED');
+        assert.equal('request' in histBody.data.messages[0], false);
 
         // Replay request_key yang sama setelah FAILED -> 409
         const retrySameKey = await fetch(`${baseUrl}/api/v1/public/chat/messages`, {
@@ -895,7 +912,13 @@ describe('Slice 17 Integration: Public Chatbot Gateway & Retention', () => {
             assert.equal(staleHit.status, 504);
             const staleBody = await staleHit.json();
             assert.equal(staleBody.data.request.status, 'FAILED');
-            assert.equal(staleBody.data.request.error_code, 'AI_REQUEST_STALE_TIMEOUT');
+            assert.equal('error_code' in staleBody.data.request, false);
+            assert.equal('request' in staleBody.data.user_message, false);
+            const { rows: [dbStaleReq] } = await pool.query(
+                `SELECT error_code FROM public.chat_requests WHERE id = $1`,
+                [staleBody.data.request.id]
+            );
+            assert.equal(dbStaleReq.error_code, 'AI_REQUEST_STALE_TIMEOUT');
 
             // Lepaskan zombie AI 200 OK -> TX2 wajib melihat FAILED dan TIDAK menyimpan ASSISTANT
             staleAiRelease.resolve();

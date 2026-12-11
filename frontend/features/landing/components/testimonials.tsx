@@ -10,7 +10,7 @@ const CARD_VARIANTS = [
 ] as const;
 
 export async function Testimonials() {
-  const items = await safely(() => getTestimonials());
+  const items = await safely(() => getTestimonials(), "testimonials");
 
   return (
     <Section id="testimoni" title="Testimoni pelanggan">

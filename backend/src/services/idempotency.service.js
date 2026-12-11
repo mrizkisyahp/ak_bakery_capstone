@@ -160,7 +160,7 @@ function createIdempotencyService({
             }
 
             if (existing.request_hash !== requestHash) {
-                throw new AppError('Idempotency-Key sudah digunakan dengan payload berbeda.', 409);
+                throw new AppError('Idempotency-Key sudah digunakan dengan payload berbeda.', 409, 'IDEMPOTENCY_CONFLICT');
             }
 
             if (existing.state === 'PENDING') {
@@ -192,7 +192,7 @@ function createIdempotencyService({
                         if (locked.request_hash !== requestHash) {
                             await recoverClient.query('COMMIT');
                             recoverInTx = false;
-                            throw new AppError('Idempotency-Key sudah digunakan dengan payload berbeda.', 409);
+                            throw new AppError('Idempotency-Key sudah digunakan dengan payload berbeda.', 409, 'IDEMPOTENCY_CONFLICT');
                         }
 
                         if (locked.state === 'PENDING' && locked.is_stale === true) {

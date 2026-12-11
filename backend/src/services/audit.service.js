@@ -11,6 +11,9 @@ const {
 } = require('../utils/query.util');
 
 const MAX_SANITIZE_DEPTH = 10;
+const MAX_AUDIT_STRING_LENGTH = 2000;
+const MAX_AUDIT_ARRAY_ITEMS = 50;
+const MAX_AUDIT_OBJECT_KEYS = 100;
 
 const GLOBAL_FORBIDDEN_KEYS = new Set([
     'password',
@@ -36,6 +39,7 @@ const GLOBAL_FORBIDDEN_KEYS = new Set([
     'prompt',
     'chatcontent',
     'messages',
+    'customername',
     'customerwhatsapp',
     'targetemail',
 ]);
@@ -88,7 +92,14 @@ function sanitizeValue(value, entityType, depth) {
         return Number.isNaN(value.getTime()) ? null : value.toISOString();
     }
 
-    if (typeof value === 'string' || typeof value === 'boolean') {
+    if (typeof value === 'boolean') {
+        return value;
+    }
+
+    if (typeof value === 'string') {
+        if (value.length > MAX_AUDIT_STRING_LENGTH) {
+            return `${value.slice(0, MAX_AUDIT_STRING_LENGTH)}... [truncated]`;
+        }
         return value;
     }
 
@@ -101,16 +112,21 @@ function sanitizeValue(value, entityType, depth) {
     }
 
     if (Array.isArray(value)) {
-        return value.map((item) => {
+        const sliced = value.slice(0, MAX_AUDIT_ARRAY_ITEMS).map((item) => {
             if (item === undefined || typeof item === 'function' || typeof item === 'symbol') {
                 return null;
             }
             return sanitizeValue(item, entityType, depth + 1);
         });
+        if (value.length > MAX_AUDIT_ARRAY_ITEMS) {
+            sliced.push({ _truncated_items: value.length - MAX_AUDIT_ARRAY_ITEMS });
+        }
+        return sliced;
     }
 
     if (typeof value === 'object') {
         const sanitized = {};
+        let keyCount = 0;
         for (const [key, entryValue] of Object.entries(value)) {
             if (entryValue === undefined || typeof entryValue === 'function' || typeof entryValue === 'symbol') {
                 continue;
@@ -118,12 +134,22 @@ function sanitizeValue(value, entityType, depth) {
             if (isForbiddenAuditKey(key, entityType)) {
                 continue;
             }
+            if (keyCount >= MAX_AUDIT_OBJECT_KEYS) {
+                Object.defineProperty(sanitized, '_truncated_keys', {
+                    value: true,
+                    enumerable: true,
+                    writable: true,
+                    configurable: true,
+                });
+                break;
+            }
             Object.defineProperty(sanitized, key, {
                 value: sanitizeValue(entryValue, entityType, depth + 1),
                 enumerable: true,
                 writable: true,
                 configurable: true,
             });
+            keyCount += 1;
         }
         return sanitized;
     }

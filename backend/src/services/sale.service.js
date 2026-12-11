@@ -352,17 +352,29 @@ function formatOwnerSaleItem(row, components = []) {
     };
 }
 
-function formatOwnerSale(row, items = [], componentsByItemId = new Map()) {
-    const formattedItems = items.map((item) =>
-        formatOwnerSaleItem(item, componentsByItemId.get(item.id) || [])
-    );
-
+function formatOwnerSale(
+    row,
+    items = [],
+    componentsByItemId = new Map(),
+    { includeItems = true, totalHppOverride = null } = {}
+) {
     const totalAmountCents = moneyToCents(row.total_amount, 'Total penjualan', {
         maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
     });
     let totalHppCents = 0n;
-    for (const item of items) {
-        totalHppCents += moneyToCents(item.hpp_total, 'HPP total item', {
+    let formattedItems;
+
+    if (includeItems) {
+        formattedItems = items.map((item) =>
+            formatOwnerSaleItem(item, componentsByItemId.get(item.id) || [])
+        );
+        for (const item of items) {
+            totalHppCents += moneyToCents(item.hpp_total, 'HPP total item', {
+                maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+            });
+        }
+    } else {
+        totalHppCents = moneyToCents(totalHppOverride ?? '0.00', 'Total HPP penjualan', {
             maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
         });
     }
@@ -402,7 +414,7 @@ function formatOwnerSale(row, items = [], componentsByItemId = new Map()) {
         void_reason: row.void_reason ?? null,
         created_at: row.created_at,
         updated_at: row.updated_at,
-        items: formattedItems,
+        ...(includeItems ? { items: formattedItems } : {}),
     };
 }
 
@@ -1083,7 +1095,8 @@ function createSaleService({
                             if (!lockedStock || available < item.quantity) {
                                 throw new AppError(
                                     `Stok tersedia tidak mencukupi untuk produk "${item.product_name}" (diminta: ${item.quantity}, tersedia: ${available}).`,
-                                    409
+                                    409,
+                                    'INSUFFICIENT_STOCK'
                                 );
                             }
                         }
@@ -1213,9 +1226,10 @@ function createSaleService({
                             },
                         });
 
-                        const enrichedSale = await loadSaleById(client, sale.id, {
-                            includeFinancials: actor.role === 'SUPERADMIN',
-                        });
+                        const enrichedSale =
+                            actor.role === 'SUPERADMIN'
+                                ? await loadOwnerSaleById(client, sale.id)
+                                : await loadSaleById(client, sale.id, { includeFinancials: false });
 
                         return {
                             statusCode: 201,
@@ -1232,12 +1246,12 @@ function createSaleService({
                         throw new AppError('Autentikasi diperlukan.', 401);
                     }
 
-                    const record = await fetchSaleRecord(db, resourceId);
-                    if (!record) {
-                        throw new AppError('Data penjualan POS tidak ditemukan.', 404);
-                    }
-
                     if (verifiedActor.role === 'SPG') {
+                        const record = await fetchSaleRecord(db, resourceId);
+                        if (!record) {
+                            throw new AppError('Data penjualan POS tidak ditemukan.', 404);
+                        }
+
                         const hasScopeMatch =
                             record.row.entry_mode === ENTRY_MODES.POS &&
                             record.row.created_by === verifiedActor.id &&
@@ -1251,12 +1265,16 @@ function createSaleService({
                                 403
                             );
                         }
+                        return {
+                            sale: formatPosSale(record.row, record.items, { includeFinancials: false }),
+                        };
                     }
 
-                    const includeFinancials = verifiedActor.role === 'SUPERADMIN';
-                    return {
-                        sale: formatPosSale(record.row, record.items, { includeFinancials }),
-                    };
+                    const ownerSale = await loadOwnerSaleById(db, resourceId);
+                    if (!ownerSale) {
+                        throw new AppError('Data penjualan POS tidak ditemukan.', 404);
+                    }
+                    return { sale: ownerSale };
                 },
             });
         } catch (error) {
@@ -1978,6 +1996,7 @@ function createSaleService({
                                 snackboxById.set(sb.id, sb);
                             }
 
+                            const snackboxVersionCache = new Map();
                             for (const sbId of uniqueSnackboxIds) {
                                 const sb = snackboxById.get(sbId);
                                 if (!sb) {
@@ -1990,13 +2009,18 @@ function createSaleService({
                                     );
                                 }
 
-                                const resolvedVersion = await snackboxService.resolveSnackboxVersionForDate(
-                                    client,
-                                    {
-                                        snackboxId: sbId,
-                                        businessDate: transactionDate,
-                                    }
-                                );
+                                const cacheKey = `${sbId}:${transactionDate}`;
+                                let resolvedVersion = snackboxVersionCache.get(cacheKey);
+                                if (!resolvedVersion) {
+                                    resolvedVersion = await snackboxService.resolveSnackboxVersionForDate(
+                                        client,
+                                        {
+                                            snackboxId: sbId,
+                                            businessDate: transactionDate,
+                                        }
+                                    );
+                                    snackboxVersionCache.set(cacheKey, resolvedVersion);
+                                }
                                 resolvedSnackboxVersions.set(sbId, resolvedVersion);
                             }
                         }
@@ -2284,7 +2308,8 @@ function createSaleService({
                                 if (!lockedStock || available < item.quantity) {
                                     throw new AppError(
                                         `Stok tersedia tidak mencukupi untuk produk "${item.product_name}" pada tanggal ${transactionDate} (diminta: ${item.quantity}, tersedia: ${available}).`,
-                                        409
+                                        409,
+                                        'INSUFFICIENT_STOCK'
                                     );
                                 }
                             }
@@ -2508,6 +2533,7 @@ function createSaleService({
         toDate,
         sortBy = 'transaction_date',
         sortOrder = 'DESC',
+        includeItems = true,
     } = {}) {
         if (!Number.isInteger(page) || page < 1 || page > 10000) {
             throw new AppError('Parameter page wajib berupa bilangan bulat 1-10000.', 400);
@@ -2679,20 +2705,44 @@ function createSaleService({
         );
 
         const saleIds = saleRows.map((row) => row.id);
-        const itemsMap = await loadSaleItemsBySaleIds(db, saleIds);
-        const snackboxItemIds = [];
-        for (const items of itemsMap.values()) {
-            for (const item of items) {
-                if (item.snackbox_id !== null && item.snackbox_id !== undefined) {
-                    snackboxItemIds.push(item.id);
+        let sales;
+        if (includeItems) {
+            const itemsMap = await loadSaleItemsBySaleIds(db, saleIds);
+            const snackboxItemIds = [];
+            for (const items of itemsMap.values()) {
+                for (const item of items) {
+                    if (item.snackbox_id !== null && item.snackbox_id !== undefined) {
+                        snackboxItemIds.push(item.id);
+                    }
                 }
             }
-        }
-        const componentsByItemId = await loadSaleItemComponentsByItemIds(db, snackboxItemIds);
+            const componentsByItemId = await loadSaleItemComponentsByItemIds(db, snackboxItemIds);
 
-        const sales = saleRows.map((row) =>
-            formatOwnerSale(row, itemsMap.get(row.id) || [], componentsByItemId)
-        );
+            sales = saleRows.map((row) =>
+                formatOwnerSale(row, itemsMap.get(row.id) || [], componentsByItemId)
+            );
+        } else {
+            const hppBySaleId = new Map();
+            if (saleIds.length > 0) {
+                const { rows: hppRows } = await db.query(
+                    `SELECT sale_id, COALESCE(SUM(hpp_total), 0)::numeric(26, 2) AS total_hpp
+                     FROM public.sale_items
+                     WHERE sale_id = ANY($1::uuid[])
+                     GROUP BY sale_id`,
+                    [saleIds]
+                );
+                for (const hppRow of hppRows) {
+                    hppBySaleId.set(hppRow.sale_id, String(hppRow.total_hpp));
+                }
+            }
+            const emptyMap = new Map();
+            sales = saleRows.map((row) =>
+                formatOwnerSale(row, [], emptyMap, {
+                    includeItems: false,
+                    totalHppOverride: hppBySaleId.get(row.id) ?? '0.00',
+                })
+            );
+        }
 
         return {
             sales,
@@ -2843,7 +2893,8 @@ function createSaleService({
             ) {
                 throw new AppError(
                     'Data penjualan telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -3658,6 +3709,7 @@ function createSaleService({
                         : []
                 );
 
+                const snackboxVersionCache = new Map();
                 for (const sbId of sortedCandidateSnackboxIds) {
                     const sb = snackboxById.get(sbId);
                     const isIncomingSb = incomingSnackboxIdsSet.has(sbId);
@@ -3666,13 +3718,18 @@ function createSaleService({
                         throw new AppError('Snackbox tidak ditemukan.', 404);
                     }
                     if (sb && (isIncomingSb || preTimingChanged)) {
-                        const resolvedVersion = await snackboxService.resolveSnackboxVersionForDate(
-                            client,
-                            {
-                                snackboxId: sbId,
-                                businessDate: nextTransactionDate,
-                            }
-                        );
+                        const cacheKey = `${sbId}:${nextTransactionDate}`;
+                        let resolvedVersion = snackboxVersionCache.get(cacheKey);
+                        if (!resolvedVersion) {
+                            resolvedVersion = await snackboxService.resolveSnackboxVersionForDate(
+                                client,
+                                {
+                                    snackboxId: sbId,
+                                    businessDate: nextTransactionDate,
+                                }
+                            );
+                            snackboxVersionCache.set(cacheKey, resolvedVersion);
+                        }
                         resolvedSnackboxVersions.set(sbId, resolvedVersion);
                     }
                 }
@@ -3808,7 +3865,8 @@ function createSaleService({
             ) {
                 throw new AppError(
                     'Data penjualan telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -4500,7 +4558,8 @@ function createSaleService({
                         if (delta < 0) {
                             throw new AppError(
                                 `Stok tersedia tidak mencukupi untuk produk "${productName}" pada tanggal ${stockDate} (diminta tambahan: ${-delta}, tersedia: 0).`,
-                                409
+                                409,
+                                'INSUFFICIENT_STOCK'
                             );
                         }
                         throw new AppError(
@@ -4515,7 +4574,8 @@ function createSaleService({
                     if (availableAfter < 0) {
                         throw new AppError(
                             `Stok tersedia tidak mencukupi untuk produk "${productName}" pada tanggal ${stockDate} (diminta tambahan: ${-delta}, tersedia: ${availableBefore}).`,
-                            409
+                            409,
+                            'INSUFFICIENT_STOCK'
                         );
                     }
                     if (availableAfter > MAX_PG_INT4) {

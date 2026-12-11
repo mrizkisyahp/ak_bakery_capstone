@@ -976,8 +976,12 @@ describe('Integration: Slice 12 (POS Event Sales & Atomic Stock Deduction)', () 
         assert.equal(ownerSale.total_amount, '18000.00');
         assert.equal(ownerSale.total_hpp, '9500.00');
         assert.equal(ownerSale.gross_margin, '8500.00');
+        assert.equal(ownerSale.entry_reason, null);
+        assert.equal(ownerSale.items[0].item_type, 'PRODUCT');
         assert.equal(ownerSale.items[0].unit_price, '18000.00');
         assert.equal(ownerSale.items[0].unit_hpp, '9500.00');
+        assert.equal(ownerSale.items[0].gross_margin, '8500.00');
+        assert.deepEqual(ownerSale.items[0].components, []);
 
         // Idempotency replay untuk SUPERADMIN -> 201 + Idempotency-Replayed: true + HPP & margin tetap disertakan & stok tidak terpotong 2x
         const ownerReplayRes = await fetch(`${baseUrl}/api/v1/sales/pos`, {
@@ -996,7 +1000,9 @@ describe('Integration: Slice 12 (POS Event Sales & Atomic Stock Deduction)', () 
         assert.equal(ownerReplayBody.data.sale.id, ownerSale.id);
         assert.equal(ownerReplayBody.data.sale.total_hpp, '9500.00');
         assert.equal(ownerReplayBody.data.sale.gross_margin, '8500.00');
+        assert.equal(ownerReplayBody.data.sale.items[0].item_type, 'PRODUCT');
         assert.equal(ownerReplayBody.data.sale.items[0].unit_hpp, '9500.00');
+        assert.equal(ownerReplayBody.data.sale.items[0].gross_margin, '8500.00');
 
         const { rows: [dsOwnerReplay] } = await pool.query(
             `SELECT real_time_stock FROM public.event_daily_stocks

@@ -2,11 +2,27 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
+import { useAuthSession } from "@/features/auth/components/internal-auth-guard";
+import { ApiError, isApiErrorCode } from "@/lib/api-client";
+import { env } from "@/lib/env";
+import {
+  fetchSpgActiveAssignment,
+  fetchSpgAssignments,
+  fetchSpgDailyStocks,
+  fetchSpgDeliveries,
+  fetchSpgMySalesHistory,
+  fetchSpgStockHistory,
+  postConfirmDeliveryItem,
+  postReportDeliveryDiscrepancy,
+  postSpgPosSale,
+} from "../api";
 import {
   buildSpgMockData,
   type SpgInitialMockData,
@@ -37,6 +53,9 @@ interface SpgStoreValue {
   deliveries: SpgDelivery[];
   pendingDeliveriesCount: number;
   sales: SpgSale[];
+  isLoading: boolean;
+  loadError: string | null;
+  refreshData: () => Promise<void>;
   recordPosSale: (input: CreatePosSaleInput) => Promise<ActionResult>;
   confirmDeliveryReceived: (deliveryId: string) => Promise<ActionResult>;
   reportDeliveryDiscrepancy: (
@@ -53,21 +72,165 @@ export function SpgStoreProvider({
   initialData?: SpgInitialMockData;
   children: ReactNode;
 }) {
+  const authUser = useAuthSession();
+  const isApiMode = env.dataSource === "api";
+
   const [seed] = useState<SpgInitialMockData>(
     () => initialData ?? buildSpgMockData(),
   );
-  const [dailyStocks, setDailyStocks] = useState<SpgDailyStock[]>(
-    seed.dailyStocks,
+
+  const profile = useMemo<SpgProfile>(
+    () =>
+      authUser
+        ? {
+            id: authUser.id,
+            fullName: authUser.fullName,
+            username: authUser.username,
+            email: authUser.email,
+            phoneNumber: authUser.phoneNumber ?? seed.profile.phoneNumber,
+            address: authUser.address ?? seed.profile.address,
+            role: "SPG",
+          }
+        : seed.profile,
+    [authUser, seed.profile],
   );
-  const [stockHistory, setStockHistory] = useState<SpgStockHistoryEntry[]>(
-    seed.stockHistory,
+
+  const [assignments, setAssignments] = useState<SpgEventAssignment[]>(() =>
+    isApiMode ? [] : seed.assignments,
   );
-  const [deliveries, setDeliveries] = useState<SpgDelivery[]>(seed.deliveries);
-  const [sales, setSales] = useState<SpgSale[]>(seed.sales);
+  const [explicitActiveAssignment, setExplicitActiveAssignment] =
+    useState<SpgEventAssignment | null>(() =>
+      isApiMode
+        ? null
+        : (seed.assignments.find((item) => item.isActiveNow) ?? null),
+    );
+  const [dailyStocks, setDailyStocks] = useState<SpgDailyStock[]>(() =>
+    isApiMode ? [] : seed.dailyStocks,
+  );
+  const [stockHistory, setStockHistory] = useState<SpgStockHistoryEntry[]>(() =>
+    isApiMode ? [] : seed.stockHistory,
+  );
+  const [deliveries, setDeliveries] = useState<SpgDelivery[]>(() =>
+    isApiMode ? [] : seed.deliveries,
+  );
+  const [sales, setSales] = useState<SpgSale[]>(() =>
+    isApiMode ? [] : seed.sales,
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(isApiMode);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadFromApi = useCallback(async () => {
+    if (!isApiMode) return;
+    try {
+      const [activeAsg, allAsgs, fetchedDeliveries] = await Promise.all([
+        fetchSpgActiveAssignment(),
+        fetchSpgAssignments(),
+        fetchSpgDeliveries(),
+      ]);
+
+      const mergedAssignments =
+        activeAsg && !allAsgs.some((a) => a.id === activeAsg.id)
+          ? [activeAsg, ...allAsgs]
+          : allAsgs;
+
+      const fetchedStocks = activeAsg
+        ? await fetchSpgDailyStocks(seed.todayKey, fetchedDeliveries)
+        : [];
+
+      const [fetchedSales, fetchedHistory] = activeAsg
+        ? await Promise.all([
+            fetchSpgMySalesHistory(fetchedStocks),
+            fetchSpgStockHistory(fetchedStocks),
+          ])
+        : [[], []];
+
+      setLoadError(null);
+      setExplicitActiveAssignment(activeAsg);
+      setAssignments(mergedAssignments);
+      setDeliveries(fetchedDeliveries);
+      setDailyStocks(fetchedStocks);
+      setSales(fetchedSales);
+      setStockHistory(fetchedHistory);
+    } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Gagal memuat data operasional SPG dari server.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isApiMode, seed.todayKey]);
+
+  useEffect(() => {
+    if (!isApiMode) return;
+    let active = true;
+
+    async function bootstrap() {
+      try {
+        const [activeAsg, allAsgs, fetchedDeliveries] = await Promise.all([
+          fetchSpgActiveAssignment(),
+          fetchSpgAssignments(),
+          fetchSpgDeliveries(),
+        ]);
+        if (!active) return;
+
+        const mergedAssignments =
+          activeAsg && !allAsgs.some((a) => a.id === activeAsg.id)
+            ? [activeAsg, ...allAsgs]
+            : allAsgs;
+
+        const fetchedStocks = activeAsg
+          ? await fetchSpgDailyStocks(seed.todayKey, fetchedDeliveries)
+          : [];
+        if (!active) return;
+
+        const [fetchedSales, fetchedHistory] = activeAsg
+          ? await Promise.all([
+              fetchSpgMySalesHistory(fetchedStocks),
+              fetchSpgStockHistory(fetchedStocks),
+            ])
+          : [[], []];
+        if (!active) return;
+
+        setLoadError(null);
+        setExplicitActiveAssignment(activeAsg);
+        setAssignments(mergedAssignments);
+        setDeliveries(fetchedDeliveries);
+        setDailyStocks(fetchedStocks);
+        setSales(fetchedSales);
+        setStockHistory(fetchedHistory);
+      } catch (error) {
+        if (!active) return;
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat data operasional SPG dari server.",
+        );
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [isApiMode, seed.todayKey]);
+
+  const refreshData = useCallback(async () => {
+    if (!isApiMode) return;
+    setIsLoading(true);
+    setLoadError(null);
+    await loadFromApi();
+  }, [isApiMode, loadFromApi]);
 
   const activeAssignment = useMemo(
-    () => seed.assignments.find((item) => item.isActiveNow) ?? null,
-    [seed.assignments],
+    () =>
+      explicitActiveAssignment ??
+      assignments.find((item) => item.isActiveNow) ??
+      null,
+    [explicitActiveAssignment, assignments],
   );
 
   const pendingDeliveriesCount = useMemo(
@@ -88,16 +251,49 @@ export function SpgStoreProvider({
       };
     }
 
-    // Idempotency check (mencegah duplikasi bila user tap dua kali)
-    if (sales.some((existing) => existing.requestKey === input.requestKey)) {
-      return { ok: true, message: "Transaksi sudah tercatat." };
-    }
-
     if (input.items.length === 0) {
       return { ok: false, message: "Pilih minimal 1 produk terlebih dahulu." };
     }
 
-    // Validasi ketersediaan stok harian
+    if (isApiMode) {
+      try {
+        await postSpgPosSale(input);
+        await loadFromApi();
+        return { ok: true, message: "Transaksi berhasil dicatat." };
+      } catch (error) {
+        if (isApiErrorCode(error, "INSUFFICIENT_STOCK")) {
+          await loadFromApi();
+          return {
+            ok: false,
+            message:
+              error instanceof ApiError
+                ? `${error.message} Stok booth telah diperbarui dari server.`
+                : "Stok booth tidak mencukupi. Data stok telah diperbarui.",
+          };
+        }
+        if (isApiErrorCode(error, "IDEMPOTENCY_CONFLICT")) {
+          await loadFromApi();
+          return {
+            ok: false,
+            message:
+              "Transaksi dengan kunci yang sama sedang diproses atau berbeda. Periksa riwayat transaksi terlebih dahulu.",
+          };
+        }
+        return {
+          ok: false,
+          message:
+            error instanceof ApiError
+              ? error.message
+              : "Gagal mencatat transaksi POS. Coba beberapa saat lagi.",
+        };
+      }
+    }
+
+    // --- Mode Mock ---
+    if (sales.some((existing) => existing.requestKey === input.requestKey)) {
+      return { ok: true, message: "Transaksi sudah tercatat." };
+    }
+
     for (const reqItem of input.items) {
       const stock = dailyStocks.find(
         (row) => row.productId === reqItem.productId,
@@ -113,7 +309,6 @@ export function SpgStoreProvider({
       }
     }
 
-    // Simulasi jeda jaringan singkat untuk menguji indikator "Sedang diproses"
     await new Promise((resolve) => setTimeout(resolve, 250));
 
     const nowIso = new Date().toISOString();
@@ -193,6 +388,43 @@ export function SpgStoreProvider({
       return { ok: false, message: "Pengiriman ini sudah dikonfirmasi." };
     }
 
+    if (isApiMode) {
+      try {
+        for (const item of pendingItems) {
+          await postConfirmDeliveryItem(item.id, item.version ?? 1);
+        }
+        await loadFromApi();
+        return {
+          ok: true,
+          message: "Konfirmasi berhasil. Stok booth sudah diperbarui.",
+        };
+      } catch (error) {
+        await loadFromApi();
+        if (error instanceof ApiError && error.status === 403) {
+          return {
+            ok: false,
+            message:
+              "SPG hanya dapat mengonfirmasi kiriman stok untuk tanggal hari ini (WIB). Hubungi Owner untuk kiriman historis.",
+          };
+        }
+        if (isApiErrorCode(error, "STALE_VERSION")) {
+          return {
+            ok: false,
+            message:
+              "Data kiriman baru saja diperbarui oleh Owner. Daftar telah disegarkan, silakan periksa kembali.",
+          };
+        }
+        return {
+          ok: false,
+          message:
+            error instanceof ApiError
+              ? error.message
+              : "Gagal mengonfirmasi penerimaan stok.",
+        };
+      }
+    }
+
+    // --- Mode Mock ---
     await new Promise((resolve) => setTimeout(resolve, 250));
     const nowIso = new Date().toISOString();
 
@@ -260,28 +492,78 @@ export function SpgStoreProvider({
       };
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 250));
-
     const target = deliveries.find((d) => d.id === input.deliveryId);
     const affectedPending =
       target?.items.filter((item) => item.status === "IN_TRANSIT") ?? [];
 
-    // Sesuai DB v1.2 §21: NEEDS_REVIEW tidak menambah real_time_stock sebelum Owner merevisi
-    if (affectedPending.length > 0) {
-      setDailyStocks((prev) =>
-        prev.map((stock) => {
-          const item = affectedPending.find((p) => p.dailyStockId === stock.id);
-          if (!item) return stock;
-          return {
-            ...stock,
-            inTransitQuantity: Math.max(
-              0,
-              stock.inTransitQuantity - item.quantity,
-            ),
-          };
-        }),
-      );
+    if (affectedPending.length === 0) {
+      return {
+        ok: false,
+        message: "Tidak ada item menunggu konfirmasi pada kiriman ini.",
+      };
     }
+
+    if (isApiMode) {
+      try {
+        for (const item of affectedPending) {
+          const reported = input.itemReports.find((r) => r.itemId === item.id);
+          const reportedQty = reported?.reportedQuantity ?? item.quantity;
+          await postReportDeliveryDiscrepancy(
+            item.id,
+            item.version ?? 1,
+            reportedQty,
+            trimmedNote,
+          );
+        }
+        await loadFromApi();
+        return {
+          ok: true,
+          message:
+            "Laporan selisih terkirim ke Owner. Stok akan diperbarui setelah ditinjau.",
+        };
+      } catch (error) {
+        await loadFromApi();
+        if (error instanceof ApiError && error.status === 403) {
+          return {
+            ok: false,
+            message:
+              "Pelaporan selisih oleh SPG hanya diizinkan untuk kiriman tanggal hari ini (WIB). Hubungi Owner untuk kiriman historis.",
+          };
+        }
+        if (isApiErrorCode(error, "STALE_VERSION")) {
+          return {
+            ok: false,
+            message:
+              "Data kiriman baru saja diubah. Daftar telah disegarkan, silakan periksa kembali.",
+          };
+        }
+        return {
+          ok: false,
+          message:
+            error instanceof ApiError
+              ? error.message
+              : "Gagal mengirim laporan selisih ke server.",
+        };
+      }
+    }
+
+    // --- Mode Mock ---
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    // Sesuai DB v1.2 §21: NEEDS_REVIEW tidak menambah real_time_stock sebelum Owner merevisi
+    setDailyStocks((prev) =>
+      prev.map((stock) => {
+        const item = affectedPending.find((p) => p.dailyStockId === stock.id);
+        if (!item) return stock;
+        return {
+          ...stock,
+          inTransitQuantity: Math.max(
+            0,
+            stock.inTransitQuantity - item.quantity,
+          ),
+        };
+      }),
+    );
 
     setDeliveries((prev) =>
       prev.map((delivery) =>
@@ -314,14 +596,17 @@ export function SpgStoreProvider({
 
   const value: SpgStoreValue = {
     todayKey: seed.todayKey,
-    profile: seed.profile,
-    assignments: seed.assignments,
+    profile,
+    assignments,
     activeAssignment,
     dailyStocks,
     stockHistory,
     deliveries,
     pendingDeliveriesCount,
     sales,
+    isLoading,
+    loadError,
+    refreshData,
     recordPosSale,
     confirmDeliveryReceived,
     reportDeliveryDiscrepancy,

@@ -11,8 +11,10 @@ const {
     resolveWhitelistedSort,
 } = require('../utils/query.util');
 
+const SUPERADMIN_ONLY_EVENT_FIELDS = Object.freeze(['name', 'is_active']);
+
 const EVENT_COLUMNS =
-    'version, id, name, description, image_url, is_active, created_at, updated_at';
+    'version, id, name, description, image_url, is_active, is_published, created_at, updated_at';
 
 const PERIOD_COLUMNS =
     'version, id, event_id, starts_at, ends_at, location, created_at, updated_at';
@@ -72,6 +74,7 @@ function formatEvent(row) {
         description: row.description ?? null,
         image_url: row.image_url ?? null,
         is_active: row.is_active,
+        is_published: row.is_published,
         version: Number(row.version),
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -84,6 +87,8 @@ function formatPeriod(row) {
         event_id: row.event_id,
         event_name: row.event_name !== undefined ? row.event_name : undefined,
         event_is_active: row.event_is_active !== undefined ? row.event_is_active : undefined,
+        event_is_published:
+            row.event_is_published !== undefined ? row.event_is_published : undefined,
         starts_at: row.starts_at,
         ends_at: row.ends_at,
         location: row.location,
@@ -150,6 +155,7 @@ function buildEventAuditSnapshot(row) {
         description: row.description ?? null,
         image_url: row.image_url ?? null,
         is_active: row.is_active,
+        is_published: row.is_published,
         version: Number(row.version),
     };
 }
@@ -304,6 +310,7 @@ function createEventService({
         page = 1,
         limit = 20,
         isActive,
+        isPublished,
         search,
         sortBy = 'created_at',
         sortOrder = 'DESC',
@@ -316,6 +323,9 @@ function createEventService({
         }
         if (isActive !== undefined && typeof isActive !== 'boolean') {
             throw new AppError('Parameter is_active wajib berupa boolean.', 400);
+        }
+        if (isPublished !== undefined && typeof isPublished !== 'boolean') {
+            throw new AppError('Parameter is_published wajib berupa boolean.', 400);
         }
 
         const normalizedDir = String(sortOrder || 'DESC').toUpperCase();
@@ -334,6 +344,11 @@ function createEventService({
         if (isActive !== undefined) {
             params.push(isActive);
             conditions.push(`is_active = $${params.length}`);
+        }
+
+        if (isPublished !== undefined) {
+            params.push(isPublished);
+            conditions.push(`is_published = $${params.length}`);
         }
 
         if (typeof search === 'string' && search.trim().length > 0) {
@@ -430,6 +445,7 @@ function createEventService({
                     LIMIT 1
                 ) primary_period
                 WHERE e.is_active = true
+                  AND e.is_published = true
             )
         `;
 
@@ -488,9 +504,22 @@ function createEventService({
         const eventIds = eventRows.map((row) => row.id);
         const [{ rows: periodRows }, { rows: topProductRows }] = await Promise.all([
             db.query(
-                `SELECT id, event_id, starts_at, ends_at, location
-                 FROM public.event_periods
-                 WHERE event_id = ANY($1::uuid[])
+                `WITH ranked_periods AS (
+                    SELECT id,
+                           event_id,
+                           starts_at,
+                           ends_at,
+                           location,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY event_id
+                               ORDER BY starts_at DESC, id ASC
+                           ) AS rn
+                    FROM public.event_periods
+                    WHERE event_id = ANY($1::uuid[])
+                 )
+                 SELECT id, event_id, starts_at, ends_at, location
+                 FROM ranked_periods
+                 WHERE rn <= 24
                  ORDER BY starts_at DESC, id ASC`,
                 [eventIds]
             ),
@@ -597,7 +626,11 @@ function createEventService({
         if (data.is_active !== undefined && typeof data.is_active !== 'boolean') {
             throw new AppError('Status is_active wajib berupa boolean.', 400);
         }
+        if (data.is_published !== undefined && typeof data.is_published !== 'boolean') {
+            throw new AppError('Status is_published wajib berupa boolean.', 400);
+        }
         const isActive = data.is_active !== undefined ? data.is_active : true;
+        const isPublished = data.is_published !== undefined ? data.is_published : false;
 
         let client = null;
         let inTransaction = false;
@@ -615,10 +648,10 @@ function createEventService({
             });
 
             const { rows: [inserted] } = await client.query(
-                `INSERT INTO public.events (name, description, image_url, is_active)
-                 VALUES ($1, $2, $3, $4)
+                `INSERT INTO public.events (name, description, image_url, is_active, is_published)
+                 VALUES ($1, $2, $3, $4, $5)
                  RETURNING ${EVENT_COLUMNS}`,
-                [eventName, eventDescription, eventImageUrl, isActive]
+                [eventName, eventDescription, eventImageUrl, isActive, isPublished]
             );
 
             await auditService.recordAuditLog(client, {
@@ -673,6 +706,9 @@ function createEventService({
         if (data.is_active !== undefined && typeof data.is_active !== 'boolean') {
             throw new AppError('Status is_active wajib berupa boolean.', 400);
         }
+        if (data.is_published !== undefined && typeof data.is_published !== 'boolean') {
+            throw new AppError('Status is_published wajib berupa boolean.', 400);
+        }
 
         const normalizedEventId = normalizeUuid(eventId);
         let client = null;
@@ -687,8 +723,22 @@ function createEventService({
             const actor = await verifyActorInTx(client, {
                 actorId,
                 actorSessionId,
-                allowedRoles: ['SUPERADMIN'],
+                allowedRoles: ['SUPERADMIN', 'ADMIN'],
             });
+
+            if (actor.role === 'ADMIN') {
+                const forbiddenField = SUPERADMIN_ONLY_EVENT_FIELDS.find(
+                    (field) =>
+                        Object.prototype.hasOwnProperty.call(data, field) &&
+                        data[field] !== undefined
+                );
+                if (forbiddenField) {
+                    throw new AppError(
+                        'Role ADMIN tidak diizinkan mengubah field master atau status operasional event.',
+                        403
+                    );
+                }
+            }
 
             const { rows } = await client.query(
                 `SELECT ${EVENT_COLUMNS}
@@ -706,7 +756,8 @@ function createEventService({
             if (data.version === undefined || String(target.version) !== String(data.version)) {
                 throw new AppError(
                     'Data event telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
@@ -714,6 +765,8 @@ function createEventService({
             const nextDescription = hasDescField ? requestedDescription : target.description;
             const nextImageUrl = hasImageUrlField ? requestedImageUrl : target.image_url;
             const nextIsActive = data.is_active !== undefined ? data.is_active : target.is_active;
+            const nextIsPublished =
+                data.is_published !== undefined ? data.is_published : target.is_published;
 
             const { rows: [updated] } = await client.query(
                 `UPDATE public.events
@@ -721,11 +774,19 @@ function createEventService({
                      description = $2,
                      image_url = $3,
                      is_active = $4,
+                     is_published = $5,
                      version = version + 1,
                      updated_at = now()
-                 WHERE id = $5
+                 WHERE id = $6
                  RETURNING ${EVENT_COLUMNS}`,
-                [nextName, nextDescription, nextImageUrl, nextIsActive, normalizedEventId]
+                [
+                    nextName,
+                    nextDescription,
+                    nextImageUrl,
+                    nextIsActive,
+                    nextIsPublished,
+                    normalizedEventId,
+                ]
             );
 
             await auditService.recordAuditLog(client, {
@@ -828,7 +889,8 @@ function createEventService({
             SELECT p.version, p.id, p.event_id, p.starts_at, p.ends_at, p.location,
                    p.created_at, p.updated_at,
                    e.name AS event_name,
-                   e.is_active AS event_is_active
+                   e.is_active AS event_is_active,
+                   e.is_published AS event_is_published
             FROM public.event_periods p
             JOIN public.events e ON e.id = p.event_id
             ${whereClause}
@@ -854,7 +916,8 @@ function createEventService({
             `SELECT p.version, p.id, p.event_id, p.starts_at, p.ends_at, p.location,
                     p.created_at, p.updated_at,
                     e.name AS event_name,
-                    e.is_active AS event_is_active
+                    e.is_active AS event_is_active,
+                    e.is_published AS event_is_published
              FROM public.event_periods p
              JOIN public.events e ON e.id = p.event_id
              WHERE p.id = $1`,
@@ -900,7 +963,7 @@ function createEventService({
             });
 
             const { rows: eventRows } = await client.query(
-                `SELECT id, name, is_active
+                `SELECT id, name, is_active, is_published
                  FROM public.events
                  WHERE id = $1
                  FOR SHARE`,
@@ -938,6 +1001,7 @@ function createEventService({
                 ...inserted,
                 event_name: parentEvent.name,
                 event_is_active: parentEvent.is_active,
+                event_is_published: parentEvent.is_published,
             });
         } catch (error) {
             if (inTransaction && client) {
@@ -998,12 +1062,13 @@ function createEventService({
             if (data.version === undefined || String(target.version) !== String(data.version)) {
                 throw new AppError(
                     'Data periode event telah berubah oleh proses lain. Muat ulang dan coba lagi.',
-                    409
+                    409,
+                    'STALE_VERSION'
                 );
             }
 
             const { rows: [parentEvent] } = await client.query(
-                `SELECT id, name, is_active
+                `SELECT id, name, is_active, is_published
                  FROM public.events
                  WHERE id = $1`,
                 [target.event_id]
@@ -1093,6 +1158,7 @@ function createEventService({
                 ...updated,
                 event_name: parentEvent ? parentEvent.name : undefined,
                 event_is_active: parentEvent ? parentEvent.is_active : undefined,
+                event_is_published: parentEvent ? parentEvent.is_published : undefined,
             });
         } catch (error) {
             if (inTransaction && client) {
@@ -1122,6 +1188,7 @@ function createEventService({
 }
 
 module.exports = {
+    SUPERADMIN_ONLY_EVENT_FIELDS,
     createEventService,
     defaultCheckPeriodExternalDependencies,
 };

@@ -47,6 +47,7 @@ export interface SpgDailyStock {
   restockedReceived: number; // total restock yang sudah RECEIVED hari ini
   inTransitQuantity: number; // total kiriman yang masih IN_TRANSIT
   realTimeStock: number; // stok tersedia saat ini untuk POS
+  version?: number;
 }
 
 export interface SpgStockHistoryEntry {
@@ -71,6 +72,8 @@ export interface SpgDeliveryItem {
   status: DeliveryStatus;
   reportedQuantity: number | null;
   reviewNote: string | null;
+  stockDate?: string; // YYYY-MM-DD WIB
+  version?: number;
 }
 
 export interface SpgDelivery {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import type { LandingEvent } from "@/features/landing/api";
@@ -159,9 +159,15 @@ function ScheduleEventCard({
 
   return (
     <li>
-      <article>
-        <div className="rounded-panel rounded-br-none bg-primary p-5 text-cream">
-          <div className="flex flex-wrap items-start justify-between gap-2">
+      <article className="overflow-hidden rounded-panel bg-primary text-cream">
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          aria-controls={detailsId}
+          onClick={onToggle}
+          className="hit-target flex w-full flex-col gap-2 p-5 text-left transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-cream"
+        >
+          <div className="flex w-full flex-wrap items-start justify-between gap-2">
             <h2 className="type-heading text-cream">{event.title}</h2>
             <span
               className={cn(
@@ -175,93 +181,88 @@ function ScheduleEventCard({
             </span>
           </div>
 
-          <p className="mt-2 type-secondary text-cream/85">{event.location}</p>
+          <p className="type-secondary text-cream/85">{event.location}</p>
 
-          {isExpanded && (
-            <div
-              id={detailsId}
-              className="mt-5 border-t border-cream/20 pt-5"
-            >
-              <p className="mb-3 type-meta font-bold text-cream/90">
-                Riwayat keikutsertaan AK Bakery
-              </p>
+          <div className="mt-2 flex w-full items-center justify-between gap-2 border-t border-cream/20 pt-3">
+            <span className="type-meta text-cream/80 tabular-nums">
+              {hasHistory
+                ? `${periods.length} riwayat keikutsertaan`
+                : "Keikutsertaan pertama"}
+            </span>
+            <span className="inline-flex items-center gap-1.5 type-label text-cream">
+              {isExpanded ? "Tutup riwayat" : "Lihat riwayat"}
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-4 transition-transform duration-200 motion-reduce:transition-none",
+                  isExpanded && "rotate-180",
+                )}
+              />
+            </span>
+          </div>
+        </button>
 
-              <ol className="space-y-4">
-                {periods.map((period, index) => {
-                  const isCurrent = index === 0;
-                  const isLast = index === periods.length - 1;
-                  return (
-                    <li
-                      key={period.id}
-                      className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-3"
-                    >
-                      <div className="relative flex flex-col items-center">
+        {isExpanded && (
+          <div
+            id={detailsId}
+            className="border-t border-cream/20 px-5 pb-5 pt-4"
+          >
+            <p className="mb-3 type-meta font-bold text-cream/90">
+              Riwayat keikutsertaan AK Bakery
+            </p>
+
+            <ol className="space-y-4">
+              {periods.map((period, index) => {
+                const isCurrent = index === 0;
+                const isLast = index === periods.length - 1;
+                return (
+                  <li
+                    key={period.id}
+                    className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-3"
+                  >
+                    <div className="relative flex flex-col items-center">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "mt-1 size-3.5 shrink-0 rounded-full",
+                          isCurrent
+                            ? "border-2 border-warning bg-primary"
+                            : "bg-warning",
+                        )}
+                      />
+                      {!isLast && (
                         <span
                           aria-hidden="true"
-                          className={cn(
-                            "mt-1 size-3.5 shrink-0 rounded-full",
-                            isCurrent
-                              ? "border-2 border-warning bg-primary"
-                              : "bg-warning",
-                          )}
+                          className="mt-1 flex-1 border-l-2 border-dashed border-warning/70"
                         />
-                        {!isLast && (
-                          <span
-                            aria-hidden="true"
-                            className="mt-1 flex-1 border-l-2 border-dashed border-warning/70"
-                          />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 pb-1">
+                      <p className="type-label text-cream">
+                        {formatPeriodRange(period.startDate, period.endDate)}
+                        {isCurrent && (
+                          <span className="ml-2 type-meta font-normal text-cream/80">
+                            (Jadwal ini)
+                          </span>
                         )}
-                      </div>
+                      </p>
+                      <p className="mt-1 type-secondary text-cream/85">
+                        {period.location}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
 
-                      <div className="min-w-0 pb-1">
-                        <p className="type-label text-cream">
-                          {formatPeriodRange(period.startDate, period.endDate)}
-                          {isCurrent && (
-                            <span className="ml-2 type-meta font-normal text-cream/80">
-                              (Jadwal ini)
-                            </span>
-                          )}
-                        </p>
-                        <p className="mt-1 type-secondary text-cream/85">
-                          {period.location}
-                        </p>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-
-              {!hasHistory && (
-                <p className="mt-3 type-meta text-cream/80">
-                  Pertama kali AK Bakery mengikuti event ini.
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Tombol tab detail menempel di kanan bawah kartu sesuai wireframe */}
-        <div className="flex justify-end">
-          <button
-            type="button"
-            aria-expanded={isExpanded}
-            aria-controls={detailsId}
-            onClick={onToggle}
-            className="hit-target -mt-px inline-flex items-center gap-1.5 rounded-b-panel bg-primary px-4 py-1.5 type-script text-cream transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-secondary"
-          >
-            {isExpanded ? (
-              <>
-                Tutup detail
-                <ArrowUp aria-hidden="true" className="size-4" />
-              </>
-            ) : (
-              <>
-                Lihat detail
-                <ArrowDown aria-hidden="true" className="size-4" />
-              </>
+            {!hasHistory && (
+              <p className="mt-3 type-meta text-cream/80">
+                Pertama kali AK Bakery mengikuti event ini.
+              </p>
             )}
-          </button>
-        </div>
+          </div>
+        )}
       </article>
     </li>
   );

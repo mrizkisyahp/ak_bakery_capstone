@@ -15,8 +15,8 @@ const {
 } = require('../components');
 
 const reportScopeParams = [
-    qParam('from_date', wibDateSchema(), 'Filter tanggal awal WIB (YYYY-MM-DD).'),
-    qParam('to_date', wibDateSchema(), 'Filter tanggal akhir WIB (YYYY-MM-DD).'),
+    qParam('from_date', wibDateSchema(), 'Filter tanggal awal WIB (YYYY-MM-DD, rentang from_date..to_date maksimal 366 hari inklusif).'),
+    qParam('to_date', wibDateSchema(), 'Filter tanggal akhir WIB (YYYY-MM-DD, rentang from_date..to_date maksimal 366 hari inklusif).'),
     qParam('channel_id', uuidSchema(), 'Filter UUID kanal penjualan.'),
     enumParam('channel_kind', ['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT'], 'Filter jenis kanal penjualan.'),
     qParam('partner_id', uuidSchema(), 'Filter UUID mitra konsinyasi.'),
@@ -62,7 +62,16 @@ const paths = {
             responses: {
                 201: createdRes('Penjualan POS berhasil dicatat.', {
                     type: 'object',
-                    properties: { sale: { $ref: '#/components/schemas/SaleRecord' } },
+                    required: ['sale'],
+                    properties: {
+                        sale: {
+                            oneOf: [
+                                { $ref: '#/components/schemas/PosSaleRecord' },
+                                { $ref: '#/components/schemas/OwnerSaleRecord' },
+                            ],
+                            description: 'SPG menerima PosSaleRecord tanpa HPP; SUPERADMIN menerima OwnerSaleRecord penuh dengan total_hpp, gross_margin, dan components.',
+                        },
+                    },
                 }),
             },
         }),
@@ -80,8 +89,10 @@ const paths = {
             responses: {
                 200: okRes('Riwayat penjualan POS hari ini.', {
                     type: 'object',
+                    required: ['sales', 'summary', 'pagination'],
                     properties: {
-                        sales: { type: 'array', items: { $ref: '#/components/schemas/SaleRecord' } },
+                        sales: { type: 'array', items: { $ref: '#/components/schemas/PosSaleRecord' } },
+                        summary: { $ref: '#/components/schemas/PosSalesListSummary' },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -98,7 +109,8 @@ const paths = {
             responses: {
                 200: okRes('Detail penjualan POS.', {
                     type: 'object',
-                    properties: { sale: { $ref: '#/components/schemas/SaleRecord' } },
+                    required: ['sale'],
+                    properties: { sale: { $ref: '#/components/schemas/PosSaleRecord' } },
                 }),
             },
         }),
@@ -114,13 +126,15 @@ const paths = {
                 enumParam('entry_mode', ['POS', 'OWNER_MANUAL', 'OWNER_EVENT_BACKFILL'], 'Filter mode entri penjualan.'),
                 enumParam('status', ['POSTED', 'VOID'], 'Filter status penjualan.'),
                 enumParam('payment_method', ['TUNAI', 'QRIS', 'TRANSFER'], 'Filter metode pembayaran.'),
+                boolStringParam('include_items', 'Sertakan array items & components per penjualan (set false untuk mode ringkas).', 'true'),
             ],
             responses: {
                 200: okRes('Daftar penjualan berhasil dimuat.', {
                     type: 'object',
+                    required: ['sales', 'summary', 'pagination'],
                     properties: {
-                        sales: { type: 'array', items: { $ref: '#/components/schemas/SaleRecord' } },
-                        summary: { type: 'object', additionalProperties: true },
+                        sales: { type: 'array', items: { $ref: '#/components/schemas/OwnerSaleRecord' } },
+                        summary: { $ref: '#/components/schemas/SalesListSummary' },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -180,7 +194,7 @@ const paths = {
             responses: {
                 201: createdRes('Penjualan manual / backfill berhasil dicatat.', {
                     type: 'object',
-                    properties: { sale: { $ref: '#/components/schemas/SaleRecord' } },
+                    properties: { sale: { $ref: '#/components/schemas/OwnerSaleRecord' } },
                 }),
             },
         }),
@@ -195,7 +209,7 @@ const paths = {
             responses: {
                 200: okRes('Detail penjualan.', {
                     type: 'object',
-                    properties: { sale: { $ref: '#/components/schemas/SaleRecord' } },
+                    properties: { sale: { $ref: '#/components/schemas/OwnerSaleRecord' } },
                 }),
             },
         }),
@@ -218,14 +232,44 @@ const paths = {
                     transaction_date: wibDateSchema(),
                     timing_basis: { type: 'string', enum: ['EXACT', 'DATE_ONLY'] },
                     transaction_at: { ...timestampSchema(), nullable: true },
-                    items: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: true } },
+                    items: {
+                        type: 'array',
+                        minItems: 1,
+                        maxItems: 100,
+                        items: {
+                            type: 'object',
+                            required: ['quantity'],
+                            additionalProperties: false,
+                            properties: {
+                                id: uuidSchema('ID item penjualan lama (opsional untuk mempertahankan snapshot).'),
+                                product_id: uuidSchema(),
+                                snackbox_id: uuidSchema(),
+                                quantity: { type: 'integer', minimum: 1, maximum: 100000 },
+                                unit_price: moneySchema('12000.00'),
+                                components: {
+                                    type: 'array',
+                                    minItems: 1,
+                                    maxItems: 50,
+                                    items: {
+                                        type: 'object',
+                                        required: ['product_id', 'quantity_per_package'],
+                                        additionalProperties: false,
+                                        properties: {
+                                            product_id: uuidSchema(),
+                                            quantity_per_package: { type: 'integer', minimum: 1 },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
                 },
             }),
             errorCodes: [400, 401, 403, 404, 409, 500],
             responses: {
                 200: okRes('Penjualan berhasil dikoreksi.', {
                     type: 'object',
-                    properties: { sale: { $ref: '#/components/schemas/SaleRecord' } },
+                    properties: { sale: { $ref: '#/components/schemas/OwnerSaleRecord' } },
                 }),
             },
         }),
@@ -249,7 +293,7 @@ const paths = {
             responses: {
                 200: okRes('Penjualan berhasil di-VOID.', {
                     type: 'object',
-                    properties: { sale: { $ref: '#/components/schemas/SaleRecord' } },
+                    properties: { sale: { $ref: '#/components/schemas/OwnerSaleRecord' } },
                 }),
             },
         }),
@@ -268,7 +312,7 @@ const paths = {
                 200: okRes('Daftar kategori pemasukan.', {
                     type: 'object',
                     properties: {
-                        income_categories: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        income_categories: { type: 'array', items: { $ref: '#/components/schemas/IncomeCategory' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -292,7 +336,7 @@ const paths = {
             responses: {
                 201: createdRes('Kategori pemasukan berhasil dibuat.', {
                     type: 'object',
-                    properties: { income_category: { type: 'object', additionalProperties: true } },
+                    properties: { income_category: { $ref: '#/components/schemas/IncomeCategory' } },
                 }),
             },
         }),
@@ -307,7 +351,7 @@ const paths = {
             responses: {
                 200: okRes('Detail kategori pemasukan.', {
                     type: 'object',
-                    properties: { income_category: { type: 'object', additionalProperties: true } },
+                    properties: { income_category: { $ref: '#/components/schemas/IncomeCategory' } },
                 }),
             },
         }),
@@ -330,7 +374,7 @@ const paths = {
             responses: {
                 200: okRes('Kategori pemasukan berhasil diperbarui.', {
                     type: 'object',
-                    properties: { income_category: { type: 'object', additionalProperties: true } },
+                    properties: { income_category: { $ref: '#/components/schemas/IncomeCategory' } },
                 }),
             },
         }),
@@ -349,7 +393,7 @@ const paths = {
                 200: okRes('Daftar kategori pengeluaran.', {
                     type: 'object',
                     properties: {
-                        expense_categories: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                        expense_categories: { type: 'array', items: { $ref: '#/components/schemas/ExpenseCategory' } },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -377,7 +421,7 @@ const paths = {
             responses: {
                 201: createdRes('Kategori pengeluaran berhasil dibuat.', {
                     type: 'object',
-                    properties: { expense_category: { type: 'object', additionalProperties: true } },
+                    properties: { expense_category: { $ref: '#/components/schemas/ExpenseCategory' } },
                 }),
             },
         }),
@@ -392,7 +436,7 @@ const paths = {
             responses: {
                 200: okRes('Detail kategori pengeluaran.', {
                     type: 'object',
-                    properties: { expense_category: { type: 'object', additionalProperties: true } },
+                    properties: { expense_category: { $ref: '#/components/schemas/ExpenseCategory' } },
                 }),
             },
         }),
@@ -419,7 +463,7 @@ const paths = {
             responses: {
                 200: okRes('Kategori pengeluaran berhasil diperbarui.', {
                     type: 'object',
-                    properties: { expense_category: { type: 'object', additionalProperties: true } },
+                    properties: { expense_category: { $ref: '#/components/schemas/ExpenseCategory' } },
                 }),
             },
         }),
@@ -441,9 +485,10 @@ const paths = {
             responses: {
                 200: okRes('Daftar pemasukan berhasil dimuat.', {
                     type: 'object',
+                    required: ['incomes', 'summary', 'pagination'],
                     properties: {
-                        incomes: { type: 'array', items: { $ref: '#/components/schemas/FinancialRecord' } },
-                        summary: { type: 'object', additionalProperties: true },
+                        incomes: { type: 'array', items: { $ref: '#/components/schemas/IncomeRecord' } },
+                        summary: { $ref: '#/components/schemas/IncomeListSummary' },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -470,7 +515,7 @@ const paths = {
             responses: {
                 201: createdRes('Pemasukan berhasil dicatat.', {
                     type: 'object',
-                    properties: { income: { $ref: '#/components/schemas/FinancialRecord' } },
+                    properties: { income: { $ref: '#/components/schemas/IncomeRecord' } },
                 }),
             },
         }),
@@ -485,7 +530,7 @@ const paths = {
             responses: {
                 200: okRes('Detail pemasukan.', {
                     type: 'object',
-                    properties: { income: { $ref: '#/components/schemas/FinancialRecord' } },
+                    properties: { income: { $ref: '#/components/schemas/IncomeRecord' } },
                 }),
             },
         }),
@@ -511,7 +556,7 @@ const paths = {
             responses: {
                 200: okRes('Pemasukan berhasil dikoreksi.', {
                     type: 'object',
-                    properties: { income: { $ref: '#/components/schemas/FinancialRecord' } },
+                    properties: { income: { $ref: '#/components/schemas/IncomeRecord' } },
                 }),
             },
         }),
@@ -535,7 +580,7 @@ const paths = {
             responses: {
                 200: okRes('Pemasukan berhasil di-VOID.', {
                     type: 'object',
-                    properties: { income: { $ref: '#/components/schemas/FinancialRecord' } },
+                    properties: { income: { $ref: '#/components/schemas/IncomeRecord' } },
                 }),
             },
         }),
@@ -562,9 +607,10 @@ const paths = {
             responses: {
                 200: okRes('Daftar pengeluaran berhasil dimuat.', {
                     type: 'object',
+                    required: ['expenses', 'summary', 'pagination'],
                     properties: {
-                        expenses: { type: 'array', items: { $ref: '#/components/schemas/FinancialRecord' } },
-                        summary: { type: 'object', additionalProperties: true },
+                        expenses: { type: 'array', items: { $ref: '#/components/schemas/ExpenseRecord' } },
+                        summary: { $ref: '#/components/schemas/ExpenseListSummary' },
                         pagination: { $ref: '#/components/schemas/PaginationMeta' },
                     },
                 }),
@@ -593,7 +639,7 @@ const paths = {
             responses: {
                 201: createdRes('Pengeluaran berhasil dicatat.', {
                     type: 'object',
-                    properties: { expense: { $ref: '#/components/schemas/FinancialRecord' } },
+                    properties: { expense: { $ref: '#/components/schemas/ExpenseRecord' } },
                 }),
             },
         }),
@@ -608,7 +654,7 @@ const paths = {
             responses: {
                 200: okRes('Detail pengeluaran.', {
                     type: 'object',
-                    properties: { expense: { $ref: '#/components/schemas/FinancialRecord' } },
+                    properties: { expense: { $ref: '#/components/schemas/ExpenseRecord' } },
                 }),
             },
         }),
@@ -636,7 +682,7 @@ const paths = {
             responses: {
                 200: okRes('Pengeluaran berhasil dikoreksi.', {
                     type: 'object',
-                    properties: { expense: { $ref: '#/components/schemas/FinancialRecord' } },
+                    properties: { expense: { $ref: '#/components/schemas/ExpenseRecord' } },
                 }),
             },
         }),
@@ -660,7 +706,7 @@ const paths = {
             responses: {
                 200: okRes('Pengeluaran berhasil di-VOID.', {
                     type: 'object',
-                    properties: { expense: { $ref: '#/components/schemas/FinancialRecord' } },
+                    properties: { expense: { $ref: '#/components/schemas/ExpenseRecord' } },
                 }),
             },
         }),
@@ -672,18 +718,7 @@ const paths = {
             summary: 'Ringkasan laporan keuangan 3-blok D1 (Laba Kotor, Estimasi Operasional, Arus Kas) (SUPERADMIN)',
             parameters: reportScopeParams,
             responses: {
-                200: okRes('Ringkasan laporan keuangan owner.', {
-                    type: 'object',
-                    required: ['scope_mode', 'warnings', 'sales_gross_profit', 'operating_profit_estimate', 'cash_flow'],
-                    properties: {
-                        filters: { type: 'object', additionalProperties: true },
-                        scope_mode: { type: 'string', enum: ['GLOBAL', 'SCOPED'] },
-                        warnings: { type: 'array', items: { type: 'string' } },
-                        sales_gross_profit: { type: 'object', additionalProperties: true },
-                        operating_profit_estimate: { type: 'object', additionalProperties: true },
-                        cash_flow: { type: 'object', additionalProperties: true },
-                    },
-                }),
+                200: okRes('Ringkasan laporan keuangan owner.', { $ref: '#/components/schemas/FinancialSummaryData' }),
             },
         }),
     },
@@ -697,17 +732,7 @@ const paths = {
                 enumParam('payment_method', ['TUNAI', 'QRIS', 'TRANSFER'], 'Filter metode pembayaran.'),
             ],
             responses: {
-                200: okRes('Breakdown penjualan owner.', {
-                    type: 'object',
-                    properties: {
-                        summary: { type: 'object', additionalProperties: true },
-                        by_channel: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        by_payment_method: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        by_consignment_partner: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        by_event_period: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        by_date: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                    },
-                }),
+                200: okRes('Breakdown penjualan owner.', { $ref: '#/components/schemas/SalesBreakdownData' }),
             },
         }),
     },
@@ -731,17 +756,7 @@ const paths = {
                 qParam('snackbox_id', uuidSchema(), 'Filter UUID snackbox.'),
             ],
             responses: {
-                200: okRes('Laporan penjualan produk & snackbox.', {
-                    type: 'object',
-                    properties: {
-                        reconciliation_scope: { type: 'string', enum: ['EXACT', 'SALES_SCOPE'] },
-                        warnings: { type: 'array', items: { type: 'string' } },
-                        reconciliation: { type: 'object', additionalProperties: true },
-                        products: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        snackboxes: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
-                    },
-                }),
+                200: okRes('Laporan penjualan produk & snackbox.', { $ref: '#/components/schemas/ProductSalesReportData' }),
             },
         }),
     },
@@ -758,22 +773,15 @@ const paths = {
                     defaultLimit: 50,
                     includeSearch: false,
                 }),
-                qParam('from_date', wibDateSchema(), 'Filter tanggal stok awal WIB.'),
-                qParam('to_date', wibDateSchema(), 'Filter tanggal stok akhir WIB.'),
+                qParam('from_date', wibDateSchema(), 'Filter tanggal stok awal WIB (rentang from_date..to_date maksimal 366 hari inklusif).'),
+                qParam('to_date', wibDateSchema(), 'Filter tanggal stok akhir WIB (rentang from_date..to_date maksimal 366 hari inklusif).'),
                 qParam('event_id', uuidSchema(), 'Filter UUID event.'),
                 qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
                 qParam('product_id', uuidSchema(), 'Filter UUID produk.'),
                 qParam('category_id', uuidSchema(), 'Filter UUID kategori produk.'),
             ],
             responses: {
-                200: okRes('Laporan utilisasi stok event harian.', {
-                    type: 'object',
-                    properties: {
-                        summary: { type: 'object', additionalProperties: true },
-                        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                        pagination: { $ref: '#/components/schemas/PaginationMeta' },
-                    },
-                }),
+                200: okRes('Laporan utilisasi stok event harian.', { $ref: '#/components/schemas/EventStockUtilizationData' }),
             },
         }),
     },

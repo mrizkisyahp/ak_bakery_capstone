@@ -1,0 +1,772 @@
+"use client";
+
+import { Eye, EyeOff, Package, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { SafeImage } from "@/components/ui/safe-image";
+import { cn } from "@/lib/cn";
+import { formatRupiah } from "@/lib/format";
+import {
+  useSuperadminStore,
+  type CreateProductInput,
+} from "../context/superadmin-store";
+import { PRODUCT_CATEGORY_OPTIONS } from "../data/mock";
+import {
+  formatThousandsId,
+  parseFormattedNumber,
+  stripNonDigits,
+} from "../lib/input-formatters";
+import {
+  validateDuplicate,
+  validateNonNegativeInt,
+  validatePositiveInt,
+  validateRequiredText,
+} from "../lib/validators";
+import type { ActionFeedback, AuditDiffItem, SuperadminProduct } from "../types";
+import {
+  ConfirmActionDialog,
+  FormModalDialog,
+  SuperadminFeedbackBanner,
+  type ConfirmActionConfig,
+} from "./confirm-dialog";
+import { SuperadminDataTable, type DataTableColumn } from "./data-table";
+import { ImageUploadField } from "./image-upload-field";
+
+interface ProductFormState {
+  name: string;
+  categorySlug: string;
+  unitPrice: string;
+  hpp: string;
+  composition: string;
+  description: string;
+  imageUrl: string | null;
+  isAvailable: boolean;
+  isBestSeller: boolean;
+  isPublished: boolean;
+}
+
+const EMPTY_FORM: ProductFormState = {
+  name: "",
+  categorySlug: PRODUCT_CATEGORY_OPTIONS[0].slug,
+  unitPrice: "",
+  hpp: "",
+  composition: "",
+  description: "",
+  imageUrl: null,
+  isAvailable: true,
+  isBestSeller: false,
+  isPublished: true,
+};
+
+export function SuperadminProductsView() {
+  const {
+    products,
+    createProduct,
+    updateProduct,
+    toggleProductVisibility,
+    deleteProduct,
+  } = useSuperadminStore();
+
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [visibilityFilter, setVisibilityFilter] = useState("all");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] =
+    useState<SuperadminProduct | null>(null);
+  const [form, setForm] = useState<ProductFormState>(EMPTY_FORM);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [confirmConfig, setConfirmConfig] =
+    useState<ConfirmActionConfig | null>(null);
+  const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
+
+  const filteredProducts = useMemo(() => {
+    return products.filter((p) => {
+      if (categoryFilter !== "all" && p.categorySlug !== categoryFilter) {
+        return false;
+      }
+      if (visibilityFilter === "published" && !p.isPublished) return false;
+      if (visibilityFilter === "hidden" && p.isPublished) return false;
+      return true;
+    });
+  }, [products, categoryFilter, visibilityFilter]);
+
+  const counts = useMemo(() => {
+    const published = products.filter((p) => p.isPublished).length;
+    const bestSellers = products.filter((p) => p.isBestSeller).length;
+    return { total: products.length, published, bestSellers };
+  }, [products]);
+
+  function openCreateModal() {
+    setEditingProduct(null);
+    setForm(EMPTY_FORM);
+    setErrors({});
+    setModalOpen(true);
+  }
+
+  function openEditModal(product: SuperadminProduct) {
+    setEditingProduct(product);
+    setForm({
+      name: product.name,
+      categorySlug: product.categorySlug,
+      unitPrice: formatThousandsId(product.unitPrice),
+      hpp: formatThousandsId(product.hpp),
+      composition: product.composition,
+      description: product.description,
+      imageUrl: product.imageUrl,
+      isAvailable: product.isAvailable,
+      isBestSeller: product.isBestSeller,
+      isPublished: product.isPublished,
+    });
+    setErrors({});
+    setModalOpen(true);
+  }
+
+  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextErrors: Record<string, string> = {};
+
+    const nameErr =
+      validateRequiredText(form.name, "Nama produk", 2, 100) ??
+      validateDuplicate(
+        form.name,
+        products
+          .filter((p) => p.id !== editingProduct?.id)
+          .map((p) => p.name),
+        "Nama produk",
+      );
+    if (nameErr) nextErrors.name = nameErr;
+
+    const priceRes = validatePositiveInt(
+      stripNonDigits(form.unitPrice),
+      "Harga jual",
+      10_000_000,
+    );
+    if (priceRes.error) nextErrors.unitPrice = priceRes.error;
+
+    const hppRes = validateNonNegativeInt(
+      stripNonDigits(form.hpp),
+      "HPP (biaya pokok)",
+    );
+    if (hppRes.error) nextErrors.hpp = hppRes.error;
+
+    const compErr = validateRequiredText(form.composition, "Komposisi", 3, 240);
+    if (compErr) nextErrors.composition = compErr;
+
+    const descErr = validateRequiredText(form.description, "Deskripsi singkat", 5, 320);
+    if (descErr) nextErrors.description = descErr;
+
+    if (Object.keys(nextErrors).length > 0 || priceRes.value === null || hppRes.value === null) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    const catOpt =
+      PRODUCT_CATEGORY_OPTIONS.find((c) => c.slug === form.categorySlug) ??
+      PRODUCT_CATEGORY_OPTIONS[0];
+
+    const payload: CreateProductInput = {
+      name: form.name.trim(),
+      categorySlug: catOpt.slug,
+      categoryLabel: catOpt.label,
+      unitPrice: priceRes.value,
+      hpp: hppRes.value,
+      composition: form.composition.trim(),
+      description: form.description.trim(),
+      imageUrl: form.imageUrl,
+      isAvailable: form.isAvailable,
+      isBestSeller: form.isBestSeller,
+      isPublished: form.isPublished,
+    };
+
+    const changes: AuditDiffItem[] = editingProduct
+      ? [
+          { field: "Nama produk", before: editingProduct.name, after: payload.name },
+          {
+            field: "Harga jual",
+            before: formatRupiah(editingProduct.unitPrice),
+            after: formatRupiah(payload.unitPrice),
+          },
+          {
+            field: "HPP",
+            before: formatRupiah(editingProduct.hpp),
+            after: formatRupiah(payload.hpp),
+          },
+          {
+            field: "Visibilitas",
+            before: editingProduct.isPublished ? "Ditampilkan" : "Disembunyikan",
+            after: payload.isPublished ? "Ditampilkan" : "Disembunyikan",
+          },
+        ]
+      : [
+          { field: "Nama produk", before: null, after: payload.name },
+          { field: "Kategori", before: null, after: payload.categoryLabel },
+          { field: "Harga jual", before: null, after: formatRupiah(payload.unitPrice) },
+          { field: "HPP", before: null, after: formatRupiah(payload.hpp) },
+        ];
+
+    setModalOpen(false);
+    setConfirmConfig({
+      title: editingProduct
+        ? `Simpan perubahan produk "${payload.name}"?`
+        : `Tambahkan produk "${payload.name}"?`,
+      description: editingProduct
+        ? "Perubahan harga, HPP, atau visibilitas akan segera berlaku pada katalog dan pencatatan."
+        : "Produk baru akan masuk ke daftar master katalog AK Bakery.",
+      confirmLabel: editingProduct ? "Simpan Perubahan" : "Tambah Produk",
+      onBack: () => setModalOpen(true),
+      changes,
+      onConfirm: async () => {
+        const res = editingProduct
+          ? await updateProduct(editingProduct.id, payload)
+          : await createProduct(payload);
+        setFeedback(res);
+      },
+    });
+  }
+
+  function requestToggleVisibility(product: SuperadminProduct) {
+    const nextLabel = product.isPublished ? "Disembunyikan" : "Ditampilkan";
+    setConfirmConfig({
+      title: `${product.isPublished ? "Sembunyikan" : "Tampilkan"} "${product.name}"?`,
+      description: product.isPublished
+        ? "Produk tidak akan tampil di katalog Landing Page sampai ditampilkan kembali."
+        : "Produk akan segera tampil kepada pelanggan di Landing Page.",
+      confirmLabel: product.isPublished ? "Sembunyikan" : "Tampilkan",
+      changes: [
+        {
+          field: "Visibilitas Landing Page",
+          before: product.isPublished ? "Ditampilkan" : "Disembunyikan",
+          after: nextLabel,
+        },
+      ],
+      onConfirm: async () =>
+        setFeedback(await toggleProductVisibility(product.id)),
+    });
+  }
+
+  function requestDelete(product: SuperadminProduct) {
+    setConfirmConfig({
+      title: `Hapus produk "${product.name}"?`,
+      description:
+        "Produk akan dihapus dari katalog aktif (soft delete). Riwayat transaksi yang sudah tercatat tetap terjaga.",
+      confirmLabel: "Hapus",
+      tone: "danger",
+      changes: [
+        { field: "Produk", before: product.name, after: "Dihapus dari katalog aktif" },
+      ],
+      onConfirm: async () => setFeedback(await deleteProduct(product.id)),
+    });
+  }
+
+  const hasPriceInput = stripNonDigits(form.unitPrice).length > 0;
+  const hasHppInput = stripNonDigits(form.hpp).length > 0;
+  const liveMargin =
+    hasPriceInput && hasHppInput
+      ? parseFormattedNumber(form.unitPrice) - parseFormattedNumber(form.hpp)
+      : null;
+
+  const columns: DataTableColumn<SuperadminProduct>[] = [
+    {
+      id: "name",
+      header: "Produk",
+      initialWidth: 260,
+      minWidth: 200,
+      sortValue: (p) => p.name,
+      cell: (p) => (
+        <div className="flex items-center gap-3">
+          <div className="relative size-11 shrink-0 overflow-hidden rounded-control border border-ink/15 bg-surface-subtle">
+            <SafeImage
+              src={p.imageUrl}
+              alt={p.name}
+              fill
+              sizes="44px"
+              unoptimized={Boolean(p.imageUrl?.startsWith("data:"))}
+              className="object-cover"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="truncate font-bold text-ink">{p.name}</p>
+              {p.isBestSeller && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-surface-warm px-2 py-0.5 type-meta font-bold text-ink">
+                  <Star aria-hidden="true" className="size-3 fill-warning text-warning" />
+                  Terlaris
+                </span>
+              )}
+            </div>
+            <p className="truncate type-meta text-muted">{p.categoryLabel}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "unitPrice",
+      header: "Harga Jual",
+      align: "right",
+      initialWidth: 125,
+      sortValue: (p) => p.unitPrice,
+      cell: (p) => <span className="font-bold">{formatRupiah(p.unitPrice)}</span>,
+    },
+    {
+      id: "hpp",
+      header: "HPP",
+      align: "right",
+      initialWidth: 115,
+      sortValue: (p) => p.hpp,
+      cell: (p) => <span className="text-muted">{formatRupiah(p.hpp)}</span>,
+    },
+    {
+      id: "margin",
+      header: "Est. Margin",
+      align: "right",
+      initialWidth: 130,
+      sortValue: (p) => p.unitPrice - p.hpp,
+      cell: (p) => {
+        const margin = p.unitPrice - p.hpp;
+        return (
+          <span
+            className={cn(
+              "font-bold",
+              margin < 0 ? "text-danger" : "text-success",
+            )}
+          >
+            {formatRupiah(margin)}
+          </span>
+        );
+      },
+    },
+    {
+      id: "status",
+      header: "Status",
+      initialWidth: 150,
+      sortValue: (p) => (p.isPublished ? "1" : "0"),
+      cell: (p) => (
+        <div className="flex flex-wrap gap-1.5">
+          <span
+            className={cn(
+              "rounded-full px-2.5 py-0.5 type-meta font-bold",
+              p.isPublished
+                ? "bg-secondary text-cream"
+                : "border border-ink/25 bg-surface-subtle text-muted",
+            )}
+          >
+            {p.isPublished ? "Ditampilkan" : "Disembunyikan"}
+          </span>
+          {!p.isAvailable && (
+            <span className="rounded-full bg-surface-warm px-2.5 py-0.5 type-meta font-bold text-ink">
+              Habis
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "actions",
+      header: "Aksi",
+      align: "right",
+      initialWidth: 185,
+      minWidth: 160,
+      cell: (p) => (
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => requestToggleVisibility(p)}
+            aria-label={`${p.isPublished ? "Sembunyikan" : "Tampilkan"} ${p.name}`}
+            title={p.isPublished ? "Sembunyikan" : "Tampilkan"}
+            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
+          >
+            {p.isPublished ? (
+              <EyeOff aria-hidden="true" className="size-4" />
+            ) : (
+              <Eye aria-hidden="true" className="size-4" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => openEditModal(p)}
+            aria-label={`Ubah ${p.name}`}
+            title="Ubah"
+            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
+          >
+            <Pencil aria-hidden="true" className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => requestDelete(p)}
+            aria-label={`Hapus ${p.name}`}
+            title="Hapus"
+            className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
+          >
+            <Trash2 aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="type-heading text-ink">Kelola Produk</h1>
+          <p className="mt-1 type-secondary text-muted">
+            Atur katalog roti, harga jual, HPP, label terlaris, dan visibilitas
+            Landing Page.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover motion-safe:active:scale-[0.98]"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Tambah Produk
+        </button>
+      </div>
+
+      <SuperadminFeedbackBanner
+        feedback={feedback}
+        onDismiss={() => setFeedback(null)}
+      />
+
+      {/* Ringkasan 1 baris (mobile & desktop) dengan ikon pembeda & sans-serif konsisten */}
+      <div className="grid grid-cols-3 gap-2 md:gap-4">
+        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+            <Package aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <span>Total Katalog</span>
+          </p>
+          <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-ink md:text-2xl">
+            {counts.total}{" "}
+            <span className="type-meta font-normal text-muted md:type-secondary">
+              Produk
+            </span>
+          </p>
+        </div>
+        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+            <Eye aria-hidden="true" className="size-4 shrink-0 text-success" />
+            <span>Ditampilkan</span>
+          </p>
+          <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-success md:text-2xl">
+            {counts.published}{" "}
+            <span className="type-meta font-normal text-muted md:type-secondary">
+              Produk
+            </span>
+          </p>
+        </div>
+        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+            <Star aria-hidden="true" className="size-4 shrink-0 text-warning" />
+            <span>Label Terlaris</span>
+          </p>
+          <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-primary md:text-2xl">
+            {counts.bestSellers}{" "}
+            <span className="type-meta font-normal text-muted md:type-secondary">
+              Produk
+            </span>
+          </p>
+        </div>
+      </div>
+
+      <SuperadminDataTable
+        rows={filteredProducts}
+        getRowId={(p) => p.id}
+        columns={columns}
+        caption="Daftar master produk AK Bakery"
+        searchPlaceholder="Cari nama produk atau kategori…"
+        searchFilter={(p, q) =>
+          p.name.toLowerCase().includes(q) ||
+          p.categoryLabel.toLowerCase().includes(q)
+        }
+        hasActiveExternalFilters={
+          categoryFilter !== "all" || visibilityFilter !== "all"
+        }
+        onResetExternalFilters={() => {
+          setCategoryFilter("all");
+          setVisibilityFilter("all");
+        }}
+        rowHighlight={(p) => (!p.isPublished ? "muted" : "default")}
+        filterControls={
+          <>
+            <select
+              aria-label="Filter kategori produk"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+            >
+              <option value="all">Semua kategori</option>
+              {PRODUCT_CATEGORY_OPTIONS.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter visibilitas produk"
+              value={visibilityFilter}
+              onChange={(e) => setVisibilityFilter(e.target.value)}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+            >
+              <option value="all">Semua visibilitas</option>
+              <option value="published">Ditampilkan</option>
+              <option value="hidden">Disembunyikan</option>
+            </select>
+          </>
+        }
+        emptyTitle="Belum ada produk di katalog"
+        emptyDescription="Tambahkan produk pertama untuk mulai menampilkannya di Landing Page dan mencatat penjualan."
+        emptyAction={
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            Tambah Produk
+          </button>
+        }
+      />
+
+      {/* Modal Tambah / Ubah Produk */}
+      <FormModalDialog
+        open={modalOpen}
+        title={editingProduct ? "Ubah Produk" : "Tambah Produk"}
+        subtitle="Semua kolom bertanda * wajib diisi dan divalidasi sebelum konfirmasi."
+        onClose={() => setModalOpen(false)}
+      >
+        <form onSubmit={handleFormSubmit} noValidate className="space-y-4">
+          <ImageUploadField
+            label="Foto produk"
+            value={form.imageUrl}
+            onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+            helperText="Disarankan rasio 4:3 atau 1:1 (PNG, JPG, WebP · maks. 5 MB, otomatis dikonversi ke WebP)."
+          />
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Nama produk <span className="text-danger">*</span>
+              </label>
+              <input
+                type="text"
+                value={form.name}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, name: e.target.value }));
+                  setErrors((err) => ({ ...err, name: "" }));
+                }}
+                placeholder="Contoh: Matcha Cream Salt Bread"
+                className={cn(
+                  "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
+                  errors.name ? "border-danger" : "border-ink/50",
+                )}
+              />
+              {errors.name && (
+                <p role="alert" className="mt-1 type-meta text-danger">
+                  {errors.name}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Kategori <span className="text-danger">*</span>
+              </label>
+              <select
+                value={form.categorySlug}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, categorySlug: e.target.value }))
+                }
+                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+              >
+                {PRODUCT_CATEGORY_OPTIONS.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Harga jual (Rp) <span className="text-danger">*</span>
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={form.unitPrice}
+                onChange={(e) => {
+                  setForm((f) => ({
+                    ...f,
+                    unitPrice: formatThousandsId(e.target.value),
+                  }));
+                  setErrors((err) => ({ ...err, unitPrice: "" }));
+                }}
+                placeholder="16.000"
+                className={cn(
+                  "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body tabular-nums text-ink",
+                  errors.unitPrice ? "border-danger" : "border-ink/50",
+                )}
+              />
+              {errors.unitPrice && (
+                <p role="alert" className="mt-1 type-meta text-danger">
+                  {errors.unitPrice}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                HPP / biaya pokok (Rp) <span className="text-danger">*</span>
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={form.hpp}
+                onChange={(e) => {
+                  setForm((f) => ({
+                    ...f,
+                    hpp: formatThousandsId(e.target.value),
+                  }));
+                  setErrors((err) => ({ ...err, hpp: "" }));
+                }}
+                placeholder="8.500"
+                className={cn(
+                  "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body tabular-nums text-ink",
+                  errors.hpp ? "border-danger" : "border-ink/50",
+                )}
+              />
+              {errors.hpp && (
+                <p role="alert" className="mt-1 type-meta text-danger">
+                  {errors.hpp}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {liveMargin !== null && (
+            <p
+              className={cn(
+                "rounded-control px-3 py-2 type-meta font-bold tabular-nums",
+                liveMargin < 0
+                  ? "border border-warning bg-surface-warm text-ink"
+                  : "bg-surface-subtle text-ink",
+              )}
+            >
+              Estimasi margin kotor per pcs: {formatRupiah(liveMargin)}
+              {liveMargin < 0
+                ? " — Perhatian: harga jual lebih rendah dari HPP."
+                : ""}
+            </p>
+          )}
+
+          <div>
+            <label className="block type-secondary font-bold text-ink">
+              Komposisi <span className="text-danger">*</span>
+            </label>
+            <input
+              type="text"
+              value={form.composition}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, composition: e.target.value }));
+                setErrors((err) => ({ ...err, composition: "" }));
+              }}
+              placeholder="Contoh: Tepung protein tinggi, butter salted, dark chocolate"
+              className={cn(
+                "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
+                errors.composition ? "border-danger" : "border-ink/50",
+              )}
+            />
+            {errors.composition && (
+              <p role="alert" className="mt-1 type-meta text-danger">
+                {errors.composition}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label className="block type-secondary font-bold text-ink">
+              Deskripsi singkat <span className="text-danger">*</span>
+            </label>
+            <textarea
+              rows={3}
+              value={form.description}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, description: e.target.value }));
+                setErrors((err) => ({ ...err, description: "" }));
+              }}
+              placeholder="Deskripsi produk yang tampil di detail katalog…"
+              className={cn(
+                "mt-1 w-full rounded-control border bg-surface-card p-3 type-body text-ink",
+                errors.description ? "border-danger" : "border-ink/50",
+              )}
+            />
+            {errors.description && (
+              <p role="alert" className="mt-1 type-meta text-danger">
+                {errors.description}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-4 rounded-control border border-ink/12 bg-surface-subtle p-3">
+            <label className="inline-flex items-center gap-2 type-secondary text-ink">
+              <input
+                type="checkbox"
+                checked={form.isAvailable}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, isAvailable: e.target.checked }))
+                }
+                className="size-4 accent-primary"
+              />
+              Stok tersedia
+            </label>
+            <label className="inline-flex items-center gap-2 type-secondary text-ink">
+              <input
+                type="checkbox"
+                checked={form.isBestSeller}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, isBestSeller: e.target.checked }))
+                }
+                className="size-4 accent-primary"
+              />
+              Tandai produk terlaris
+            </label>
+            <label className="inline-flex items-center gap-2 type-secondary text-ink">
+              <input
+                type="checkbox"
+                checked={form.isPublished}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, isPublished: e.target.checked }))
+                }
+                className="size-4 accent-primary"
+              />
+              Tampilkan di Landing Page
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+            >
+              {editingProduct ? "Simpan Perubahan" : "Tambah Produk"}
+            </button>
+          </div>
+        </form>
+      </FormModalDialog>
+
+      <ConfirmActionDialog
+        config={confirmConfig}
+        onClose={() => setConfirmConfig(null)}
+      />
+    </div>
+  );
+}

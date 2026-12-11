@@ -1,5 +1,6 @@
 const express = require('express');
 const validate = require('../middlewares/validate.middleware');
+const { validateQuery, emptyQuerySchema } = validate;
 const {
     loginSchema,
     changePasswordSchema,
@@ -35,6 +36,7 @@ function createAuthRouter({
 
     router.post(
         '/login',
+        requireJsonContentType,
         express.json({ limit: '10kb' }),
         validate(loginSchema, { stripUnknown: false }),
         loginRateLimiter,
@@ -65,7 +67,7 @@ function createAuthRouter({
         }
     );
 
-    router.get('/me', requireAuth({ allowMustChangePassword: true }), (req, res) => {
+    router.get('/me', requireAuth({ allowMustChangePassword: true }), validateQuery(emptyQuerySchema), (req, res) => {
         return successResponse(res, 200, 'Data sesi aktif.', {
             user: req.auth.user,
         });
@@ -88,6 +90,7 @@ function createAuthRouter({
     router.post(
         '/change-password',
         requireAuth({ allowMustChangePassword: true }),
+        requireJsonContentType,
         express.json({ limit: '10kb' }),
         validate(changePasswordSchema, { stripUnknown: false }),
         changePasswordRateLimiter,
