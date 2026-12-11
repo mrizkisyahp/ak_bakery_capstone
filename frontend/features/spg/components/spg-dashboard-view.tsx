@@ -1,14 +1,17 @@
 "use client";
 
 import {
+  ArrowRight,
   Bell,
   CalendarDays,
   PackageOpen,
   ReceiptText,
 } from "lucide-react";
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/empty-state";
 import { SafeImage } from "@/components/ui/safe-image";
+import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
 import { useSpgStore } from "../context/spg-store";
@@ -18,7 +21,6 @@ import {
   formatWibDateTimeShort,
 } from "../lib/format-spg";
 
-type DashboardTab = "riwayat" | "produk";
 type SortOrder = "terbaru" | "terlama";
 
 export function SpgDashboardView() {
@@ -31,8 +33,6 @@ export function SpgDashboardView() {
     pendingDeliveriesCount,
   } = useSpgStore();
 
-  const tabBaseId = useId();
-  const [activeTab, setActiveTab] = useState<DashboardTab>("riwayat");
   const [sortOrder, setSortOrder] = useState<SortOrder>("terbaru");
 
   const todaySales = useMemo(() => {
@@ -98,145 +98,14 @@ export function SpgDashboardView() {
     [assignments, todayKey],
   );
 
-  return (
-    <div className="space-y-6">
-      {/* Banner pengingat bila ada pengiriman stok pending dari Owner */}
-      {pendingDeliveriesCount > 0 && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-warning bg-surface-warm/70 px-4 py-3 text-ink"
-        >
-          <p className="inline-flex items-center gap-2 type-secondary font-bold">
-            <Bell aria-hidden="true" className="size-4 shrink-0 text-primary" />
-            Ada {pendingDeliveriesCount} pengiriman stok dari Owner menunggu
-            konfirmasi Anda.
-          </p>
-          <Link
-            href="/spg/notifikasi"
-            className="hit-target inline-flex items-center rounded-control bg-primary px-3.5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
-          >
-            Konfirmasi sekarang
-          </Link>
-        </div>
-      )}
-
-      {/* Header Event Aktif + 2 KPI Hari Ini */}
-      <section
-        aria-label="Ringkasan hari ini"
-        className="grid gap-4 xl:grid-cols-[1.35fr_1fr_1fr]"
-      >
-        {activeAssignment ? (
-          <div className="rounded-panel bg-primary p-5 text-cream">
-            <h1 className="type-heading text-cream">{profile.fullName}</h1>
-            <p className="mt-2 inline-flex items-center gap-2 type-body font-bold text-cream">
-              <span
-                aria-hidden="true"
-                className="size-2.5 shrink-0 rounded-full bg-warning"
-              />
-              <span>{activeAssignment.eventName}</span>
-            </p>
-            <p className="mt-1 type-secondary text-cream/85">
-              {formatEventDateRangeShort(
-                activeAssignment.startsAt,
-                activeAssignment.endsAt,
-              )}
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-panel border border-ink/15 bg-surface-card p-5">
-            <h1 className="type-heading text-ink">{profile.fullName}</h1>
-            <p className="mt-1 type-secondary font-bold text-muted">
-              Tidak ada event aktif hari ini
-            </p>
-            {nextUpcoming ? (
-              <p className="mt-2 inline-flex items-center gap-1.5 type-meta text-muted">
-                <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
-                Jadwal berikutnya: {nextUpcoming.eventName} (
-                {formatEventDateRangeShort(
-                  nextUpcoming.startsAt,
-                  nextUpcoming.endsAt,
-                )}
-                )
-              </p>
-            ) : (
-              <p className="mt-2 type-meta text-muted">
-                Belum ditugaskan ke event mana pun.
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-4 xl:col-span-2">
-          <div className="rounded-panel bg-primary p-5 text-cream">
-            <p className="type-secondary text-cream/85">Jumlah Terjual</p>
-            <p className="mt-2 text-3xl font-bold tabular-nums leading-tight text-cream">
-              {totalPcsToday}{" "}
-              <span className="text-base font-normal text-cream/85">pcs</span>
-            </p>
-            <p className="mt-1 type-meta text-cream/75">Hari ini</p>
-          </div>
-
-          <div className="rounded-panel bg-primary p-5 text-cream">
-            <p className="type-secondary text-cream/85">Jumlah Pendapatan</p>
-            <p className="mt-2 break-words text-2xl font-bold tabular-nums leading-tight text-cream md:text-3xl">
-              {formatRupiah(totalRevenueToday)}
-            </p>
-            <p className="mt-1 type-meta text-cream/75">
-              {todaySales.length} transaksi hari ini
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Tabs Riwayat Transaksi & Produk Terjual */}
-      <section
-        aria-label="Detail penjualan hari ini"
-        className="rounded-panel border border-ink/12 bg-surface-card p-4 md:p-6"
-      >
-        <div
-          role="tablist"
-          aria-label="Tampilan ringkasan penjualan"
-          className="flex gap-6 border-b border-ink/12"
-        >
-          {(
-            [
-              { id: "riwayat", label: "Riwayat Transaksi" },
-              { id: "produk", label: "Produk Terjual" },
-            ] as const
-          ).map((tab) => {
-            const isSelected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`${tabBaseId}-${tab.id}-tab`}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                aria-controls={`${tabBaseId}-${tab.id}-panel`}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "hit-target relative pb-2.5 type-label transition-colors duration-150",
-                  isSelected
-                    ? "text-ink"
-                    : "text-muted hover:text-ink",
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Panel 1: Riwayat Transaksi Hari Ini */}
-        <div
-          id={`${tabBaseId}-riwayat-panel`}
-          role="tabpanel"
-          aria-labelledby={`${tabBaseId}-riwayat-tab`}
-          hidden={activeTab !== "riwayat"}
-          className="mt-5"
-        >
+  const dashboardTabs: TabItem[] = [
+    {
+      id: "riwayat",
+      label: "Riwayat Transaksi",
+      content: (
+        <div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="type-heading">Riwayat transaksi hari ini</h2>
+            <h2 className="type-heading text-ink">Riwayat transaksi hari ini</h2>
 
             <div
               role="group"
@@ -259,7 +128,7 @@ export function SpgDashboardView() {
                     className={cn(
                       "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
                       active
-                        ? "bg-warning text-ink"
+                        ? "bg-primary text-cream"
                         : "bg-surface-subtle text-ink hover:bg-surface-warm",
                     )}
                   >
@@ -271,26 +140,26 @@ export function SpgDashboardView() {
           </div>
 
           {todaySales.length === 0 ? (
-            <div className="mt-4 flex flex-col items-center justify-center rounded-panel bg-primary px-6 py-10 text-center text-cream">
-              <ReceiptText
-                aria-hidden="true"
-                className="size-9 text-cream/80"
+            <div className="mt-4">
+              <EmptyState
+                icon={<ReceiptText aria-hidden="true" className="size-8" />}
+                title="Belum ada transaksi hari ini"
+                message="Setiap penjualan yang Anda catat lewat POS akan langsung tampil di sini."
+                action={
+                  activeAssignment ? (
+                    <Link
+                      href="/spg/penjualan"
+                      className="hit-target inline-flex items-center rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover"
+                    >
+                      Catat transaksi pertama
+                    </Link>
+                  ) : undefined
+                }
               />
-              <p className="mt-3 type-label text-cream">
-                Belum ada transaksi hari ini
-              </p>
-              {activeAssignment && (
-                <Link
-                  href="/spg/penjualan"
-                  className="hit-target mt-4 inline-flex items-center rounded-control bg-warning px-4 type-secondary font-bold text-ink transition-opacity duration-150 hover:opacity-90"
-                >
-                  Catat transaksi pertama
-                </Link>
-              )}
             </div>
           ) : (
-            <div className="mt-4 overflow-hidden rounded-panel bg-primary text-cream">
-              <ul className="divide-y divide-cream/20">
+            <div className="mt-4 overflow-hidden rounded-panel border border-ink/12 bg-surface-card">
+              <ul className="divide-y divide-ink/12">
                 {todaySales.map((sale) => {
                   const summaryText = sale.items
                     .map((item) => `${item.quantity} ${item.productName}`)
@@ -298,62 +167,62 @@ export function SpgDashboardView() {
                   return (
                     <li
                       key={sale.id}
-                      className="flex items-start justify-between gap-4 px-5 py-4"
+                      className="flex items-start justify-between gap-4 px-4 py-3.5 md:px-5"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 type-label text-cream">
+                        <p className="line-clamp-2 type-label text-ink">
                           {summaryText}
                         </p>
-                        <p className="mt-1 type-meta text-cream/80">
+                        <p className="mt-1 type-meta text-muted">
                           {formatWibDateTimeShort(sale.transactionAt)}
                           {sale.customerName ? ` · ${sale.customerName}` : ""}
                         </p>
                       </div>
 
                       <div className="shrink-0 text-right">
-                        <p className="type-label tabular-nums text-cream">
+                        <p className="type-label tabular-nums text-primary">
                           {formatRupiah(sale.totalAmount)}
                         </p>
-                        <p className="mt-0.5 type-meta text-cream/80">
+                        <span className="mt-1 inline-block rounded-full bg-surface-subtle px-2.5 py-0.5 type-meta font-bold text-ink">
                           {PAYMENT_LABELS[sale.paymentMethod]}
-                        </p>
+                        </span>
                       </div>
                     </li>
                   );
                 })}
               </ul>
 
-              <div className="border-t border-cream/20 px-5 py-3 text-right">
+              <div className="flex justify-end border-t border-ink/12 bg-surface-card px-4 py-2.5 md:px-5">
                 <Link
                   href="/spg/transaksi"
-                  className="type-secondary font-bold text-cream underline underline-offset-4 hover:opacity-85"
+                  className="hit-target inline-flex items-center gap-1.5 rounded-control px-3 type-secondary font-bold text-primary transition-colors duration-150 hover:bg-surface-subtle hover:text-primary-hover"
                 >
                   Lihat seluruh riwayat & detail transaksi
+                  <ArrowRight aria-hidden="true" className="size-4" />
                 </Link>
               </div>
             </div>
           )}
         </div>
-
-        {/* Panel 2: Produk Terjual Hari Ini */}
-        <div
-          id={`${tabBaseId}-produk-panel`}
-          role="tabpanel"
-          aria-labelledby={`${tabBaseId}-produk-tab`}
-          hidden={activeTab !== "produk"}
-          className="mt-5"
-        >
-          <h2 className="type-heading">Produk terjual hari ini</h2>
+      ),
+    },
+    {
+      id: "produk",
+      label: "Produk Terjual",
+      content: (
+        <div>
+          <h2 className="type-heading text-ink">Produk terjual hari ini</h2>
 
           {productsSoldToday.length === 0 ? (
-            <div className="mt-4 flex flex-col items-center justify-center rounded-panel border border-ink/12 bg-surface-app px-6 py-10 text-center">
-              <PackageOpen aria-hidden="true" className="size-9 text-muted" />
-              <p className="mt-3 type-secondary font-bold text-muted">
-                Belum ada produk yang terjual hari ini
-              </p>
+            <div className="mt-4">
+              <EmptyState
+                icon={<PackageOpen aria-hidden="true" className="size-8" />}
+                title="Belum ada produk terjual hari ini"
+                message="Rekap jumlah produk yang laku di booth hari ini akan dihitung otomatis."
+              />
             </div>
           ) : (
-            <ul className="mt-4 divide-y divide-ink/10">
+            <ul className="mt-4 divide-y divide-ink/12">
               {productsSoldToday.map((item) => (
                 <li
                   key={item.productId}
@@ -386,6 +255,114 @@ export function SpgDashboardView() {
             </ul>
           )}
         </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Banner pengingat bila ada pengiriman stok pending dari Owner */}
+      {pendingDeliveriesCount > 0 && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-warning bg-surface-warm px-4 py-3 text-ink"
+        >
+          <p className="inline-flex items-center gap-2 type-secondary font-bold text-ink">
+            <Bell aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            Ada {pendingDeliveriesCount} pengiriman stok dari Owner menunggu
+            konfirmasi Anda.
+          </p>
+          <Link
+            href="/spg/notifikasi"
+            className="hit-target inline-flex items-center rounded-control bg-primary px-3.5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
+          >
+            Konfirmasi sekarang
+          </Link>
+        </div>
+      )}
+
+      {/* Header Event Aktif (Jangkar Maroon) + 2 KPI Hari Ini (Calm Surface B) */}
+      <section
+        aria-label="Ringkasan hari ini"
+        className="grid gap-4 xl:grid-cols-[1.35fr_1fr_1fr]"
+      >
+        {activeAssignment ? (
+          <div className="rounded-panel bg-primary p-5 text-cream">
+            <p className="type-meta text-cream/80">Bertugas hari ini</p>
+            <h1 className="mt-0.5 type-heading text-cream">
+              {profile.fullName}
+            </h1>
+            <p className="mt-2 inline-flex items-center gap-2 type-label text-cream">
+              <span
+                aria-hidden="true"
+                className="size-2.5 shrink-0 rounded-full bg-warning"
+              />
+              <span>{activeAssignment.eventName}</span>
+            </p>
+            <p className="mt-1 type-secondary text-cream/85">
+              {formatEventDateRangeShort(
+                activeAssignment.startsAt,
+                activeAssignment.endsAt,
+              )}
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-panel border border-ink/12 bg-surface-card p-5">
+            <h1 className="type-heading text-ink">{profile.fullName}</h1>
+            <p className="mt-1 type-secondary font-bold text-muted">
+              Tidak ada event aktif hari ini
+            </p>
+            {nextUpcoming ? (
+              <p className="mt-2 inline-flex items-center gap-1.5 type-meta text-muted">
+                <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
+                Jadwal berikutnya: {nextUpcoming.eventName} (
+                {formatEventDateRangeShort(
+                  nextUpcoming.startsAt,
+                  nextUpcoming.endsAt,
+                )}
+                )
+              </p>
+            ) : (
+              <p className="mt-2 type-meta text-muted">
+                Belum ditugaskan ke event mana pun.
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-4 xl:col-span-2">
+          <div className="rounded-panel border border-ink/12 bg-surface-card p-5">
+            <p className="type-secondary text-muted">Jumlah Terjual</p>
+            <p className="mt-2 text-3xl font-bold tabular-nums leading-tight text-ink">
+              {totalPcsToday}{" "}
+              <span className="text-base font-normal text-muted">pcs</span>
+            </p>
+            <p className="mt-1 type-meta text-muted">Hari ini</p>
+          </div>
+
+          <div className="rounded-panel border border-ink/12 bg-surface-card p-5">
+            <p className="type-secondary text-muted">Jumlah Pendapatan</p>
+            <p className="mt-2 break-words text-2xl font-bold tabular-nums leading-tight text-primary md:text-3xl">
+              {formatRupiah(totalRevenueToday)}
+            </p>
+            <p className="mt-1 type-meta text-muted">
+              {todaySales.length} transaksi hari ini
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Tabs Riwayat Transaksi & Produk Terjual (komponen bersama) */}
+      <section
+        aria-label="Detail penjualan hari ini"
+        className="rounded-panel border border-ink/12 bg-surface-card p-4 md:p-6"
+      >
+        <Tabs
+          label="Tampilan ringkasan penjualan"
+          tabs={dashboardTabs}
+          defaultTabId="riwayat"
+          variant="underline"
+        />
       </section>
     </div>
   );

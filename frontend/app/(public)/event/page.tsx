@@ -33,7 +33,10 @@ interface EventPageProps {
 
 async function CompletedEventsFromUrl({ searchParams }: EventPageProps) {
   const { page } = await searchParams;
-  const result = await safely(() => getCompletedEvents(parsePage(page)));
+  const result = await safely(
+    () => getCompletedEvents(parsePage(page)),
+    "completed-events",
+  );
 
   return (
     <Section id="event-selesai" title="Event selesai">
@@ -62,7 +65,10 @@ async function CompletedEventsFromUrl({ searchParams }: EventPageProps) {
 }
 
 export default async function EventListPage({ searchParams }: EventPageProps) {
-  const schedule = await safely(() => getEventScheduleData());
+  const schedule = await safely(
+    () => getEventScheduleData(),
+    "active-event-schedule",
+  );
 
   return (
     <>

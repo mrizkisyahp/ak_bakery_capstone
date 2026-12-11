@@ -44,12 +44,34 @@ function groupProductsByCategory(
 }
 
 export async function CatalogSection({ category, page }: CatalogSectionProps) {
-  const categories = await safely(() => getProductCategories());
-  const isValidCategory =
-    category === ALL_CATEGORY_SLUG ||
-    Boolean(categories?.some((item) => item.slug === category));
-  const activeCategory = isValidCategory ? category : ALL_CATEGORY_SLUG;
-  const result = await safely(() => getProducts(activeCategory, page));
+  let categories: ProductCategory[] | null;
+  let activeCategory: string;
+  let result: Awaited<ReturnType<typeof getProducts>> | null;
+
+  if (category === ALL_CATEGORY_SLUG) {
+    // Sesuai MED-06: paralelkan fetch kategori + produk default tanpa waterfall 2 langkah
+    const [fetchedCategories, fetchedProducts] = await Promise.all([
+      safely(() => getProductCategories(), "catalog-categories"),
+      safely(() => getProducts(ALL_CATEGORY_SLUG, page), "catalog-products"),
+    ]);
+    categories = fetchedCategories;
+    activeCategory = ALL_CATEGORY_SLUG;
+    result = fetchedProducts;
+  } else {
+    categories = await safely(
+      () => getProductCategories(),
+      "catalog-categories",
+    );
+    const isValidCategory = Boolean(
+      categories?.some((item) => item.slug === category),
+    );
+    activeCategory = isValidCategory ? category : ALL_CATEGORY_SLUG;
+    result = await safely(
+      () => getProducts(activeCategory, page),
+      "catalog-products",
+    );
+  }
+
   const isAllMode = activeCategory === ALL_CATEGORY_SLUG;
 
   return (

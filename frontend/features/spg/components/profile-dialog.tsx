@@ -3,6 +3,7 @@
 import { KeyRound, LogOut, Mail, MapPin, Phone, User, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { changeAccountPassword, logoutSession } from "@/features/auth/api";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
 
@@ -49,7 +50,7 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
     }
   }, [showLogoutConfirm]);
 
-  function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!currentPassword || !newPassword || !confirmPassword) {
       setPasswordFeedback({
@@ -75,22 +76,28 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
 
     setIsSavingPassword(true);
     setPasswordFeedback(null);
-    setTimeout(() => {
-      setIsSavingPassword(false);
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setPasswordFeedback({
-        type: "success",
-        text: "Kata sandi berhasil diperbarui (mode simulasi mock).",
-      });
-    }, 300);
+    const res = await changeAccountPassword(currentPassword, newPassword);
+    setIsSavingPassword(false);
+
+    if (!res.ok) {
+      setPasswordFeedback({ type: "error", text: res.message });
+      return;
+    }
+
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordFeedback({
+      type: "success",
+      text: res.message,
+    });
   }
 
-  function handleConfirmLogout() {
+  async function handleConfirmLogout() {
     setShowLogoutConfirm(false);
+    await logoutSession();
     onClose();
-    router.push("/");
+    router.replace("/login");
   }
 
   return (
@@ -134,16 +141,16 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
 
         <div className="space-y-5 p-5">
           {/* Informasi akun dari tabel users */}
-          <dl className="space-y-3 rounded-control border border-ink/12 bg-surface-app p-4 type-secondary">
-            <div className="flex items-start gap-2.5">
-              <Mail aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+          <dl className="space-y-3 rounded-control border border-ink/12 bg-surface-subtle p-4 type-secondary">
+            <div className="flex items-center gap-2.5">
+              <Mail aria-hidden="true" className="size-4 shrink-0 text-muted" />
               <div className="min-w-0">
                 <dt className="type-meta text-muted">Email</dt>
                 <dd className="break-all font-bold text-ink">{profile.email}</dd>
               </div>
             </div>
-            <div className="flex items-start gap-2.5">
-              <Phone aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+            <div className="flex items-center gap-2.5">
+              <Phone aria-hidden="true" className="size-4 shrink-0 text-muted" />
               <div className="min-w-0">
                 <dt className="type-meta text-muted">Nomor telepon</dt>
                 <dd className="font-bold tabular-nums text-ink">
@@ -151,8 +158,8 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
                 </dd>
               </div>
             </div>
-            <div className="flex items-start gap-2.5">
-              <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+            <div className="flex items-center gap-2.5">
+              <MapPin aria-hidden="true" className="size-4 shrink-0 text-muted" />
               <div className="min-w-0">
                 <dt className="type-meta text-muted">Alamat</dt>
                 <dd className="text-ink">{profile.address}</dd>

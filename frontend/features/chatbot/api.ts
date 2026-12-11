@@ -8,25 +8,68 @@ const MOCK_REPLY =
   "Tanya jawab bebas belum aktif. Pilih salah satu pertanyaan di atas, atau tanyakan langsung lewat WhatsApp.";
 const CHAT_TIMEOUT_MS = 30_000;
 
+interface BackendChatMessageResponse {
+  assistant_message?: {
+    id?: string;
+    role?: "ASSISTANT";
+    content: string;
+  };
+}
+
+interface BackendChatHistoryResponse {
+  messages?: Array<{
+    id: string;
+    role: "USER" | "ASSISTANT";
+    content: string;
+  }>;
+}
+
+interface BackendFaqListResponse {
+  faqs?: FaqItem[];
+}
+
 export async function askChatbot(
   message: string,
   requestKey: string,
 ): Promise<string> {
   if (env.dataSource === "mock") return MOCK_REPLY;
   try {
-    const { data } = await apiClient.post<{ reply: string }>(
-      "/chat",
-      { message, requestKey },
+    const { data } = await apiClient.post<BackendChatMessageResponse>(
+      "/public/chat/messages",
+      { message, request_key: requestKey },
       { withCredentials: true, timeout: CHAT_TIMEOUT_MS },
     );
-    return unwrapData<{ reply: string }>(data).reply;
+    const unwrapped = unwrapData<BackendChatMessageResponse>(data);
+    const reply = unwrapped.assistant_message?.content?.trim();
+    if (!reply) {
+      throw new Error("Respons chatbot kosong.");
+    }
+    return reply;
   } catch (error) {
     throw toChatError(error);
   }
 }
 
+export async function getChatHistory(): Promise<
+  Array<{ id: string; role: "USER" | "ASSISTANT"; content: string }>
+> {
+  if (env.dataSource === "mock") return [];
+  const { data } = await apiClient.get<BackendChatHistoryResponse>(
+    "/public/chat/messages",
+    {
+      withCredentials: true,
+      params: { page: 1, limit: 50, sort_order: "asc" },
+    },
+  );
+  const unwrapped = unwrapData<BackendChatHistoryResponse>(data);
+  return unwrapped.messages ?? [];
+}
+
 export async function getFaqItems(): Promise<FaqItem[]> {
   if (env.dataSource === "mock") return FAQ_MOCK;
-  const { data } = await apiClient.get<FaqItem[]>("/faqs");
-  return unwrapData<FaqItem[]>(data);
+  const { data } = await apiClient.get<BackendFaqListResponse>("/public/faqs", {
+    params: { limit: 20 },
+  });
+  const unwrapped = unwrapData<BackendFaqListResponse>(data);
+  return unwrapped.faqs ?? [];
 }

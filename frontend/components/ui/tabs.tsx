@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { cn } from "@/lib/cn";
+
 export interface TabItem {
   id: string;
   label: string;
@@ -18,9 +20,17 @@ interface TabsProps {
   label: string;
   tabs: TabItem[];
   defaultTabId: string;
+  variant?: "pill" | "underline";
+  onTabChange?: (tabId: string) => void;
 }
 
-export function Tabs({ label, tabs, defaultTabId }: TabsProps) {
+export function Tabs({
+  label,
+  tabs,
+  defaultTabId,
+  variant = "pill",
+  onTabChange,
+}: TabsProps) {
   const baseId = useId();
   const [selectedId, setSelectedId] = useState(defaultTabId);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -39,6 +49,7 @@ export function Tabs({ label, tabs, defaultTabId }: TabsProps) {
     event.preventDefault();
     const nextTab = tabs[nextIndex];
     setSelectedId(nextTab.id);
+    onTabChange?.(nextTab.id);
     tabRefs.current[nextTab.id]?.focus();
   }
 
@@ -47,7 +58,12 @@ export function Tabs({ label, tabs, defaultTabId }: TabsProps) {
       <div
         role="tablist"
         aria-label={label}
-        className="flex gap-2 overflow-x-auto scrollbar-none"
+        className={cn(
+          "flex overflow-x-auto scrollbar-none",
+          variant === "underline"
+            ? "gap-6 border-b border-ink/12"
+            : "gap-2",
+        )}
       >
         {tabs.map((tab, index) => {
           const isSelected = tab.id === selectedId;
@@ -65,9 +81,17 @@ export function Tabs({ label, tabs, defaultTabId }: TabsProps) {
               aria-selected={isSelected}
               aria-controls={panelId}
               tabIndex={isSelected ? 0 : -1}
-              onClick={() => setSelectedId(tab.id)}
+              onClick={() => {
+                setSelectedId(tab.id);
+                onTabChange?.(tab.id);
+              }}
               onKeyDown={(event) => handleKeyDown(event, index)}
-              className="hit-target shrink-0 rounded-full bg-surface-subtle px-4 type-script text-ink transition-colors duration-150 hover:bg-surface-warm aria-selected:bg-warning"
+              className={cn(
+                "hit-target shrink-0 transition-colors duration-150",
+                variant === "underline"
+                  ? "px-1 pb-2.5 type-label text-muted hover:text-ink aria-selected:text-ink"
+                  : "rounded-full bg-surface-subtle px-4 type-script text-ink hover:bg-surface-warm aria-selected:bg-warning",
+              )}
             >
               {tab.label}
             </button>
@@ -84,7 +108,7 @@ export function Tabs({ label, tabs, defaultTabId }: TabsProps) {
             role="tabpanel"
             aria-labelledby={tabId}
             hidden={tab.id !== selectedId}
-            className="mt-6"
+            className="mt-5"
           >
             {tab.content}
           </div>

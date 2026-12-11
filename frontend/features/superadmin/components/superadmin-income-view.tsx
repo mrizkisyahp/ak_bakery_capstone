@@ -1,0 +1,1380 @@
+"use client";
+
+import {
+  Ban,
+  Info,
+  Plus,
+  Receipt,
+  Trash2,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
+import { PAYMENT_LABELS } from "@/features/spg/lib/format-spg";
+import { cn } from "@/lib/cn";
+import { formatRupiah } from "@/lib/format";
+import { useSuperadminStore } from "../context/superadmin-store";
+import {
+  formatThousandsId,
+  parseFormattedNumber,
+  stripNonDigits,
+} from "../lib/input-formatters";
+import {
+  validateNonNegativeInt,
+  validatePositiveInt,
+  validateRequiredText,
+} from "../lib/validators";
+import type {
+  ActionFeedback,
+  IncomeSaleLineItem,
+  PaymentMethod,
+  SalesChannel,
+  SuperadminIncome,
+} from "../types";
+import {
+  ConfirmActionDialog,
+  FormModalDialog,
+  SuperadminFeedbackBanner,
+  type ConfirmActionConfig,
+} from "./confirm-dialog";
+import { SuperadminDataTable, type DataTableColumn } from "./data-table";
+
+const CHANNEL_OPTIONS: Array<{ value: SalesChannel; label: string }> = [
+  { value: "EVENT", label: "Event Booth" },
+  { value: "TRANSMART", label: "Transmart" },
+  { value: "WHATSAPP", label: "WhatsApp / B2B" },
+  { value: "GOFOOD", label: "GoFood" },
+  { value: "GRABFOOD", label: "GrabFood" },
+  { value: "SHOPEEFOOD", label: "ShopeeFood" },
+];
+
+const CHANNEL_LABEL_MAP: Record<SalesChannel, string> = {
+  EVENT: "Event Booth",
+  TRANSMART: "Transmart",
+  WHATSAPP: "WhatsApp / B2B",
+  GOFOOD: "GoFood",
+  GRABFOOD: "GrabFood",
+  SHOPEEFOOD: "ShopeeFood",
+};
+
+interface SaleItemDraft {
+  id: string;
+  source: "CATALOG" | "SNACKBOX" | "CUSTOM";
+  refId: string;
+  name: string;
+  customDetails: string;
+  quantity: string;
+  unitPrice: string; // formatted with dot thousands
+  unitHpp: string; // formatted with dot thousands
+}
+
+export function SuperadminIncomeView() {
+  const {
+    todayKey,
+    incomes,
+    products,
+    snackBoxes,
+    snackItems,
+    createIncome,
+    voidIncome,
+  } = useSuperadminStore();
+
+  const itemCounterRef = useRef(1);
+
+  const [channelFilter, setChannelFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const makeInitialItem = (): SaleItemDraft => {
+    const firstProd = products[0];
+    itemCounterRef.current += 1;
+    return {
+      id: `draft-${itemCounterRef.current}`,
+      source: firstProd ? "CATALOG" : "CUSTOM",
+      refId: firstProd?.id ?? "",
+      name: firstProd?.name ?? "",
+      customDetails: "",
+      quantity: "1",
+      unitPrice: firstProd ? formatThousandsId(firstProd.unitPrice) : "",
+      unitHpp: firstProd ? formatThousandsId(firstProd.hpp) : "0",
+    };
+  };
+
+  const [form, setForm] = useState({
+    dateKey: todayKey,
+    kind: "SALE" as "SALE" | "NON_SALE",
+    channel: "WHATSAPP" as SalesChannel,
+    referenceLabel: "",
+    paymentMethod: "TRANSFER" as PaymentMethod,
+    // Khusus NON_SALE
+    nonSaleSummary: "",
+    nonSaleAmount: "",
+  });
+
+  const [saleItems, setSaleItems] = useState<SaleItemDraft[]>(() => {
+    const firstProd = products[0];
+    return [
+      {
+        id: "draft-1",
+        source: firstProd ? "CATALOG" : "CUSTOM",
+        refId: firstProd?.id ?? "",
+        name: firstProd?.name ?? "",
+        customDetails: "",
+        quantity: "1",
+        unitPrice: firstProd ? formatThousandsId(firstProd.unitPrice) : "",
+        unitHpp: firstProd ? formatThousandsId(firstProd.hpp) : "0",
+      },
+    ];
+  });
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [confirmConfig, setConfirmConfig] =
+    useState<ConfirmActionConfig | null>(null);
+  const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
+
+  const filtered = useMemo(() => {
+    return incomes.filter((inc) => {
+      if (channelFilter !== "all" && inc.channel !== channelFilter) return false;
+      if (statusFilter !== "all" && inc.status !== statusFilter) return false;
+      return true;
+    });
+  }, [incomes, channelFilter, statusFilter]);
+
+  const stats = useMemo(() => {
+    const posted = incomes.filter((i) => i.status === "POSTED");
+    const voided = incomes.filter((i) => i.status === "VOID");
+    const totalAmount = posted.reduce((s, i) => s + i.totalAmount, 0);
+    const totalHpp = posted.reduce((s, i) => s + i.estimatedHppTotal, 0);
+    return {
+      totalAmount,
+      estimatedProfit: totalAmount - totalHpp,
+      postedCount: posted.length,
+      voidCount: voided.length,
+    };
+  }, [incomes]);
+
+  // Hitungan live untuk ringkasan multi-item di modal
+  const liveTotals = useMemo(() => {
+    if (form.kind === "NON_SALE") {
+      const total = parseFormattedNumber(form.nonSaleAmount);
+      return {
+        totalQty: 1,
+        totalAmount: total,
+        totalHpp: 0,
+        estMargin: total,
+      };
+    }
+
+    let totalQty = 0;
+    let totalAmount = 0;
+    let totalHpp = 0;
+    for (const item of saleItems) {
+      const qty = parseFormattedNumber(item.quantity);
+      const price = parseFormattedNumber(item.unitPrice);
+      const hpp = parseFormattedNumber(item.unitHpp);
+      totalQty += qty;
+      totalAmount += qty * price;
+      totalHpp += qty * hpp;
+    }
+    return {
+      totalQty,
+      totalAmount,
+      totalHpp,
+      estMargin: totalAmount - totalHpp,
+    };
+  }, [form.kind, form.nonSaleAmount, saleItems]);
+
+  function resetAllFormFields() {
+    setForm({
+      dateKey: todayKey,
+      kind: "SALE",
+      channel: "WHATSAPP",
+      referenceLabel: "",
+      paymentMethod: "TRANSFER",
+      nonSaleSummary: "",
+      nonSaleAmount: "",
+    });
+    setSaleItems([makeInitialItem()]);
+    setErrors({});
+  }
+
+  function handleAddItem() {
+    setSaleItems((prev) => [...prev, makeInitialItem()]);
+  }
+
+  function handleRemoveItem(id: string) {
+    setSaleItems((prev) => (prev.length > 1 ? prev.filter((i) => i.id !== id) : prev));
+  }
+
+  function handleItemSourceChange(
+    id: string,
+    nextSource: "CATALOG" | "SNACKBOX" | "CUSTOM",
+  ) {
+    setSaleItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        if (nextSource === "CATALOG") {
+          const p = products[0];
+          return {
+            ...item,
+            source: "CATALOG",
+            refId: p?.id ?? "",
+            name: p?.name ?? "",
+            customDetails: "",
+            unitPrice: p ? formatThousandsId(p.unitPrice) : "",
+            unitHpp: p ? formatThousandsId(p.hpp) : "0",
+          };
+        }
+        if (nextSource === "SNACKBOX") {
+          const box = snackBoxes[0];
+          const estHpp = box
+            ? Math.round(box.pricePerPiece * 0.55) + box.packagingCost
+            : 0;
+          return {
+            ...item,
+            source: "SNACKBOX",
+            refId: box?.id ?? "",
+            name: box?.name ?? "",
+            customDetails: box ? box.contents.join(", ") : "",
+            unitPrice: box ? formatThousandsId(box.pricePerPiece) : "",
+            unitHpp: box ? formatThousandsId(estHpp) : "0",
+          };
+        }
+        return {
+          ...item,
+          source: "CUSTOM",
+          refId: "",
+          name: "",
+          customDetails: "",
+          unitPrice: "",
+          unitHpp: "0",
+        };
+      }),
+    );
+  }
+
+  function handleSelectCatalogRef(id: string, refId: string) {
+    setSaleItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        if (item.source === "CATALOG") {
+          const p = products.find((x) => x.id === refId);
+          if (!p) return item;
+          return {
+            ...item,
+            refId: p.id,
+            name: p.name,
+            unitPrice: formatThousandsId(p.unitPrice),
+            unitHpp: formatThousandsId(p.hpp),
+          };
+        }
+        if (item.source === "SNACKBOX") {
+          const box = snackBoxes.find((x) => x.id === refId);
+          if (!box) return item;
+          const estHpp = Math.round(box.pricePerPiece * 0.55) + box.packagingCost;
+          return {
+            ...item,
+            refId: box.id,
+            name: box.name,
+            customDetails: box.contents.join(", "),
+            unitPrice: formatThousandsId(box.pricePerPiece),
+            unitHpp: formatThousandsId(estHpp),
+          };
+        }
+        return item;
+      }),
+    );
+  }
+
+  function handleAppendCustomComponent(itemId: string, label: string) {
+    setSaleItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        const current = item.customDetails
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (current.some((c) => c.toLowerCase() === label.toLowerCase())) {
+          return item;
+        }
+        return {
+          ...item,
+          customDetails: [...current, label].join(", "),
+        };
+      }),
+    );
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const errs: Record<string, string> = {};
+
+    if (!form.dateKey) errs.dateKey = "Tanggal transaksi wajib diisi.";
+    const refErr = validateRequiredText(
+      form.referenceLabel,
+      "Referensi / Pembeli / Instansi",
+      3,
+      120,
+    );
+    if (refErr) errs.referenceLabel = refErr;
+
+    if (form.kind === "NON_SALE") {
+      const sumErr = validateRequiredText(
+        form.nonSaleSummary,
+        "Keterangan pemasukan",
+        3,
+        220,
+      );
+      if (sumErr) errs.nonSaleSummary = sumErr;
+
+      const amtRes = validatePositiveInt(
+        stripNonDigits(form.nonSaleAmount),
+        "Nominal pemasukan",
+        1_000_000_000,
+      );
+      if (amtRes.error) errs.nonSaleAmount = amtRes.error;
+
+      if (Object.keys(errs).length > 0 || amtRes.value === null) {
+        setErrors(errs);
+        return;
+      }
+
+      const payload = {
+        dateKey: form.dateKey,
+        kind: "NON_SALE" as const,
+        channel: form.channel,
+        referenceLabel: form.referenceLabel.trim(),
+        itemsSummary: form.nonSaleSummary.trim(),
+        quantity: 1,
+        totalAmount: amtRes.value,
+        estimatedHppTotal: 0,
+        paymentMethod: form.paymentMethod,
+      };
+
+      setModalOpen(false);
+      setConfirmConfig({
+        title: "Konfirmasi Catatan Pemasukan",
+        description:
+          "Periksa kembali rincian pemasukan non-penjualan sebelum disimpan.",
+        confirmLabel: "Catat Penjualan",
+        onBack: () => setModalOpen(true),
+        customContent: (
+          <div className="rounded-control border border-ink/15 bg-surface-subtle p-4">
+            <div className="flex items-center justify-between border-b border-dashed border-ink/25 pb-2.5">
+              <span className="type-meta font-bold text-ink">
+                RINGKASAN PEMASUKAN
+              </span>
+              <span className="type-meta tabular-nums text-muted">
+                {payload.dateKey} · {CHANNEL_LABEL_MAP[payload.channel]}
+              </span>
+            </div>
+            <div className="mt-3 space-y-1.5 type-secondary text-ink">
+              <p>
+                <span className="text-muted">Referensi:</span>{" "}
+                <strong>{payload.referenceLabel}</strong>
+              </p>
+              <p>
+                <span className="text-muted">Keterangan:</span>{" "}
+                {payload.itemsSummary}
+              </p>
+              <p>
+                <span className="text-muted">Metode bayar:</span>{" "}
+                {PAYMENT_LABELS[payload.paymentMethod]}
+              </p>
+            </div>
+            <div className="mt-3 flex items-center justify-between border-t border-dashed border-ink/25 pt-2.5">
+              <span className="type-secondary font-bold text-ink">
+                Total Nominal
+              </span>
+              <span className="text-lg font-bold tabular-nums text-primary">
+                {formatRupiah(payload.totalAmount)}
+              </span>
+            </div>
+          </div>
+        ),
+        onConfirm: async () => {
+          setFeedback(await createIncome(payload));
+          resetAllFormFields();
+        },
+      });
+      return;
+    }
+
+    // Validasi multi-item penjualan
+    const parsedItems: IncomeSaleLineItem[] = [];
+    saleItems.forEach((item, idx) => {
+      const prefix = `item-${idx}`;
+      const nameErr = validateRequiredText(
+        item.name,
+        `Nama item #${idx + 1}`,
+        2,
+        120,
+      );
+      if (nameErr) errs[`${prefix}-name`] = nameErr;
+
+      const qtyRes = validatePositiveInt(
+        stripNonDigits(item.quantity),
+        `Jumlah item #${idx + 1}`,
+        100_000,
+      );
+      if (qtyRes.error) errs[`${prefix}-qty`] = qtyRes.error;
+
+      const priceRes = validatePositiveInt(
+        stripNonDigits(item.unitPrice),
+        `Harga satuan item #${idx + 1}`,
+        100_000_000,
+      );
+      if (priceRes.error) errs[`${prefix}-price`] = priceRes.error;
+
+      const hppRes = validateNonNegativeInt(
+        stripNonDigits(item.unitHpp || "0"),
+        `Estimasi HPP item #${idx + 1}`,
+      );
+      if (hppRes.error) errs[`${prefix}-hpp`] = hppRes.error;
+
+      if (
+        !nameErr &&
+        qtyRes.value !== null &&
+        priceRes.value !== null &&
+        hppRes.value !== null
+      ) {
+        parsedItems.push({
+          id: item.id,
+          source: item.source,
+          name: item.name.trim(),
+          customDetails: item.customDetails.trim() || undefined,
+          quantity: qtyRes.value,
+          unitPrice: priceRes.value,
+          unitHpp: hppRes.value,
+        });
+      }
+    });
+
+    if (Object.keys(errs).length > 0 || parsedItems.length === 0) {
+      setErrors(errs);
+      return;
+    }
+
+    const totalQty = parsedItems.reduce((s, i) => s + i.quantity, 0);
+    const totalAmount = parsedItems.reduce(
+      (s, i) => s + i.quantity * i.unitPrice,
+      0,
+    );
+    const totalHpp = parsedItems.reduce(
+      (s, i) => s + i.quantity * i.unitHpp,
+      0,
+    );
+    const itemsSummary = parsedItems
+      .map((i) =>
+        i.customDetails
+          ? `${i.name} (${i.quantity}x · isi: ${i.customDetails})`
+          : `${i.name} (${i.quantity}x)`,
+      )
+      .join(", ");
+
+    const payload = {
+      dateKey: form.dateKey,
+      kind: "SALE" as const,
+      channel: form.channel,
+      referenceLabel: form.referenceLabel.trim(),
+      itemsSummary,
+      lineItems: parsedItems,
+      quantity: totalQty,
+      totalAmount,
+      estimatedHppTotal: totalHpp,
+      paymentMethod: form.paymentMethod,
+    };
+
+    // Tutup modal sementara lalu tampilkan Struk Penjualan; jika klik Kembali -> buka lagi modal dengan data utuh!
+    setModalOpen(false);
+    setConfirmConfig({
+      title: "Struk Ringkasan Penjualan",
+      description:
+        "Periksa daftar item, jumlah, harga satuan, dan total bayar sebelum mencatat transaksi.",
+      confirmLabel: "Simpan & Catat Penjualan",
+      onBack: () => setModalOpen(true),
+      customContent: (
+        <div className="rounded-control border border-ink/20 bg-surface-subtle p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-ink/25 pb-2.5">
+            <div>
+              <p className="type-secondary font-bold text-ink">
+                {payload.referenceLabel}
+              </p>
+              <p className="type-meta text-muted">
+                {CHANNEL_LABEL_MAP[payload.channel]} ·{" "}
+                {PAYMENT_LABELS[payload.paymentMethod]}
+              </p>
+            </div>
+            <span className="type-meta font-bold tabular-nums text-ink">
+              {payload.dateKey}
+            </span>
+          </div>
+
+          <ul className="mt-3 divide-y divide-ink/10">
+            {parsedItems.map((item) => (
+              <li key={item.id} className="py-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="type-secondary font-bold text-ink">
+                      {item.name}
+                    </p>
+                    {item.customDetails && (
+                      <p className="type-meta text-muted">
+                        Isian: {item.customDetails}
+                      </p>
+                    )}
+                    <p className="type-meta tabular-nums text-muted">
+                      {item.quantity} × {formatRupiah(item.unitPrice)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 type-secondary font-bold tabular-nums text-ink">
+                    {formatRupiah(item.quantity * item.unitPrice)}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-3 space-y-1.5 border-t border-dashed border-ink/25 pt-3">
+            <div className="flex items-center justify-between type-meta text-muted">
+              <span>Total item</span>
+              <span className="font-bold tabular-nums text-ink">
+                {totalQty} pcs/box ({parsedItems.length} baris item)
+              </span>
+            </div>
+            <div className="flex items-center justify-between type-meta text-muted">
+              <span>Total estimasi HPP</span>
+              <span className="tabular-nums">{formatRupiah(totalHpp)}</span>
+            </div>
+            <div className="flex items-center justify-between pt-1">
+              <span className="type-label text-ink">Total Harga</span>
+              <span className="text-lg font-bold tabular-nums text-primary">
+                {formatRupiah(totalAmount)}
+              </span>
+            </div>
+          </div>
+        </div>
+      ),
+      onConfirm: async () => {
+        setFeedback(await createIncome(payload));
+        resetAllFormFields();
+      },
+    });
+  }
+
+  function requestVoid(inc: SuperadminIncome) {
+    setConfirmConfig({
+      title: `Batalkan (Void) pemasukan ${formatRupiah(inc.totalAmount)}?`,
+      description:
+        "Catatan tidak dihapus permanen melainkan ditandai Void agar jejak audit keuangan tetap utuh dan tidak dihitung ke dalam omzet.",
+      confirmLabel: "Batalkan (Void)",
+      tone: "danger",
+      requireReason: true,
+      reasonLabel: "Alasan pembatalan (Void)",
+      reasonPlaceholder:
+        "Contoh: Nominal salah ketik atau transaksi tercatat ganda…",
+      changes: [
+        {
+          field: "Referensi",
+          before: inc.referenceLabel,
+          after: inc.referenceLabel,
+        },
+        {
+          field: "Status catatan",
+          before: "Aktif (Posted)",
+          after: "Dibatalkan (Void)",
+        },
+      ],
+      onConfirm: async (reason) => {
+        setFeedback(await voidIncome(inc.id, reason ?? ""));
+      },
+    });
+  }
+
+  const columns: DataTableColumn<SuperadminIncome>[] = [
+    {
+      id: "dateKey",
+      header: "Tanggal",
+      initialWidth: 115,
+      sortValue: (i) => i.recordedAt,
+      cell: (i) => (
+        <div className="tabular-nums">
+          <p className="font-bold text-ink">{i.dateKey}</p>
+          <p className="type-meta text-muted">{i.recordedAt.slice(11, 16)} WIB</p>
+        </div>
+      ),
+    },
+    {
+      id: "channel",
+      header: "Kanal & Referensi",
+      initialWidth: 300,
+      minWidth: 210,
+      sortValue: (i) => `${i.channel}-${i.referenceLabel}`,
+      cell: (i) => (
+        <div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-full bg-surface-subtle px-2 py-0.5 type-meta font-bold text-ink">
+              {CHANNEL_LABEL_MAP[i.channel]}
+            </span>
+            {i.kind === "NON_SALE" && (
+              <span className="rounded-full bg-surface-warm px-2 py-0.5 type-meta font-bold text-ink">
+                Non-Penjualan
+              </span>
+            )}
+          </div>
+          <p className="mt-1 font-bold text-ink">{i.referenceLabel}</p>
+          <p className="type-meta text-muted">{i.itemsSummary}</p>
+          {i.voidReason && (
+            <p className="mt-1 type-meta font-bold text-danger">
+              Alasan Void: {i.voidReason}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "qty",
+      header: "Qty",
+      align: "right",
+      initialWidth: 80,
+      sortValue: (i) => i.quantity,
+      cell: (i) => <span>{i.quantity}</span>,
+    },
+    {
+      id: "amount",
+      header: "Nominal",
+      align: "right",
+      initialWidth: 150,
+      sortValue: (i) => i.totalAmount,
+      cell: (i) => (
+        <div>
+          <p
+            className={cn(
+              "font-bold",
+              i.status === "VOID" ? "text-muted line-through" : "text-ink",
+            )}
+          >
+            {formatRupiah(i.totalAmount)}
+          </p>
+          <p className="type-meta text-muted">
+            {PAYMENT_LABELS[i.paymentMethod]} · {i.recordedBy}
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      initialWidth: 115,
+      sortValue: (i) => i.status,
+      cell: (i) => (
+        <span
+          className={cn(
+            "inline-block rounded-full px-2.5 py-0.5 type-meta font-bold",
+            i.status === "POSTED"
+              ? "bg-secondary text-cream"
+              : "border border-danger/40 bg-surface-card text-danger",
+          )}
+        >
+          {i.status === "POSTED" ? "Aktif" : "Void"}
+        </span>
+      ),
+    },
+    {
+      id: "actions",
+      header: "Aksi",
+      align: "right",
+      initialWidth: 155,
+      cell: (i) =>
+        i.status === "POSTED" ? (
+          <button
+            type="button"
+            onClick={() => requestVoid(i)}
+            className="hit-target inline-flex items-center gap-1 rounded-control border border-danger/40 bg-surface-card px-3 type-meta font-bold text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
+          >
+            <Ban aria-hidden="true" className="size-3.5" />
+            Batalkan (Void)
+          </button>
+        ) : (
+          <span className="type-meta text-muted">–</span>
+        ),
+    },
+  ];
+
+  // Pilihan cepat komponen untuk menyusun Snack Box custom lewat WhatsApp
+  const quickCustomChips = useMemo(() => {
+    const names = [
+      ...snackItems.map((s) => s.name),
+      ...products.slice(0, 6).map((p) => p.name),
+    ];
+    return [...new Set(names)];
+  }, [snackItems, products]);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="type-heading text-ink">Pemasukan &amp; Penjualan</h1>
+          <p className="mt-1 type-secondary text-muted">
+            Rekap penjualan lintas kanal (Event, Transmart, WhatsApp, GoFood,
+            GrabFood, ShopeeFood) dan pemasukan non-penjualan.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setErrors({});
+            setModalOpen(true);
+          }}
+          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Catat Penjualan
+        </button>
+      </div>
+
+      <SuperadminFeedbackBanner
+        feedback={feedback}
+        onDismiss={() => setFeedback(null)}
+      />
+
+      {/* KPI 1 baris dengan ikon pembeda & sans-serif konsisten */}
+      <div className="grid grid-cols-3 gap-2 md:gap-4">
+        <div className="rounded-panel bg-primary p-3 text-cream md:p-4">
+          <p className="flex flex-col items-start gap-1 type-meta font-bold text-cream/90 md:flex-row md:items-center md:gap-1.5">
+            <Wallet aria-hidden="true" className="size-4 shrink-0 text-cream" />
+            <span>Omzet Aktif</span>
+          </p>
+          <p className="mt-1.5 text-base font-bold leading-tight tabular-nums md:text-2xl">
+            {formatRupiah(stats.totalAmount)}
+          </p>
+        </div>
+        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+            <TrendingUp
+              aria-hidden="true"
+              className="size-4 shrink-0 text-success"
+            />
+            <span>Est. Laba Kotor</span>
+          </p>
+          <p className="mt-1.5 text-base font-bold leading-tight tabular-nums text-success md:text-2xl">
+            {formatRupiah(stats.estimatedProfit)}
+          </p>
+        </div>
+        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+            <Receipt aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <span>Transaksi</span>
+          </p>
+          <p className="mt-1.5 text-base font-bold leading-tight tabular-nums text-ink md:text-2xl">
+            {stats.postedCount}{" "}
+            <span className="type-meta font-normal text-muted md:type-secondary">
+              Aktif
+            </span>
+          </p>
+          <p className="type-meta tabular-nums text-muted">
+            {stats.voidCount} Void
+          </p>
+        </div>
+      </div>
+
+      <p className="flex items-center gap-1.5 type-meta text-muted">
+        <Info aria-hidden="true" className="size-4 shrink-0" />
+        <span>
+          Data keuangan bersifat audit-safe: transaksi salah tidak dihapus
+          permanen melainkan dibatalkan (Void) dengan alasan wajib.
+        </span>
+      </p>
+
+      <SuperadminDataTable
+        rows={filtered}
+        getRowId={(i) => i.id}
+        columns={columns}
+        defaultSortColumnId="dateKey"
+        defaultSortDirection="desc"
+        caption="Tabel pemasukan dan penjualan AK Bakery"
+        searchPlaceholder="Cari referensi, event, atau nama produk…"
+        searchFilter={(i, q) =>
+          i.referenceLabel.toLowerCase().includes(q) ||
+          i.itemsSummary.toLowerCase().includes(q) ||
+          i.recordedBy.toLowerCase().includes(q)
+        }
+        hasActiveExternalFilters={
+          channelFilter !== "all" || statusFilter !== "all"
+        }
+        onResetExternalFilters={() => {
+          setChannelFilter("all");
+          setStatusFilter("all");
+        }}
+        rowHighlight={(i) => (i.status === "VOID" ? "danger" : "default")}
+        filterControls={
+          <>
+            <select
+              aria-label="Filter kanal penjualan"
+              value={channelFilter}
+              onChange={(e) => setChannelFilter(e.target.value)}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+            >
+              <option value="all">Semua kanal</option>
+              {CHANNEL_OPTIONS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter status transaksi"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+            >
+              <option value="all">Semua status</option>
+              <option value="POSTED">Aktif</option>
+              <option value="VOID">Dibatalkan (Void)</option>
+            </select>
+          </>
+        }
+      />
+
+      {/* Modal Catat Penjualan / Pemasukan — ukuran lega untuk laptop, mendukung multi-item katalog & custom */}
+      <FormModalDialog
+        open={modalOpen}
+        title="Catat Penjualan / Pemasukan"
+        subtitle="Tambahkan beberapa item sekaligus — baik dari katalog produk, paket snack box, maupun pesanan custom (hampers, roti loyang, snack box custom)."
+        maxWidthClass="w-[min(56rem,calc(100vw-2rem))]"
+        onClose={() => setModalOpen(false)}
+      >
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
+          {/* Header transaksi */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Tanggal <span className="text-danger">*</span>
+              </label>
+              <input
+                type="date"
+                value={form.dateKey}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, dateKey: e.target.value }))
+                }
+                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+              />
+            </div>
+
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Jenis pemasukan
+              </label>
+              <select
+                value={form.kind}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    kind: e.target.value as "SALE" | "NON_SALE",
+                  }))
+                }
+                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+              >
+                <option value="SALE">Penjualan Produk / Snack Box</option>
+                <option value="NON_SALE">Non-Penjualan (DP / Lainnya)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Kanal
+              </label>
+              <select
+                value={form.channel}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    channel: e.target.value as SalesChannel,
+                  }))
+                }
+                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+              >
+                {CHANNEL_OPTIONS.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Metode pembayaran
+              </label>
+              <select
+                value={form.paymentMethod}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    paymentMethod: e.target.value as PaymentMethod,
+                  }))
+                }
+                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+              >
+                <option value="TRANSFER">Transfer</option>
+                <option value="QRIS">QRIS</option>
+                <option value="TUNAI">Tunai</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block type-secondary font-bold text-ink">
+              Referensi / Pembeli / Instansi{" "}
+              <span className="text-danger">*</span>
+            </label>
+            <input
+              type="text"
+              value={form.referenceLabel}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, referenceLabel: e.target.value }));
+                setErrors((err) => ({ ...err, referenceLabel: "" }));
+              }}
+              placeholder="Contoh: Ibu Rina (Kemenperin) · Pesanan WhatsApp atau Transmart Cilandak"
+              className={cn(
+                "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
+                errors.referenceLabel ? "border-danger" : "border-ink/50",
+              )}
+            />
+            {errors.referenceLabel && (
+              <p role="alert" className="mt-1 type-meta text-danger">
+                {errors.referenceLabel}
+              </p>
+            )}
+          </div>
+
+          {form.kind === "NON_SALE" ? (
+            <div className="grid grid-cols-1 gap-4 rounded-panel border border-ink/15 bg-surface-subtle p-4 md:grid-cols-3">
+              <div className="md:col-span-2">
+                <label className="block type-secondary font-bold text-ink">
+                  Keterangan pemasukan <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={form.nonSaleSummary}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, nonSaleSummary: e.target.value }));
+                    setErrors((err) => ({ ...err, nonSaleSummary: "" }));
+                  }}
+                  placeholder="Contoh: Uang muka 50% pesanan 200 box seminar UI"
+                  className={cn(
+                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
+                    errors.nonSaleSummary ? "border-danger" : "border-ink/50",
+                  )}
+                />
+                {errors.nonSaleSummary && (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {errors.nonSaleSummary}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Nominal (Rp) <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={form.nonSaleAmount}
+                  onChange={(e) => {
+                    setForm((f) => ({
+                      ...f,
+                      nonSaleAmount: formatThousandsId(e.target.value),
+                    }));
+                    setErrors((err) => ({ ...err, nonSaleAmount: "" }));
+                  }}
+                  placeholder="1.800.000"
+                  className={cn(
+                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body tabular-nums text-ink",
+                    errors.nonSaleAmount ? "border-danger" : "border-ink/50",
+                  )}
+                />
+                {errors.nonSaleAmount && (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {errors.nonSaleAmount}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="type-label text-ink">
+                    Daftar Item Terjual ({saleItems.length} baris)
+                  </h3>
+                  <p className="type-meta text-muted">
+                    Pilih produk dari katalog, paket snack box, atau ketik item
+                    custom (snack box custom, roti loyang, hampers).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddItem}
+                  className="hit-target inline-flex items-center gap-1.5 rounded-control border border-primary bg-surface-card px-3.5 type-secondary font-bold text-primary transition-colors duration-150 hover:bg-surface"
+                >
+                  <Plus aria-hidden="true" className="size-4" />
+                  Tambah Item
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {saleItems.map((item, idx) => {
+                  const qtyNum = parseFormattedNumber(item.quantity);
+                  const priceNum = parseFormattedNumber(item.unitPrice);
+                  const rowSubtotal = qtyNum * priceNum;
+                  const prefix = `item-${idx}`;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-panel border border-ink/15 bg-surface-subtle p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 pb-2.5">
+                        <span className="type-secondary font-bold text-ink">
+                          Item #{idx + 1}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="type-secondary font-bold tabular-nums text-primary">
+                            Subtotal: {formatRupiah(rowSubtotal)}
+                          </span>
+                          {saleItems.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(item.id)}
+                              aria-label={`Hapus item #${idx + 1}`}
+                              className="inline-flex h-9 items-center gap-1 rounded-control border border-danger/40 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
+                            >
+                              <Trash2 aria-hidden="true" className="size-3.5" />
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-12">
+                        {/* Sumber Item */}
+                        <div className="md:col-span-4">
+                          <label className="block type-meta font-bold text-ink">
+                            Sumber item
+                          </label>
+                          <select
+                            value={item.source}
+                            onChange={(e) =>
+                              handleItemSourceChange(
+                                item.id,
+                                e.target.value as
+                                  | "CATALOG"
+                                  | "SNACKBOX"
+                                  | "CUSTOM",
+                              )
+                            }
+                            className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-2.5 type-secondary text-ink"
+                          >
+                            <option value="CATALOG">Dari Katalog Produk</option>
+                            <option value="SNACKBOX">
+                              Dari Paket Snack Box
+                            </option>
+                            <option value="CUSTOM">
+                              Item Custom / Lainnya
+                            </option>
+                          </select>
+                        </div>
+
+                        {/* Pilihan Produk/Paket atau Nama Custom */}
+                        <div className="md:col-span-8">
+                          <label className="block type-meta font-bold text-ink">
+                            {item.source === "CATALOG"
+                              ? "Pilih produk katalog"
+                              : item.source === "SNACKBOX"
+                                ? "Pilih paket snack box"
+                                : "Nama item custom"}{" "}
+                            <span className="text-danger">*</span>
+                          </label>
+
+                          {item.source === "CATALOG" ? (
+                            <select
+                              value={item.refId}
+                              onChange={(e) =>
+                                handleSelectCatalogRef(item.id, e.target.value)
+                              }
+                              className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-2.5 type-secondary text-ink"
+                            >
+                              {products.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name} — {formatRupiah(p.unitPrice)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : item.source === "SNACKBOX" ? (
+                            <select
+                              value={item.refId}
+                              onChange={(e) =>
+                                handleSelectCatalogRef(item.id, e.target.value)
+                              }
+                              className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-2.5 type-secondary text-ink"
+                            >
+                              {snackBoxes.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  {b.name} — {formatRupiah(b.pricePerPiece)}/box
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type="text"
+                              value={item.name}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setSaleItems((prev) =>
+                                  prev.map((x) =>
+                                    x.id === item.id ? { ...x, name: val } : x,
+                                  ),
+                                );
+                                setErrors((err) => ({
+                                  ...err,
+                                  [`${prefix}-name`]: "",
+                                }));
+                              }}
+                              placeholder="Contoh: Snack Box Custom Rapat / Hampers Lebaran / Roti Loyang"
+                              className={cn(
+                                "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-secondary text-ink",
+                                errors[`${prefix}-name`]
+                                  ? "border-danger"
+                                  : "border-ink/50",
+                              )}
+                            />
+                          )}
+                          {errors[`${prefix}-name`] && (
+                            <p
+                              role="alert"
+                              className="mt-1 type-meta text-danger"
+                            >
+                              {errors[`${prefix}-name`]}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Jumlah, Harga Satuan, Estimasi HPP Satuan */}
+                        <div className="md:col-span-3">
+                          <label className="block type-meta font-bold text-ink">
+                            Jumlah (pcs/box){" "}
+                            <span className="text-danger">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={item.quantity}
+                            onChange={(e) => {
+                              const val = formatThousandsId(e.target.value);
+                              setSaleItems((prev) =>
+                                prev.map((x) =>
+                                  x.id === item.id
+                                    ? { ...x, quantity: val }
+                                    : x,
+                                ),
+                              );
+                              setErrors((err) => ({
+                                ...err,
+                                [`${prefix}-qty`]: "",
+                              }));
+                            }}
+                            placeholder="100"
+                            className={cn(
+                              "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-secondary tabular-nums text-ink",
+                              errors[`${prefix}-qty`]
+                                ? "border-danger"
+                                : "border-ink/50",
+                            )}
+                          />
+                          {errors[`${prefix}-qty`] && (
+                            <p
+                              role="alert"
+                              className="mt-1 type-meta text-danger"
+                            >
+                              {errors[`${prefix}-qty`]}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="md:col-span-5">
+                          <label className="block type-meta font-bold text-ink">
+                            Harga satuan (Rp){" "}
+                            <span className="text-danger">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={item.unitPrice}
+                            onChange={(e) => {
+                              const val = formatThousandsId(e.target.value);
+                              setSaleItems((prev) =>
+                                prev.map((x) =>
+                                  x.id === item.id
+                                    ? { ...x, unitPrice: val }
+                                    : x,
+                                ),
+                              );
+                              setErrors((err) => ({
+                                ...err,
+                                [`${prefix}-price`]: "",
+                              }));
+                            }}
+                            placeholder="20.000"
+                            className={cn(
+                              "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-secondary tabular-nums text-ink",
+                              errors[`${prefix}-price`]
+                                ? "border-danger"
+                                : "border-ink/50",
+                            )}
+                          />
+                          {errors[`${prefix}-price`] && (
+                            <p
+                              role="alert"
+                              className="mt-1 type-meta text-danger"
+                            >
+                              {errors[`${prefix}-price`]}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="md:col-span-4">
+                          <label className="block type-meta font-bold text-ink">
+                            Est. HPP satuan (Rp)
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={item.unitHpp}
+                            onChange={(e) => {
+                              const val = formatThousandsId(e.target.value);
+                              setSaleItems((prev) =>
+                                prev.map((x) =>
+                                  x.id === item.id ? { ...x, unitHpp: val } : x,
+                                ),
+                              );
+                              setErrors((err) => ({
+                                ...err,
+                                [`${prefix}-hpp`]: "",
+                              }));
+                            }}
+                            placeholder="11.500"
+                            className={cn(
+                              "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-secondary tabular-nums text-ink",
+                              errors[`${prefix}-hpp`]
+                                ? "border-danger"
+                                : "border-ink/50",
+                            )}
+                          />
+                        </div>
+
+                        {/* Rincian Isian (khusus Snack Box / Item Custom) */}
+                        {(item.source === "SNACKBOX" ||
+                          item.source === "CUSTOM") && (
+                          <div className="md:col-span-12">
+                            <label className="block type-meta font-bold text-ink">
+                              Rincian isian / catatan request (opsional)
+                            </label>
+                            <input
+                              type="text"
+                              value={item.customDetails}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setSaleItems((prev) =>
+                                  prev.map((x) =>
+                                    x.id === item.id
+                                      ? { ...x, customDetails: val }
+                                      : x,
+                                  ),
+                                );
+                              }}
+                              placeholder="Contoh: Bolu slice, Choco Banana, Risol mayo, air mineral"
+                              className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+                            />
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              <span className="type-meta text-muted">
+                                Klik untuk tambahkan cepat:
+                              </span>
+                              {quickCustomChips.slice(0, 8).map((chip) => (
+                                <button
+                                  key={chip}
+                                  type="button"
+                                  onClick={() =>
+                                    handleAppendCustomComponent(item.id, chip)
+                                  }
+                                  className="rounded-full border border-ink/25 bg-surface-card px-2.5 py-0.5 type-meta text-ink transition-colors duration-150 hover:bg-surface-warm"
+                                >
+                                  + {chip}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Ringkasan total live */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-ink/15 bg-surface-warm px-4 py-3">
+            <div className="flex flex-wrap gap-4 type-meta text-ink">
+              <span>
+                Total qty:{" "}
+                <strong className="tabular-nums">{liveTotals.totalQty}</strong>
+              </span>
+              <span>
+                Est. HPP:{" "}
+                <strong className="tabular-nums">
+                  {formatRupiah(liveTotals.totalHpp)}
+                </strong>
+              </span>
+              <span>
+                Est. Margin:{" "}
+                <strong className="tabular-nums text-success">
+                  {formatRupiah(liveTotals.estMargin)}
+                </strong>
+              </span>
+            </div>
+            <div className="text-right">
+              <p className="type-meta text-ink">Total Penjualan</p>
+              <p className="text-xl font-bold tabular-nums text-primary">
+                {formatRupiah(liveTotals.totalAmount)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="hit-target rounded-control bg-primary px-5 type-secondary font-bold text-cream hover:bg-primary-hover"
+            >
+              Catat Penjualan
+            </button>
+          </div>
+        </form>
+      </FormModalDialog>
+
+      <ConfirmActionDialog
+        config={confirmConfig}
+        onClose={() => setConfirmConfig(null)}
+      />
+    </div>
+  );
+}

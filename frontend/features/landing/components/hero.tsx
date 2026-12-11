@@ -4,7 +4,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { getHeroSlides, safely } from "../api";
 
 export async function Hero() {
-  const slides = await safely(() => getHeroSlides());
+  const slides = await safely(() => getHeroSlides(), "hero-slides");
 
   return (
     <section
