@@ -12,6 +12,8 @@ import {
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
 import { formatWibTime } from "../lib/format-spg";
@@ -229,7 +231,8 @@ export function SpgNotificationsView() {
           message="Jika Owner mengirimkan tambahan stok ke booth, pemberitahuan akan muncul di sini untuk Anda konfirmasi."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <RubberBandContainer axis="y">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {sortedDeliveries.map((delivery) => {
             const cardState = getDeliveryCardState(delivery);
             const statusStyle = getStatusPresentation(cardState);
@@ -418,15 +421,16 @@ export function SpgNotificationsView() {
                     <div className="space-y-3 pt-1">
                       {!isReporting ? (
                         <div className="flex flex-col gap-2 md:flex-row">
-                          <button
+                          <ConfirmPulseButton
                             type="button"
+                            pulseTone="warning"
                             onClick={() => handleConfirmReceived(delivery.id)}
                             disabled={isBusy}
                             aria-busy={isBusy}
-                            className="hit-target flex-1 rounded-control bg-surface-warm px-4 py-2.5 type-label text-ink transition-colors duration-150 hover:bg-warning disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
+                            className="hit-target flex-1 rounded-control bg-surface-warm px-4 py-2.5 type-label text-ink transition-colors duration-150 hover:bg-warning disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
                           >
                             {isBusy ? "Mengonfirmasi…" : "Konfirmasi Sesuai"}
-                          </button>
+                          </ConfirmPulseButton>
                           <button
                             type="button"
                             onClick={() => openReportForm(delivery)}
@@ -562,6 +566,7 @@ export function SpgNotificationsView() {
             );
           })}
         </div>
+        </RubberBandContainer>
       )}
 
       {/* Banner bantuan kontak Owner */}

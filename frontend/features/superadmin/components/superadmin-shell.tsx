@@ -17,7 +17,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BrandMark } from "@/components/ui/brand-logo";
+import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { DashboardShellSkeleton } from "@/components/ui/skeleton";
+import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { NAV_ROLE, type NavItem } from "@/config/navigation";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -89,10 +91,11 @@ function SuperadminSidebarContent({
 
   return (
     <>
-      <nav
-        aria-label="Navigasi panel Owner"
-        className="flex-1 space-y-2 overflow-y-auto px-3 py-4"
-      >
+      <RubberBandContainer axis="y" className="flex-1 overflow-y-auto">
+        <nav
+          aria-label="Navigasi panel Owner"
+          className="space-y-2 px-3 py-4"
+        >
         {/* Menu Utama: Dashboard langsung di paling atas */}
         {dashboardItem && (() => {
           const active = isRouteActive(pathname, dashboardItem);
@@ -173,11 +176,8 @@ function SuperadminSidebarContent({
                   </span>
                 </button>
 
-                {isOpen && (
-                  <ul
-                    id={panelId}
-                    className="mt-1 ml-4 space-y-0.5 border-l border-ink/15 pl-2.5"
-                  >
+                <SmoothExpand open={isOpen} id={panelId}>
+                  <ul className="mt-1 ml-4 space-y-0.5 border-l border-ink/15 pl-2.5">
                     {section.items.map((item) => {
                       const active = isRouteActive(pathname, item);
                       const Icon = item.icon;
@@ -218,7 +218,7 @@ function SuperadminSidebarContent({
                       );
                     })}
                   </ul>
-                )}
+                </SmoothExpand>
               </div>
             );
           })}
@@ -238,6 +238,7 @@ function SuperadminSidebarContent({
           </Link>
         </div>
       </nav>
+      </RubberBandContainer>
 
       {/* Footer Sidebar: Satu-satunya pintu masuk ke Pengaturan Akun & Keluar */}
       <div className="border-t border-ink/12 p-3">

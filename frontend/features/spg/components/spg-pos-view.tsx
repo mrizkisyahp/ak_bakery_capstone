@@ -15,6 +15,7 @@ import {
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
 import { SafeImage } from "@/components/ui/safe-image";
 import { formatPhoneId } from "@/features/superadmin/lib/input-formatters";
@@ -403,15 +404,16 @@ function PosCheckoutPanel({
             </p>
           )}
 
-          <button
+          <ConfirmPulseButton
             type="button"
+            pulseTone="primary"
             onClick={onSubmit}
             disabled={!canSubmit}
             aria-busy={isSubmitting}
-            className="hit-target w-full rounded-control bg-primary px-4 py-3 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
+            className="hit-target w-full rounded-control bg-primary px-4 py-3 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
           >
             {isSubmitting ? "Menyimpan transaksi…" : "Selesaikan Transaksi"}
-          </button>
+          </ConfirmPulseButton>
         </>
       )}
     </div>
@@ -918,7 +920,7 @@ export function SpgPosView() {
           }
         }}
         aria-label="Detail Transaksi"
-        className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-panel border border-ink/12 bg-surface-card p-5 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.08)] backdrop:bg-ink/50"
+        className="dialog-stage m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto overscroll-contain rounded-panel border border-ink/12 bg-surface-card p-5 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.22)]"
       >
         <PosCheckoutPanel
           items={cartItems}

@@ -11,6 +11,7 @@ import {
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { IconCrossfade } from "@/components/ui/icon-crossfade";
 import { cn } from "@/lib/cn";
 import { ChatbotErrorBoundary } from "./chatbot-error-boundary";
 
@@ -151,22 +152,12 @@ export function ChatLauncher() {
             : "bg-secondary hover:bg-secondary-hover",
         )}
       >
-        <span className="relative grid size-5 place-items-center">
-          <MessageCircle
-            aria-hidden="true"
-            className={cn(
-              "size-5 transition-[opacity,transform] duration-200",
-              isOpen ? "rotate-90 scale-75 opacity-0" : "rotate-0 scale-100 opacity-100",
-            )}
-          />
-          <X
-            aria-hidden="true"
-            className={cn(
-              "absolute size-5 transition-[opacity,transform] duration-200",
-              isOpen ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-75 opacity-0",
-            )}
-          />
-        </span>
+        <IconCrossfade
+          active={isOpen}
+          inactiveIcon={<MessageCircle className="size-5" />}
+          activeIcon={<X className="size-5" />}
+          className="size-5"
+        />
 
         <span>{isOpen ? "Tutup" : "Tanya AKIRA"}</span>
 
@@ -263,11 +254,11 @@ export function ChatLauncher() {
                 aria-pressed={isExpanded}
                 className="hit-target hidden size-10 place-items-center rounded-control text-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-ink md:grid"
               >
-                {isExpanded ? (
-                  <Minimize2 aria-hidden="true" className="size-4" />
-                ) : (
-                  <Maximize2 aria-hidden="true" className="size-4" />
-                )}
+                <IconCrossfade
+                  active={isExpanded}
+                  inactiveIcon={<Maximize2 className="size-4" />}
+                  activeIcon={<Minimize2 className="size-4" />}
+                />
               </button>
             </Tooltip>
 

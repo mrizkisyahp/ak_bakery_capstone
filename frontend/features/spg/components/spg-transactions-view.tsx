@@ -3,6 +3,8 @@
 import { CalendarClock, ChevronDown, ReceiptText } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { RubberBandContainer } from "@/components/ui/rubber-band";
+import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
 import { useSpgStore } from "../context/spg-store";
@@ -194,16 +196,18 @@ export function SpgTransactionsView() {
           message="Belum ada transaksi yang tercatat pada tanggal ini."
         />
       ) : (
-        <ul className="space-y-4 xl:grid xl:grid-cols-2 xl:items-start xl:gap-5 xl:space-y-0">
-          {daySales.map((sale) => (
-            <TransactionDetailCard
-              key={sale.id}
-              sale={sale}
-              isExpanded={Boolean(expandedIds[sale.id])}
-              onToggle={() => toggleCard(sale.id)}
-            />
-          ))}
-        </ul>
+        <RubberBandContainer axis="y">
+          <ul className="space-y-4 xl:grid xl:grid-cols-2 xl:items-start xl:gap-5 xl:space-y-0">
+            {daySales.map((sale) => (
+              <TransactionDetailCard
+                key={sale.id}
+                sale={sale}
+                isExpanded={Boolean(expandedIds[sale.id])}
+                onToggle={() => toggleCard(sale.id)}
+              />
+            ))}
+          </ul>
+        </RubberBandContainer>
       )}
     </div>
   );
@@ -278,11 +282,8 @@ function TransactionDetailCard({
           </div>
         </button>
 
-        {isExpanded && (
-          <div
-            id={detailsId}
-            className="border-t border-dashed border-ink/25 bg-surface-subtle px-5 py-4"
-          >
+        <SmoothExpand open={isExpanded} id={detailsId}>
+          <div className="border-t border-dashed border-ink/25 bg-surface-subtle px-5 py-4">
             <p className="mb-2.5 type-meta font-bold text-muted">
               Rincian item dibeli
             </p>
@@ -303,7 +304,7 @@ function TransactionDetailCard({
               ))}
             </ul>
           </div>
-        )}
+        </SmoothExpand>
       </article>
     </li>
   );

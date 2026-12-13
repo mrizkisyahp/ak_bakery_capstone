@@ -3,6 +3,8 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { RubberBandContainer } from "@/components/ui/rubber-band";
+import { SmoothExpand } from "@/components/ui/smooth-expand";
 import type { LandingEvent } from "@/features/landing/api";
 import type { EventPeriodRecord } from "@/features/landing/types";
 import { cn } from "@/lib/cn";
@@ -47,12 +49,16 @@ export function EventWeekSchedule({
 
   return (
     <div>
-      {/* Strip kalender 7 hari ke depan (mobile: geser horizontal, desktop: 7 kolom penuh) */}
-      <div
-        role="group"
-        aria-label="Pilih tanggal dalam 7 hari ke depan"
-        className="flex gap-2 overflow-x-auto pb-1 scrollbar-none md:grid md:grid-cols-7 md:gap-3 md:overflow-visible"
+      {/* Strip kalender 7 hari ke depan (mobile: geser horizontal dengan rubber band, desktop: 7 kolom penuh) */}
+      <RubberBandContainer
+        axis="x"
+        className="overflow-x-auto pb-1 scrollbar-none md:overflow-visible"
       >
+        <div
+          role="group"
+          aria-label="Pilih tanggal dalam 7 hari ke depan"
+          className="flex gap-2 md:grid md:grid-cols-7 md:gap-3"
+        >
         {weekDays.map((day) => {
           const isSelected = day.dateKey === selectedDateKey;
           const countOnDay = activeOrUpcoming.filter((event) =>
@@ -96,7 +102,8 @@ export function EventWeekSchedule({
             </button>
           );
         })}
-      </div>
+        </div>
+      </RubberBandContainer>
 
       {/* Daftar jadwal event pada tanggal terpilih */}
       <div aria-live="polite" className="mt-6">
@@ -202,11 +209,8 @@ function ScheduleEventCard({
           </div>
         </button>
 
-        {isExpanded && (
-          <div
-            id={detailsId}
-            className="border-t border-cream/20 px-5 pb-5 pt-4"
-          >
+        <SmoothExpand open={isExpanded} id={detailsId}>
+          <div className="border-t border-cream/20 px-5 pb-5 pt-4">
             <p className="mb-3 type-meta font-bold text-cream/90">
               Riwayat keikutsertaan AK Bakery
             </p>
@@ -262,7 +266,7 @@ function ScheduleEventCard({
               </p>
             )}
           </div>
-        )}
+        </SmoothExpand>
       </article>
     </li>
   );

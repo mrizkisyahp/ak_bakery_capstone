@@ -156,8 +156,14 @@
 
 @layer base {
   html {
-    scroll-padding-block: 5rem;
+    scroll-padding-block: 5.5rem;
     overflow-x: clip;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   body {
@@ -330,6 +336,64 @@
     }
   }
 
+  /* Stage the Focus — khusus dialog/modal fokus tinggi (Konfirmasi, Form, QR, Checkout) */
+  .dialog-stage {
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 240ms;
+    transition-timing-function: var(--ease-out-expo);
+    transition-behavior: allow-discrete;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .dialog-stage {
+      transform: translateY(12px) scale(0.97);
+    }
+  }
+
+  .dialog-stage::backdrop {
+    background-color: rgb(31 28 24 / 0);
+    backdrop-filter: blur(0px);
+    transition-property: background-color, backdrop-filter, display, overlay;
+    transition-duration: 240ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  .dialog-stage[open] {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateY(0) scale(1);
+
+      @starting-style {
+        transform: translateY(12px) scale(0.97);
+      }
+    }
+
+    &::backdrop {
+      background-color: rgb(31 28 24 / 0.48);
+      backdrop-filter: blur(4px);
+
+      @starting-style {
+        background-color: rgb(31 28 24 / 0);
+        backdrop-filter: blur(0px);
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dialog-stage,
+    .dialog-stage::backdrop {
+      transition-duration: 120ms;
+      backdrop-filter: none;
+    }
+  }
+
   [role="tab"] {
     position: relative;
   }
@@ -414,6 +478,41 @@
   animation: ak-typing-bounce 1.1s ease-in-out infinite;
 }
 
+/* Pulse to Confirm — gelombang cincin konfirmasi taktil tanpa mengubah ukuran tombol */
+@keyframes ak-confirm-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--pulse-color, var(--color-maroon)) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 10px color-mix(in oklab, var(--pulse-color, var(--color-maroon)) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.confirm-pulse-active {
+  animation: ak-confirm-pulse 440ms var(--ease-out-expo) 1;
+}
+
+/* Reveal with Mask — transisi mulus gambar setelah skeleton selesai dimuat */
+@keyframes ak-mask-reveal {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 14% 0);
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0% 0);
+    transform: scale(1);
+  }
+}
+
+.image-mask-reveal {
+  animation: ak-mask-reveal 400ms var(--ease-out-expo) both;
+}
+
 .skeleton-shimmer {
   background-color: color-mix(in oklab, var(--color-ink) 8%, var(--color-surface));
   background-image: linear-gradient(
@@ -439,7 +538,9 @@
   .content-arrive,
   .splash-brand-enter,
   .chat-msg-enter,
-  .chat-typing-dot {
+  .chat-typing-dot,
+  .confirm-pulse-active,
+  .image-mask-reveal {
     animation: none;
   }
 }

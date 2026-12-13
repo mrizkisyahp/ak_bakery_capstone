@@ -4,6 +4,7 @@ import { Eye, EyeOff, KeyRound, LogOut, Mail, MapPin, Phone } from "lucide-react
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { changeAccountPassword, logoutSession } from "@/features/auth/api";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { cn } from "@/lib/cn";
 import { useAdminStore } from "../context/admin-store";
 import { AdminAvatarSvg } from "./admin-ui";
@@ -347,7 +348,7 @@ export function AdminSettingsView() {
           event.preventDefault();
           setShowLogoutConfirm(false);
         }}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.12)] backdrop:bg-ink/50"
+        className="dialog-stage m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.22)]"
       >
         <h2 id={`${baseId}-logout-title`} className="type-heading text-ink">
           Keluar dari akun Admin?
@@ -364,13 +365,14 @@ export function AdminSettingsView() {
           >
             Batal
           </button>
-          <button
+          <ConfirmPulseButton
             type="button"
+            pulseTone="danger"
             onClick={handleConfirmLogout}
             className="hit-target rounded-control bg-danger px-4 type-label text-cream transition-opacity duration-150 hover:opacity-90"
           >
             Ya, keluar
-          </button>
+          </ConfirmPulseButton>
         </div>
       </dialog>
     </div>

@@ -2,6 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
+import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
 
 export interface FilterChipOption {
@@ -55,10 +56,9 @@ export function ExpandableFilterChips({
   );
 
   const isExpanded = expanded || activeInOverflow;
-  const displayedOptions = isExpanded
-    ? options
-    : options.slice(0, categoryLimit);
-  const hiddenCount = Math.max(0, options.length - categoryLimit);
+  const primaryOptions = options.slice(0, categoryLimit);
+  const overflowOptions = hasOverflow ? options.slice(categoryLimit) : [];
+  const hiddenCount = overflowOptions.length;
 
   const chipPadding =
     size === "sm" ? "px-3.5 type-meta font-bold" : "px-4 type-label";
@@ -71,85 +71,91 @@ export function ExpandableFilterChips({
     onChange(optionValue);
   }
 
-  return (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className={cn("flex flex-wrap items-center gap-2", className)}
-    >
+  function renderChip(option: FilterChipOption) {
+    const isSelected = value === option.value;
+    return (
       <button
+        key={option.value}
         type="button"
-        aria-pressed={value === allValue}
-        onClick={() => onChange(allValue)}
+        aria-pressed={isSelected}
+        onClick={() => handleChipClick(option.value)}
         className={cn(
-          "hit-target rounded-full transition-colors duration-150 motion-safe:active:scale-[0.98]",
+          "hit-target rounded-full transition-colors duration-150",
           chipPadding,
-          value === allValue
+          isSelected
             ? "bg-primary text-cream"
             : "border border-ink/15 bg-surface-subtle text-ink hover:bg-surface-warm",
         )}
       >
-        {allLabel}
-        {allCount !== undefined && (
-          <span className="ml-1 opacity-80 tabular-nums">({allCount})</span>
+        {option.label}
+        {option.count !== undefined && (
+          <span className="ml-1 opacity-80 tabular-nums">({option.count})</span>
         )}
       </button>
+    );
+  }
 
-      {displayedOptions.map((option) => {
-        const isSelected = value === option.value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={isSelected}
-            onClick={() => handleChipClick(option.value)}
-            className={cn(
-              "hit-target rounded-full transition-colors duration-150 motion-safe:active:scale-[0.98]",
-              chipPadding,
-              isSelected
-                ? "bg-primary text-cream"
-                : "border border-ink/15 bg-surface-subtle text-ink hover:bg-surface-warm",
-            )}
-          >
-            {option.label}
-            {option.count !== undefined && (
-              <span className="ml-1 opacity-80 tabular-nums">
-                ({option.count})
-              </span>
-            )}
-          </button>
-        );
-      })}
-
-      {hasOverflow && (
+  return (
+    <div role="group" aria-label={ariaLabel} className={cn("space-y-2", className)}>
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          aria-expanded={isExpanded}
-          onClick={() => setExpanded((prev) => !prev)}
-          aria-label={
-            isExpanded
-              ? "Tampilkan lebih sedikit kategori"
-              : `Tampilkan ${hiddenCount} kategori lainnya`
-          }
-          title={
-            isExpanded
-              ? "Sembunyikan kategori tambahan"
-              : `Lihat ${hiddenCount} kategori lainnya`
-          }
+          aria-pressed={value === allValue}
+          onClick={() => onChange(allValue)}
           className={cn(
-            "hit-target inline-flex items-center gap-1 rounded-full border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:border-primary hover:bg-surface-warm hover:text-primary",
+            "hit-target rounded-full transition-colors duration-150",
             chipPadding,
+            value === allValue
+              ? "bg-primary text-cream"
+              : "border border-ink/15 bg-surface-subtle text-ink hover:bg-surface-warm",
           )}
         >
-          <span>{isExpanded ? "Ringkas" : `+${hiddenCount}`}</span>
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              "size-4 transition-transform duration-150",
-              isExpanded && "rotate-180",
-            )}
-          />
+          {allLabel}
+          {allCount !== undefined && (
+            <span className="ml-1 opacity-80 tabular-nums">({allCount})</span>
+          )}
         </button>
+
+        {primaryOptions.map(renderChip)}
+
+        {hasOverflow && (
+          <button
+            type="button"
+            aria-expanded={isExpanded}
+            onClick={() => setExpanded((prev) => !prev)}
+            aria-label={
+              isExpanded
+                ? "Tampilkan lebih sedikit kategori"
+                : `Tampilkan ${hiddenCount} kategori lainnya`
+            }
+            title={
+              isExpanded
+                ? "Sembunyikan kategori tambahan"
+                : `Lihat ${hiddenCount} kategori lainnya`
+            }
+            className={cn(
+              "hit-target inline-flex items-center gap-1 rounded-full border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:border-primary hover:bg-surface-warm hover:text-primary",
+              chipPadding,
+            )}
+          >
+            <span>{isExpanded ? "Ringkas" : `+${hiddenCount}`}</span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-4 transition-transform duration-200",
+                isExpanded && "rotate-180",
+              )}
+            />
+          </button>
+        )}
+      </div>
+
+      {hasOverflow && (
+        <SmoothExpand open={isExpanded}>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {overflowOptions.map(renderChip)}
+          </div>
+        </SmoothExpand>
       )}
     </div>
   );

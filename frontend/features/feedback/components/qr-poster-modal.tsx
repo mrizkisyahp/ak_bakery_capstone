@@ -3,6 +3,7 @@
 import { Check, Copy, Download, ExternalLink, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BRAND_LOGO_MARK_SRC, BrandMark } from "@/components/ui/brand-logo";
+import { IconCrossfade } from "@/components/ui/icon-crossfade";
 import { FormModalDialog } from "@/features/superadmin/components/confirm-dialog";
 import {
   generateQrPngDataUrl,
@@ -215,17 +216,12 @@ export function QrPosterModal({
               onClick={handleCopy}
               className="hit-target inline-flex shrink-0 items-center gap-1.5 rounded-control border border-ink/35 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface"
             >
-              {copied ? (
-                <>
-                  <Check aria-hidden="true" className="size-3.5 text-success" />
-                  Tersalin
-                </>
-              ) : (
-                <>
-                  <Copy aria-hidden="true" className="size-3.5" />
-                  Salin Link
-                </>
-              )}
+              <IconCrossfade
+                active={copied}
+                inactiveIcon={<Copy className="size-3.5" />}
+                activeIcon={<Check className="size-3.5 text-success" />}
+              />
+              <span>{copied ? "Tersalin" : "Salin Link"}</span>
             </button>
           </div>
 

@@ -18,6 +18,9 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "@/lib/cn";
+import { IconCrossfade } from "@/components/ui/icon-crossfade";
+import { RubberBandContainer } from "@/components/ui/rubber-band";
+import { SmoothExpand } from "@/components/ui/smooth-expand";
 
 export interface DataTableColumn<T> {
   id: string;
@@ -312,11 +315,11 @@ export function SuperadminDataTable<T>({
                   title={sortDir === "asc" ? "Menaik (A–Z / Kecil–Besar)" : "Menurun (Z–A / Besar–Kecil)"}
                   className="hit-target grid shrink-0 place-items-center rounded-control border border-ink/50 bg-surface-card text-ink hover:bg-surface-subtle"
                 >
-                  {sortDir === "asc" ? (
-                    <ArrowUp aria-hidden="true" className="size-4 text-primary" />
-                  ) : (
-                    <ArrowDown aria-hidden="true" className="size-4 text-primary" />
-                  )}
+                  <IconCrossfade
+                    active={sortDir === "desc"}
+                    inactiveIcon={<ArrowUp className="size-4 text-primary" />}
+                    activeIcon={<ArrowDown className="size-4 text-primary" />}
+                  />
                 </button>
               )}
             </div>
@@ -373,28 +376,30 @@ export function SuperadminDataTable<T>({
         </div>
       ) : (
         <div className="overflow-hidden rounded-panel border border-ink/15 bg-surface-card">
-          {/* Mobile (<768px): Stacked Card List bebas scroll horizontal */}
-          <div className="divide-y divide-ink/12 md:hidden">
-            {pageRows.map((row) => {
-              const id = getRowId(row);
-              const tone = rowHighlight ? rowHighlight(row) : "default";
-              const isExpanded =
-                Boolean(renderExpandedRow) &&
-                (expandedRowId === id ||
-                  Boolean(expandedRowIds?.includes(id)));
+          {/* Mobile (<768px): Stacked Card List bebas scroll horizontal dengan rubber band */}
+          <RubberBandContainer axis="y" className="md:hidden">
+            <div className="divide-y divide-ink/12">
+              {pageRows.map((row) => {
+                const id = getRowId(row);
+                const tone = rowHighlight ? rowHighlight(row) : "default";
+                const isExpanded =
+                  Boolean(renderExpandedRow) &&
+                  (expandedRowId === id ||
+                    Boolean(expandedRowIds?.includes(id)));
 
-              return (
-                <MobileDataCard
-                  key={id}
-                  row={row}
-                  columns={columns}
-                  tone={tone}
-                  isExpanded={isExpanded}
-                  renderExpandedRow={renderExpandedRow}
-                />
-              );
-            })}
-          </div>
+                return (
+                  <MobileDataCard
+                    key={id}
+                    row={row}
+                    columns={columns}
+                    tone={tone}
+                    isExpanded={isExpanded}
+                    renderExpandedRow={renderExpandedRow}
+                  />
+                );
+              })}
+            </div>
+          </RubberBandContainer>
 
           {/* Tablet & Desktop (>=768px): Tabel lengkap dengan sort & resize kolom */}
           <div className="hidden overflow-x-auto md:block">
@@ -675,10 +680,12 @@ function MobileDataCard<T>({
       )}
 
       {/* Konten Expand (contoh: rincian periode & SPG atau diff audit log) */}
-      {isExpanded && renderExpandedRow && (
-        <div className="mt-3 border-t border-ink/10 pt-3">
-          {renderExpandedRow(row)}
-        </div>
+      {renderExpandedRow && (
+        <SmoothExpand open={isExpanded}>
+          <div className="mt-3 border-t border-ink/10 pt-3">
+            {isExpanded ? renderExpandedRow(row) : null}
+          </div>
+        </SmoothExpand>
       )}
 
       {/* Footer Aksi */}

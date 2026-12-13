@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { FeedbackFormSkeleton } from "@/components/ui/skeleton";
 import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
@@ -581,8 +582,9 @@ export function PublicFeedbackForm({ code }: PublicFeedbackFormProps) {
                 )}
               </div>
 
-              <button
+              <ConfirmPulseButton
                 type="submit"
+                pulseTone="primary"
                 disabled={submitting}
                 className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control bg-primary px-5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -600,7 +602,7 @@ export function PublicFeedbackForm({ code }: PublicFeedbackFormProps) {
                     Kirim Feedback
                   </>
                 )}
-              </button>
+              </ConfirmPulseButton>
             </form>
           )}
         </div>

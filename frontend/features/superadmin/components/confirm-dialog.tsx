@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BrandProfileAvatar } from "@/components/ui/brand-logo";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { cn } from "@/lib/cn";
 import type { ActionFeedback, AuditDiffItem } from "../types";
 
@@ -109,7 +110,7 @@ export function ConfirmActionDialog({
           handleClose();
         }
       }}
-      className="m-auto max-h-[90dvh] w-[min(36rem,calc(100vw-2rem))] overflow-y-auto rounded-panel border border-ink/20 bg-surface-card p-0 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.22)] backdrop:bg-ink/55"
+      className="dialog-stage m-auto max-h-[90dvh] w-[min(36rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-panel border border-ink/20 bg-surface-card p-0 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.24)]"
     >
       {config && (
         <div className="p-5 md:p-6">
@@ -241,18 +242,19 @@ export function ConfirmActionDialog({
             >
               Kembali
             </button>
-            <button
+            <ConfirmPulseButton
               type="button"
+              pulseTone={isDanger ? "danger" : "primary"}
               onClick={handleConfirm}
               className={cn(
-                "hit-target rounded-control px-4 type-secondary font-bold text-cream transition-colors duration-150 motion-safe:active:scale-[0.98]",
+                "hit-target rounded-control px-4 type-secondary font-bold text-cream transition-colors duration-150",
                 isDanger
                   ? "bg-danger hover:bg-primary-hover"
                   : "bg-primary hover:bg-primary-hover",
               )}
             >
               {config.confirmLabel}
-            </button>
+            </ConfirmPulseButton>
           </div>
         </div>
       )}
@@ -302,7 +304,7 @@ export function FormModalDialog({
         onClose();
       }}
       className={cn(
-        "m-auto max-h-[90dvh] overflow-y-auto rounded-panel border border-ink/20 bg-surface-card p-0 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.22)] backdrop:bg-ink/50",
+        "dialog-stage m-auto max-h-[90dvh] overflow-y-auto overscroll-contain rounded-panel border border-ink/20 bg-surface-card p-0 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.24)]",
         maxWidthClass,
       )}
     >

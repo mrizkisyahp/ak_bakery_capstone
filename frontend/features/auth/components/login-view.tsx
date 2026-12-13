@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { IconCrossfade } from "@/components/ui/icon-crossfade";
 import { cn } from "@/lib/cn";
 import { env } from "@/lib/env";
 import {
@@ -565,11 +566,11 @@ export function LoginView() {
               onClick={() => setShowPassword((prev) => !prev)}
               className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
             >
-              {showPassword ? (
-                <EyeOff aria-hidden="true" className="size-4" />
-              ) : (
-                <Eye aria-hidden="true" className="size-4" />
-              )}
+              <IconCrossfade
+                active={showPassword}
+                inactiveIcon={<Eye className="size-4" />}
+                activeIcon={<EyeOff className="size-4" />}
+              />
             </button>
           </div>
 

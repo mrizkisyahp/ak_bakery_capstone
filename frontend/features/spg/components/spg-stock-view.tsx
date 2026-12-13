@@ -17,6 +17,8 @@ import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
+import { RubberBandContainer } from "@/components/ui/rubber-band";
+import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
 import { formatDateLong } from "@/lib/format";
 import { useSpgStore } from "../context/spg-store";
@@ -445,10 +447,10 @@ export function SpgStockView() {
           />
         </button>
 
-        {isHistoryOpen && (
-          <div
-            id={`${baseId}-history-panel`}
-            className="border-t border-dashed border-ink/25 bg-surface-subtle px-4 py-3 md:px-5"
+        <SmoothExpand open={isHistoryOpen} id={`${baseId}-history-panel`}>
+          <RubberBandContainer
+            axis="y"
+            className="max-h-96 overflow-y-auto border-t border-dashed border-ink/25 bg-surface-subtle px-4 py-3 md:px-5"
           >
             {sortedHistory.length === 0 ? (
               <p className="py-3 type-secondary text-muted">
@@ -501,8 +503,8 @@ export function SpgStockView() {
                 })}
               </ol>
             )}
-          </div>
-        )}
+          </RubberBandContainer>
+        </SmoothExpand>
       </section>
 
       {/* Banner Informasi Kontak Owner */}

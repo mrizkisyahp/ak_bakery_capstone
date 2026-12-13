@@ -2,6 +2,7 @@
 
 import { Clock, Info, Package, Truck, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 
 const SNACKBOX_RULES = [
   {
@@ -60,7 +61,7 @@ export function SnackBoxTermsChip() {
         onClick={(event) => {
           if (event.target === dialogRef.current) setOpen(false);
         }}
-        className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-panel border border-ink/15 bg-surface-card p-0 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.12)] backdrop:bg-ink/50"
+        className="dialog-stage m-auto w-[calc(100%-2rem)] max-w-lg rounded-panel border border-ink/15 bg-surface-card p-0 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.22)]"
       >
         <div className="flex items-center justify-between gap-3 border-b border-ink/12 px-5 py-4">
           <div>
@@ -104,13 +105,14 @@ export function SnackBoxTermsChip() {
         </ul>
 
         <div className="flex justify-end border-t border-ink/12 px-5 py-3.5">
-          <button
+          <ConfirmPulseButton
             type="button"
+            pulseTone="primary"
             onClick={() => setOpen(false)}
             className="hit-target rounded-control bg-primary px-5 type-label text-cream transition-colors duration-150 hover:bg-primary-hover"
           >
             Saya mengerti
-          </button>
+          </ConfirmPulseButton>
         </div>
       </dialog>
     </>

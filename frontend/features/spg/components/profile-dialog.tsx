@@ -4,6 +4,8 @@ import { KeyRound, LogOut, Mail, MapPin, Phone, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { BrandProfileAvatar } from "@/components/ui/brand-logo";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { changeAccountPassword, logoutSession } from "@/features/auth/api";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
@@ -113,7 +115,7 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
         onClick={(event) => {
           if (event.target === profileDialogRef.current) onClose();
         }}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-panel border border-ink/15 bg-surface-card p-0 text-ink shadow-xl backdrop:bg-ink/45"
+        className="dialog-stage m-auto w-[calc(100%-2rem)] max-w-md rounded-panel border border-ink/15 bg-surface-card p-0 text-ink shadow-xl"
       >
         <div className="flex items-center justify-between border-b border-ink/12 px-5 py-4">
           <div className="flex items-center gap-3">
@@ -186,7 +188,7 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
               </span>
             </button>
 
-            {showPasswordForm && (
+            <SmoothExpand open={showPasswordForm}>
               <form
                 onSubmit={handlePasswordSubmit}
                 className="mt-3 space-y-3 rounded-control border border-ink/12 bg-surface-app p-4"
@@ -258,16 +260,17 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
                   </p>
                 )}
 
-                <button
+                <ConfirmPulseButton
                   type="submit"
+                  pulseTone="secondary"
                   disabled={isSavingPassword}
                   aria-busy={isSavingPassword}
                   className="hit-target w-full rounded-control bg-secondary px-4 type-label text-cream transition-colors duration-150 hover:bg-secondary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
                 >
                   {isSavingPassword ? "Menyimpan…" : "Simpan kata sandi"}
-                </button>
+                </ConfirmPulseButton>
               </form>
-            )}
+            </SmoothExpand>
           </div>
 
           {/* Logout */}
@@ -297,7 +300,7 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
             setShowLogoutConfirm(false);
           }
         }}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-xl backdrop:bg-ink/55"
+        className="dialog-stage m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-xl"
       >
         <h2 id={`${baseId}-logout-title`} className="type-heading">
           Keluar dari akun SPG?
@@ -315,13 +318,14 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
           >
             Batal
           </button>
-          <button
+          <ConfirmPulseButton
             type="button"
+            pulseTone="danger"
             onClick={handleConfirmLogout}
             className="hit-target rounded-control bg-danger px-4 type-label text-cream transition-colors duration-150 hover:opacity-90"
           >
             Ya, keluar
-          </button>
+          </ConfirmPulseButton>
         </div>
       </dialog>
     </>

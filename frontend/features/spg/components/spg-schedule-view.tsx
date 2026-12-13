@@ -3,6 +3,7 @@
 import { CalendarDays, Info, MapPin } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
 import { formatEventDateRangeFull } from "../lib/format-spg";
@@ -116,10 +117,12 @@ export function SpgScheduleView() {
       </div>
 
       {/* Strip bulan geser horizontal (aktif teal, pasif mist, pemisah tahun polos) */}
-      <nav
-        aria-label="Filter jadwal per bulan"
-        className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none"
-      >
+      <nav aria-label="Filter jadwal per bulan">
+        <RubberBandContainer
+          axis="x"
+          className="overflow-x-auto pb-1 scrollbar-none"
+        >
+          <div className="flex items-center gap-2">
         <button
           type="button"
           aria-pressed={selectedMonth === "semua"}
@@ -186,6 +189,8 @@ export function SpgScheduleView() {
             </div>
           );
         })}
+          </div>
+        </RubberBandContainer>
       </nav>
 
       {/* Kartu Event sesuai karakter AK Bakery: aktif maroon penuh, akan datang mist */}

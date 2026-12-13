@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { siteConfig } from "@/config/site";
+import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
 import { askChatbot, getFaqItems } from "../api";
 import {
@@ -330,7 +331,7 @@ export function ChatPanel() {
             />
           </button>
 
-          {isFaqDrawerOpen && (
+          <SmoothExpand open={isFaqDrawerOpen}>
             <ul
               aria-label="Daftar pertanyaan cepat"
               className="mt-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto overscroll-contain pr-1 pb-1"
@@ -347,7 +348,7 @@ export function ChatPanel() {
                 </li>
               ))}
             </ul>
-          )}
+          </SmoothExpand>
         </div>
       )}
 
