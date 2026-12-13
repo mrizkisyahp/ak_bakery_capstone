@@ -6,11 +6,12 @@ import {
   Info,
   Pencil,
   Plus,
-  Power,
   RefreshCw,
   Trash2,
 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
+import { Tooltip } from "@/components/ui/tooltip";
+import { VisibilitySwitch } from "@/components/ui/visibility-switch";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
 import { validateDuplicate, validateRequiredText } from "../lib/validators";
@@ -30,10 +31,20 @@ const SYNC_LABELS: Record<FaqSyncStatus, string> = {
 };
 
 export function SuperadminFaqView() {
-  const { faqs, createFaq, updateFaq, toggleFaqActive, deleteFaq } =
-    useSuperadminStore();
+  const {
+    faqs,
+    createFaq,
+    updateFaq,
+    toggleFaqActive,
+    deleteFaq,
+    retryFaqSyncJob,
+    processPendingSyncJobs,
+  } = useSuperadminStore();
 
   const [statusFilter, setStatusFilter] = useState("all");
+  const [busyToggleId, setBusyToggleId] = useState<string | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [processingAll, setProcessingAll] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingFaq, setEditingFaq] = useState<SuperadminFaq | null>(null);
   const [form, setForm] = useState({ question: "", answer: "", isActive: true });
@@ -137,32 +148,74 @@ export function SuperadminFaqView() {
     {
       id: "sync",
       header: "Status & Sinkron RAG",
-      initialWidth: 165,
+      initialWidth: 215,
       sortValue: (f) => `${f.isActive ? "1" : "0"}-${f.syncStatus}`,
       cell: (f) => (
-        <div className="flex flex-col items-start gap-1.5">
-          <span
-            className={cn(
-              "rounded-full px-2.5 py-0.5 type-meta font-bold",
-              f.isActive
-                ? "bg-secondary text-cream"
-                : "border border-ink/25 bg-surface-subtle text-muted",
+        <div className="flex flex-col items-start gap-2">
+          <VisibilitySwitch
+            checked={f.isActive}
+            busy={busyToggleId === f.id}
+            compact
+            onLabel="Aktif"
+            offLabel="Nonaktif"
+            label={`${f.isActive ? "Nonaktifkan" : "Aktifkan"} FAQ`}
+            onToggle={async () => {
+              setBusyToggleId(f.id);
+              try {
+                setFeedback(await toggleFaqActive(f.id));
+              } finally {
+                setBusyToggleId(null);
+              }
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={cn(
+                "rounded-full px-2.5 py-0.5 type-meta font-bold",
+                f.syncStatus === "SYNCED"
+                  ? "bg-surface-subtle text-success"
+                  : f.syncStatus === "PENDING"
+                    ? "bg-surface-warm text-ink"
+                    : "bg-danger text-cream",
+              )}
+            >
+              {SYNC_LABELS[f.syncStatus]}
+            </span>
+
+            {f.syncStatus !== "SYNCED" && (
+              <Tooltip label="Coba ulang sinkronisasi FAQ ini ke AI RAG">
+                <button
+                  type="button"
+                  disabled={retryingId === f.id}
+                  onClick={async () => {
+                    setRetryingId(f.id);
+                    try {
+                      setFeedback(
+                        await retryFaqSyncJob(f.id, f.latestSyncJob?.id),
+                      );
+                    } finally {
+                      setRetryingId(null);
+                    }
+                  }}
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-primary/40 bg-surface-card px-2.5 type-meta font-bold text-primary transition-colors duration-150 hover:bg-primary hover:text-cream disabled:opacity-50"
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={cn(
+                      "size-3",
+                      retryingId === f.id && "animate-spin",
+                    )}
+                  />
+                  {retryingId === f.id ? "Menyinkronkan…" : "Retry"}
+                </button>
+              </Tooltip>
             )}
-          >
-            {f.isActive ? "Aktif" : "Nonaktif"}
-          </span>
-          <span
-            className={cn(
-              "rounded-full px-2.5 py-0.5 type-meta font-bold",
-              f.syncStatus === "SYNCED"
-                ? "bg-surface-subtle text-success"
-                : f.syncStatus === "PENDING"
-                  ? "bg-surface-warm text-ink"
-                  : "bg-danger text-cream",
-            )}
-          >
-            {SYNC_LABELS[f.syncStatus]}
-          </span>
+          </div>
+          {f.latestSyncJob?.lastError && (
+            <p className="type-meta text-danger">
+              Error terakhir: {f.latestSyncJob.lastError}
+            </p>
+          )}
         </div>
       ),
     },
@@ -170,62 +223,41 @@ export function SuperadminFaqView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 170,
+      initialWidth: 120,
       cell: (f) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `${f.isActive ? "Nonaktifkan" : "Aktifkan"} FAQ ini?`,
-                description: f.isActive
-                  ? "Chatbot tidak akan menggunakan jawaban ini setelah sinkronisasi selesai."
-                  : "FAQ akan diaktifkan kembali pada basis pengetahuan chatbot.",
-                confirmLabel: f.isActive ? "Nonaktifkan" : "Aktifkan",
-                changes: [
-                  {
-                    field: "Status aktif",
-                    before: f.isActive ? "Aktif" : "Nonaktif",
-                    after: f.isActive ? "Nonaktif" : "Aktif",
-                  },
-                ],
-                onConfirm: async () => setFeedback(await toggleFaqActive(f.id)),
-              })
-            }
-            aria-label={`${f.isActive ? "Nonaktifkan" : "Aktifkan"} FAQ`}
-            title={f.isActive ? "Nonaktifkan" : "Aktifkan"}
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <Power aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => openEdit(f)}
-            aria-label="Ubah FAQ"
-            title="Ubah"
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <Pencil aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: "Hapus entri FAQ ini?",
-                description:
-                  "Entri akan dihapus dari daftar FAQ dan tidak lagi dijadikan rujukan chatbot.",
-                confirmLabel: "Hapus",
-                tone: "danger",
-                changes: [{ field: "FAQ", before: f.question, after: "Dihapus" }],
-                onConfirm: async () => setFeedback(await deleteFaq(f.id)),
-              })
-            }
-            aria-label="Hapus FAQ"
-            title="Hapus"
-            className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
-          >
-            <Trash2 aria-hidden="true" className="size-4" />
-          </button>
+          <Tooltip label="Ubah FAQ">
+            <button
+              type="button"
+              onClick={() => openEdit(f)}
+              aria-label="Ubah FAQ"
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Hapus FAQ">
+            <button
+              type="button"
+              onClick={() =>
+                setConfirmConfig({
+                  title: "Hapus entri FAQ ini?",
+                  description:
+                    "Entri akan dihapus dari daftar FAQ dan tidak lagi dijadikan rujukan chatbot.",
+                  confirmLabel: "Hapus",
+                  tone: "danger",
+                  changes: [
+                    { field: "FAQ", before: f.question, after: "Dihapus" },
+                  ],
+                  onConfirm: async () => setFeedback(await deleteFaq(f.id)),
+                })
+              }
+              aria-label="Hapus FAQ"
+              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
         </div>
       ),
     },
@@ -241,14 +273,37 @@ export function SuperadminFaqView() {
             prosedur pemesanan untuk basis pengetahuan chatbot (RAG).
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
-        >
-          <Plus aria-hidden="true" className="size-4" />
-          Tambah FAQ
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Tooltip label="Proses manual seluruh antrean FAQ yang menunggu sinkron ke AI RAG">
+            <button
+              type="button"
+              disabled={processingAll}
+              onClick={async () => {
+                setProcessingAll(true);
+                try {
+                  setFeedback(await processPendingSyncJobs());
+                } finally {
+                  setProcessingAll(false);
+                }
+              }}
+              className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-3.5 type-secondary font-bold text-ink hover:bg-surface-subtle disabled:opacity-60"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={cn("size-4", processingAll && "animate-spin")}
+              />
+              {processingAll ? "Menyinkronkan…" : "Sinkronkan Antrean"}
+            </button>
+          </Tooltip>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            Tambah FAQ
+          </button>
+        </div>
       </div>
 
       {/* Pedoman SRS FQ-09 */}

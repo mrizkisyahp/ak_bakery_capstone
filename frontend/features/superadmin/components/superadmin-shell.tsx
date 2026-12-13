@@ -2,15 +2,22 @@
 
 import {
   AlertTriangle,
+  CalendarDays,
+  ChevronDown,
   ExternalLink,
-  Loader2,
+  Globe,
   Menu,
   RefreshCw,
+  ShieldCheck,
+  Wallet,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { BrandMark } from "@/components/ui/brand-logo";
+import { DashboardShellSkeleton } from "@/components/ui/skeleton";
 import { NAV_ROLE, type NavItem } from "@/config/navigation";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -47,6 +54,15 @@ interface SidebarContentProps {
   onNavigate?: () => void;
 }
 
+const SUPERADMIN_GROUP_ICONS: Record<string, LucideIcon> = {
+  Keuangan: Wallet,
+  "Event & SPG": CalendarDays,
+  "CMS Landing Page": Globe,
+  Sistem: ShieldCheck,
+};
+
+const DEFAULT_OPEN_SUPERADMIN_GROUPS = new Set(["Keuangan", "Event & SPG"]);
+
 function SuperadminSidebarContent({
   pathname,
   pendingTestimonialCount,
@@ -54,67 +70,161 @@ function SuperadminSidebarContent({
   profileFullName,
   onNavigate,
 }: SidebarContentProps) {
-  const mainNavItems = NAV_ROLE.superadmin.filter(
-    (item) => item.href !== "/superadmin/pengaturan",
+  const [manualOpen, setManualOpen] = useState<Record<string, boolean>>({});
+  const dashboardItem = NAV_ROLE.superadmin.find(
+    (item) => item.href === "/superadmin",
   );
-  const grouped = groupNavItems(mainNavItems);
+  const groupedItems = NAV_ROLE.superadmin.filter(
+    (item) =>
+      item.href !== "/superadmin" && item.href !== "/superadmin/pengaturan",
+  );
+  const grouped = groupNavItems(groupedItems);
   const isSettingsActive =
     pathname === "/superadmin/pengaturan" ||
     pathname.startsWith("/superadmin/pengaturan/");
+
+  function toggleGroup(group: string, currentlyOpen: boolean) {
+    setManualOpen((prev) => ({ ...prev, [group]: !currentlyOpen }));
+  }
 
   return (
     <>
       <nav
         aria-label="Navigasi panel Owner"
-        className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
+        className="flex-1 space-y-2 overflow-y-auto px-3 py-4"
       >
-        {grouped.map((section) => (
-          <div key={section.group}>
-            <p className="mb-1.5 px-3 type-meta font-bold text-muted">
-              {section.group}
-            </p>
-            <ul className="space-y-0.5">
-              {section.items.map((item) => {
-                const active = isRouteActive(pathname, item);
-                const Icon = item.icon;
-                const badgeCount =
-                  item.href === "/superadmin/testimoni"
-                    ? pendingTestimonialCount
-                    : item.href === "/superadmin/stok"
-                      ? pendingStockReviewCount
-                      : 0;
+        {/* Menu Utama: Dashboard langsung di paling atas */}
+        {dashboardItem && (() => {
+          const active = isRouteActive(pathname, dashboardItem);
+          const DashIcon = dashboardItem.icon;
+          return (
+            <Link
+              href={dashboardItem.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "hit-target flex items-center gap-3 rounded-control px-3 type-secondary font-bold transition-colors duration-150",
+                active
+                  ? "bg-surface-subtle text-primary"
+                  : "text-ink hover:bg-surface-subtle",
+              )}
+            >
+              <DashIcon aria-hidden="true" className="size-4 shrink-0" />
+              <span className="truncate">{dashboardItem.label}</span>
+            </Link>
+          );
+        })()}
 
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={onNavigate}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "hit-target flex items-center justify-between gap-3 rounded-control px-3 type-secondary font-bold transition-colors duration-150",
-                        active
-                          ? "bg-surface-subtle text-primary"
-                          : "text-ink hover:bg-surface-subtle",
-                      )}
-                    >
-                      <span className="inline-flex min-w-0 items-center gap-3">
-                        <Icon aria-hidden="true" className="size-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
+        {/* Grup Dropdown Nested sesuai prioritas: Keuangan -> Event & SPG -> CMS Landing Page -> Sistem */}
+        <div className="space-y-1 pt-1">
+          {grouped.map((section) => {
+            const hasActiveChild = section.items.some((item) =>
+              isRouteActive(pathname, item),
+            );
+            const isOpen =
+              manualOpen[section.group] ??
+              (hasActiveChild || DEFAULT_OPEN_SUPERADMIN_GROUPS.has(section.group));
+            const GroupIcon = SUPERADMIN_GROUP_ICONS[section.group] ?? Globe;
+            const groupBadgeCount = section.items.reduce((sum, item) => {
+              if (item.href === "/superadmin/testimoni") {
+                return sum + pendingTestimonialCount;
+              }
+              if (item.href === "/superadmin/stok") {
+                return sum + pendingStockReviewCount;
+              }
+              return sum;
+            }, 0);
+            const panelId = `superadmin-nav-${section.group
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")}`;
+
+            return (
+              <div key={section.group}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={panelId}
+                  onClick={() => toggleGroup(section.group, isOpen)}
+                  className={cn(
+                    "hit-target flex w-full items-center justify-between gap-2 rounded-control px-3 type-secondary font-bold transition-colors duration-150",
+                    hasActiveChild
+                      ? "bg-surface-subtle/80 text-primary"
+                      : "text-ink hover:bg-surface-subtle",
+                  )}
+                >
+                  <span className="inline-flex min-w-0 items-center gap-3">
+                    <GroupIcon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate">{section.group}</span>
+                  </span>
+
+                  <span className="inline-flex shrink-0 items-center gap-1.5">
+                    {!isOpen && groupBadgeCount > 0 && (
+                      <span className="rounded-full bg-warning px-2 py-0.5 type-meta font-bold tabular-nums text-ink">
+                        {groupBadgeCount}
                       </span>
-                      {badgeCount > 0 && (
-                        <span className="rounded-full bg-warning px-2 py-0.5 type-meta font-bold tabular-nums text-ink">
-                          {badgeCount}
-                        </span>
+                    )}
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cn(
+                        "size-4 text-muted transition-transform duration-150",
+                        isOpen && "rotate-180 text-primary",
                       )}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+                    />
+                  </span>
+                </button>
 
-        <div className="border-t border-ink/12 pt-4">
+                {isOpen && (
+                  <ul
+                    id={panelId}
+                    className="mt-1 ml-4 space-y-0.5 border-l border-ink/15 pl-2.5"
+                  >
+                    {section.items.map((item) => {
+                      const active = isRouteActive(pathname, item);
+                      const Icon = item.icon;
+                      const badgeCount =
+                        item.href === "/superadmin/testimoni"
+                          ? pendingTestimonialCount
+                          : item.href === "/superadmin/stok"
+                            ? pendingStockReviewCount
+                            : 0;
+
+                      return (
+                        <li key={item.href}>
+                          <Link
+                            href={item.href}
+                            onClick={onNavigate}
+                            aria-current={active ? "page" : undefined}
+                            className={cn(
+                              "hit-target flex items-center justify-between gap-2 rounded-control px-2.5 type-secondary transition-colors duration-150",
+                              active
+                                ? "bg-surface-subtle font-bold text-primary"
+                                : "text-ink hover:bg-surface-subtle",
+                            )}
+                          >
+                            <span className="inline-flex min-w-0 items-center gap-2.5">
+                              <Icon
+                                aria-hidden="true"
+                                className="size-4 shrink-0"
+                              />
+                              <span className="truncate">{item.label}</span>
+                            </span>
+                            {badgeCount > 0 && (
+                              <span className="rounded-full bg-warning px-2 py-0.5 type-meta font-bold tabular-nums text-ink">
+                                {badgeCount}
+                              </span>
+                            )}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="border-t border-ink/12 pt-3">
           <Link
             href="/"
             target="_blank"
@@ -197,10 +307,7 @@ export function SuperadminShell({ children }: { children: ReactNode }) {
             href="/superadmin"
             className="inline-flex items-center gap-2.5 font-display text-lg font-semibold text-ink"
           >
-            <span
-              aria-hidden="true"
-              className="size-7 rounded-full bg-primary ring-2 ring-warning/60"
-            />
+            <BrandMark size="xs" priority className="ring-2 ring-warning/60" />
             <span>AK BAKERY OWNER</span>
           </Link>
         </div>
@@ -221,10 +328,7 @@ export function SuperadminShell({ children }: { children: ReactNode }) {
             href="/superadmin"
             className="hit-target inline-flex items-center gap-2 font-display text-base font-semibold text-ink"
           >
-            <span
-              aria-hidden="true"
-              className="size-7 rounded-full bg-primary ring-2 ring-warning/60"
-            />
+            <BrandMark size="xs" priority className="ring-2 ring-warning/60" />
             <span>AK BAKERY OWNER</span>
           </Link>
 
@@ -276,21 +380,9 @@ export function SuperadminShell({ children }: { children: ReactNode }) {
           )}
 
           {isLoading ? (
-            <div
-              role="status"
-              aria-busy="true"
-              className="flex items-center justify-center gap-2.5 rounded-panel border border-ink/15 bg-surface-card px-5 py-12 text-muted"
-            >
-              <Loader2
-                aria-hidden="true"
-                className="size-5 shrink-0 animate-spin text-primary"
-              />
-              <span className="type-secondary font-bold">
-                Memuat data panel Owner…
-              </span>
-            </div>
+            <DashboardShellSkeleton kpiCount={4} rowCount={5} />
           ) : (
-            children
+            <div className="content-arrive">{children}</div>
           )}
         </main>
       </div>
@@ -312,10 +404,7 @@ export function SuperadminShell({ children }: { children: ReactNode }) {
         <div className="flex h-full flex-col">
           <div className="flex items-center justify-between gap-2 border-b border-ink/12 px-4 py-3.5 pt-[max(0.875rem,env(safe-area-inset-top))]">
             <span className="inline-flex items-center gap-2 font-display text-base font-semibold text-ink">
-              <span
-                aria-hidden="true"
-                className="size-6 rounded-full bg-primary ring-2 ring-warning/60"
-              />
+              <BrandMark size="xs" className="ring-2 ring-warning/60" />
               AK BAKERY OWNER
             </span>
             <button

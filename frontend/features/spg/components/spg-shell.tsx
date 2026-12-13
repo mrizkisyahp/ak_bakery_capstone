@@ -6,16 +6,16 @@ import {
   CalendarDays,
   CircleDollarSign,
   Home,
-  Loader2,
   Package,
   Plus,
   RefreshCw,
-  User,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { BrandMark, BrandProfileAvatar } from "@/components/ui/brand-logo";
+import { DashboardShellSkeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
 import { ProfileDialog } from "./profile-dialog";
@@ -64,7 +64,7 @@ export function SpgShell({ children }: { children: ReactNode }) {
             href="/spg"
             className="inline-flex items-center gap-2.5 font-display text-lg font-semibold text-ink"
           >
-            <span aria-hidden="true" className="size-7 rounded-full bg-primary" />
+            <BrandMark size="xs" priority />
             <span>AK BAKERY SPG</span>
           </Link>
         </div>
@@ -156,9 +156,10 @@ export function SpgShell({ children }: { children: ReactNode }) {
             onClick={() => setProfileOpen(true)}
             className="hit-target flex w-full items-center gap-3 rounded-control px-2.5 py-2 text-left transition-colors duration-150 hover:bg-surface-subtle"
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-cream">
-              <User aria-hidden="true" className="size-4" />
-            </span>
+            <BrandProfileAvatar
+              size="sm"
+              alt={`Foto profil ${profile.fullName}`}
+            />
             <span className="min-w-0 flex-1">
               <span className="block truncate type-secondary font-bold text-ink">
                 {profile.fullName}
@@ -179,7 +180,7 @@ export function SpgShell({ children }: { children: ReactNode }) {
             href="/spg"
             className="hit-target inline-flex items-center gap-2 font-display text-base font-semibold text-ink"
           >
-            <span aria-hidden="true" className="size-7 rounded-full bg-primary" />
+            <BrandMark size="xs" priority />
             <span>AK BAKERY SPG</span>
           </Link>
 
@@ -210,9 +211,10 @@ export function SpgShell({ children }: { children: ReactNode }) {
               aria-label={`Profil ${profile.fullName} dan keluar`}
               className="hit-target grid place-items-center rounded-control text-ink transition-colors duration-150 hover:bg-surface-subtle"
             >
-              <span className="grid size-8 place-items-center rounded-full bg-primary text-cream">
-                <User aria-hidden="true" className="size-4" />
-              </span>
+              <BrandProfileAvatar
+                size="sm"
+                alt={`Foto profil ${profile.fullName}`}
+              />
             </button>
           </div>
         </header>
@@ -246,21 +248,9 @@ export function SpgShell({ children }: { children: ReactNode }) {
           )}
 
           {isLoading ? (
-            <div
-              role="status"
-              aria-busy="true"
-              className="flex items-center justify-center gap-2.5 rounded-panel border border-ink/15 bg-surface-card px-5 py-12 text-muted"
-            >
-              <Loader2
-                aria-hidden="true"
-                className="size-5 shrink-0 animate-spin text-primary"
-              />
-              <span className="type-secondary font-bold">
-                Memuat data operasional SPG…
-              </span>
-            </div>
+            <DashboardShellSkeleton kpiCount={3} rowCount={4} />
           ) : (
-            children
+            <div className="content-arrive">{children}</div>
           )}
         </main>
 

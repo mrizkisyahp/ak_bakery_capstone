@@ -212,6 +212,12 @@ export function SuperadminDataTable<T>({
     });
   }
 
+  // Kolom yang dapat diurutkan (untuk kontrol Urutkan di mode mobile)
+  const sortableColumns = useMemo(
+    () => columns.filter((col) => Boolean(col.sortValue)),
+    [columns],
+  );
+
   // Kasus 1: Koleksi benar-benar kosong (belum ada data dan bukan karena filter)
   if (rows.length === 0 && !hasActiveExternalFilters) {
     return (
@@ -268,6 +274,53 @@ export function SuperadminDataTable<T>({
               {filterControls}
             </div>
           )}
+
+          {/* Kontrol urutan ringkas khusus mobile (<768px) karena thead tersembunyi */}
+          {sortableColumns.length > 0 && (
+            <div className="flex items-center gap-2 md:hidden">
+              <label className="type-meta font-bold text-muted shrink-0">
+                Urutkan:
+              </label>
+              <select
+                aria-label="Urutkan data berdasarkan kolom"
+                value={sortColId ?? ""}
+                onChange={(e) => {
+                  const nextId = e.target.value || null;
+                  setSortColId(nextId);
+                  setCurrentPage(1);
+                }}
+                className="hit-target flex-1 rounded-control border border-ink/50 bg-surface-card px-2.5 type-secondary text-ink"
+              >
+                <option value="">Bawaan</option>
+                {sortableColumns.map((col) => (
+                  <option key={col.id} value={col.id}>
+                    {col.header}
+                  </option>
+                ))}
+              </select>
+              {sortColId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
+                  }
+                  aria-label={
+                    sortDir === "asc"
+                      ? "Ubah ke urutan menurun"
+                      : "Ubah ke urutan menaik"
+                  }
+                  title={sortDir === "asc" ? "Menaik (A–Z / Kecil–Besar)" : "Menurun (Z–A / Besar–Kecil)"}
+                  className="hit-target grid shrink-0 place-items-center rounded-control border border-ink/50 bg-surface-card text-ink hover:bg-surface-subtle"
+                >
+                  {sortDir === "asc" ? (
+                    <ArrowUp aria-hidden="true" className="size-4 text-primary" />
+                  ) : (
+                    <ArrowDown aria-hidden="true" className="size-4 text-primary" />
+                  )}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-2.5">
@@ -320,7 +373,31 @@ export function SuperadminDataTable<T>({
         </div>
       ) : (
         <div className="overflow-hidden rounded-panel border border-ink/15 bg-surface-card">
-          <div className="overflow-x-auto">
+          {/* Mobile (<768px): Stacked Card List bebas scroll horizontal */}
+          <div className="divide-y divide-ink/12 md:hidden">
+            {pageRows.map((row) => {
+              const id = getRowId(row);
+              const tone = rowHighlight ? rowHighlight(row) : "default";
+              const isExpanded =
+                Boolean(renderExpandedRow) &&
+                (expandedRowId === id ||
+                  Boolean(expandedRowIds?.includes(id)));
+
+              return (
+                <MobileDataCard
+                  key={id}
+                  row={row}
+                  columns={columns}
+                  tone={tone}
+                  isExpanded={isExpanded}
+                  renderExpandedRow={renderExpandedRow}
+                />
+              );
+            })}
+          </div>
+
+          {/* Tablet & Desktop (>=768px): Tabel lengkap dengan sort & resize kolom */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-left">
               {caption && <caption className="sr-only">{caption}</caption>}
               <thead className="border-b border-ink/15 bg-surface-subtle">
@@ -529,5 +606,87 @@ function TableRowGroup<T>({
         </tr>
       )}
     </>
+  );
+}
+
+function MobileDataCard<T>({
+  row,
+  columns,
+  tone,
+  isExpanded,
+  renderExpandedRow,
+}: {
+  row: T;
+  columns: DataTableColumn<T>[];
+  tone: RowHighlightTone;
+  isExpanded: boolean;
+  renderExpandedRow?: (row: T) => ReactNode;
+}) {
+  const primaryCol = columns[0];
+  const actionsCol = columns.find((col) => col.id === "actions");
+  const statusCol = columns.find(
+    (col) => col.id === "status" && col.id !== primaryCol?.id,
+  );
+  const detailCols = columns.filter(
+    (col) =>
+      col.id !== primaryCol?.id &&
+      col.id !== actionsCol?.id &&
+      col.id !== statusCol?.id,
+  );
+
+  const cardBgClass =
+    tone === "warning"
+      ? "bg-surface-warm/70"
+      : tone === "danger"
+        ? "bg-surface-subtle/80"
+        : tone === "muted"
+          ? "bg-surface-subtle/50"
+          : "bg-surface-card";
+
+  return (
+    <article className={cn("p-3.5", cardBgClass)}>
+      {/* Baris Utama: Identitas + Badge Status */}
+      <div className="flex items-start justify-between gap-2.5">
+        {primaryCol && (
+          <div className="min-w-0 flex-1 type-secondary text-ink">
+            {primaryCol.cell(row)}
+          </div>
+        )}
+        {statusCol && (
+          <div className="shrink-0 pt-0.5">{statusCol.cell(row)}</div>
+        )}
+      </div>
+
+      {/* Grid Detail Atribut (2 kolom rapi tanpa potongan) */}
+      {detailCols.length > 0 && (
+        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 border-t border-ink/10 pt-2.5">
+          {detailCols.map((col) => (
+            <div
+              key={col.id}
+              className={cn(detailCols.length === 1 && "col-span-2")}
+            >
+              <dt className="type-meta font-bold text-muted">{col.header}</dt>
+              <dd className="mt-0.5 type-secondary tabular-nums text-ink">
+                {col.cell(row)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {/* Konten Expand (contoh: rincian periode & SPG atau diff audit log) */}
+      {isExpanded && renderExpandedRow && (
+        <div className="mt-3 border-t border-ink/10 pt-3">
+          {renderExpandedRow(row)}
+        </div>
+      )}
+
+      {/* Footer Aksi */}
+      {actionsCol && (
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5 border-t border-ink/10 pt-2.5">
+          {actionsCol.cell(row)}
+        </div>
+      )}
+    </article>
   );
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { LocalBusinessJsonLd } from "@/components/seo/local-business-json-ld";
+import { ScrollToTopButton } from "@/components/shared/scroll-to-top";
 import { ChatLauncher } from "@/features/chatbot/components/chat-launcher";
 import { ContactFooter } from "@/features/landing/components/contact-footer";
 import { Navbar } from "@/features/landing/components/navbar";
@@ -21,6 +22,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             </main>
 
             <ContactFooter />
+            <ScrollToTopButton />
             <ChatLauncher />
             <LocalBusinessJsonLd />
         </>

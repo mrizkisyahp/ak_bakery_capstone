@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Info, Lock } from "lucide-react";
+import { ArrowRight, ChevronDown, Info, Lock, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -38,8 +38,9 @@ const MODULE_OPTIONS: AuditModule[] = [
 ];
 
 export function SuperadminAuditView() {
-  const { auditLogs } = useSuperadminStore();
+  const { auditLogs, refreshData } = useSuperadminStore();
 
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [moduleFilter, setModuleFilter] = useState("all");
   const [actionFilter, setActionFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -168,6 +169,26 @@ export function SuperadminAuditView() {
             Sesudah.
           </p>
         </div>
+
+        <button
+          type="button"
+          disabled={isRefreshing}
+          onClick={async () => {
+            setIsRefreshing(true);
+            try {
+              await refreshData();
+            } finally {
+              setIsRefreshing(false);
+            }
+          }}
+          className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle disabled:opacity-60"
+        >
+          <RefreshCw
+            aria-hidden="true"
+            className={cn("size-4", isRefreshing && "animate-spin")}
+          />
+          {isRefreshing ? "Memuat…" : "Muat Ulang Log"}
+        </button>
       </div>
 
       {/* Catatan SRS AL-04 */}

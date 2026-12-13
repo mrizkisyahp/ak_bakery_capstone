@@ -24,17 +24,24 @@ function groupProductsByCategory(
   products: Product[],
   categories: ProductCategory[],
 ): ProductGroup[] {
-  const labelBySlug = new Map(categories.map((cat) => [cat.slug, cat.label]));
+  const byKey = new Map<string, ProductCategory>();
+  for (const cat of categories) {
+    byKey.set(cat.slug, cat);
+    if (cat.id) byKey.set(cat.id, cat);
+  }
   const groups: ProductGroup[] = [];
 
   for (const product of products) {
-    const existing = groups.find((group) => group.slug === product.category);
+    const matched = byKey.get(product.category);
+    const groupSlug = matched?.slug ?? product.category;
+    const groupLabel = matched?.label ?? product.category;
+    const existing = groups.find((group) => group.slug === groupSlug);
     if (existing) {
       existing.items.push(product);
     } else {
       groups.push({
-        slug: product.category,
-        label: labelBySlug.get(product.category) ?? product.category,
+        slug: groupSlug,
+        label: groupLabel,
         items: [product],
       });
     }
@@ -62,12 +69,14 @@ export async function CatalogSection({ category, page }: CatalogSectionProps) {
       () => getProductCategories(),
       "catalog-categories",
     );
-    const isValidCategory = Boolean(
-      categories?.some((item) => item.slug === category),
+    const matchedCategory = categories?.find(
+      (item) =>
+        item.slug === category ||
+        (item.id !== undefined && item.id === category),
     );
-    activeCategory = isValidCategory ? category : ALL_CATEGORY_SLUG;
+    activeCategory = matchedCategory ? matchedCategory.slug : ALL_CATEGORY_SLUG;
     result = await safely(
-      () => getProducts(activeCategory, page),
+      () => getProducts(activeCategory, page, matchedCategory?.id),
       "catalog-products",
     );
   }

@@ -3,6 +3,7 @@
 import { Eye, EyeOff, Package, Search, Star, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
 import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
@@ -252,46 +253,20 @@ export function AdminProductsView() {
             ))}
           </select>
 
-          <div
-            role="group"
-            aria-label="Filter kategori produk"
-            className="hidden flex-wrap gap-2 md:flex"
-          >
-            <button
-              type="button"
-              aria-pressed={categoryFilter === "semua"}
-              onClick={() => setCategoryFilter("semua")}
-              className={cn(
-                "hit-target rounded-full px-3.5 type-meta font-bold transition-colors duration-150",
-                categoryFilter === "semua"
-                  ? "bg-secondary text-cream"
-                  : "bg-surface-subtle text-ink hover:bg-surface-warm",
-              )}
-            >
-              Semua
-            </button>
-            {categories.map((cat) => {
-              const active = categoryFilter === cat.slug;
-              return (
-                <button
-                  key={cat.slug}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() =>
-                    setCategoryFilter(active ? "semua" : cat.slug)
-                  }
-                  className={cn(
-                    "hit-target rounded-full px-3.5 type-meta font-bold transition-colors duration-150",
-                    active
-                      ? "bg-secondary text-cream"
-                      : "bg-surface-subtle text-ink hover:bg-surface-warm",
-                  )}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
+          <ExpandableFilterChips
+            ariaLabel="Filter kategori produk"
+            options={categories.map((cat) => ({
+              value: cat.slug,
+              label: cat.label,
+            }))}
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            allValue="semua"
+            allLabel="Semua"
+            maxVisible={7}
+            size="sm"
+            className="hidden md:flex"
+          />
         </div>
 
         {/* Indikator jumlah hasil saat filter aktif */}

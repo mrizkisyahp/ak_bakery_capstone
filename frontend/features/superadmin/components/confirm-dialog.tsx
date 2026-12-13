@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { BrandProfileAvatar } from "@/components/ui/brand-logo";
 import { cn } from "@/lib/cn";
 import type { ActionFeedback, AuditDiffItem } from "../types";
 
@@ -385,31 +386,11 @@ export function OwnerAvatarSvg({
 }: {
   size?: "sm" | "md" | "lg";
 }) {
-  const sizeClass =
-    size === "sm" ? "size-8" : size === "lg" ? "size-14" : "size-9";
-
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "inline-grid shrink-0 place-items-center rounded-full bg-primary text-cream ring-2 ring-warning/60",
-        sizeClass,
-      )}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        className="size-[60%]"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="8.5" r="3.75" fill="currentColor" />
-        <path
-          d="M5 19.5c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-      </svg>
-    </span>
+    <BrandProfileAvatar
+      size={size}
+      alt="Foto profil Owner AK Bakery"
+      className="ring-2 ring-warning/60"
+    />
   );
 }

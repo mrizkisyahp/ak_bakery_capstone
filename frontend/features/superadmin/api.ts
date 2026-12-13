@@ -5,6 +5,7 @@ import type {
   AuditDiffItem,
   AuditModule,
   DeliveryItemStatus,
+  FeedbackLinkStatus,
   FeedbackStatus,
   PaymentMethod,
   SalesChannel,
@@ -12,14 +13,17 @@ import type {
   SuperadminEvent,
   SuperadminExpense,
   SuperadminFaq,
+  SuperadminFeedbackLink,
   SuperadminHeroSlide,
   SuperadminIncome,
   SuperadminProduct,
   SuperadminSnackBox,
   SuperadminSnackItem,
   SuperadminStockDelivery,
+  SuperadminSyncJob,
   SuperadminTestimonial,
   SuperadminUser,
+  SyncJobStatus,
 } from "./types";
 
 export interface NamedRef {
@@ -39,7 +43,9 @@ export interface SuperadminRemoteBundle {
   snackBoxes: SuperadminSnackBox[];
   snackItems: SuperadminSnackItem[];
   testimonials: SuperadminTestimonial[];
+  feedbackLinks: SuperadminFeedbackLink[];
   faqs: SuperadminFaq[];
+  syncJobs: SuperadminSyncJob[];
   incomes: SuperadminIncome[];
   expenses: SuperadminExpense[];
   events: SuperadminEvent[];
@@ -148,7 +154,9 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     productsRes,
     snackBoxesRes,
     feedbacksRes,
+    feedbackLinksRes,
     faqsRes,
+    syncJobsRes,
     salesRes,
     incomesRes,
     expensesRes,
@@ -242,6 +250,26 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       }>;
     }>("/feedbacks", { limit: 100 }),
     safeGet<{
+      feedback_links?: Array<{
+        id: string;
+        period_id: string;
+        event_id: string;
+        event_name: string;
+        location: string;
+        starts_at: string;
+        ends_at: string;
+        public_code: string;
+        status: FeedbackLinkStatus;
+        is_accepting_feedback: boolean;
+        created_by_name?: string | null;
+        created_by_username?: string | null;
+        created_by?: string | null;
+        created_at: string;
+        revoked_at?: string | null;
+        revoke_reason?: string | null;
+      }>;
+    }>("/feedback-links", { limit: 100 }),
+    safeGet<{
       faqs?: Array<{
         id: string;
         version: number;
@@ -253,6 +281,18 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         updated_at?: string;
       }>;
     }>("/faqs", { limit: 100 }),
+    safeGet<{
+      sync_jobs?: Array<{
+        id: string;
+        entity_id: string;
+        operation: "UPSERT" | "DELETE";
+        status: SyncJobStatus;
+        attempt_count?: number;
+        last_error?: string | null;
+        next_retry_at?: string | null;
+        updated_at?: string;
+      }>;
+    }>("/sync-jobs", { limit: 100, sort_by: "updated_at", sort_order: "desc" }),
     safeGet<{
       sales?: Array<{
         id: string;
@@ -379,6 +419,21 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       }>;
     }>("/users", { limit: 100 }),
     safeGet<{
+      audit_logs?: Array<{
+        id: string;
+        occurred_at?: string;
+        created_at?: string;
+        actor_name?: string | null;
+        actor_username?: string | null;
+        actor_role?: AuthRole | null;
+        action?: string;
+        entity_type?: string;
+        entity_id?: string | null;
+        summary?: string | null;
+        before_data?: Record<string, unknown> | null;
+        after_data?: Record<string, unknown> | null;
+        reason?: string | null;
+      }>;
       logs?: Array<{
         id: string;
         occurred_at?: string;
@@ -485,16 +540,66 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     moderatedAt: fb.moderated_at ?? null,
   }));
 
-  const faqs: SuperadminFaq[] = (faqsRes?.faqs ?? []).map((f) => ({
-    id: f.id,
-    version: f.version,
-    question: f.question,
-    answer: f.answer,
-    isActive: f.is_active,
-    syncStatus: f.sync_status ?? "SYNCED",
-    createdAt: f.created_at ?? nowIso,
-    updatedAt: f.updated_at ?? nowIso,
+  const feedbackLinks: SuperadminFeedbackLink[] = (
+    feedbackLinksRes?.feedback_links ?? []
+  ).map((fl) => ({
+    id: fl.id,
+    periodId: fl.period_id,
+    eventId: fl.event_id,
+    eventName: fl.event_name,
+    location: fl.location,
+    startsAt: fl.starts_at,
+    endsAt: fl.ends_at,
+    publicCode: fl.public_code,
+    status: fl.status,
+    isAcceptingFeedback: Boolean(fl.is_accepting_feedback),
+    createdBy:
+      fl.created_by_name ?? fl.created_by_username ?? fl.created_by ?? "Owner",
+    createdAt: fl.created_at ?? nowIso,
+    revokedAt: fl.revoked_at ?? null,
+    revokeReason: fl.revoke_reason ?? null,
   }));
+
+  const syncJobs: SuperadminSyncJob[] = (syncJobsRes?.sync_jobs ?? []).map(
+    (job) => ({
+      id: job.id,
+      entityId: job.entity_id,
+      operation: job.operation,
+      status: job.status,
+      attemptCount: job.attempt_count ?? 0,
+      lastError: job.last_error ?? null,
+      nextRetryAt: job.next_retry_at ?? null,
+      updatedAt: job.updated_at ?? nowIso,
+    }),
+  );
+
+  const latestSyncByFaqId = new Map<string, SuperadminSyncJob>();
+  for (const job of syncJobs) {
+    if (!latestSyncByFaqId.has(job.entityId)) {
+      latestSyncByFaqId.set(job.entityId, job);
+    }
+  }
+
+  const faqs: SuperadminFaq[] = (faqsRes?.faqs ?? []).map((f) => {
+    const latestJob = latestSyncByFaqId.get(f.id) ?? null;
+    const derivedStatus =
+      latestJob?.status === "FAILED"
+        ? "FAILED"
+        : latestJob?.status === "PENDING" || latestJob?.status === "PROCESSING"
+          ? "PENDING"
+          : f.sync_status ?? "SYNCED";
+    return {
+      id: f.id,
+      version: f.version,
+      question: f.question,
+      answer: f.answer,
+      isActive: f.is_active,
+      syncStatus: derivedStatus,
+      latestSyncJob: latestJob,
+      createdAt: f.created_at ?? nowIso,
+      updatedAt: f.updated_at ?? nowIso,
+    };
+  });
 
   const saleIncomes: SuperadminIncome[] = (salesRes?.sales ?? []).map((s) => {
     const qty = (s.items ?? []).reduce((sum, i) => sum + i.quantity, 0) || 1;
@@ -655,14 +760,21 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     createdAt: u.created_at ?? nowIso,
   }));
 
-  const auditLogs: SuperadminAuditLog[] = (auditRes?.logs ?? []).map((l) => ({
+  const rawAuditRows = auditRes?.audit_logs ?? auditRes?.logs ?? [];
+  const auditLogs: SuperadminAuditLog[] = rawAuditRows.map((l) => ({
     id: l.id,
     occurredAt: l.occurred_at ?? l.created_at ?? nowIso,
     actorName: l.actor_name ?? l.actor_username ?? "Sistem",
     actorRole: l.actor_role ?? "SUPERADMIN",
     action: mapAuditAction(l.action),
     module: mapAuditModule(l.entity_type),
-    entityName: l.entity_id ?? l.entity_type ?? "Entitas",
+    entityName:
+      (typeof l.after_data?.name === "string" && l.after_data.name) ||
+      (typeof l.before_data?.name === "string" && l.before_data.name) ||
+      (typeof l.after_data?.question === "string" && l.after_data.question) ||
+      l.entity_id ||
+      l.entity_type ||
+      "Entitas",
     summary:
       l.summary ??
       `${l.action ?? "Perubahan"} pada ${l.entity_type ?? "sistem"}`,
@@ -681,7 +793,9 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     snackBoxes,
     snackItems,
     testimonials,
+    feedbackLinks,
     faqs,
+    syncJobs,
     incomes,
     expenses,
     events,
@@ -757,13 +871,19 @@ export async function patchSuperadminSnackBox(
   await apiClient.patch(`/snackboxes/${id}`, payload);
 }
 
-export async function postSuperadminManualTestimonial(payload: {
-  customer_name: string;
-  rating: number;
-  review: string;
-  source_text: string;
-}): Promise<void> {
-  await apiClient.post("/public/feedbacks", payload);
+export async function postSuperadminFeedbackLink(
+  periodId: string,
+): Promise<void> {
+  await apiClient.post("/feedback-links", { period_id: periodId });
+}
+
+export async function postRevokeSuperadminFeedbackLink(
+  id: string,
+  reason?: string,
+): Promise<void> {
+  await apiClient.post(`/feedback-links/${id}/revoke`, {
+    reason: reason?.trim() ? reason.trim() : null,
+  });
 }
 
 export async function patchSuperadminTestimonialStatus(
@@ -777,8 +897,13 @@ export async function patchSuperadminTestimonialStatus(
   });
 }
 
-export async function deleteSuperadminTestimonial(id: string): Promise<void> {
-  await apiClient.delete(`/feedbacks/${id}`);
+export async function deleteSuperadminTestimonial(
+  id: string,
+  version: number,
+): Promise<void> {
+  await apiClient.delete(`/feedbacks/${id}`, {
+    params: { version },
+  });
 }
 
 export async function postSuperadminFaq(payload: {
@@ -803,6 +928,14 @@ export async function patchSuperadminFaq(
 
 export async function deleteSuperadminFaq(id: string): Promise<void> {
   await apiClient.delete(`/faqs/${id}`);
+}
+
+export async function postRetrySyncJob(jobId: string): Promise<void> {
+  await apiClient.post(`/sync-jobs/${encodeURIComponent(jobId)}/retry`);
+}
+
+export async function postProcessSyncJobs(limit = 20): Promise<void> {
+  await apiClient.post("/sync-jobs/process", { limit });
 }
 
 export async function postSuperadminNonSaleIncome(payload: {

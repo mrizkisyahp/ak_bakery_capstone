@@ -25,15 +25,18 @@ import {
   patchSuperadminTestimonialStatus,
   patchSuperadminUser,
   postCancelDeliveryItem,
+  postProcessSyncJobs,
+  postRetrySyncJob,
   postReviseDeliveryItem,
   postRevokeEventAssignment,
+  postRevokeSuperadminFeedbackLink,
   postSuperadminEvent,
   postSuperadminEventAssignment,
   postSuperadminEventPeriod,
   postSuperadminExpense,
   postSuperadminFaq,
+  postSuperadminFeedbackLink,
   postSuperadminManualSale,
-  postSuperadminManualTestimonial,
   postSuperadminNonSaleIncome,
   postSuperadminProduct,
   postSuperadminSnackBox,
@@ -59,6 +62,7 @@ import type {
   SuperadminEvent,
   SuperadminExpense,
   SuperadminFaq,
+  SuperadminFeedbackLink,
   SuperadminHeroSlide,
   SuperadminIncome,
   SuperadminProduct,
@@ -105,14 +109,6 @@ export interface CreateSnackItemInput {
   unitCost: number;
   imageUrl: string | null;
   isPublished: boolean;
-}
-
-export interface CreateTestimonialInput {
-  customerName: string;
-  rating: number;
-  quote: string;
-  sourceLabel: string;
-  publicationStatus: FeedbackStatus;
 }
 
 export interface CreateFaqInput {
@@ -201,6 +197,7 @@ interface SuperadminStoreValue {
   snackBoxes: SuperadminSnackBox[];
   snackItems: SuperadminSnackItem[];
   testimonials: SuperadminTestimonial[];
+  feedbackLinks: SuperadminFeedbackLink[];
   faqs: SuperadminFaq[];
   incomes: SuperadminIncome[];
   expenses: SuperadminExpense[];
@@ -247,18 +244,24 @@ interface SuperadminStoreValue {
     input: CreateSnackItemInput,
   ) => Promise<ActionFeedback>;
   toggleSnackItemVisibility: (id: string) => Promise<ActionFeedback>;
-  // Testimonials
-  createTestimonial: (input: CreateTestimonialInput) => Promise<ActionFeedback>;
+  // Testimonials & QR Feedback Links
+  createFeedbackLink: (periodId: string) => Promise<ActionFeedback>;
+  revokeFeedbackLink: (
+    id: string,
+    reason: string,
+  ) => Promise<ActionFeedback>;
   setTestimonialStatus: (
     id: string,
     status: FeedbackStatus,
   ) => Promise<ActionFeedback>;
   deleteTestimonial: (id: string) => Promise<ActionFeedback>;
-  // FAQs
+  // FAQs & AI Sync Jobs
   createFaq: (input: CreateFaqInput) => Promise<ActionFeedback>;
   updateFaq: (id: string, input: CreateFaqInput) => Promise<ActionFeedback>;
   toggleFaqActive: (id: string) => Promise<ActionFeedback>;
   deleteFaq: (id: string) => Promise<ActionFeedback>;
+  retryFaqSyncJob: (faqId: string, jobId?: string) => Promise<ActionFeedback>;
+  processPendingSyncJobs: () => Promise<ActionFeedback>;
   // Finance
   createIncome: (input: CreateIncomeInput) => Promise<ActionFeedback>;
   voidIncome: (id: string, reason: string) => Promise<ActionFeedback>;
@@ -374,6 +377,9 @@ export function SuperadminStoreProvider({
   const [testimonials, setTestimonials] = useState<SuperadminTestimonial[]>(() =>
     isApiMode ? [] : initialData.testimonials,
   );
+  const [feedbackLinks, setFeedbackLinks] = useState<SuperadminFeedbackLink[]>(
+    () => (isApiMode ? [] : initialData.feedbackLinks),
+  );
   const [faqs, setFaqs] = useState<SuperadminFaq[]>(() =>
     isApiMode ? [] : initialData.faqs,
   );
@@ -427,6 +433,7 @@ export function SuperadminStoreProvider({
       setSnackBoxes(bundle.snackBoxes);
       setSnackItems(bundle.snackItems);
       setTestimonials(bundle.testimonials);
+      setFeedbackLinks(bundle.feedbackLinks);
       setFaqs(bundle.faqs);
       setIncomes(bundle.incomes);
       setExpenses(bundle.expenses);
@@ -1343,52 +1350,142 @@ export function SuperadminStoreProvider({
     [snackItems, isApiMode, runApiMutation, appendAudit],
   );
 
-  // --- TESTIMONIALS ---
-  const createTestimonial = useCallback(
-    async (input: CreateTestimonialInput): Promise<ActionFeedback> => {
+  // --- TESTIMONIALS & QR FEEDBACK LINKS ---
+  const createFeedbackLink = useCallback(
+    async (periodId: string): Promise<ActionFeedback> => {
+      let targetEvent: SuperadminEvent | undefined;
+      let targetPeriod: SuperadminEvent["periods"][number] | undefined;
+      for (const evt of events) {
+        const found = evt.periods.find((p) => p.id === periodId);
+        if (found) {
+          targetEvent = evt;
+          targetPeriod = found;
+          break;
+        }
+      }
+      if (!targetEvent || !targetPeriod) {
+        return { ok: false, message: "Periode event tidak ditemukan." };
+      }
+
       if (isApiMode) {
         return runApiMutation(
-          () =>
-            postSuperadminManualTestimonial({
-              customer_name: input.customerName,
-              rating: input.rating,
-              review: input.quote,
-              source_text: input.sourceLabel,
-            }),
-          `Testimoni dari "${input.customerName}" berhasil ditambahkan.`,
+          () => postSuperadminFeedbackLink(periodId),
+          `Tautan QR ulasan untuk "${targetEvent.name}" berhasil dibuat.`,
         );
       }
 
+      const existingActive = feedbackLinks.find(
+        (fl) => fl.periodId === periodId && fl.status !== "REVOKED",
+      );
+      if (existingActive) {
+        return {
+          ok: false,
+          message: `Periode "${targetEvent.name}" sudah memiliki tautan QR aktif.`,
+        };
+      }
+
       const now = nowWibIso();
-      const created: SuperadminTestimonial = {
-        id: makeId("testi"),
-        version: 1,
-        ...input,
-        submittedAt: now,
-        moderatedBy:
-          input.publicationStatus === "PENDING" ? null : profile.fullName,
-        moderatedAt: input.publicationStatus === "PENDING" ? null : now,
+      const slugPart = targetEvent.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 24);
+      const codeSuffix = makeId("qr").replace(/[^a-z0-9]/gi, "").slice(0, 8);
+      const publicCode = `akb-${slugPart || "event"}-${codeSuffix}`;
+      const startKey = targetPeriod.startsAt.slice(0, 10);
+      const endKey = targetPeriod.endsAt.slice(0, 10);
+      const derivedStatus =
+        initialData.todayKey < startKey
+          ? "NOT_STARTED"
+          : initialData.todayKey >= endKey
+            ? "EXPIRED"
+            : "ACTIVE";
+
+      const created: SuperadminFeedbackLink = {
+        id: makeId("fblink"),
+        periodId: targetPeriod.id,
+        eventId: targetEvent.id,
+        eventName: targetEvent.name,
+        location: targetPeriod.location,
+        startsAt: targetPeriod.startsAt,
+        endsAt: targetPeriod.endsAt,
+        publicCode,
+        status: derivedStatus,
+        isAcceptingFeedback: derivedStatus === "ACTIVE",
+        createdBy: profile.fullName,
+        createdAt: now,
+        revokedAt: null,
+        revokeReason: null,
       };
-      setTestimonials((prev) => [created, ...prev]);
+      setFeedbackLinks((prev) => [created, ...prev]);
       appendAudit({
         action: "CREATE",
         module: "Testimoni",
-        entityName: `Ulasan ${created.customerName}`,
-        summary: `Menambahkan testimoni pelanggan "${created.customerName}" (${created.rating}/5).`,
+        entityName: `QR Ulasan · ${targetEvent.name}`,
+        summary: `Menerbitkan tautan QR ulasan (${publicCode}) untuk event "${targetEvent.name}".`,
         changes: [
-          {
-            field: "Status publikasi",
-            before: null,
-            after: FEEDBACK_STATUS_LABEL[created.publicationStatus],
-          },
+          { field: "Kode QR", before: null, after: publicCode },
+          { field: "Lokasi periode", before: null, after: targetPeriod.location },
         ],
       });
       return {
         ok: true,
-        message: `Testimoni dari "${created.customerName}" berhasil ditambahkan.`,
+        message: `Tautan QR ulasan untuk "${targetEvent.name}" berhasil diterbitkan.`,
       };
     },
-    [isApiMode, runApiMutation, appendAudit, profile.fullName],
+    [
+      events,
+      feedbackLinks,
+      initialData.todayKey,
+      isApiMode,
+      runApiMutation,
+      appendAudit,
+      profile.fullName,
+    ],
+  );
+
+  const revokeFeedbackLink = useCallback(
+    async (id: string, reason: string): Promise<ActionFeedback> => {
+      const target = feedbackLinks.find((fl) => fl.id === id);
+      if (!target) {
+        return { ok: false, message: "Tautan QR tidak ditemukan." };
+      }
+      const msg = `Tautan QR untuk "${target.eventName}" berhasil dicabut.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () => postRevokeSuperadminFeedbackLink(id, reason),
+          msg,
+        );
+      }
+
+      const now = nowWibIso();
+      setFeedbackLinks((prev) =>
+        prev.map((fl) =>
+          fl.id === id
+            ? {
+                ...fl,
+                status: "REVOKED",
+                isAcceptingFeedback: false,
+                revokedAt: now,
+                revokeReason: reason.trim() || "Dicabut oleh Owner",
+              }
+            : fl,
+        ),
+      );
+      appendAudit({
+        action: "VOID",
+        module: "Testimoni",
+        entityName: `QR Ulasan · ${target.eventName}`,
+        summary: `Mencabut tautan QR ulasan (${target.publicCode}) pada "${target.eventName}".`,
+        changes: [
+          { field: "Status QR", before: target.status, after: "REVOKED" },
+        ],
+        reason: reason.trim() || undefined,
+      });
+      return { ok: true, message: msg };
+    },
+    [feedbackLinks, isApiMode, runApiMutation, appendAudit],
   );
 
   const setTestimonialStatus = useCallback(
@@ -1443,7 +1540,10 @@ export function SuperadminStoreProvider({
       const msg = `Testimoni "${target.customerName}" berhasil dihapus.`;
 
       if (isApiMode) {
-        return runApiMutation(() => deleteSuperadminTestimonial(id), msg);
+        return runApiMutation(
+          () => deleteSuperadminTestimonial(id, target.version),
+          msg,
+        );
       }
 
       setTestimonials((prev) => prev.filter((t) => t.id !== id));
@@ -1626,6 +1726,60 @@ export function SuperadminStoreProvider({
     },
     [faqs, isApiMode, runApiMutation, appendAudit],
   );
+
+  const retryFaqSyncJob = useCallback(
+    async (faqId: string, jobId?: string): Promise<ActionFeedback> => {
+      const target = faqs.find((f) => f.id === faqId);
+      const resolvedJobId = jobId ?? target?.latestSyncJob?.id;
+
+      if (isApiMode) {
+        if (resolvedJobId) {
+          return runApiMutation(
+            () => postRetrySyncJob(resolvedJobId),
+            "Sinkronisasi ulang FAQ berhasil diproses ke AI RAG.",
+          );
+        }
+        return runApiMutation(
+          () => postProcessSyncJobs(20),
+          "Antrean sinkronisasi FAQ berhasil diproses ke AI RAG.",
+        );
+      }
+
+      setFaqs((prev) =>
+        prev.map((f) =>
+          f.id === faqId
+            ? { ...f, syncStatus: "SYNCED", updatedAt: nowWibIso() }
+            : f,
+        ),
+      );
+      return {
+        ok: true,
+        message: "Sinkronisasi ulang FAQ berhasil diselesaikan (mode mock).",
+      };
+    },
+    [faqs, isApiMode, runApiMutation],
+  );
+
+  const processPendingSyncJobs = useCallback(async (): Promise<ActionFeedback> => {
+    if (isApiMode) {
+      return runApiMutation(
+        () => postProcessSyncJobs(20),
+        "Antrean sinkronisasi FAQ berhasil diproses ke AI Service.",
+      );
+    }
+
+    setFaqs((prev) =>
+      prev.map((f) =>
+        f.syncStatus !== "SYNCED"
+          ? { ...f, syncStatus: "SYNCED", updatedAt: nowWibIso() }
+          : f,
+      ),
+    );
+    return {
+      ok: true,
+      message: "Seluruh antrean FAQ berhasil disinkronkan (mode mock).",
+    };
+  }, [isApiMode, runApiMutation]);
 
   // --- FINANCE ---
   const createIncome = useCallback(
@@ -2654,6 +2808,7 @@ export function SuperadminStoreProvider({
       snackBoxes,
       snackItems,
       testimonials,
+      feedbackLinks,
       faqs,
       incomes,
       expenses,
@@ -2682,13 +2837,16 @@ export function SuperadminStoreProvider({
       createSnackItem,
       updateSnackItem,
       toggleSnackItemVisibility,
-      createTestimonial,
+      createFeedbackLink,
+      revokeFeedbackLink,
       setTestimonialStatus,
       deleteTestimonial,
       createFaq,
       updateFaq,
       toggleFaqActive,
       deleteFaq,
+      retryFaqSyncJob,
+      processPendingSyncJobs,
       createIncome,
       voidIncome,
       createExpense,
@@ -2715,6 +2873,7 @@ export function SuperadminStoreProvider({
       snackBoxes,
       snackItems,
       testimonials,
+      feedbackLinks,
       faqs,
       incomes,
       expenses,
@@ -2743,13 +2902,16 @@ export function SuperadminStoreProvider({
       createSnackItem,
       updateSnackItem,
       toggleSnackItemVisibility,
-      createTestimonial,
+      createFeedbackLink,
+      revokeFeedbackLink,
       setTestimonialStatus,
       deleteTestimonial,
       createFaq,
       updateFaq,
       toggleFaqActive,
       deleteFaq,
+      retryFaqSyncJob,
+      processPendingSyncJobs,
       createIncome,
       voidIncome,
       createExpense,

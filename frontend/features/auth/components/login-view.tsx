@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { env } from "@/lib/env";
 import {
@@ -199,9 +200,20 @@ export function LoginView() {
       <div
         role="status"
         aria-busy="true"
-        className="py-10 text-center type-secondary text-muted"
+        aria-label="Memeriksa sesi masuk Anda"
+        className="space-y-4 py-4"
       >
-        Memeriksa sesi masuk Anda…
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-4 w-64" />
+        <div className="space-y-2 pt-2">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-11 w-full rounded-control" />
+        </div>
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-11 w-full rounded-control" />
+        </div>
+        <Skeleton className="mt-2 h-11 w-full rounded-control" />
       </div>
     );
   }

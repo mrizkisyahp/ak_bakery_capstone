@@ -1,13 +1,34 @@
 "use client";
 
-import { Clock, Eye, EyeOff, Plus, Star, Trash2 } from "lucide-react";
+import {
+  Ban,
+  Clock,
+  Eye,
+  Globe,
+  QrCode,
+  Star,
+  Trash2,
+} from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
+import { Tabs } from "@/components/ui/tabs";
+import { Tooltip } from "@/components/ui/tooltip";
+import { VisibilitySwitch } from "@/components/ui/visibility-switch";
+import {
+  QrPosterModal,
+  type QrPosterTarget,
+} from "@/features/feedback/components/qr-poster-modal";
+import {
+  buildFeedbackPublicUrl,
+  buildGeneralFeedbackPublicUrl,
+} from "@/features/feedback/lib/qr-local";
+import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
-import { validateRequiredText } from "../lib/validators";
 import type {
   ActionFeedback,
+  FeedbackLinkStatus,
   FeedbackStatus,
+  SuperadminFeedbackLink,
   SuperadminTestimonial,
 } from "../types";
 import {
@@ -24,32 +45,74 @@ const STATUS_LABELS: Record<FeedbackStatus, string> = {
   HIDDEN: "Disembunyikan",
 };
 
+const QR_STATUS_LABELS: Record<FeedbackLinkStatus, string> = {
+  ACTIVE: "Aktif",
+  NOT_STARTED: "Belum Mulai",
+  EXPIRED: "Periode Berakhir",
+  REVOKED: "Dicabut",
+  EVENT_INACTIVE: "Event Nonaktif",
+};
+
 export function SuperadminTestimonialsView() {
   const {
+    events,
     testimonials,
-    createTestimonial,
+    feedbackLinks,
+    createFeedbackLink,
+    revokeFeedbackLink,
     setTestimonialStatus,
     deleteTestimonial,
   } = useSuperadminStore();
 
   const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState({
-    customerName: "",
-    rating: "5",
-    quote: "",
-    sourceLabel: "WhatsApp Pelanggan",
-    publicationStatus: "PUBLISHED" as FeedbackStatus,
-  });
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [qrStatusFilter, setQrStatusFilter] = useState<string>("all");
+  const [busyToggleId, setBusyToggleId] = useState<string | null>(null);
+  const [createQrOpen, setCreateQrOpen] = useState(false);
+  const [selectedPeriodId, setSelectedPeriodId] = useState("");
+  const [createQrError, setCreateQrError] = useState<string | null>(null);
+  const [qrModalTarget, setQrModalTarget] = useState<QrPosterTarget | null>(
+    null,
+  );
   const [confirmConfig, setConfirmConfig] =
     useState<ConfirmActionConfig | null>(null);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
 
-  const filtered = useMemo(() => {
+  const periodOptions = useMemo(() => {
+    const activeLinkPeriodIds = new Set(
+      feedbackLinks
+        .filter((fl) => fl.status !== "REVOKED")
+        .map((fl) => fl.periodId),
+    );
+    const list: Array<{
+      periodId: string;
+      eventName: string;
+      dateRange: string;
+      location: string;
+      hasActiveQr: boolean;
+    }> = [];
+    for (const evt of events) {
+      for (const period of evt.periods) {
+        list.push({
+          periodId: period.id,
+          eventName: evt.name,
+          dateRange: formatEventDateRangeShort(period.startsAt, period.endsAt),
+          location: period.location,
+          hasActiveQr: activeLinkPeriodIds.has(period.id),
+        });
+      }
+    }
+    return list;
+  }, [events, feedbackLinks]);
+
+  const filteredTestimonials = useMemo(() => {
     if (statusFilter === "all") return testimonials;
     return testimonials.filter((t) => t.publicationStatus === statusFilter);
   }, [testimonials, statusFilter]);
+
+  const filteredLinks = useMemo(() => {
+    if (qrStatusFilter === "all") return feedbackLinks;
+    return feedbackLinks.filter((fl) => fl.status === qrStatusFilter);
+  }, [feedbackLinks, qrStatusFilter]);
 
   const counts = useMemo(
     () => ({
@@ -57,87 +120,67 @@ export function SuperadminTestimonialsView() {
         .length,
       published: testimonials.filter((t) => t.publicationStatus === "PUBLISHED")
         .length,
-      hidden: testimonials.filter((t) => t.publicationStatus === "HIDDEN")
-        .length,
+      activeQr: feedbackLinks.filter((fl) => fl.status === "ACTIVE").length,
     }),
-    [testimonials],
+    [testimonials, feedbackLinks],
   );
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const errs: Record<string, string> = {};
-    const nameErr = validateRequiredText(form.customerName, "Nama pelanggan", 2, 80);
-    if (nameErr) errs.customerName = nameErr;
-    const quoteErr = validateRequiredText(form.quote, "Isi ulasan", 8, 360);
-    if (quoteErr) errs.quote = quoteErr;
-    const sourceErr = validateRequiredText(form.sourceLabel, "Sumber ulasan", 2, 100);
-    if (sourceErr) errs.sourceLabel = sourceErr;
+  function openPublicQrModal() {
+    setQrModalTarget({
+      heading: "Formulir Ulasan Publik AK Bakery",
+      subtitle:
+        "Pelanggan memilih sendiri sumber informasi (Event aktif, Media Sosial, Website, atau Lainnya).",
+      url: buildGeneralFeedbackPublicUrl(),
+      fileSlug: "publik-ak-bakery",
+      badgeLabel: "QR Feedback Publik",
+    });
+  }
 
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
+  function openCreateQrModal() {
+    const firstAvailable = periodOptions.find((p) => !p.hasActiveQr);
+    setSelectedPeriodId(
+      firstAvailable?.periodId ?? periodOptions[0]?.periodId ?? "",
+    );
+    setCreateQrError(null);
+    setCreateQrOpen(true);
+  }
+
+  function handleCreateQrSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedPeriodId) {
+      setCreateQrError("Pilih periode event terlebih dahulu.");
+      return;
+    }
+    const chosen = periodOptions.find((p) => p.periodId === selectedPeriodId);
+    if (!chosen) {
+      setCreateQrError("Periode event tidak ditemukan.");
+      return;
+    }
+    if (chosen.hasActiveQr) {
+      setCreateQrError(
+        "Periode ini sudah memiliki tautan QR aktif. Cabut tautan lama terlebih dahulu jika ingin membuat baru.",
+      );
       return;
     }
 
-    const payload = {
-      customerName: form.customerName.trim(),
-      rating: Number(form.rating),
-      quote: form.quote.trim(),
-      sourceLabel: form.sourceLabel.trim(),
-      publicationStatus: form.publicationStatus,
-    };
-
-    setModalOpen(false);
+    setCreateQrOpen(false);
     setConfirmConfig({
-      title: `Tambahkan testimoni dari "${payload.customerName}"?`,
+      title: `Terbitkan QR ulasan untuk "${chosen.eventName}"?`,
       description:
-        payload.publicationStatus === "PUBLISHED"
-          ? "Ulasan akan langsung tampil di bagian testimoni Landing Page."
-          : "Ulasan akan tersimpan dengan status pilihan Anda.",
-      confirmLabel: "Tambah Testimoni",
-      onBack: () => setModalOpen(true),
+        "Pelanggan yang memindai QR di booth akan langsung melihat nama event terisi otomatis di kolom sumber informasi.",
+      confirmLabel: "Buat QR Event",
+      onBack: () => setCreateQrOpen(true),
       changes: [
-        { field: "Pelanggan", before: null, after: payload.customerName },
-        { field: "Rating", before: null, after: `${payload.rating} / 5` },
-        {
-          field: "Status publikasi",
-          before: null,
-          after: STATUS_LABELS[payload.publicationStatus],
-        },
-      ],
-      onConfirm: async () => {
-        setFeedback(await createTestimonial(payload));
-        setForm({
-          customerName: "",
-          rating: "5",
-          quote: "",
-          sourceLabel: "WhatsApp Pelanggan",
-          publicationStatus: "PUBLISHED",
-        });
-      },
-    });
-  }
-
-  function requestStatusChange(item: SuperadminTestimonial, next: FeedbackStatus) {
-    setConfirmConfig({
-      title: `${next === "PUBLISHED" ? "Tampilkan" : "Sembunyikan"} ulasan "${item.customerName}"?`,
-      description:
-        next === "PUBLISHED"
-          ? "Ulasan pelanggan ini akan tampil di Landing Page publik."
-          : "Ulasan akan disembunyikan dari Landing Page publik.",
-      confirmLabel: next === "PUBLISHED" ? "Tampilkan" : "Sembunyikan",
-      changes: [
-        {
-          field: "Status publikasi",
-          before: STATUS_LABELS[item.publicationStatus],
-          after: STATUS_LABELS[next],
-        },
+        { field: "Event", before: null, after: chosen.eventName },
+        { field: "Periode", before: null, after: chosen.dateRange },
+        { field: "Lokasi", before: null, after: chosen.location },
       ],
       onConfirm: async () =>
-        setFeedback(await setTestimonialStatus(item.id, next)),
+        setFeedback(await createFeedbackLink(chosen.periodId)),
     });
   }
 
-  const columns: DataTableColumn<SuperadminTestimonial>[] = [
+  const testimonialColumns: DataTableColumn<SuperadminTestimonial>[] = [
     {
       id: "customer",
       header: "Pelanggan & Ulasan",
@@ -149,13 +192,21 @@ export function SuperadminTestimonialsView() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-bold text-ink">{t.customerName}</span>
             <span className="inline-flex items-center gap-0.5 type-meta font-bold tabular-nums text-ink">
-              <Star aria-hidden="true" className="size-3.5 fill-warning text-warning" />
+              <Star
+                aria-hidden="true"
+                className="size-3.5 fill-warning text-warning"
+              />
               {t.rating}/5
             </span>
+            {t.publicationStatus === "PENDING" && (
+              <span className="rounded-full bg-warning px-2 py-0.5 type-meta font-bold text-ink">
+                Baru · Perlu Ditinjau
+              </span>
+            )}
           </div>
           <p className="mt-1 type-secondary text-ink">&ldquo;{t.quote}&rdquo;</p>
           <p className="mt-1 type-meta text-muted">
-            {t.sourceLabel}
+            Sumber: {t.sourceLabel}
             {t.moderatedBy ? ` · Ditinjau oleh ${t.moderatedBy}` : ""}
           </p>
         </div>
@@ -163,21 +214,121 @@ export function SuperadminTestimonialsView() {
     },
     {
       id: "status",
-      header: "Status",
-      initialWidth: 145,
+      header: "Visibilitas",
+      initialWidth: 165,
       sortValue: (t) => t.publicationStatus,
+      cell: (t) => {
+        const isPublished = t.publicationStatus === "PUBLISHED";
+        return (
+          <VisibilitySwitch
+            checked={isPublished}
+            busy={busyToggleId === t.id}
+            compact
+            label={`${isPublished ? "Sembunyikan" : "Tampilkan"} ulasan ${t.customerName}`}
+            onToggle={async () => {
+              setBusyToggleId(t.id);
+              try {
+                setFeedback(
+                  await setTestimonialStatus(
+                    t.id,
+                    isPublished ? "HIDDEN" : "PUBLISHED",
+                  ),
+                );
+              } finally {
+                setBusyToggleId(null);
+              }
+            }}
+          />
+        );
+      },
+    },
+    {
+      id: "actions",
+      header: "Aksi",
+      align: "right",
+      initialWidth: 96,
       cell: (t) => (
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <Tooltip label="Hapus ulasan (soft-delete)">
+            <button
+              type="button"
+              onClick={() =>
+                setConfirmConfig({
+                  title: `Hapus ulasan "${t.customerName}"?`,
+                  description:
+                    "Ulasan akan dihapus dari daftar testimoni (soft-delete, tercatat di Audit Log).",
+                  confirmLabel: "Hapus",
+                  tone: "danger",
+                  changes: [
+                    {
+                      field: "Ulasan",
+                      before: t.customerName,
+                      after: "Dihapus",
+                    },
+                    {
+                      field: "Status sebelumnya",
+                      before: STATUS_LABELS[t.publicationStatus],
+                      after: "Dihapus",
+                    },
+                  ],
+                  onConfirm: async () =>
+                    setFeedback(await deleteTestimonial(t.id)),
+                })
+              }
+              aria-label={`Hapus ulasan ${t.customerName}`}
+              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+        </div>
+      ),
+    },
+  ];
+
+  const qrLinkColumns: DataTableColumn<SuperadminFeedbackLink>[] = [
+    {
+      id: "event",
+      header: "Event & Periode",
+      initialWidth: 320,
+      minWidth: 230,
+      sortValue: (fl) => fl.eventName,
+      cell: (fl) => (
+        <div>
+          <p className="font-bold text-ink">{fl.eventName}</p>
+          <p className="mt-0.5 type-meta text-muted">
+            {formatEventDateRangeShort(fl.startsAt, fl.endsAt)} · {fl.location}
+          </p>
+          <p className="mt-0.5 type-meta font-mono text-muted">
+            /feedback/{fl.publicCode}
+          </p>
+          {fl.revokeReason && (
+            <p className="mt-1 type-meta font-bold text-danger">
+              Alasan dicabut: {fl.revokeReason}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      initialWidth: 150,
+      sortValue: (fl) => fl.status,
+      cell: (fl) => (
         <span
           className={cn(
             "inline-block rounded-full px-2.5 py-0.5 type-meta font-bold",
-            t.publicationStatus === "PUBLISHED"
+            fl.status === "ACTIVE"
               ? "bg-secondary text-cream"
-              : t.publicationStatus === "PENDING"
-                ? "bg-warning text-ink"
-                : "border border-ink/25 bg-surface-subtle text-muted",
+              : fl.status === "NOT_STARTED"
+                ? "bg-surface-warm text-ink"
+                : fl.status === "REVOKED"
+                  ? "border border-danger/40 bg-surface-card text-danger"
+                  : "border border-ink/25 bg-surface-subtle text-muted",
           )}
         >
-          {STATUS_LABELS[t.publicationStatus]}
+          {QR_STATUS_LABELS[fl.status]}
         </span>
       ),
     },
@@ -185,49 +336,59 @@ export function SuperadminTestimonialsView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 210,
-      cell: (t) => (
+      initialWidth: 230,
+      cell: (fl) => (
         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-          {t.publicationStatus !== "PUBLISHED" && (
-            <button
-              type="button"
-              onClick={() => requestStatusChange(t, "PUBLISHED")}
-              className="hit-target inline-flex items-center gap-1 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
-            >
-              <Eye aria-hidden="true" className="size-3.5" />
-              Tampilkan
-            </button>
-          )}
-          {t.publicationStatus !== "HIDDEN" && (
-            <button
-              type="button"
-              onClick={() => requestStatusChange(t, "HIDDEN")}
-              className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/40 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface-subtle"
-            >
-              <EyeOff aria-hidden="true" className="size-3.5" />
-              Sembunyikan
-            </button>
-          )}
           <button
             type="button"
             onClick={() =>
-              setConfirmConfig({
-                title: `Hapus ulasan "${t.customerName}"?`,
-                description: "Ulasan akan dihapus dari daftar testimoni.",
-                confirmLabel: "Hapus",
-                tone: "danger",
-                changes: [
-                  { field: "Ulasan", before: t.customerName, after: "Dihapus" },
-                ],
-                onConfirm: async () =>
-                  setFeedback(await deleteTestimonial(t.id)),
+              setQrModalTarget({
+                heading: fl.eventName,
+                subtitle: `${formatEventDateRangeShort(fl.startsAt, fl.endsAt)} · ${fl.location}`,
+                url: buildFeedbackPublicUrl(fl.publicCode),
+                fileSlug: fl.publicCode,
+                badgeLabel: "QR Event",
               })
             }
-            aria-label={`Hapus ulasan ${t.customerName}`}
-            className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
           >
-            <Trash2 aria-hidden="true" className="size-4" />
+            <QrCode aria-hidden="true" className="size-3.5" />
+            Lihat &amp; Cetak QR
           </button>
+          {fl.status !== "REVOKED" && (
+            <Tooltip label="Cabut permanen tautan QR ini">
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmConfig({
+                    title: `Cabut tautan QR "${fl.eventName}"?`,
+                    description:
+                      "Pencabutan bersifat permanen. Pelanggan yang memindai QR lama tidak akan bisa mengirim ulasan baru.",
+                    confirmLabel: "Cabut QR",
+                    tone: "danger",
+                    requireReason: true,
+                    reasonLabel: "Alasan pencabutan (opsional)",
+                    reasonPlaceholder:
+                      "Contoh: Event selesai lebih awal atau QR perlu diganti…",
+                    changes: [
+                      {
+                        field: "Status QR",
+                        before: QR_STATUS_LABELS[fl.status],
+                        after: "Dicabut",
+                      },
+                    ],
+                    onConfirm: async (reason) =>
+                      setFeedback(await revokeFeedbackLink(fl.id, reason ?? "")),
+                  })
+                }
+                aria-label={`Cabut tautan QR ${fl.eventName}`}
+                className="hit-target inline-flex items-center gap-1 rounded-control border border-danger/40 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
+              >
+                <Ban aria-hidden="true" className="size-3.5" />
+                Cabut
+              </button>
+            </Tooltip>
+          )}
         </div>
       ),
     },
@@ -237,23 +398,33 @@ export function SuperadminTestimonialsView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="type-heading text-ink">Kelola Testimoni</h1>
+          <h1 className="type-heading text-ink">Testimoni &amp; QR Feedback</h1>
           <p className="mt-1 type-secondary text-muted">
-            Tinjau ulasan masuk dari QR Event, tambahkan testimoni pelanggan
-            WhatsApp, dan tentukan mana yang ditampilkan.
+            Bagikan QR ulasan publik (/feedback) atau terbitkan QR khusus per
+            event (juga tersedia langsung di menu Event &amp; SPG), lalu pilih
+            ulasan yang tampil di Landing Page.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setErrors({});
-            setModalOpen(true);
-          }}
-          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
-        >
-          <Plus aria-hidden="true" className="size-4" />
-          Tambah Testimoni
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Tooltip label="Lihat, salin link, atau cetak QR formulir ulasan publik (umum)">
+            <button
+              type="button"
+              onClick={openPublicQrModal}
+              className="hit-target inline-flex items-center gap-1.5 rounded-control border border-secondary bg-surface-card px-3.5 type-secondary font-bold text-secondary hover:bg-secondary hover:text-cream"
+            >
+              <Globe aria-hidden="true" className="size-4" />
+              QR &amp; Link Publik
+            </button>
+          </Tooltip>
+          <button
+            type="button"
+            onClick={openCreateQrModal}
+            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+          >
+            <QrCode aria-hidden="true" className="size-4" />
+            Buat QR Event
+          </button>
+        </div>
       </div>
 
       <SuperadminFeedbackBanner
@@ -264,7 +435,10 @@ export function SuperadminTestimonialsView() {
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         <div className="rounded-panel border border-warning bg-surface-warm p-3 md:p-4">
           <p className="flex flex-col items-start gap-1 type-meta font-bold text-ink md:flex-row md:items-center md:gap-1.5">
-            <Clock aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <Clock
+              aria-hidden="true"
+              className="size-4 shrink-0 text-primary"
+            />
             <span>Perlu Ditinjau</span>
           </p>
           <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-primary md:text-2xl">
@@ -288,189 +462,191 @@ export function SuperadminTestimonialsView() {
         </div>
         <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
           <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
-            <EyeOff aria-hidden="true" className="size-4 shrink-0 text-muted" />
-            <span>Disembunyikan</span>
+            <QrCode
+              aria-hidden="true"
+              className="size-4 shrink-0 text-secondary"
+            />
+            <span>QR Event Aktif</span>
           </p>
-          <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-muted md:text-2xl">
-            {counts.hidden}{" "}
+          <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-ink md:text-2xl">
+            {counts.activeQr}{" "}
             <span className="type-meta font-normal text-muted md:type-secondary">
-              Ulasan
+              Tautan
             </span>
           </p>
         </div>
       </div>
 
-      <SuperadminDataTable
-        rows={filtered}
-        getRowId={(t) => t.id}
-        columns={columns}
-        caption="Daftar testimoni pelanggan AK Bakery"
-        searchPlaceholder="Cari nama pelanggan atau isi ulasan…"
-        searchFilter={(t, q) =>
-          t.customerName.toLowerCase().includes(q) ||
-          t.quote.toLowerCase().includes(q) ||
-          t.sourceLabel.toLowerCase().includes(q)
-        }
-        hasActiveExternalFilters={statusFilter !== "all"}
-        onResetExternalFilters={() => setStatusFilter("all")}
-        rowHighlight={(t) =>
-          t.publicationStatus === "PENDING"
-            ? "warning"
-            : t.publicationStatus === "HIDDEN"
-              ? "muted"
-              : "default"
-        }
-        filterControls={
-          <select
-            aria-label="Filter status ulasan"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
-          >
-            <option value="all">Semua status</option>
-            <option value="PENDING">Perlu Ditinjau</option>
-            <option value="PUBLISHED">Ditampilkan</option>
-            <option value="HIDDEN">Disembunyikan</option>
-          </select>
-        }
+      <Tabs
+        label="Manajemen testimoni dan QR feedback"
+        defaultTabId="reviews"
+        variant="underline"
+        tabs={[
+          {
+            id: "reviews",
+            label: `Ulasan Pelanggan (${testimonials.length})`,
+            content: (
+              <SuperadminDataTable
+                rows={filteredTestimonials}
+                getRowId={(t) => t.id}
+                columns={testimonialColumns}
+                caption="Daftar testimoni pelanggan AK Bakery"
+                searchPlaceholder="Cari nama pelanggan, isi ulasan, atau sumber…"
+                searchFilter={(t, q) =>
+                  t.customerName.toLowerCase().includes(q) ||
+                  t.quote.toLowerCase().includes(q) ||
+                  t.sourceLabel.toLowerCase().includes(q)
+                }
+                hasActiveExternalFilters={statusFilter !== "all"}
+                onResetExternalFilters={() => setStatusFilter("all")}
+                rowHighlight={(t) =>
+                  t.publicationStatus === "PENDING"
+                    ? "warning"
+                    : t.publicationStatus === "HIDDEN"
+                      ? "muted"
+                      : "default"
+                }
+                emptyTitle="Belum ada ulasan masuk"
+                emptyDescription="Bagikan QR Feedback Publik atau QR Feedback Event agar pelanggan dapat mengisi ulasan."
+                filterControls={
+                  <select
+                    aria-label="Filter status ulasan"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+                  >
+                    <option value="all">Semua status</option>
+                    <option value="PENDING">Perlu Ditinjau</option>
+                    <option value="PUBLISHED">Ditampilkan</option>
+                    <option value="HIDDEN">Disembunyikan</option>
+                  </select>
+                }
+              />
+            ),
+          },
+          {
+            id: "qr-links",
+            label: `QR Khusus Event (${feedbackLinks.length})`,
+            content: (
+              <SuperadminDataTable
+                rows={filteredLinks}
+                getRowId={(fl) => fl.id}
+                columns={qrLinkColumns}
+                caption="Daftar tautan QR ulasan per periode event"
+                searchPlaceholder="Cari nama event, lokasi, atau kode QR…"
+                searchFilter={(fl, q) =>
+                  fl.eventName.toLowerCase().includes(q) ||
+                  fl.location.toLowerCase().includes(q) ||
+                  fl.publicCode.toLowerCase().includes(q)
+                }
+                hasActiveExternalFilters={qrStatusFilter !== "all"}
+                onResetExternalFilters={() => setQrStatusFilter("all")}
+                rowHighlight={(fl) =>
+                  fl.status === "REVOKED"
+                    ? "danger"
+                    : fl.status === "EXPIRED"
+                      ? "muted"
+                      : "default"
+                }
+                emptyTitle="Belum ada tautan QR Event"
+                emptyDescription="Buat QR khusus event di sini atau langsung pada tiap kartu periode di menu Event & SPG."
+                emptyAction={
+                  <button
+                    type="button"
+                    onClick={openCreateQrModal}
+                    className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+                  >
+                    <QrCode aria-hidden="true" className="size-4" />
+                    Buat QR Event
+                  </button>
+                }
+                filterControls={
+                  <select
+                    aria-label="Filter status tautan QR"
+                    value={qrStatusFilter}
+                    onChange={(e) => setQrStatusFilter(e.target.value)}
+                    className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+                  >
+                    <option value="all">Semua status</option>
+                    <option value="ACTIVE">Aktif</option>
+                    <option value="NOT_STARTED">Belum Mulai</option>
+                    <option value="EXPIRED">Periode Berakhir</option>
+                    <option value="REVOKED">Dicabut</option>
+                  </select>
+                }
+              />
+            ),
+          },
+        ]}
       />
 
+      {/* Modal Terbitkan QR Feedback Event */}
       <FormModalDialog
-        open={modalOpen}
-        title="Tambah Testimoni"
-        subtitle="Catat testimoni pelanggan dari WhatsApp atau event secara manual."
-        onClose={() => setModalOpen(false)}
+        open={createQrOpen}
+        title="Buat QR Feedback Event"
+        subtitle="Pilih periode event untuk menerbitkan tautan QR yang otomatis mengunci nama event."
+        onClose={() => setCreateQrOpen(false)}
       >
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label className="block type-secondary font-bold text-ink">
-                Nama pelanggan <span className="text-danger">*</span>
-              </label>
-              <input
-                type="text"
-                value={form.customerName}
-                onChange={(e) => {
-                  setForm((f) => ({ ...f, customerName: e.target.value }));
-                  setErrors((err) => ({ ...err, customerName: "" }));
-                }}
-                placeholder="Contoh: Ibu Kartini · Bank Mandiri"
-                className={cn(
-                  "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
-                  errors.customerName ? "border-danger" : "border-ink/50",
-                )}
-              />
-              {errors.customerName && (
-                <p role="alert" className="mt-1 type-meta text-danger">
-                  {errors.customerName}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label className="block type-secondary font-bold text-ink">
-                Rating
-              </label>
-              <select
-                value={form.rating}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, rating: e.target.value }))
-                }
-                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
-              >
-                <option value="5">5 Bintang (Sangat Puas)</option>
-                <option value="4">4 Bintang (Puas)</option>
-                <option value="3">3 Bintang (Cukup)</option>
-                <option value="2">2 Bintang</option>
-                <option value="1">1 Bintang</option>
-              </select>
-            </div>
-          </div>
-
+        <form onSubmit={handleCreateQrSubmit} noValidate className="space-y-4">
           <div>
             <label className="block type-secondary font-bold text-ink">
-              Sumber ulasan <span className="text-danger">*</span>
+              Periode Event <span className="text-danger">*</span>
             </label>
-            <input
-              type="text"
-              value={form.sourceLabel}
+            <select
+              value={selectedPeriodId}
               onChange={(e) => {
-                setForm((f) => ({ ...f, sourceLabel: e.target.value }));
-                setErrors((err) => ({ ...err, sourceLabel: "" }));
+                setSelectedPeriodId(e.target.value);
+                setCreateQrError(null);
               }}
               className={cn(
                 "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
-                errors.sourceLabel ? "border-danger" : "border-ink/50",
+                createQrError ? "border-danger" : "border-ink/50",
               )}
-            />
-            {errors.sourceLabel && (
-              <p role="alert" className="mt-1 type-meta text-danger">
-                {errors.sourceLabel}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="block type-secondary font-bold text-ink">
-              Isi testimoni <span className="text-danger">*</span>
-            </label>
-            <textarea
-              rows={3}
-              value={form.quote}
-              onChange={(e) => {
-                setForm((f) => ({ ...f, quote: e.target.value }));
-                setErrors((err) => ({ ...err, quote: "" }));
-              }}
-              placeholder="Tuliskan kutipan ulasan pelanggan…"
-              className={cn(
-                "mt-1 w-full rounded-control border bg-surface-card p-3 type-body text-ink",
-                errors.quote ? "border-danger" : "border-ink/50",
-              )}
-            />
-            {errors.quote && (
-              <p role="alert" className="mt-1 type-meta text-danger">
-                {errors.quote}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="block type-secondary font-bold text-ink">
-              Status awal
-            </label>
-            <select
-              value={form.publicationStatus}
-              onChange={(e) =>
-                setForm((f) => ({
-                  ...f,
-                  publicationStatus: e.target.value as FeedbackStatus,
-                }))
-              }
-              className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
             >
-              <option value="PUBLISHED">Langsung Ditampilkan</option>
-              <option value="PENDING">Simpan sebagai Perlu Ditinjau</option>
-              <option value="HIDDEN">Disembunyikan</option>
+              {periodOptions.length === 0 && (
+                <option value="">Belum ada periode event tersedia</option>
+              )}
+              {periodOptions.map((opt) => (
+                <option key={opt.periodId} value={opt.periodId}>
+                  {opt.eventName} · {opt.dateRange}
+                  {opt.hasActiveQr ? " (Sudah ada QR)" : ""}
+                </option>
+              ))}
             </select>
+            {createQrError && (
+              <p role="alert" className="mt-1 type-meta text-danger">
+                {createQrError}
+              </p>
+            )}
+            <p className="mt-1.5 type-meta text-muted">
+              Tip: Anda juga dapat langsung membuat &amp; mencetak QR di tiap
+              periode pada menu <strong>Event &amp; SPG</strong>.
+            </p>
           </div>
 
           <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4">
             <button
               type="button"
-              onClick={() => setModalOpen(false)}
+              onClick={() => setCreateQrOpen(false)}
               className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+              disabled={periodOptions.length === 0}
+              className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover disabled:opacity-50"
             >
-              Tambah Testimoni
+              Terbitkan QR
             </button>
           </div>
         </form>
       </FormModalDialog>
+
+      <QrPosterModal
+        target={qrModalTarget}
+        onClose={() => setQrModalTarget(null)}
+      />
 
       <ConfirmActionDialog
         config={confirmConfig}

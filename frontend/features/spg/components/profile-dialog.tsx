@@ -1,8 +1,9 @@
 "use client";
 
-import { KeyRound, LogOut, Mail, MapPin, Phone, User, X } from "lucide-react";
+import { KeyRound, LogOut, Mail, MapPin, Phone, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { BrandProfileAvatar } from "@/components/ui/brand-logo";
 import { changeAccountPassword, logoutSession } from "@/features/auth/api";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
@@ -116,9 +117,7 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
       >
         <div className="flex items-center justify-between border-b border-ink/12 px-5 py-4">
           <div className="flex items-center gap-3">
-            <span className="grid size-10 place-items-center rounded-full bg-primary text-cream">
-              <User aria-hidden="true" className="size-5" />
-            </span>
+            <BrandProfileAvatar size="md" alt={`Foto profil ${profile.fullName}`} />
             <div>
               <h2 id={`${baseId}-title`} className="type-heading">
                 {profile.fullName}

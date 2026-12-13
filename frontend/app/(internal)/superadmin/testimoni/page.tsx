@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SuperadminTestimonialsView } from "@/features/superadmin/components/superadmin-testimonials-view";
 
 export const metadata: Metadata = {
-  title: "Kelola Testimoni",
+  title: "Testimoni & QR Event",
 };
 
 export default function SuperadminTestimonialsPage() {

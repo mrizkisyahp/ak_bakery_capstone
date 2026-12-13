@@ -4,17 +4,23 @@ import {
   CalendarDays,
   CalendarPlus,
   ChevronDown,
-  Eye,
-  EyeOff,
   Layers,
   Pencil,
   Plus,
+  QrCode,
   UserMinus,
   UserPlus,
   Users,
 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { SafeImage } from "@/components/ui/safe-image";
+import { Tooltip } from "@/components/ui/tooltip";
+import { VisibilitySwitch } from "@/components/ui/visibility-switch";
+import {
+  QrPosterModal,
+  type QrPosterTarget,
+} from "@/features/feedback/components/qr-poster-modal";
+import { buildFeedbackPublicUrl } from "@/features/feedback/lib/qr-local";
 import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
@@ -39,18 +45,30 @@ export function SuperadminEventsView() {
     todayKey,
     events,
     users,
+    feedbackLinks,
     createEvent,
     updateEvent,
     toggleEventVisibility,
     addEventPeriod,
     assignSpgToPeriod,
     removeSpgAssignment,
+    createFeedbackLink,
   } = useSuperadminStore();
 
   const [expandedEventIds, setExpandedEventIds] = useState<string[]>(() =>
     events[0]?.id ? [events[0].id] : [],
   );
+  const [eventSubTabs, setEventSubTabs] = useState<
+    Record<string, "periods" | "spg">
+  >({});
   const [visibilityFilter, setVisibilityFilter] = useState("all");
+  const [busyToggleId, setBusyToggleId] = useState<string | null>(null);
+  const [creatingQrPeriodId, setCreatingQrPeriodId] = useState<string | null>(
+    null,
+  );
+  const [qrModalTarget, setQrModalTarget] = useState<QrPosterTarget | null>(
+    null,
+  );
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
   const [confirmConfig, setConfirmConfig] =
     useState<ConfirmActionConfig | null>(null);
@@ -389,78 +407,60 @@ export function SuperadminEventsView() {
     {
       id: "status",
       header: "Landing Page",
-      initialWidth: 135,
+      initialWidth: 165,
       sortValue: (e) => (e.isPublished ? "1" : "0"),
       cell: (e) => (
-        <span
-          className={cn(
-            "rounded-full px-2.5 py-0.5 type-meta font-bold",
-            e.isPublished
-              ? "bg-secondary text-cream"
-              : "border border-ink/25 bg-surface-subtle text-muted",
-          )}
-        >
-          {e.isPublished ? "Ditampilkan" : "Disembunyikan"}
-        </span>
+        <VisibilitySwitch
+          checked={e.isPublished}
+          busy={busyToggleId === e.id}
+          compact
+          label={`${e.isPublished ? "Sembunyikan" : "Tampilkan"} ${e.name} di Landing Page`}
+          onToggle={async () => {
+            setBusyToggleId(e.id);
+            try {
+              setFeedback(await toggleEventVisibility(e.id));
+            } finally {
+              setBusyToggleId(null);
+            }
+          }}
+        />
       ),
     },
     {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 185,
+      initialWidth: 120,
       cell: (e) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setPeriodModalEvent(e);
-              setPeriodForm({ startsAt: todayKey, endsAt: todayKey, location: "" });
-              setPeriodErrors({});
-            }}
-            aria-label={`Tambah periode untuk ${e.name}`}
-            title="Tambah Periode"
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <CalendarPlus aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `${e.isPublished ? "Sembunyikan" : "Tampilkan"} "${e.name}" di Landing Page?`,
-                description:
-                  "Event dan pencatatan SPG tetap berjalan normal meskipun disembunyikan dari publik.",
-                confirmLabel: e.isPublished ? "Sembunyikan" : "Tampilkan",
-                changes: [
-                  {
-                    field: "Visibilitas Landing Page",
-                    before: e.isPublished ? "Ditampilkan" : "Disembunyikan",
-                    after: e.isPublished ? "Disembunyikan" : "Ditampilkan",
-                  },
-                ],
-                onConfirm: async () => setFeedback(await toggleEventVisibility(e.id)),
-              })
-            }
-            aria-label={`${e.isPublished ? "Sembunyikan" : "Tampilkan"} ${e.name}`}
-            title={e.isPublished ? "Sembunyikan" : "Tampilkan"}
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            {e.isPublished ? (
-              <EyeOff aria-hidden="true" className="size-4" />
-            ) : (
-              <Eye aria-hidden="true" className="size-4" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => openEditEvent(e)}
-            aria-label={`Ubah ${e.name}`}
-            title="Ubah"
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <Pencil aria-hidden="true" className="size-4" />
-          </button>
+          <Tooltip label="Tambah periode jadwal">
+            <button
+              type="button"
+              onClick={() => {
+                setPeriodModalEvent(e);
+                setPeriodForm({
+                  startsAt: todayKey,
+                  endsAt: todayKey,
+                  location: "",
+                });
+                setPeriodErrors({});
+              }}
+              aria-label={`Tambah periode untuk ${e.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <CalendarPlus aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Ubah event">
+            <button
+              type="button"
+              onClick={() => openEditEvent(e)}
+              aria-label={`Ubah ${e.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
         </div>
       ),
     },
@@ -562,169 +562,332 @@ export function SuperadminEventsView() {
             <option value="hidden">Disembunyikan</option>
           </select>
         }
-        renderExpandedRow={(evt) => (
-          <div className="relative pl-5 md:pl-10">
-            {/* Garis penghubung hierarki agar hubungan induk event -> anak periode jelas walau banyak event dibuka sekaligus */}
-            <span
-              aria-hidden="true"
-              className="absolute left-2 top-0 bottom-2 w-0.5 rounded-full bg-primary/35 md:left-4"
-            />
-            <div className="space-y-3 rounded-panel border border-ink/15 bg-surface-card p-3.5 md:p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 pb-2.5">
-                <p className="type-secondary font-bold text-primary">
-                  Rincian Periode &amp; Penugasan SPG · {evt.name}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPeriodModalEvent(evt);
-                    setPeriodForm({
-                      startsAt: todayKey,
-                      endsAt: todayKey,
-                      location: evt.periods[0]?.location ?? "",
-                    });
-                    setPeriodErrors({});
-                  }}
-                  className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface"
-                >
-                  <CalendarPlus aria-hidden="true" className="size-3.5" />
-                  Tambah Periode
-                </button>
-              </div>
+        renderExpandedRow={(evt) => {
+          const activeTab = eventSubTabs[evt.id] ?? "periods";
+          const totalAssignments = evt.periods.reduce(
+            (sum, p) => sum + p.assignments.length,
+            0,
+          );
 
-              <div className="space-y-3">
-                {evt.periods.map((period) => {
-                  const start = period.startsAt.slice(0, 10);
-                  const end = period.endsAt.slice(0, 10);
-                  const statusLabel =
-                    start <= todayKey && todayKey < end
-                      ? "Sedang Berlangsung"
-                      : todayKey < start
-                        ? "Mendatang"
-                        : "Selesai";
-
-                  return (
+          return (
+            <div className="relative pl-5 md:pl-10">
+              {/* Garis penghubung hierarki agar hubungan induk event -> anak periode jelas walau banyak event dibuka sekaligus */}
+              <span
+                aria-hidden="true"
+                className="absolute left-2 top-0 bottom-2 w-0.5 rounded-full bg-primary/35 md:left-4"
+              />
+              <div className="space-y-3 rounded-panel border border-ink/15 bg-surface-card p-3.5 md:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 pb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="type-secondary font-bold text-primary">
+                      {evt.name}
+                    </p>
                     <div
-                      key={period.id}
-                      className="rounded-control border border-ink/15 bg-surface-subtle p-3.5"
+                      role="tablist"
+                      aria-label={`Sub-tab rincian ${evt.name}`}
+                      className="inline-flex rounded-full border border-ink/15 bg-surface-subtle p-0.5"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === "periods"}
+                        onClick={() =>
+                          setEventSubTabs((prev) => ({
+                            ...prev,
+                            [evt.id]: "periods",
+                          }))
+                        }
+                        className={cn(
+                          "rounded-full px-3 py-1.5 type-meta font-bold transition-colors duration-150",
+                          activeTab === "periods"
+                            ? "bg-primary text-cream"
+                            : "text-ink hover:bg-surface-warm",
+                        )}
+                      >
+                        Periode &amp; QR ({evt.periods.length})
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === "spg"}
+                        onClick={() =>
+                          setEventSubTabs((prev) => ({
+                            ...prev,
+                            [evt.id]: "spg",
+                          }))
+                        }
+                        className={cn(
+                          "rounded-full px-3 py-1.5 type-meta font-bold transition-colors duration-150",
+                          activeTab === "spg"
+                            ? "bg-primary text-cream"
+                            : "text-ink hover:bg-surface-warm",
+                        )}
+                      >
+                        Penugasan SPG ({totalAssignments})
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPeriodModalEvent(evt);
+                      setPeriodForm({
+                        startsAt: todayKey,
+                        endsAt: todayKey,
+                        location: evt.periods[0]?.location ?? "",
+                      });
+                      setPeriodErrors({});
+                    }}
+                    className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface"
+                  >
+                    <CalendarPlus aria-hidden="true" className="size-3.5" />
+                    Tambah Periode
+                  </button>
+                </div>
+
+                {activeTab === "periods" ? (
+                  <div className="space-y-2.5">
+                    {evt.periods.map((period) => {
+                      const start = period.startsAt.slice(0, 10);
+                      const end = period.endsAt.slice(0, 10);
+                      const statusLabel =
+                        start <= todayKey && todayKey < end
+                          ? "Sedang Berlangsung"
+                          : todayKey < start
+                            ? "Mendatang"
+                            : "Selesai";
+                      const periodRevenue = period.assignments.reduce(
+                        (s, a) => s + a.revenue,
+                        0,
+                      );
+                      const periodQr = feedbackLinks.find(
+                        (fl) =>
+                          fl.periodId === period.id &&
+                          fl.status !== "REVOKED",
+                      );
+
+                      return (
+                        <div
+                          key={period.id}
+                          className="flex flex-col gap-3 rounded-control border border-ink/15 bg-surface-subtle p-3.5 md:flex-row md:items-center md:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={cn(
+                                  "rounded-full px-2.5 py-0.5 type-meta font-bold",
+                                  statusLabel === "Sedang Berlangsung"
+                                    ? "bg-secondary text-cream"
+                                    : statusLabel === "Mendatang"
+                                      ? "bg-surface-warm text-ink"
+                                      : "border border-ink/20 bg-surface-card text-muted",
+                                )}
+                              >
+                                {statusLabel}
+                              </span>
+                              <span className="type-secondary font-bold text-ink">
+                                {formatEventDateRangeShort(
+                                  period.startsAt,
+                                  period.endsAt,
+                                )}
+                              </span>
+                            </div>
+                            <p className="mt-1 type-meta text-muted">
+                              {period.location}
+                            </p>
+                            <p className="mt-1 type-meta tabular-nums text-ink/80">
+                              {period.assignments.length} SPG ditugaskan · Omzet{" "}
+                              <strong>{formatRupiah(periodRevenue)}</strong>
+                            </p>
+                          </div>
+
                           <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={cn(
-                                "rounded-full px-2.5 py-0.5 type-meta font-bold",
-                                statusLabel === "Sedang Berlangsung"
-                                  ? "bg-secondary text-cream"
-                                  : statusLabel === "Mendatang"
-                                    ? "bg-surface-warm text-ink"
-                                    : "border border-ink/20 bg-surface-card text-muted",
-                              )}
+                            {periodQr ? (
+                              <Tooltip label="Lihat, salin link, atau cetak QR ulasan khusus event ini">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setQrModalTarget({
+                                      heading: evt.name,
+                                      subtitle: `${formatEventDateRangeShort(period.startsAt, period.endsAt)} · ${period.location}`,
+                                      url: buildFeedbackPublicUrl(
+                                        periodQr.publicCode,
+                                      ),
+                                      fileSlug: periodQr.publicCode,
+                                      badgeLabel: "QR Event",
+                                    })
+                                  }
+                                  className="hit-target inline-flex items-center gap-1.5 rounded-control border border-secondary bg-surface-card px-3 type-meta font-bold text-secondary hover:bg-secondary hover:text-cream"
+                                >
+                                  <QrCode
+                                    aria-hidden="true"
+                                    className="size-3.5"
+                                  />
+                                  Lihat QR Event
+                                </button>
+                              </Tooltip>
+                            ) : (
+                              <Tooltip label="Terbitkan QR ulasan yang otomatis terhubung ke event ini">
+                                <button
+                                  type="button"
+                                  disabled={creatingQrPeriodId === period.id}
+                                  onClick={async () => {
+                                    setCreatingQrPeriodId(period.id);
+                                    try {
+                                      setFeedback(
+                                        await createFeedbackLink(period.id),
+                                      );
+                                    } finally {
+                                      setCreatingQrPeriodId(null);
+                                    }
+                                  }}
+                                  className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface disabled:opacity-50"
+                                >
+                                  <QrCode
+                                    aria-hidden="true"
+                                    className="size-3.5 text-primary"
+                                  />
+                                  {creatingQrPeriodId === period.id
+                                    ? "Membuat QR…"
+                                    : "Buat QR Feedback"}
+                                </button>
+                              </Tooltip>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEventSubTabs((prev) => ({
+                                  ...prev,
+                                  [evt.id]: "spg",
+                                }))
+                              }
+                              className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/25 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface-warm"
                             >
-                              {statusLabel}
-                            </span>
-                            <span className="type-secondary font-bold text-ink">
+                              <Users aria-hidden="true" className="size-3.5" />
+                              Kelola SPG
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {evt.periods.map((period) => (
+                      <div
+                        key={period.id}
+                        className="rounded-control border border-ink/15 bg-surface-subtle p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="type-secondary font-bold text-ink">
                               {formatEventDateRangeShort(
                                 period.startsAt,
                                 period.endsAt,
                               )}
-                            </span>
+                            </p>
+                            <p className="type-meta text-muted">
+                              {period.location}
+                            </p>
                           </div>
-                          <p className="mt-1 type-meta text-muted">
-                            {period.location}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const assignedIds = period.assignments.map(
+                                (a) => a.userId,
+                              );
+                              const available = activeSpgUsers.filter(
+                                (u) => !assignedIds.includes(u.id),
+                              );
+                              setSelectedSpgId(available[0]?.id ?? "");
+                              setAssignTarget({
+                                eventId: evt.id,
+                                eventName: evt.name,
+                                periodId: period.id,
+                                assignedUserIds: assignedIds,
+                              });
+                            }}
+                            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
+                          >
+                            <UserPlus
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
+                            Tugaskan SPG
+                          </button>
+                        </div>
+
+                        {period.assignments.length === 0 ? (
+                          <p className="mt-2.5 type-meta text-muted">
+                            Belum ada SPG ditugaskan pada periode ini.
                           </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const assignedIds = period.assignments.map(
-                              (a) => a.userId,
-                            );
-                            const available = activeSpgUsers.filter(
-                              (u) => !assignedIds.includes(u.id),
-                            );
-                            setSelectedSpgId(available[0]?.id ?? "");
-                            setAssignTarget({
-                              eventId: evt.id,
-                              eventName: evt.name,
-                              periodId: period.id,
-                              assignedUserIds: assignedIds,
-                            });
-                          }}
-                          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
-                        >
-                          <UserPlus aria-hidden="true" className="size-3.5" />
-                          Tugaskan SPG
-                        </button>
-                      </div>
-
-                      {period.assignments.length === 0 ? (
-                        <p className="mt-3 type-meta text-muted">
-                          Belum ada SPG ditugaskan pada periode ini.
-                        </p>
-                      ) : (
-                        <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                          {period.assignments.map((asg) => (
-                            <div
-                              key={asg.id}
-                              className="flex items-center justify-between gap-3 rounded-control border border-ink/15 bg-surface-card px-3 py-2.5"
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate type-secondary font-bold text-ink">
-                                  {asg.spgName}
-                                </p>
-                                <p className="type-meta tabular-nums text-muted">
-                                  {formatRupiah(asg.revenue)} · {asg.itemsSold}{" "}
-                                  pcs ({asg.salesCount} transaksi) · Sisa{" "}
-                                  {asg.remainingStockPcs} pcs
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setConfirmConfig({
-                                    title: `Cabut penugasan ${asg.spgName}?`,
-                                    description: `SPG tidak lagi terhubung pada periode event "${evt.name}".`,
-                                    confirmLabel: "Hapus",
-                                    tone: "danger",
-                                    changes: [
-                                      {
-                                        field: "Penugasan SPG",
-                                        before: asg.spgName,
-                                        after: "Dicabut",
-                                      },
-                                    ],
-                                    onConfirm: async () =>
-                                      setFeedback(
-                                        await removeSpgAssignment(
-                                          evt.id,
-                                          period.id,
-                                          asg.id,
-                                        ),
-                                      ),
-                                  })
-                                }
-                                aria-label={`Cabut penugasan ${asg.spgName}`}
-                                title="Cabut penugasan"
-                                className="hit-target grid shrink-0 place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+                        ) : (
+                          <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                            {period.assignments.map((asg) => (
+                              <div
+                                key={asg.id}
+                                className="flex items-center justify-between gap-3 rounded-control border border-ink/15 bg-surface-card px-3 py-2.5"
                               >
-                                <UserMinus
-                                  aria-hidden="true"
-                                  className="size-4"
-                                />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                                <div className="min-w-0">
+                                  <p className="truncate type-secondary font-bold text-ink">
+                                    {asg.spgName}
+                                  </p>
+                                  <p className="type-meta tabular-nums text-muted">
+                                    {formatRupiah(asg.revenue)} ·{" "}
+                                    {asg.itemsSold} pcs ({asg.salesCount}{" "}
+                                    transaksi) · Sisa {asg.remainingStockPcs}{" "}
+                                    pcs
+                                  </p>
+                                </div>
+                                <Tooltip label="Cabut penugasan SPG">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setConfirmConfig({
+                                        title: `Cabut penugasan ${asg.spgName}?`,
+                                        description: `SPG tidak lagi terhubung pada periode event "${evt.name}".`,
+                                        confirmLabel: "Hapus",
+                                        tone: "danger",
+                                        changes: [
+                                          {
+                                            field: "Penugasan SPG",
+                                            before: asg.spgName,
+                                            after: "Dicabut",
+                                          },
+                                        ],
+                                        onConfirm: async () =>
+                                          setFeedback(
+                                            await removeSpgAssignment(
+                                              evt.id,
+                                              period.id,
+                                              asg.id,
+                                            ),
+                                          ),
+                                      })
+                                    }
+                                    aria-label={`Cabut penugasan ${asg.spgName}`}
+                                    className="hit-target grid shrink-0 place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+                                  >
+                                    <UserMinus
+                                      aria-hidden="true"
+                                      className="size-4"
+                                    />
+                                  </button>
+                                </Tooltip>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-          </div>
-        )}
+          );
+        }}
       />
 
       {/* Modal Tambah / Ubah Event */}
@@ -1033,6 +1196,11 @@ export function SuperadminEventsView() {
           </div>
         </form>
       </FormModalDialog>
+
+      <QrPosterModal
+        target={qrModalTarget}
+        onClose={() => setQrModalTarget(null)}
+      />
 
       <ConfirmActionDialog
         config={confirmConfig}

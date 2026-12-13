@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { RouteProgressBar } from "@/components/shared/route-progress-bar";
+import { SplashScreen } from "@/components/shared/splash-screen";
 import { fontBody, fontDisplay, fontScript } from "@/config/fonts";
 import { siteConfig } from "@/config/site";
 import { env } from "@/lib/env";
@@ -34,7 +36,13 @@ const fontVariables = [fontDisplay, fontScript, fontBody]
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="id" className={fontVariables}>
-      <body className="bg-surface type-body text-ink">{children}</body>
+      <body className="bg-surface type-body text-ink">
+        <Suspense fallback={null}>
+          <RouteProgressBar />
+        </Suspense>
+        <SplashScreen />
+        {children}
+      </body>
     </html>
   );
 }

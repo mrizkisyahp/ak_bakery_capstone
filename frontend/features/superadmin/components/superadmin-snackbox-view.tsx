@@ -3,7 +3,6 @@
 import {
   Cookie,
   Eye,
-  EyeOff,
   PackageCheck,
   Pencil,
   Plus,
@@ -12,6 +11,8 @@ import {
 import { useState, type FormEvent } from "react";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Tabs } from "@/components/ui/tabs";
+import { Tooltip } from "@/components/ui/tooltip";
+import { VisibilitySwitch } from "@/components/ui/visibility-switch";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -50,6 +51,7 @@ export function SuperadminSnackboxView() {
   } = useSuperadminStore();
 
   const [activeTab, setActiveTab] = useState("paket");
+  const [busyToggleId, setBusyToggleId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
   const [confirmConfig, setConfirmConfig] =
     useState<ConfirmActionConfig | null>(null);
@@ -321,81 +323,61 @@ export function SuperadminSnackboxView() {
     {
       id: "status",
       header: "Visibilitas",
-      initialWidth: 135,
+      initialWidth: 165,
       sortValue: (b) => (b.isPublished ? "1" : "0"),
       cell: (b) => (
-        <span
-          className={cn(
-            "rounded-full px-2.5 py-0.5 type-meta font-bold",
-            b.isPublished
-              ? "bg-secondary text-cream"
-              : "border border-ink/25 bg-surface-subtle text-muted",
-          )}
-        >
-          {b.isPublished ? "Ditampilkan" : "Disembunyikan"}
-        </span>
+        <VisibilitySwitch
+          checked={b.isPublished}
+          busy={busyToggleId === b.id}
+          compact
+          label={`${b.isPublished ? "Sembunyikan" : "Tampilkan"} ${b.name}`}
+          onToggle={async () => {
+            setBusyToggleId(b.id);
+            try {
+              setFeedback(await toggleSnackBoxVisibility(b.id));
+            } finally {
+              setBusyToggleId(null);
+            }
+          }}
+        />
       ),
     },
     {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 175,
+      initialWidth: 120,
       cell: (b) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `${b.isPublished ? "Sembunyikan" : "Tampilkan"} "${b.name}"?`,
-                description:
-                  "Mengatur apakah paket ini muncul pada pilihan Snack Box Landing Page.",
-                confirmLabel: b.isPublished ? "Sembunyikan" : "Tampilkan",
-                changes: [
-                  {
-                    field: "Visibilitas",
-                    before: b.isPublished ? "Ditampilkan" : "Disembunyikan",
-                    after: b.isPublished ? "Disembunyikan" : "Ditampilkan",
-                  },
-                ],
-                onConfirm: async () =>
-                  setFeedback(await toggleSnackBoxVisibility(b.id)),
-              })
-            }
-            aria-label={`${b.isPublished ? "Sembunyikan" : "Tampilkan"} ${b.name}`}
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            {b.isPublished ? (
-              <EyeOff aria-hidden="true" className="size-4" />
-            ) : (
-              <Eye aria-hidden="true" className="size-4" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => openEditBox(b)}
-            aria-label={`Ubah ${b.name}`}
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <Pencil aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `Hapus paket "${b.name}"?`,
-                description: "Paket akan dihapus dari daftar aktif.",
-                confirmLabel: "Hapus",
-                tone: "danger",
-                changes: [{ field: "Paket", before: b.name, after: "Dihapus" }],
-                onConfirm: async () => setFeedback(await deleteSnackBox(b.id)),
-              })
-            }
-            aria-label={`Hapus ${b.name}`}
-            className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
-          >
-            <Trash2 aria-hidden="true" className="size-4" />
-          </button>
+          <Tooltip label="Ubah paket">
+            <button
+              type="button"
+              onClick={() => openEditBox(b)}
+              aria-label={`Ubah ${b.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Hapus paket">
+            <button
+              type="button"
+              onClick={() =>
+                setConfirmConfig({
+                  title: `Hapus paket "${b.name}"?`,
+                  description: "Paket akan dihapus dari daftar aktif.",
+                  confirmLabel: "Hapus",
+                  tone: "danger",
+                  changes: [{ field: "Paket", before: b.name, after: "Dihapus" }],
+                  onConfirm: async () => setFeedback(await deleteSnackBox(b.id)),
+                })
+              }
+              aria-label={`Hapus ${b.name}`}
+              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
         </div>
       ),
     },
@@ -434,64 +416,42 @@ export function SuperadminSnackboxView() {
     {
       id: "status",
       header: "Visibilitas",
-      initialWidth: 140,
+      initialWidth: 165,
       sortValue: (i) => (i.isPublished ? "1" : "0"),
       cell: (i) => (
-        <span
-          className={cn(
-            "rounded-full px-2.5 py-0.5 type-meta font-bold",
-            i.isPublished
-              ? "bg-secondary text-cream"
-              : "border border-ink/25 bg-surface-subtle text-muted",
-          )}
-        >
-          {i.isPublished ? "Ditampilkan" : "Disembunyikan"}
-        </span>
+        <VisibilitySwitch
+          checked={i.isPublished}
+          busy={busyToggleId === i.id}
+          compact
+          label={`${i.isPublished ? "Sembunyikan" : "Tampilkan"} ${i.name}`}
+          onToggle={async () => {
+            setBusyToggleId(i.id);
+            try {
+              setFeedback(await toggleSnackItemVisibility(i.id));
+            } finally {
+              setBusyToggleId(null);
+            }
+          }}
+        />
       ),
     },
     {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 140,
+      initialWidth: 96,
       cell: (i) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `${i.isPublished ? "Sembunyikan" : "Tampilkan"} isian "${i.name}"?`,
-                description:
-                  "Mengatur ketersediaan pilihan isian pada form Snack Box custom.",
-                confirmLabel: i.isPublished ? "Sembunyikan" : "Tampilkan",
-                changes: [
-                  {
-                    field: "Visibilitas",
-                    before: i.isPublished ? "Ditampilkan" : "Disembunyikan",
-                    after: i.isPublished ? "Disembunyikan" : "Ditampilkan",
-                  },
-                ],
-                onConfirm: async () =>
-                  setFeedback(await toggleSnackItemVisibility(i.id)),
-              })
-            }
-            aria-label={`${i.isPublished ? "Sembunyikan" : "Tampilkan"} ${i.name}`}
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            {i.isPublished ? (
-              <EyeOff aria-hidden="true" className="size-4" />
-            ) : (
-              <Eye aria-hidden="true" className="size-4" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => openEditItem(i)}
-            aria-label={`Ubah ${i.name}`}
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <Pencil aria-hidden="true" className="size-4" />
-          </button>
+          <Tooltip label="Ubah isian">
+            <button
+              type="button"
+              onClick={() => openEditItem(i)}
+              aria-label={`Ubah ${i.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
         </div>
       ),
     },

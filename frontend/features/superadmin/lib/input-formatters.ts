@@ -23,20 +23,32 @@ export function parseFormattedNumber(raw: string): number {
 
 /**
  * Memformat nomor telepon Indonesia menjadi kelompok 4 digit dengan tanda strip.
- * Contoh: "081234567890" -> "0812-3456-7890"
- * Contoh: "+6281234567890" -> "+62 8123-4567-890"
+ * Otomatis membersihkan karakter pemisah/spasi/tanda kurung saat pengguna
+ * mengetik maupun menempel (paste) nomor dari clipboard.
+ * Contoh:
+ *  - "08997935662"     -> "0899-7935-662"
+ *  - "(0899) 7935 662" -> "0899-7935-662"
+ *  - "+628997935662"   -> "+62-8997-9356-62"
+ *  - "628997935662"    -> "+62-8997-9356-62"
  */
 export function formatPhoneId(raw: string): string {
   const trimmed = raw.trim();
-  const hasPlus62 = trimmed.startsWith("+62");
-  const digits = stripNonDigits(trimmed).slice(0, 15);
-  if (!digits) return "";
+  if (!trimmed) return "";
 
-  if (hasPlus62 && digits.startsWith("62")) {
+  const digits = stripNonDigits(trimmed).slice(0, 15);
+  if (!digits) {
+    return trimmed.startsWith("+") ? "+" : "";
+  }
+
+  const startsWithCountryCode =
+    trimmed.startsWith("+62") ||
+    (digits.startsWith("62") && digits.length >= 10);
+
+  if (startsWithCountryCode && digits.startsWith("62")) {
     const rest = digits.slice(2);
     if (!rest) return "+62";
     const grouped = rest.match(/.{1,4}/g)?.join("-") ?? rest;
-    return `+62 ${grouped}`;
+    return `+62-${grouped}`;
   }
 
   return digits.match(/.{1,4}/g)?.join("-") ?? digits;
