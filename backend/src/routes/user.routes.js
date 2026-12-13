@@ -21,8 +21,10 @@ function requireJsonContentType(req, res, next) {
 function createUsersRouter({
     authConfig,
     userService,
+    authService,
     authMiddleware,
     originCheck,
+    adminPasswordResetRateLimiter = (_req, _res, next) => next(),
 }) {
     const router = express.Router();
     const { requireAuth, requireRole } = authMiddleware;
@@ -147,6 +149,33 @@ function createUsersRouter({
                 return successResponse(res, 200, 'Pengguna berhasil diperbarui.', {
                     user: result.user,
                 });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.post(
+        '/:id/reset-password',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateUuidParam('id', 'pengguna'),
+        validateQuery(emptyQuerySchema),
+        adminPasswordResetRateLimiter,
+        async (req, res, next) => {
+            try {
+                const data = await authService.triggerPasswordResetForUser({
+                    actorId: req.auth.user.id,
+                    actorSessionId: req.auth.sessionId,
+                    targetUserId: req.params.id,
+                });
+
+                return successResponse(
+                    res,
+                    200,
+                    'Tautan reset password telah dikirim ke email pengguna.',
+                    data
+                );
             } catch (error) {
                 return next(error);
             }

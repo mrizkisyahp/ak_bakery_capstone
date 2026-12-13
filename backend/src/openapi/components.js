@@ -132,6 +132,7 @@ const STD_ERROR_REFS = Object.freeze({
     403: { $ref: '#/components/responses/ForbiddenError' },
     404: { $ref: '#/components/responses/NotFoundError' },
     409: { $ref: '#/components/responses/ConflictError' },
+    413: { $ref: '#/components/responses/PayloadTooLargeError' },
     415: { $ref: '#/components/responses/UnsupportedMediaTypeError' },
     500: { $ref: '#/components/responses/InternalError' },
 });
@@ -306,6 +307,15 @@ const OPENAPI_BASE = {
                     },
                 },
             },
+            PayloadTooLargeError: {
+                description: 'Ukuran payload atau file yang diunggah melebihi batas maksimal yang diizinkan (`413 Payload Too Large`).',
+                content: {
+                    'application/json': {
+                        schema: { $ref: '#/components/schemas/ErrorEnvelope' },
+                        example: { status: 'fail', message: 'Ukuran file gambar maksimal 5 MB.' },
+                    },
+                },
+            },
             UnsupportedMediaTypeError: {
                 description: 'Header `Content-Type` harus `application/json` (`415 Unsupported Media Type`).',
                 content: {
@@ -421,6 +431,9 @@ const OPENAPI_BASE = {
                 properties: {
                     id: uuidSchema(),
                     actor_id: { ...uuidSchema(), nullable: true },
+                    actor_name: { type: 'string', nullable: true, example: 'Owner Bakery' },
+                    actor_username: { type: 'string', nullable: true, example: 'owner_ak' },
+                    actor_role: { type: 'string', enum: ['SUPERADMIN', 'ADMIN', 'SPG'], nullable: true, example: 'SUPERADMIN' },
                     action: { type: 'string', example: 'PRODUCT_UPDATED' },
                     entity_type: { type: 'string', example: 'PRODUCT' },
                     entity_id: uuidSchema(),
@@ -450,6 +463,17 @@ const OPENAPI_BASE = {
                 properties: {
                     deleted_id: uuidSchema(),
                     promoted_primary_image_id: { ...uuidSchema(), nullable: true },
+                },
+            },
+            CmsMediaUploadResult: {
+                type: 'object',
+                required: ['url', 'public_id', 'folder', 'mime_type', 'size_bytes'],
+                properties: {
+                    url: { type: 'string', format: 'uri', example: 'https://res.cloudinary.com/demo/image/upload/v1/ak-bakery/hero/banner.webp' },
+                    public_id: { type: 'string', example: 'ak-bakery/hero/banner' },
+                    folder: { type: 'string', enum: ['events', 'hero'], example: 'hero' },
+                    mime_type: { type: 'string', enum: ['image/jpeg', 'image/png', 'image/webp'], example: 'image/webp' },
+                    size_bytes: { type: 'integer', minimum: 1, example: 102400 },
                 },
             },
             ProductCategory: {
@@ -502,6 +526,7 @@ const OPENAPI_BASE = {
                     is_published: { type: 'boolean' },
                     description: { type: 'string', nullable: true },
                     composition: { type: 'string', nullable: true },
+                    primary_image_url: { type: 'string', format: 'uri', nullable: true },
                     version: { type: 'integer', minimum: 1 },
                     created_at: timestampSchema(),
                     updated_at: timestampSchema(),
@@ -533,6 +558,7 @@ const OPENAPI_BASE = {
                     is_sellable: { type: 'boolean' },
                     suggested_retail_price: moneySchema('26500.00', 'Harga saran paket dihitung server (terlihat untuk SUPERADMIN & ADMIN).'),
                     estimated_hpp: moneySchema('14500.00', 'Hanya SUPERADMIN (D2)'),
+                    primary_image_url: { type: 'string', format: 'uri', nullable: true },
                     version: { type: 'integer', minimum: 1 },
                     items: {
                         type: 'array',
@@ -749,6 +775,18 @@ const OPENAPI_BASE = {
                     ends_at: timestampSchema(),
                 },
             },
+            EventAssignmentPerformanceSummary: {
+                type: 'object',
+                description: 'Ringkasan performa penjualan POSTED milik SPG pada periode terkait (agregasi per period_id & user_id) serta sisa stok booth pada tanggal hari ini WIB atau tanggal stok terakhir.',
+                required: ['total_revenue', 'total_items_sold', 'total_transactions', 'remaining_stock_pcs', 'remaining_stock_date'],
+                properties: {
+                    total_revenue: moneySchema('250000.00'),
+                    total_items_sold: { type: 'integer', minimum: 0, example: 18 },
+                    total_transactions: { type: 'integer', minimum: 0, example: 7 },
+                    remaining_stock_pcs: { type: 'integer', minimum: 0, example: 12 },
+                    remaining_stock_date: { ...wibDateSchema(), nullable: true },
+                },
+            },
             EventAssignmentRecord: {
                 type: 'object',
                 required: ['id', 'period_id', 'user_id', 'starts_at', 'ends_at', 'revoked_at', 'assigned_by', 'version', 'created_at'],
@@ -763,6 +801,7 @@ const OPENAPI_BASE = {
                     assigned_by_username: { type: 'string', nullable: true, example: 'owner_ak' },
                     spg: { $ref: '#/components/schemas/EventAssignmentSpgSummary' },
                     period: { $ref: '#/components/schemas/EventAssignmentPeriodSummary' },
+                    performance_summary: { $ref: '#/components/schemas/EventAssignmentPerformanceSummary' },
                     version: { type: 'integer', minimum: 1 },
                     created_at: timestampSchema(),
                 },
@@ -815,7 +854,23 @@ const OPENAPI_BASE = {
                     daily_stock_id: uuidSchema(),
                     delivery_item_id: { ...uuidSchema(), nullable: true },
                     sale_id: { ...uuidSchema(), nullable: true },
-                    action: { type: 'string', enum: ['ALLOCATE_DISPATCH', 'CONFIRM_RECEIPT', 'OWNER_CORRECTION', 'SALE_DEDUCT', 'SALE_RESTORE', 'RESCHEDULE_OUT', 'RESCHEDULE_IN'] },
+                    action: {
+                        type: 'string',
+                        enum: [
+                            'DELIVERY_DISPATCH',
+                            'DELIVERY_RECEIVE',
+                            'DELIVERY_RECEIVE_HISTORICAL',
+                            'DELIVERY_REVISE',
+                            'DELIVERY_CANCEL',
+                            'DELIVERY_RESCHEDULE_OUT',
+                            'DELIVERY_RESCHEDULE_IN',
+                            'STOCK_CORRECTION',
+                            'SALE_POS',
+                            'SALE_EVENT_BACKFILL',
+                            'SALE_VOID',
+                            'SALE_CORRECTION',
+                        ],
+                    },
                     initial_before: { type: 'integer', minimum: 0 },
                     initial_after: { type: 'integer', minimum: 0 },
                     available_before: { type: 'integer', minimum: 0 },

@@ -207,6 +207,9 @@ describe('audit.service', () => {
                         rows: [{
                             id: '00000000-0000-4000-8000-000000000999',
                             actor_id: VALID_ACTOR,
+                            actor_name: 'Owner AK',
+                            actor_username: 'owner_ak',
+                            actor_role: 'SUPERADMIN',
                             action: 'USER_CREATED',
                             entity_type: 'USER',
                             entity_id: VALID_ENTITY,
@@ -235,12 +238,16 @@ describe('audit.service', () => {
         });
 
         assert.equal(queries.length, 2);
-        assert.match(queries[1].sql, /ORDER BY created_at ASC, id ASC/);
+        assert.match(queries[1].sql, /LEFT JOIN public\.users u ON u\.id = al\.actor_id/);
+        assert.match(queries[1].sql, /ORDER BY al\.created_at ASC, al\.id ASC/);
         assert.equal(queries[0].params[4], 'USER_CREATED');
         assert.equal(queries[0].params[5].toISOString(), '2026-12-03T17:00:00.000Z');
         assert.equal(queries[0].params[6].toISOString(), '2026-12-04T17:00:00.000Z');
         assert.equal(queries[1].params.at(-2), 10);
         assert.equal(queries[1].params.at(-1), 10);
         assert.equal(res.pagination.total, 1);
+        assert.equal(res.audit_logs[0].actor_name, 'Owner AK');
+        assert.equal(res.audit_logs[0].actor_username, 'owner_ak');
+        assert.equal(res.audit_logs[0].actor_role, 'SUPERADMIN');
     });
 });

@@ -1,11 +1,14 @@
+const { randomUUID } = require('node:crypto');
 const defaultDb = require('../config/db');
 const { createAuditService } = require('./audit.service');
 const AppError = require('../utils/appError');
 const { verifyActorInTx } = require('../utils/actorTx.util');
 const { validateUploadedImageFile } = require('../utils/image.util');
+const { ALLOWED_MEDIA_UPLOAD_FOLDERS } = require('../validators/media.validator');
 const { normalizeUuid, isValidUuid } = require('../utils/query.util');
 
 const MAX_IMAGES_PER_PARENT = 10;
+const ALLOWED_MEDIA_UPLOAD_FOLDER_SET = new Set(ALLOWED_MEDIA_UPLOAD_FOLDERS);
 
 const PARENT_CONFIG = Object.freeze({
     PRODUCT: Object.freeze({
@@ -524,9 +527,118 @@ function createMediaService({
         };
     }
 
+    async function uploadStandaloneImage({
+        actorId,
+        actorSessionId,
+        file,
+        folder,
+    } = {}) {
+        const normalizedFolder =
+            typeof folder === 'string' ? folder.trim().toLowerCase() : '';
+        if (!ALLOWED_MEDIA_UPLOAD_FOLDER_SET.has(normalizedFolder)) {
+            throw new AppError(
+                `Field folder harus salah satu dari ${ALLOWED_MEDIA_UPLOAD_FOLDERS.join(', ')}.`,
+                400
+            );
+        }
+
+        const validatedFile = validateUploadedImageFile(file);
+
+        // Pre-check active actor BEFORE uploading binary to Cloudinary
+        let preClient = null;
+        let preInTx = false;
+        let preRollbackError;
+        try {
+            preClient = await db.pool.connect();
+            await preClient.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+            preInTx = true;
+            await verifyActorInTx(preClient, {
+                actorId,
+                actorSessionId,
+                allowedRoles: ['SUPERADMIN', 'ADMIN'],
+            });
+            await preClient.query('ROLLBACK');
+            preInTx = false;
+        } catch (err) {
+            if (preInTx && preClient) {
+                await preClient.query('ROLLBACK').catch((failure) => {
+                    preRollbackError = failure;
+                });
+            }
+            throw err;
+        } finally {
+            if (preClient) {
+                preClient.release(preRollbackError);
+            }
+        }
+
+        const uploaded = await mediaStorage.uploadImage({
+            buffer: validatedFile.buffer,
+            mimeType: validatedFile.mimeType,
+            folderPrefix: normalizedFolder,
+        });
+
+        let client = null;
+        let inTransaction = false;
+        let rollbackError;
+
+        try {
+            client = await db.pool.connect();
+            await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+            inTransaction = true;
+
+            const actor = await verifyActorInTx(client, {
+                actorId,
+                actorSessionId,
+                allowedRoles: ['SUPERADMIN', 'ADMIN'],
+            });
+
+            await auditService.recordAuditLog(client, {
+                actorId: actor.id,
+                action: 'CMS_MEDIA_UPLOADED',
+                entityType: 'CMS_MEDIA',
+                entityId: randomUUID(),
+                beforeData: null,
+                afterData: {
+                    folder: normalizedFolder,
+                    url: uploaded.secure_url,
+                    public_id: uploaded.public_id,
+                    mime_type: validatedFile.mimeType,
+                    size_bytes: validatedFile.size,
+                },
+            });
+
+            await client.query('COMMIT');
+            inTransaction = false;
+
+            return {
+                url: uploaded.secure_url,
+                public_id: uploaded.public_id,
+                folder: normalizedFolder,
+                mime_type: validatedFile.mimeType,
+                size_bytes: validatedFile.size,
+            };
+        } catch (error) {
+            if (inTransaction && client) {
+                await client.query('ROLLBACK').catch((failure) => {
+                    rollbackError = failure;
+                });
+            }
+            if (uploaded && uploaded.public_id) {
+                await mediaStorage.deleteImage(uploaded.public_id).catch(() => {});
+            }
+            throw mapPgMediaError(error);
+        } finally {
+            if (client) {
+                client.release(rollbackError);
+            }
+        }
+    }
+
     return {
         listImages,
         uploadImage,
+        uploadStandaloneImage,
         updateImage,
         deleteImage,
     };

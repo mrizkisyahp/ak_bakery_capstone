@@ -60,6 +60,31 @@ CHANNEL_COLORS: dict[str, str] = {
     "Event": "#D97706",
 }
 
+EXPENSE_TREATMENT_COLORS: dict[str, str] = {
+    "OPERATING_EXPENSE": "#2E6F9E",
+    "COGS_PURCHASE": "#D97706",
+    "OWNER_DRAW_OR_PETTY_CASH": "#64748B",
+    "UNCLASSIFIED": "#DC2626",
+}
+
+PAYMENT_METHOD_COLORS: dict[str, str] = {
+    "TRANSFER": "#1D4ED8",
+    "TUNAI": "#0D9488",
+    "QRIS": "#F59E0B",
+}
+
+FORECAST_MODE_COLORS: dict[str, str] = {
+    "ml_adaptive_ridge_fs02": "#1D4ED8",
+    "historical_median_fallback": "#D97706",
+    "not_supported_unknown_sku": "#94A3B8",
+}
+
+FORECAST_SPLIT_COLORS: dict[str, str] = {
+    "Train": "#64748B",
+    "Validation": "#D97706",
+    "Test": "#1D4ED8",
+}
+
 CATEGORY_COLORS: dict[str, str] = {
     "sweet bread": PALETTE["primary_blue"],
     "white bread": "#0284C7",

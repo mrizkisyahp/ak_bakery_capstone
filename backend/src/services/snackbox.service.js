@@ -38,10 +38,17 @@ const SNACKBOX_CMS_COLUMNS = `
 `;
 
 const SNACKBOX_SORT_COLUMNS = Object.freeze({
-    name: 'name',
-    created_at: 'created_at',
-    updated_at: 'updated_at',
+    name: 's.name',
+    created_at: 's.created_at',
+    updated_at: 's.updated_at',
 });
+
+function qualifyColumns(alias, columnsSql) {
+    return columnsSql
+        .split(',')
+        .map((col) => `${alias}.${col.trim()}`)
+        .join(', ');
+}
 
 function normalizeRequiredSnackboxName(rawName) {
     if (typeof rawName !== 'string') {
@@ -168,6 +175,7 @@ function formatSnackboxForOwner(row, itemRows) {
         is_sellable: computeIsSellable(row, items),
         suggested_retail_price: computeSuggestedRetailPrice(items),
         estimated_hpp: computeEstimatedHpp(row.packaging_cost, items),
+        primary_image_url: row.primary_image_url ?? null,
         version: Number(row.version),
         items,
         created_at: row.created_at,
@@ -185,6 +193,7 @@ function formatSnackboxForCms(row, itemRows) {
         description: row.description,
         is_sellable: computeIsSellable(row, items),
         suggested_retail_price: computeSuggestedRetailPrice(items),
+        primary_image_url: row.primary_image_url ?? null,
         version: Number(row.version),
         items,
         created_at: row.created_at,
@@ -379,7 +388,7 @@ function createSnackboxService({
             allowedColumns: SNACKBOX_SORT_COLUMNS,
             defaultSortBy: 'name',
             defaultSortOrder: 'ASC',
-            tieBreakerSql: normalizedDir === 'ASC' ? 'id ASC' : 'id DESC',
+            tieBreakerSql: normalizedDir === 'ASC' ? 's.id ASC' : 's.id DESC',
         });
 
         const conditions = [];
@@ -387,33 +396,43 @@ function createSnackboxService({
 
         if (isActive !== undefined) {
             params.push(isActive);
-            conditions.push(`is_active = $${params.length}`);
+            conditions.push(`s.is_active = $${params.length}`);
         }
         if (isPublished !== undefined) {
             params.push(isPublished);
-            conditions.push(`is_published = $${params.length}`);
+            conditions.push(`s.is_published = $${params.length}`);
         }
         if (typeof search === 'string' && search.trim().length > 0) {
             params.push(`%${escapeLikePattern(search.trim())}%`);
             const pIdx = params.length;
             conditions.push(
-                `(name ILIKE $${pIdx} ESCAPE '\\' OR COALESCE(description, '') ILIKE $${pIdx} ESCAPE '\\')`
+                `(s.name ILIKE $${pIdx} ESCAPE '\\' OR COALESCE(s.description, '') ILIKE $${pIdx} ESCAPE '\\')`
             );
         }
 
         const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-        const countSql = `SELECT count(*)::int AS total FROM public.snackboxes ${whereClause}`;
+        const countSql = `SELECT count(*)::int AS total FROM public.snackboxes s ${whereClause}`;
         const { rows: [countRow] } = await db.query(countSql, params);
         const total = countRow ? countRow.total : 0;
 
         const isOwner = actorRole === 'SUPERADMIN';
-        const selectColumns = isOwner ? SNACKBOX_OWNER_COLUMNS : SNACKBOX_CMS_COLUMNS;
+        const selectColumns = qualifyColumns(
+            's',
+            isOwner ? SNACKBOX_OWNER_COLUMNS : SNACKBOX_CMS_COLUMNS
+        );
         const offset = (page - 1) * limit;
         const dataParams = [...params, limit, offset];
 
         const listSql = `
-            SELECT ${selectColumns}
-            FROM public.snackboxes
+            SELECT ${selectColumns}, si_primary.url AS primary_image_url
+            FROM public.snackboxes s
+            LEFT JOIN LATERAL (
+                SELECT si.url
+                FROM public.snackbox_images si
+                WHERE si.snackbox_id = s.id
+                ORDER BY si.is_primary DESC, si.position ASC, si.id ASC
+                LIMIT 1
+            ) si_primary ON true
             ${whereClause}
             ORDER BY ${sort.orderClause}
             LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}
@@ -438,13 +457,23 @@ function createSnackboxService({
         }
 
         const isOwner = actorRole === 'SUPERADMIN';
-        const selectColumns = isOwner ? SNACKBOX_OWNER_COLUMNS : SNACKBOX_CMS_COLUMNS;
+        const selectColumns = qualifyColumns(
+            's',
+            isOwner ? SNACKBOX_OWNER_COLUMNS : SNACKBOX_CMS_COLUMNS
+        );
         const normalizedId = normalizeUuid(snackboxId);
 
         const { rows } = await db.query(
-            `SELECT ${selectColumns}
-             FROM public.snackboxes
-             WHERE id = $1`,
+            `SELECT ${selectColumns}, si_primary.url AS primary_image_url
+             FROM public.snackboxes s
+             LEFT JOIN LATERAL (
+                 SELECT si.url
+                 FROM public.snackbox_images si
+                 WHERE si.snackbox_id = s.id
+                 ORDER BY si.is_primary DESC, si.position ASC, si.id ASC
+                 LIMIT 1
+             ) si_primary ON true
+             WHERE s.id = $1`,
             [normalizedId]
         );
         const snackbox = rows[0];
@@ -632,11 +661,22 @@ function createSnackboxService({
                 const itemsMap = await loadItemsBySnackboxIds(client, [updated.id], {
                     includeHpp: false,
                 });
+                const { rows: [cmsImg] } = await client.query(
+                    `SELECT url
+                     FROM public.snackbox_images
+                     WHERE snackbox_id = $1
+                     ORDER BY is_primary DESC, position ASC, id ASC
+                     LIMIT 1`,
+                    [updated.id]
+                );
 
                 await client.query('COMMIT');
                 inTransaction = false;
 
-                return formatSnackboxForCms(updated, itemsMap.get(updated.id) || []);
+                return formatSnackboxForCms(
+                    { ...updated, primary_image_url: cmsImg ? cmsImg.url : null },
+                    itemsMap.get(updated.id) || []
+                );
             }
 
             const { rows: targetRows } = await client.query(
@@ -754,11 +794,22 @@ function createSnackboxService({
             });
 
             const itemsMap = await loadItemsBySnackboxIds(client, [updated.id], { includeHpp: true });
+            const { rows: [ownerImg] } = await client.query(
+                `SELECT url
+                 FROM public.snackbox_images
+                 WHERE snackbox_id = $1
+                 ORDER BY is_primary DESC, position ASC, id ASC
+                 LIMIT 1`,
+                [updated.id]
+            );
 
             await client.query('COMMIT');
             inTransaction = false;
 
-            return formatSnackboxForOwner(updated, itemsMap.get(updated.id) || []);
+            return formatSnackboxForOwner(
+                { ...updated, primary_image_url: ownerImg ? ownerImg.url : null },
+                itemsMap.get(updated.id) || []
+            );
         } catch (error) {
             if (inTransaction && client) {
                 await client.query('ROLLBACK').catch((failure) => {

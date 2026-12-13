@@ -164,10 +164,17 @@ function sanitizeAuditPayload(data, { entityType } = {}) {
     return sanitizeValue(data, entityType, 0);
 }
 
-function formatAuditLogRow(row) {
+function formatAuditLogRow(row, { includeActorDetails = false } = {}) {
     return {
         id: row.id,
         actor_id: row.actor_id,
+        ...(includeActorDetails
+            ? {
+                  actor_name: row.actor_name ?? null,
+                  actor_username: row.actor_username ?? null,
+                  actor_role: row.actor_role ?? null,
+              }
+            : {}),
         action: row.action,
         entity_type: row.entity_type,
         entity_id: row.entity_id,
@@ -289,7 +296,7 @@ function createAuditService({ db = defaultDb } = {}) {
                 throw new AppError('Parameter entity_type wajib berupa teks yang valid.', 400);
             }
             params.push(entityType.trim());
-            conditions.push(`entity_type = $${params.length}`);
+            conditions.push(`al.entity_type = $${params.length}`);
         }
 
         if (entityId !== undefined) {
@@ -297,7 +304,7 @@ function createAuditService({ db = defaultDb } = {}) {
                 throw new AppError('Format entity_id harus berupa UUID yang valid.', 400);
             }
             params.push(normalizeUuid(entityId));
-            conditions.push(`entity_id = $${params.length}`);
+            conditions.push(`al.entity_id = $${params.length}`);
         }
 
         if (actorId !== undefined) {
@@ -305,7 +312,7 @@ function createAuditService({ db = defaultDb } = {}) {
                 throw new AppError('Format actor_id harus berupa UUID yang valid.', 400);
             }
             params.push(normalizeUuid(actorId));
-            conditions.push(`actor_id = $${params.length}`);
+            conditions.push(`al.actor_id = $${params.length}`);
         }
 
         if (operationId !== undefined) {
@@ -313,7 +320,7 @@ function createAuditService({ db = defaultDb } = {}) {
                 throw new AppError('Format operation_id harus berupa UUID yang valid.', 400);
             }
             params.push(normalizeUuid(operationId));
-            conditions.push(`operation_id = $${params.length}`);
+            conditions.push(`al.operation_id = $${params.length}`);
         }
 
         if (action !== undefined) {
@@ -321,7 +328,7 @@ function createAuditService({ db = defaultDb } = {}) {
                 throw new AppError('Parameter action wajib berupa teks yang valid.', 400);
             }
             params.push(action.trim());
-            conditions.push(`action = $${params.length}`);
+            conditions.push(`al.action = $${params.length}`);
         }
 
         if (fromDate !== undefined) {
@@ -329,7 +336,7 @@ function createAuditService({ db = defaultDb } = {}) {
                 throw new AppError('Format from_date harus YYYY-MM-DD yang valid.', 400);
             }
             params.push(getWibDayStart(fromDate));
-            conditions.push(`created_at >= $${params.length}::timestamptz`);
+            conditions.push(`al.created_at >= $${params.length}::timestamptz`);
         }
 
         if (toDate !== undefined) {
@@ -337,7 +344,7 @@ function createAuditService({ db = defaultDb } = {}) {
                 throw new AppError('Format to_date harus YYYY-MM-DD yang valid.', 400);
             }
             params.push(getNextWibMidnight(toDate));
-            conditions.push(`created_at < $${params.length}::timestamptz`);
+            conditions.push(`al.created_at < $${params.length}::timestamptz`);
         }
 
         if (fromDate !== undefined && toDate !== undefined && fromDate > toDate) {
@@ -348,22 +355,24 @@ function createAuditService({ db = defaultDb } = {}) {
         const { orderClause } = resolveWhitelistedSort({
             sortBy: 'created_at',
             sortOrder: dir,
-            allowedColumns: { created_at: 'created_at' },
+            allowedColumns: { created_at: 'al.created_at' },
             defaultSortBy: 'created_at',
             defaultSortOrder: 'DESC',
-            tieBreakerSql: dir === 'ASC' ? 'id ASC' : 'id DESC',
+            tieBreakerSql: dir === 'ASC' ? 'al.id ASC' : 'al.id DESC',
         });
 
         const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-        const countSql = `SELECT count(*)::int AS total FROM public.audit_logs ${whereClause}`;
+        const countSql = `SELECT count(*)::int AS total FROM public.audit_logs al ${whereClause}`;
         const { rows: [countRow] } = await db.query(countSql, params);
         const total = countRow ? countRow.total : 0;
 
         const offset = (page - 1) * limit;
         const dataParams = [...params, limit, offset];
         const listSql = `
-      SELECT id, actor_id, action, entity_type, entity_id, before_data, after_data, reason, operation_id, created_at
-      FROM public.audit_logs
+      SELECT al.id, al.actor_id, u.full_name AS actor_name, u.username AS actor_username, u.role AS actor_role,
+             al.action, al.entity_type, al.entity_id, al.before_data, al.after_data, al.reason, al.operation_id, al.created_at
+      FROM public.audit_logs al
+      LEFT JOIN public.users u ON u.id = al.actor_id
       ${whereClause}
       ORDER BY ${orderClause}
       LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}
@@ -372,7 +381,7 @@ function createAuditService({ db = defaultDb } = {}) {
         const { rows } = await db.query(listSql, dataParams);
 
         return {
-            audit_logs: rows.map(formatAuditLogRow),
+            audit_logs: rows.map((row) => formatAuditLogRow(row, { includeActorDetails: true })),
             pagination: buildPaginationMeta({ page, limit, total }),
         };
     }

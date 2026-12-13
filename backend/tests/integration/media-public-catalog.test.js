@@ -202,7 +202,7 @@ describe('Integration: Slice 8 (Media Gallery, Partial Unique Index, & Public Ca
         });
         assert.equal(spoofRes.status, 400);
 
-        // Oversized > 2 MB -> 413
+        // Oversized > 5 MB -> 413
         const bigForm = new FormData();
         bigForm.append('image', new Blob([Buffer.concat([PNG_BYTES, Buffer.alloc(MAX_IMAGE_BYTES + 10)])], { type: 'image/png' }), 'big.png');
         const bigRes = await fetch(`${baseUrl}/api/v1/products/${prodId}/images`, {
@@ -295,7 +295,49 @@ describe('Integration: Slice 8 (Media Gallery, Partial Unique Index, & Public Ca
             body: sbForm,
         });
         assert.equal(sbUpRes.status, 201);
-        assert.equal((await sbUpRes.json()).data.image.is_primary, true);
+        const sbImg = (await sbUpRes.json()).data.image;
+        assert.equal(sbImg.is_primary, true);
+
+        // GET /products, GET /products/:id, GET /snackboxes, GET /snackboxes/:id menyertakan primary_image_url (OWNER & ADMIN)
+        for (const sess of [ownerSession, adminSession]) {
+            const pList = await fetch(`${baseUrl}/api/v1/products?limit=100`, {
+                headers: { Origin: ORIGIN, Cookie: sess.cookieHeader },
+            });
+            assert.equal(pList.status, 200);
+            const foundProd = (await pList.json()).data.products.find((p) => p.id === prodId);
+            assert.equal(foundProd.primary_image_url, img1.url);
+            if (sess === adminSession) assert.equal('hpp' in foundProd, false);
+
+            const pDet = await fetch(`${baseUrl}/api/v1/products/${prodId}`, {
+                headers: { Origin: ORIGIN, Cookie: sess.cookieHeader },
+            });
+            assert.equal(pDet.status, 200);
+            const pDetObj = (await pDet.json()).data.product;
+            assert.equal(pDetObj.primary_image_url, img1.url);
+            if (sess === adminSession) assert.equal('hpp' in pDetObj, false);
+
+            const sList = await fetch(`${baseUrl}/api/v1/snackboxes?limit=100`, {
+                headers: { Origin: ORIGIN, Cookie: sess.cookieHeader },
+            });
+            assert.equal(sList.status, 200);
+            const foundSb = (await sList.json()).data.snackboxes.find((s) => s.id === sbId);
+            assert.equal(foundSb.primary_image_url, sbImg.url);
+            if (sess === adminSession) {
+                assert.equal('packaging_cost' in foundSb, false);
+                assert.equal('estimated_hpp' in foundSb, false);
+            }
+
+            const sDet = await fetch(`${baseUrl}/api/v1/snackboxes/${sbId}`, {
+                headers: { Origin: ORIGIN, Cookie: sess.cookieHeader },
+            });
+            assert.equal(sDet.status, 200);
+            const sDetObj = (await sDet.json()).data.snackbox;
+            assert.equal(sDetObj.primary_image_url, sbImg.url);
+            if (sess === adminSession) {
+                assert.equal('packaging_cost' in sDetObj, false);
+                assert.equal('estimated_hpp' in sDetObj, false);
+            }
+        }
 
         await assert.rejects(
             () =>
@@ -452,5 +494,125 @@ describe('Integration: Slice 8 (Media Gallery, Partial Unique Index, & Public Ca
 
         const sbBrokenAfter = await fetch(`${baseUrl}/api/v1/public/catalog/snackboxes/${sbBroken.id}`);
         assert.equal(sbBrokenAfter.status, 404);
+    });
+
+    it('CMS Generic Media Upload (POST /api/v1/media/upload): ADMIN/SUPERADMIN 201 (events/hero), >5MB 413, RBAC SPG 403, validasi folder & audit_logs', async () => {
+        const owner = await createTestUser({ suffix: 'cms_owner', role: 'SUPERADMIN' });
+        const admin = await createTestUser({ suffix: 'cms_admin', role: 'ADMIN' });
+        const spg = await createTestUser({ suffix: 'cms_spg', role: 'SPG' });
+        const ownerSession = await insertActiveSession(owner.id);
+        const adminSession = await insertActiveSession(admin.id);
+        const spgSession = await insertActiveSession(spg.id);
+
+        // Unauthenticated -> 401
+        const unauthForm = new FormData();
+        unauthForm.append('image', new Blob([WEBP_BYTES], { type: 'image/webp' }), 'hero.webp');
+        unauthForm.append('folder', 'hero');
+        const unauthRes = await fetch(`${baseUrl}/api/v1/media/upload`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN },
+            body: unauthForm,
+        });
+        assert.equal(unauthRes.status, 401);
+
+        // SPG -> 403
+        const spgForm = new FormData();
+        spgForm.append('image', new Blob([WEBP_BYTES], { type: 'image/webp' }), 'hero.webp');
+        spgForm.append('folder', 'hero');
+        const spgRes = await fetch(`${baseUrl}/api/v1/media/upload`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: spgSession.cookieHeader },
+            body: spgForm,
+        });
+        assert.equal(spgRes.status, 403);
+
+        // Invalid folder / path traversal / missing folder / unknown field -> 400
+        const badFolderForm = new FormData();
+        badFolderForm.append('image', new Blob([WEBP_BYTES], { type: 'image/webp' }), 'x.webp');
+        badFolderForm.append('folder', '../products');
+        const badFolderRes = await fetch(`${baseUrl}/api/v1/media/upload`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: adminSession.cookieHeader },
+            body: badFolderForm,
+        });
+        assert.equal(badFolderRes.status, 400);
+
+        const unknownFieldForm = new FormData();
+        unknownFieldForm.append('image', new Blob([WEBP_BYTES], { type: 'image/webp' }), 'x.webp');
+        unknownFieldForm.append('folder', 'hero');
+        unknownFieldForm.append('extra', '1');
+        const unknownFieldRes = await fetch(`${baseUrl}/api/v1/media/upload`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: adminSession.cookieHeader },
+            body: unknownFieldForm,
+        });
+        assert.equal(unknownFieldRes.status, 400);
+
+        // Bad magic bytes -> 400
+        const spoofForm = new FormData();
+        spoofForm.append('image', new Blob([PNG_BYTES], { type: 'image/webp' }), 'spoof.webp');
+        spoofForm.append('folder', 'events');
+        const spoofRes = await fetch(`${baseUrl}/api/v1/media/upload`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: adminSession.cookieHeader },
+            body: spoofForm,
+        });
+        assert.equal(spoofRes.status, 400);
+
+        // > 5 MB -> 413
+        const bigForm = new FormData();
+        bigForm.append('image', new Blob([Buffer.concat([WEBP_BYTES, Buffer.alloc(MAX_IMAGE_BYTES + 10)])], { type: 'image/webp' }), 'big.webp');
+        bigForm.append('folder', 'events');
+        const bigRes = await fetch(`${baseUrl}/api/v1/media/upload`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: adminSession.cookieHeader },
+            body: bigForm,
+        });
+        assert.equal(bigRes.status, 413);
+
+        // 3 MB WebP (between 2 MB and 5 MB) by ADMIN to folder=hero -> 201
+        const webp3Mb = Buffer.concat([WEBP_BYTES, Buffer.alloc(3 * 1024 * 1024)]);
+        const okAdminForm = new FormData();
+        okAdminForm.append('image', new Blob([webp3Mb], { type: 'image/webp' }), 'hero3mb.webp');
+        okAdminForm.append('folder', 'hero');
+        const okAdminRes = await fetch(`${baseUrl}/api/v1/media/upload`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: adminSession.cookieHeader },
+            body: okAdminForm,
+        });
+        assert.equal(okAdminRes.status, 201);
+        assert.equal(okAdminRes.headers.get('cache-control'), 'no-store');
+        const okAdminBody = await okAdminRes.json();
+        assert.equal(okAdminBody.data.media.folder, 'hero');
+        assert.equal(okAdminBody.data.media.mime_type, 'image/webp');
+        assert.equal(okAdminBody.data.media.size_bytes, webp3Mb.length);
+        assert.ok(okAdminBody.data.media.url.startsWith('https://'));
+        assert.ok(okAdminBody.data.media.public_id.includes('/hero/'));
+
+        // SUPERADMIN to folder=events -> 201 + audit_logs
+        const okOwnerForm = new FormData();
+        okOwnerForm.append('image', new Blob([WEBP_BYTES], { type: 'image/webp' }), 'event.webp');
+        okOwnerForm.append('folder', 'events');
+        const okOwnerRes = await fetch(`${baseUrl}/api/v1/media/upload`, {
+            method: 'POST',
+            headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader },
+            body: okOwnerForm,
+        });
+        assert.equal(okOwnerRes.status, 201);
+        const okOwnerBody = await okOwnerRes.json();
+        assert.equal(okOwnerBody.data.media.folder, 'events');
+        assert.ok(okOwnerBody.data.media.public_id.includes('/events/'));
+
+        const { rows: auditRows } = await pool.query(
+            `SELECT action, entity_type, after_data
+             FROM public.audit_logs
+             WHERE actor_id = ANY($1::uuid[]) AND action = 'CMS_MEDIA_UPLOADED'
+             ORDER BY created_at ASC`,
+            [[admin.id, owner.id]]
+        );
+        assert.equal(auditRows.length, 2);
+        assert.equal(auditRows[0].entity_type, 'CMS_MEDIA');
+        assert.equal(auditRows[0].after_data.folder, 'hero');
+        assert.equal(auditRows[1].after_data.folder, 'events');
     });
 });

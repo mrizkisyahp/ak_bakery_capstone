@@ -159,6 +159,7 @@ describe('snackbox.service', () => {
                                 is_active: true,
                                 is_published: true,
                                 description: null,
+                                primary_image_url: 'https://cdn.example/paket-a.webp',
                                 created_at: new Date(),
                                 updated_at: new Date(),
                             }],
@@ -186,6 +187,7 @@ describe('snackbox.service', () => {
         );
 
         const adminDetail = await service.getSnackboxById({ actorRole: 'ADMIN', snackboxId: SB_ID });
+        assert.equal(adminDetail.primary_image_url, 'https://cdn.example/paket-a.webp');
         assert.equal('packaging_cost' in adminDetail, false);
         assert.equal('estimated_hpp' in adminDetail, false);
         assert.equal('hpp' in adminDetail.items[0], false);

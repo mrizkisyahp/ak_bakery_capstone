@@ -165,6 +165,16 @@ function createResetPasswordRateLimiter(options) {
     });
 }
 
+function createAdminPasswordResetRateLimiter(options) {
+    return createDualRateLimiter({
+        namespace: 'admin_password_reset',
+        ...options,
+        getAccountKey: (req) => `target:${req.params?.id || 'unknown'}`,
+        accountBucketLabel: 'target_user',
+        errorMessage: 'Terlalu banyak permintaan reset password untuk pengguna ini. Coba lagi nanti.',
+    });
+}
+
 function createPublicFeedbackRateLimiter(options) {
     return createDualRateLimiter({
         namespace: 'public_feedback',
@@ -259,6 +269,7 @@ module.exports = {
     createChangePasswordRateLimiter,
     createForgotPasswordRateLimiter,
     createResetPasswordRateLimiter,
+    createAdminPasswordResetRateLimiter,
     createPublicChatRateLimiter,
     createPublicChatReadRateLimiter,
     createPublicFeedbackRateLimiter,

@@ -4,7 +4,7 @@ const DEFAULT_MAIL_FROM_ADDRESS = 'no-reply@adiskiranibakery.local';
 const DEFAULT_MAIL_FROM_NAME = 'Adis Kirani Bakery';
 const DEFAULT_MAIL_TIMEOUT_MS = 10000;
 const DEFAULT_FRONTEND_BASE_URL = 'http://localhost:3000';
-const DEFAULT_PASSWORD_RESET_PATH = '/reset-password';
+const DEFAULT_PASSWORD_RESET_PATH = '/reset-kata-sandi';
 
 const ALLOWED_MAIL_PROVIDERS = new Set(['brevo', 'outbox', 'console']);
 const BASIC_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

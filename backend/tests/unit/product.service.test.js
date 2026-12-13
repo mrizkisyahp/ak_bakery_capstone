@@ -199,6 +199,7 @@ describe('product.service', () => {
                             product_category_id: CAT_ID,
                             category_name: 'Roti',
                             category_is_active: true,
+                            primary_image_url: 'https://cdn.example/roti.webp',
                             name: 'Roti Tawar',
                             retail_price: '20000.00',
                             is_active: true,
@@ -222,6 +223,7 @@ describe('product.service', () => {
 
         const listResult = await service.listProducts({ actorRole: 'ADMIN' });
         assert.equal(listResult.products.length, 1);
+        assert.equal(listResult.products[0].primary_image_url, 'https://cdn.example/roti.webp');
         assert.equal('hpp' in listResult.products[0], false);
         assert.equal(/p\.hpp/.test(queries[1]), false);
 

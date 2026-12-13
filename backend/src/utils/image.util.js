@@ -1,6 +1,6 @@
 const AppError = require('./appError');
 
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -46,7 +46,7 @@ function validateUploadedImageFile(file) {
     }
 
     if (file.buffer.length > MAX_IMAGE_BYTES) {
-        throw new AppError('Ukuran file gambar maksimal 2 MB.', 413);
+        throw new AppError('Ukuran file gambar maksimal 5 MB.', 413);
     }
 
     const declaredMime =

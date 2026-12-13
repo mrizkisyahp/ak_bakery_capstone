@@ -45,7 +45,7 @@ services:
       - key: MAIL_FROM_NAME
         value: Adis Kirani Bakery
       - key: PASSWORD_RESET_PATH
-        value: /reset-password
+        value: /reset-kata-sandi
       - key: MEDIA_PROVIDER
         value: cloudinary
       - key: CLOUDINARY_FOLDER

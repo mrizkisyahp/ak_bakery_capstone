@@ -11,6 +11,7 @@ from app.api.exception_handlers import (
   unhandled_exception_handler
 )
 
+from app.api.endpoints.health import router as health_router
 from app.api.v1.router import router
 from app.core.config import get_settings
 from app.core.exceptions import AppError
@@ -67,3 +68,5 @@ app.add_exception_handler(
 )
 
 app.include_router(router)
+
+app.include_router(health_router)

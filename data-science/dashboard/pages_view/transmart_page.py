@@ -420,23 +420,17 @@ def _render_tab_profit(df_filtered: pd.DataFrame, df_catalog: pd.DataFrame) -> N
 
 def _render_tab_branches(df_filtered: pd.DataFrame) -> None:
     st.subheader("Performa Cabang per Pekan Aktif & Alokasi Produk (A3)")
-    c1, c2 = st.columns([1.5, 1])
-    include_short = c1.checkbox(
+    include_short = st.checkbox(
         "Sertakan sampel pendek (< 10 pkn aktif)",
         value=True,
         key="a3_include_short",
     )
-    top_n = c2.selectbox(
-        "Jumlah Top N produk per cabang",
-        options=[3, 5, 10],
-        index=1,
-        key="a3_top_n",
-    )
+    top_n_state = int(st.session_state.get("a3_top_n", 5))
 
     branch_res = compute_branch_performance(
         df_filtered,
         min_active_weeks=10,
-        top_n=int(top_n),
+        top_n=top_n_state,
         include_short_sample=include_short,
     )
     df_branches = branch_res["df_branches"]
@@ -463,11 +457,18 @@ def _render_tab_branches(df_filtered: pd.DataFrame) -> None:
     st.markdown("**Drill-down Alokasi Produk & Aktivitas Mingguan per Cabang**")
     if not df_branches.empty:
         branch_names = df_branches["consignment_branch_name"].tolist()
-        selected_branch = st.selectbox(
+        d1, d2 = st.columns([2, 1])
+        selected_branch = d1.selectbox(
             "Pilih 1 cabang Transmart:",
             options=branch_names,
             index=0,
             key="a3_drill_branch",
+        )
+        top_n = d2.selectbox(
+            "Jumlah Top N produk per cabang",
+            options=[3, 5, 10],
+            index=1,
+            key="a3_top_n",
         )
         drill = compute_branch_drilldown(df_filtered, selected_branch, top_n=int(top_n))
         b1, b2 = st.columns(2)

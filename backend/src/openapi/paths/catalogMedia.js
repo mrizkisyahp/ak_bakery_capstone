@@ -25,7 +25,7 @@ const mediaUploadBody = {
                     image: {
                         type: 'string',
                         format: 'binary',
-                        description: 'File gambar JPEG/PNG/WebP maksimal 2 MB (validasi MIME + magic bytes).',
+                        description: 'File gambar JPEG/PNG/WebP maksimal 5 MB (validasi MIME + magic bytes).',
                     },
                     is_primary: { type: 'boolean' },
                     position: { type: 'integer', minimum: 0 },
@@ -285,13 +285,14 @@ const paths = {
             tags: ['Media'],
             summary: 'Unggah gambar produk ke Cloudinary/storage (SUPERADMIN & ADMIN)',
             requestBody: mediaUploadBody,
-            errorCodes: [400, 401, 403, 404, 409, 500],
+            errorCodes: [400, 401, 403, 404, 409, 413, 500],
             responses: {
                 201: createdRes('Gambar produk berhasil diunggah.', {
                     type: 'object',
                     properties: { image: { $ref: '#/components/schemas/MediaImage' } },
                 }),
                 502: { $ref: '#/components/responses/UpstreamGatewayError' },
+                504: { $ref: '#/components/responses/UpstreamGatewayError' },
             },
         }),
     },
@@ -327,6 +328,46 @@ const paths = {
             errorCodes: [400, 401, 403, 404, 500],
             responses: {
                 200: okRes('Gambar produk berhasil dihapus.', { $ref: '#/components/schemas/MediaDeleteResult' }),
+            },
+        }),
+    },
+    '/api/v1/media/upload': {
+        post: op({
+            operationId: 'uploadCmsMedia',
+            tags: ['Media'],
+            summary: 'Unggah gambar generik CMS (events/hero) ke Cloudinary/storage (SUPERADMIN & ADMIN)',
+            requestBody: {
+                required: true,
+                content: {
+                    'multipart/form-data': {
+                        schema: {
+                            type: 'object',
+                            required: ['image', 'folder'],
+                            properties: {
+                                image: {
+                                    type: 'string',
+                                    format: 'binary',
+                                    description: 'File gambar JPEG/PNG/WebP maksimal 5 MB (validasi MIME + magic bytes).',
+                                },
+                                folder: {
+                                    type: 'string',
+                                    enum: ['events', 'hero'],
+                                    description: 'Folder tujuan upload CMS (events atau hero).',
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+            errorCodes: [400, 401, 403, 413, 500],
+            responses: {
+                201: createdRes('Gambar berhasil diunggah.', {
+                    type: 'object',
+                    required: ['media'],
+                    properties: { media: { $ref: '#/components/schemas/CmsMediaUploadResult' } },
+                }),
+                502: { $ref: '#/components/responses/UpstreamGatewayError' },
+                504: { $ref: '#/components/responses/UpstreamGatewayError' },
             },
         }),
     },
@@ -488,13 +529,14 @@ const paths = {
             tags: ['Media'],
             summary: 'Unggah gambar snackbox ke Cloudinary/storage (SUPERADMIN & ADMIN)',
             requestBody: mediaUploadBody,
-            errorCodes: [400, 401, 403, 404, 409, 500],
+            errorCodes: [400, 401, 403, 404, 409, 413, 500],
             responses: {
                 201: createdRes('Gambar snackbox berhasil diunggah.', {
                     type: 'object',
                     properties: { image: { $ref: '#/components/schemas/MediaImage' } },
                 }),
                 502: { $ref: '#/components/responses/UpstreamGatewayError' },
+                504: { $ref: '#/components/responses/UpstreamGatewayError' },
             },
         }),
     },

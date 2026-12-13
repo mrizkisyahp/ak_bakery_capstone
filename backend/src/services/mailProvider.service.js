@@ -23,7 +23,7 @@ function sanitizeSingleLine(value) {
 
 function buildResetPasswordUrl({ frontendBaseUrl, resetPasswordPath, rawToken }) {
     const base = String(frontendBaseUrl || '').replace(/\/+$/, '');
-    const path = String(resetPasswordPath || '/reset-password');
+    const path = String(resetPasswordPath || '/reset-kata-sandi');
     const url = new URL(`${base}${path}`);
     url.searchParams.set('token', String(rawToken || ''));
     return url.toString();

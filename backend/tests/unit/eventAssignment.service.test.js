@@ -602,4 +602,125 @@ describe('eventAssignment.service', () => {
         assert.equal(res.assignments[0].period.event_name, 'Expo Bekasi');
         assert.equal(res.pagination.total, 1);
     });
+
+    it('listAssignments hanya memuat performance_summary saat includeSummary=true dengan 2 query batch dan nilai default nol yang aman', async () => {
+        const SPG_2 = '00000000-0000-4000-8000-000000000004';
+        const ASSIGN_2 = '00000000-0000-4000-8000-000000000031';
+        const startsAt = new Date('2026-06-10T01:00:00Z');
+        const endsAt = new Date('2026-06-12T10:00:00Z');
+        const calls = [];
+
+        const mockAssignmentRows = [
+            {
+                id: ASSIGN_ID,
+                period_id: PERIOD_ID,
+                user_id: SPG_ID,
+                starts_at: startsAt,
+                ends_at: endsAt,
+                revoked_at: null,
+                assigned_by: OWNER_ID,
+                version: '1',
+                created_at: startsAt,
+                user_full_name: 'Siti',
+                user_username: 'siti_spg',
+                user_is_active: true,
+                assigned_by_username: 'owner',
+                event_id: EVENT_ID,
+                event_name: 'Expo Depok',
+                event_is_active: true,
+                period_location: 'Booth A',
+                period_starts_at: startsAt,
+                period_ends_at: endsAt,
+            },
+            {
+                id: ASSIGN_2,
+                period_id: PERIOD_ID,
+                user_id: SPG_2,
+                starts_at: startsAt,
+                ends_at: endsAt,
+                revoked_at: null,
+                assigned_by: OWNER_ID,
+                version: '2',
+                created_at: startsAt,
+                user_full_name: 'Budi',
+                user_username: 'budi_spg',
+                user_is_active: true,
+                assigned_by_username: 'owner',
+                event_id: EVENT_ID,
+                event_name: 'Expo Depok',
+                event_is_active: true,
+                period_location: 'Booth A',
+                period_starts_at: startsAt,
+                period_ends_at: endsAt,
+            },
+        ];
+
+        const service = createEventAssignmentService({
+            db: {
+                query: async (sql, params) => {
+                    calls.push({ sql, params });
+                    if (/count\(\*\)::int AS total/.test(sql)) {
+                        return { rows: [{ total: 2 }] };
+                    }
+                    if (/FROM public\.event_assignments a/.test(sql)) {
+                        return { rows: mockAssignmentRows };
+                    }
+                    if (/FROM public\.sales s/.test(sql)) {
+                        return {
+                            rows: [
+                                {
+                                    period_id: PERIOD_ID,
+                                    user_id: SPG_ID,
+                                    total_transactions: 3,
+                                    total_revenue: '125000.00',
+                                    total_items_sold: 9,
+                                },
+                            ],
+                        };
+                    }
+                    if (/FROM public\.event_daily_stocks eds/.test(sql)) {
+                        return {
+                            rows: [
+                                {
+                                    period_id: PERIOD_ID,
+                                    stock_date: '2026-06-11',
+                                    remaining_stock_pcs: 14,
+                                },
+                            ],
+                        };
+                    }
+                    return { rows: [] };
+                },
+                pool: { connect: async () => ({ query: async () => ({ rows: [] }), release: () => {} }) },
+            },
+            auditService: { recordAuditLog: async () => {} },
+        });
+
+        await assert.rejects(
+            () => service.listAssignments({ includeSummary: 'true' }),
+            (err) => err.statusCode === 400
+        );
+
+        const withoutSummary = await service.listAssignments({ includeSummary: false });
+        assert.equal(calls.length, 2);
+        assert.equal('performance_summary' in withoutSummary.assignments[0], false);
+
+        calls.length = 0;
+        const withSummary = await service.listAssignments({ includeSummary: true });
+        assert.equal(calls.length, 4);
+        assert.deepEqual(withSummary.assignments[0].performance_summary, {
+            total_revenue: '125000.00',
+            total_items_sold: 9,
+            total_transactions: 3,
+            remaining_stock_pcs: 14,
+            remaining_stock_date: '2026-06-11',
+        });
+        assert.deepEqual(withSummary.assignments[1].performance_summary, {
+            total_revenue: '0.00',
+            total_items_sold: 0,
+            total_transactions: 0,
+            remaining_stock_pcs: 14,
+            remaining_stock_date: '2026-06-11',
+        });
+    });
 });

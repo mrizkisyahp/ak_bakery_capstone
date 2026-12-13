@@ -212,4 +212,16 @@ describe('event.validator', () => {
         assert.ok(listSpgAssignmentsQuerySchema.validate({ limit: 101 }).error);
         assert.ok(listSpgAssignmentsQuerySchema.validate({ extra: 'x' }).error);
     });
+
+    it('listEventAssignmentsQuerySchema mendukung include_summary opsional default false dan menolak nilai non-boolean', () => {
+        const defaults = listEventAssignmentsQuerySchema.validate({});
+        assert.equal(defaults.error, undefined);
+        assert.equal(defaults.value.include_summary, 'false');
+
+        const enabled = listEventAssignmentsQuerySchema.validate({ include_summary: 'true' });
+        assert.equal(enabled.error, undefined);
+        assert.equal(enabled.value.include_summary, 'true');
+
+        assert.ok(listEventAssignmentsQuerySchema.validate({ include_summary: 'yes' }).error);
+    });
 });

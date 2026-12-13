@@ -1284,4 +1284,153 @@ describe('auth.service changePassword (unit & race guards)', () => {
         );
         assert.equal(preExpiredHashCalled, false);
     });
+
+    it('triggerPasswordResetForUser memvalidasi aktor/target, membuat token + audit log, mengirim email, dan tidak mengekspos token mentah', async () => {
+        const OWNER_ID = '00000000-0000-4000-8000-000000000001';
+        const SESSION_ID = '00000000-0000-4000-8000-000000000002';
+        const TARGET_ID = '00000000-0000-4000-8000-000000000025';
+        const TOKEN_ID = '00000000-0000-4000-8000-000000000250';
+        const sentMails = [];
+        const auditLogs = [];
+
+        let targetRow = {
+            id: TARGET_ID,
+            full_name: 'Siti SPG',
+            username: 'siti_spg',
+            email: 'siti@example.test',
+            role: 'SPG',
+            is_active: true,
+        };
+
+        const client = {
+            query: async (sql, params) => {
+                if (sql.startsWith('BEGIN') || sql === 'COMMIT' || sql === 'ROLLBACK') {
+                    return { rows: [] };
+                }
+                if (sql.includes('FROM public.users') && params && params[0] === OWNER_ID) {
+                    return { rows: [{ id: OWNER_ID, role: 'SUPERADMIN', is_active: true }] };
+                }
+                if (sql.includes('FROM public.user_sessions') && sql.includes('FOR SHARE')) {
+                    return { rows: [{ id: SESSION_ID, revoked_at: null }] };
+                }
+                if (sql.includes('is_unexpired')) {
+                    return { rows: [{ is_unexpired: true }] };
+                }
+                if (sql.includes('FROM public.users') && params && params[0] === TARGET_ID) {
+                    return { rows: targetRow ? [targetRow] : [] };
+                }
+                if (sql.includes('INSERT INTO public.account_tokens')) {
+                    return {
+                        rows: [{
+                            id: TOKEN_ID,
+                            created_at: new Date('2026-12-11T10:00:00Z'),
+                            expires_at: new Date('2026-12-11T10:30:00Z'),
+                        }],
+                    };
+                }
+                if (sql.includes('UPDATE public.account_tokens')) {
+                    return { rows: [] };
+                }
+                if (sql.includes('SELECT id') && sql.includes('FROM public.users') && params && params[0] === TARGET_ID) {
+                    return { rows: [{ id: TARGET_ID }] };
+                }
+                return { rows: [] };
+            },
+            release: () => {},
+        };
+
+        const service = createAuthService({
+            authConfig,
+            db: {
+                query: async () => ({ rows: [] }),
+                pool: { connect: async () => client },
+            },
+            tokenUtil: {
+                generateToken: () => 'c'.repeat(64),
+                hashToken: () => 'd'.repeat(64),
+            },
+            auditService: {
+                recordAuditLog: async (_client, entry) => {
+                    auditLogs.push(entry);
+                },
+            },
+            mailProvider: {
+                sendPasswordResetEmail: async (payload) => {
+                    sentMails.push(payload);
+                },
+            },
+        });
+
+        // Invalid UUID -> 400
+        await assert.rejects(
+            () =>
+                service.triggerPasswordResetForUser({
+                    actorId: OWNER_ID,
+                    actorSessionId: SESSION_ID,
+                    targetUserId: 'not-a-uuid',
+                }),
+            (err) => err.statusCode === 400
+        );
+
+        // Missing user -> 404
+        targetRow = null;
+        await assert.rejects(
+            () =>
+                service.triggerPasswordResetForUser({
+                    actorId: OWNER_ID,
+                    actorSessionId: SESSION_ID,
+                    targetUserId: TARGET_ID,
+                }),
+            (err) => err.statusCode === 404
+        );
+
+        // Inactive user -> 400
+        targetRow = {
+            id: TARGET_ID,
+            full_name: 'Siti SPG',
+            username: 'siti_spg',
+            email: 'siti@example.test',
+            role: 'SPG',
+            is_active: false,
+        };
+        await assert.rejects(
+            () =>
+                service.triggerPasswordResetForUser({
+                    actorId: OWNER_ID,
+                    actorSessionId: SESSION_ID,
+                    targetUserId: TARGET_ID,
+                }),
+            (err) => err.statusCode === 400
+        );
+
+        // Happy path
+        targetRow = {
+            id: TARGET_ID,
+            full_name: 'Siti SPG',
+            username: 'siti_spg',
+            email: 'siti@example.test',
+            role: 'SPG',
+            is_active: true,
+        };
+        const result = await service.triggerPasswordResetForUser({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            targetUserId: TARGET_ID.toUpperCase(),
+        });
+        await service.flushPendingMailTasks();
+
+        assert.equal(result.user_id, TARGET_ID);
+        assert.ok(result.expires_at instanceof Date);
+        assert.equal('token' in result, false);
+        assert.equal('reset_url' in result, false);
+        assert.equal(sentMails.length, 1);
+        assert.equal(sentMails[0].toEmail, 'siti@example.test');
+        assert.equal(sentMails[0].rawToken, 'c'.repeat(64));
+        assert.equal(auditLogs.length, 1);
+        assert.equal(auditLogs[0].actorId, OWNER_ID);
+        assert.equal(auditLogs[0].action, 'USER_PASSWORD_RESET_TRIGGERED_BY_ADMIN');
+        assert.equal(auditLogs[0].entityType, 'USER');
+        assert.equal(auditLogs[0].entityId, TARGET_ID);
+        assert.equal(auditLogs[0].afterData.target_role, 'SPG');
+    });
 });

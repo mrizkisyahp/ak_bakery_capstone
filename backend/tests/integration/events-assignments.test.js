@@ -1820,4 +1820,235 @@ describe('Integration: Slice 10 (Events, Event Periods, SPG Assignments & EXCLUD
             },
         });
     });
+
+    it('GET /api/v1/event-assignments?include_summary=true mengagregasi sales POSTED per SPG tanpa double-count multi-item & sisa stok booth', async () => {
+        const owner = await createTestUser({ suffix: 'sum_owner', role: 'SUPERADMIN' });
+        const spg1 = await createTestUser({ suffix: 'sum_spg1', role: 'SPG' });
+        const spg2 = await createTestUser({ suffix: 'sum_spg2', role: 'SPG' });
+        const ownerSession = await insertActiveSession(owner.id);
+
+        let catId;
+        let prod1Id;
+        let prod2Id;
+        const channelId = randomUUID();
+        const salePostedId = randomUUID();
+        const saleVoidId = randomUUID();
+
+        const nowMs = Date.now();
+        const activeStart = new Date(nowMs - 2 * 3600 * 1000).toISOString();
+        const activeEnd = new Date(nowMs + 4 * 3600 * 1000).toISOString();
+
+        const evRes = await fetch(`${baseUrl}/api/v1/events`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({ name: `${TEST_PREFIX} Summary Event` }),
+        });
+        assert.equal(evRes.status, 201);
+        const ev = (await evRes.json()).data.event;
+        createdEventIds.add(ev.id);
+
+        const pRes = await fetch(`${baseUrl}/api/v1/event-periods`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Origin: ORIGIN,
+                Cookie: ownerSession.cookieHeader,
+            },
+            body: JSON.stringify({
+                event_id: ev.id,
+                starts_at: activeStart,
+                ends_at: activeEnd,
+                location: 'Booth Summary',
+            }),
+        });
+        assert.equal(pRes.status, 201);
+        const period = (await pRes.json()).data.period;
+        createdPeriodIds.add(period.id);
+
+        for (const spg of [spg1, spg2]) {
+            const aRes = await fetch(`${baseUrl}/api/v1/event-assignments`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    period_id: period.id,
+                    user_id: spg.id,
+                }),
+            });
+            assert.equal(aRes.status, 201);
+            createdAssignmentIds.add((await aRes.json()).data.assignment.id);
+        }
+
+        try {
+            const catRes = await fetch(`${baseUrl}/api/v1/product-categories`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({ name: `${TEST_PREFIX} Cat Summary` }),
+            });
+            assert.equal(catRes.status, 201);
+            catId = (await catRes.json()).data.category.id;
+
+            const p1Res = await fetch(`${baseUrl}/api/v1/products`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    product_category_id: catId,
+                    name: `${TEST_PREFIX} P1`,
+                    retail_price: 15000,
+                    hpp: 7000,
+                    is_active: true,
+                    can_sell_individually: true,
+                }),
+            });
+            assert.equal(p1Res.status, 201);
+            prod1Id = (await p1Res.json()).data.product.id;
+
+            const p2Res = await fetch(`${baseUrl}/api/v1/products`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Origin: ORIGIN,
+                    Cookie: ownerSession.cookieHeader,
+                },
+                body: JSON.stringify({
+                    product_category_id: catId,
+                    name: `${TEST_PREFIX} P2`,
+                    retail_price: 10000,
+                    hpp: 4000,
+                    is_active: true,
+                    can_sell_individually: true,
+                }),
+            });
+            assert.equal(p2Res.status, 201);
+            prod2Id = (await p2Res.json()).data.product.id;
+
+            const { rows: phRows } = await pool.query(
+                `SELECT id, product_id
+                 FROM public.product_price_histories
+                 WHERE product_id = ANY($1::uuid[])`,
+                [[prod1Id, prod2Id]]
+            );
+            const phByProd = new Map(phRows.map((r) => [r.product_id, r.id]));
+
+            await pool.query(
+                `INSERT INTO public.sales_channels (id, name, channel_kind, is_active)
+                 VALUES ($1, $2, 'EVENT', true)`,
+                [channelId, `${TEST_PREFIX} Event Channel`]
+            );
+
+            // Multi-item POSTED sale by spg1: total_amount = 50000 (2x15000 + 2x10000 = 4 items)
+            await pool.query(
+                `INSERT INTO public.sales (
+                    id, entry_mode, channel_id, period_id, transaction_date, transaction_at, timing_basis,
+                    payment_method, total_amount, status, created_by
+                 ) VALUES (
+                    $1, 'SPG_POS', $2, $3, CURRENT_DATE, now(), 'EXACT', 'TUNAI', 50000.00, 'POSTED', $4
+                 )`,
+                [salePostedId, channelId, period.id, spg1.id]
+            );
+            await pool.query(
+                `INSERT INTO public.sale_items (
+                    sale_id, product_id, quantity, unit_price, unit_hpp, subtotal, hpp_total,
+                    product_price_history_id, hpp_basis
+                 ) VALUES
+                    ($1, $2, 2, 15000.00, 7000.00, 30000.00, 14000.00, $4, 'HISTORY'),
+                    ($1, $3, 2, 10000.00, 4000.00, 20000.00, 8000.00, $5, 'HISTORY')`,
+                [salePostedId, prod1Id, prod2Id, phByProd.get(prod1Id), phByProd.get(prod2Id)]
+            );
+
+            // VOID sale by spg1 -> must NOT be counted
+            await pool.query(
+                `INSERT INTO public.sales (
+                    id, entry_mode, channel_id, period_id, transaction_date, transaction_at, timing_basis,
+                    payment_method, total_amount, status, created_by, voided_by, voided_at, void_reason
+                 ) VALUES (
+                    $1, 'SPG_POS', $2, $3, CURRENT_DATE, now(), 'EXACT', 'TUNAI', 99000.00, 'VOID', $4, $5, now(), 'Salah input'
+                 )`,
+                [saleVoidId, channelId, period.id, spg1.id, owner.id]
+            );
+            await pool.query(
+                `INSERT INTO public.sale_items (
+                    sale_id, product_id, quantity, unit_price, unit_hpp, subtotal, hpp_total,
+                    product_price_history_id, hpp_basis
+                 ) VALUES ($1, $2, 5, 19800.00, 7000.00, 99000.00, 35000.00, $3, 'HISTORY')`,
+                [saleVoidId, prod1Id, phByProd.get(prod1Id)]
+            );
+
+            // Daily stocks on period (8 + 5 = 13 remaining pcs)
+            await pool.query(
+                `INSERT INTO public.event_daily_stocks (period_id, stock_date, product_id, initial_stock, real_time_stock)
+                 VALUES ($1, (now() AT TIME ZONE 'Asia/Jakarta')::date, $2, 10, 8),
+                        ($1, (now() AT TIME ZONE 'Asia/Jakarta')::date, $3, 7, 5)`,
+                [period.id, prod1Id, prod2Id]
+            );
+
+            // Default (without include_summary) -> performance_summary omitted
+            const defaultRes = await fetch(
+                `${baseUrl}/api/v1/event-assignments?period_id=${period.id}`,
+                { headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader } }
+            );
+            assert.equal(defaultRes.status, 200);
+            const defaultAssignments = (await defaultRes.json()).data.assignments;
+            assert.equal(defaultAssignments.length, 2);
+            assert.equal('performance_summary' in defaultAssignments[0], false);
+
+            // Invalid include_summary=invalid -> 400
+            const badRes = await fetch(
+                `${baseUrl}/api/v1/event-assignments?period_id=${period.id}&include_summary=invalid`,
+                { headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader } }
+            );
+            assert.equal(badRes.status, 400);
+
+            // include_summary=true -> accurate totals without double-counting total_amount
+            const sumRes = await fetch(
+                `${baseUrl}/api/v1/event-assignments?period_id=${period.id}&include_summary=true`,
+                { headers: { Origin: ORIGIN, Cookie: ownerSession.cookieHeader } }
+            );
+            assert.equal(sumRes.status, 200);
+            const sumAssignments = (await sumRes.json()).data.assignments;
+            const byUser = new Map(sumAssignments.map((a) => [a.user_id, a.performance_summary]));
+
+            assert.equal(byUser.get(spg1.id).total_revenue, '50000.00');
+            assert.equal(byUser.get(spg1.id).total_items_sold, 4);
+            assert.equal(byUser.get(spg1.id).total_transactions, 1);
+            assert.equal(byUser.get(spg1.id).remaining_stock_pcs, 13);
+            assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(byUser.get(spg1.id).remaining_stock_date));
+
+            assert.deepEqual(byUser.get(spg2.id), {
+                total_revenue: '0.00',
+                total_items_sold: 0,
+                total_transactions: 0,
+                remaining_stock_pcs: 13,
+                remaining_stock_date: byUser.get(spg1.id).remaining_stock_date,
+            });
+        } finally {
+            await pool.query('DELETE FROM public.sale_items WHERE sale_id = ANY($1::uuid[])', [[salePostedId, saleVoidId]]);
+            await pool.query('DELETE FROM public.sales WHERE id = ANY($1::uuid[])', [[salePostedId, saleVoidId]]);
+            await pool.query('DELETE FROM public.sales_channels WHERE id = $1', [channelId]);
+            await pool.query('DELETE FROM public.event_daily_stocks WHERE period_id = $1', [period.id]);
+            const prodIds = [prod1Id, prod2Id].filter(Boolean);
+            if (prodIds.length > 0) {
+                await pool.query('DELETE FROM public.product_price_histories WHERE product_id = ANY($1::uuid[])', [prodIds]);
+                await pool.query('DELETE FROM public.products WHERE id = ANY($1::uuid[])', [prodIds]);
+            }
+            if (catId) {
+                await pool.query('DELETE FROM public.product_categories WHERE id = $1', [catId]);
+            }
+        }
+    });
 });

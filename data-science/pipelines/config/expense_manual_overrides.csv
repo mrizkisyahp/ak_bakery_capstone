@@ -1,0 +1,10 @@
+source_file,orig_row,column_name,expected_old_value,new_value,reason
+raw_cashbook_jan_mar_2026.csv,1,raw_date,1/10/2029,1/10/2026,Typo tahun 2029 pada gaji bulanan Abim (sekelompok dengan 3 gaji 1/10/2026)
+raw_cashbook_jan_mar_2026.csv,49,raw_category,,perlengkapan packaging,Kategori kosong pada hampers Aisah isi 3 (konsisten dengan 5 baris hampers Aisah lain di 09 Feb 2026)
+raw_cashbook_jan_mar_2026.csv,85,raw_category,,bahan baku,Kategori kosong pada ingat buyung - ragi (bahan baku produksi)
+raw_cashbook_jan_mar_2026.csv,136,raw_category,,salary,Kategori kosong pada Gaji Ismail (konsisten dengan gaji Ismail Jan dan Feb)
+raw_cashbook_jan_mar_2026.csv,128,raw_category,perlengkapan packaging,bahan baku,Reklasifikasi keju parmesan dari packaging ke bahan baku (Keputusan 3A)
+raw_cashbook_jan_mar_2026.csv,23,raw_category,bahan baku,perlengkapan packaging,Reklasifikasi sukma jaya plastik ke perlengkapan packaging (Keputusan 3A)
+raw_cashbook_jan_mar_2026.csv,25,raw_category,bahan baku,perlengkapan packaging,Reklasifikasi sukma jaya plastik ke perlengkapan packaging (Keputusan 3A)
+raw_cashbook_jan_mar_2026.csv,101,raw_category,bahan baku,perlengkapan packaging,Reklasifikasi sinar gumantik plastik ke perlengkapan packaging (Keputusan 3A)
+raw_cashbook_jan_mar_2026.csv,131,raw_category,bahan baku,perlengkapan packaging,Reklasifikasi inget buyung - foil mini ke perlengkapan packaging (Keputusan 3A)
