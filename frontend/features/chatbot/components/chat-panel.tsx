@@ -1,6 +1,17 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  HelpCircle,
+  MessageCircle,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/cn";
 import { askChatbot, getFaqItems } from "../api";
@@ -11,11 +22,13 @@ import {
 } from "../lib/chat-errors";
 import { createRequestKey } from "../lib/request-key";
 import type { FaqItem } from "../types";
+import { ChatMessageContent } from "./chat-message-content";
 
 interface ChatMessage {
   id: number;
   role: "user" | "bot";
   text: string;
+  timeLabel: string;
 }
 
 type Status = "idle" | "sending" | "error";
@@ -29,19 +42,37 @@ interface FailedRequest {
 
 type FaqStatus = "loading" | "ready" | "error";
 
-const GREETING: ChatMessage = {
-  id: 0,
-  role: "bot",
-  text: "Halo, saya AKIRA, asisten AK Bakery. Saya dapat membantu pertanyaan Anda seputar produk, snack box, dan cara memesan. Pilih pertanyaan di bawah atau tulis sendiri.",
-};
+function getCurrentTimeLabel(): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date());
+}
+
+function createGreetingMessage(): ChatMessage {
+  return {
+    id: 0,
+    role: "bot",
+    text: "Halo! Saya AKIRA, asisten virtual AK Bakery. Silakan pilih topik di bawah atau tanyakan langsung seputar roti, paket snack box, maupun jadwal bazar kami.",
+    timeLabel: getCurrentTimeLabel(),
+  };
+}
 
 export function ChatPanel() {
-  const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
+    createGreetingMessage(),
+  ]);
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [failed, setFailed] = useState<FailedRequest | null>(null);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [faqStatus, setFaqStatus] = useState<FaqStatus>("loading");
+  const [isFaqDrawerOpen, setIsFaqDrawerOpen] = useState(false);
+
+  const endOfLogRef = useRef<HTMLDivElement>(null);
+  const hasConversationStarted = messages.length > 1;
 
   useEffect(() => {
     let isCancelled = false;
@@ -59,17 +90,33 @@ export function ChatPanel() {
     };
   }, []);
 
-  function appendMessages(...next: Omit<ChatMessage, "id">[]) {
+  // Auto-scroll lembut ke pesan terbaru setiap ada balasan atau indikator mengetik
+  useEffect(() => {
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    endOfLogRef.current?.scrollIntoView({
+      behavior: prefersReduced ? "auto" : "smooth",
+      block: "end",
+    });
+  }, [messages.length, status]);
+
+  function appendMessages(...next: Array<Omit<ChatMessage, "id" | "timeLabel">>) {
+    const timeLabel = getCurrentTimeLabel();
     setMessages((current) => [
       ...current,
       ...next.map((message, index) => ({
         ...message,
         id: current.length + index,
+        timeLabel,
       })),
     ]);
   }
 
   function handleFaqClick(faq: FaqItem) {
+    setFailed(null);
+    setStatus("idle");
+    setIsFaqDrawerOpen(false);
     appendMessages(
       { role: "user", text: faq.question },
       { role: "bot", text: faq.answer },
@@ -102,6 +149,7 @@ export function ChatPanel() {
     const question = draft.trim();
     if (!question || status === "sending") return;
 
+    setIsFaqDrawerOpen(false);
     appendMessages({ role: "user", text: question });
     setDraft("");
     void sendQuestion(question, createRequestKey());
@@ -112,114 +160,245 @@ export function ChatPanel() {
     if (failed) void sendQuestion(failed.question, failed.requestKey);
   }
 
+  const canSend = draft.trim().length > 0 && status !== "sending";
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col bg-surface">
+      {/* Area percakapan utama — selalu lega dan tidak pernah tertutup saran FAQ */}
       <div
         role="log"
         aria-live="polite"
-        className="flex-1 space-y-3 overflow-y-auto p-4"
+        className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-4 md:px-5"
       >
-        {messages.map((message) => (
-          <p
-            key={message.id}
-            className={cn(
-              "max-w-[85%] rounded-2xl px-3 py-2",
-              message.role === "user"
-                ? "ml-auto bg-secondary text-cream"
-                : "bg-surface-subtle text-ink",
-            )}
-          >
-            {message.text}
-          </p>
-        ))}
+        {messages.map((message) => {
+          const isUser = message.role === "user";
+          return (
+            <div
+              key={message.id}
+              className={cn(
+                "chat-msg-enter flex items-end gap-2",
+                isUser ? "justify-end" : "justify-start",
+              )}
+            >
+              {!isUser && (
+                <span
+                  aria-hidden="true"
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary/15 text-secondary"
+                >
+                  <Sparkles className="size-3.5" />
+                </span>
+              )}
 
-        {status === "sending" && (
-          <p aria-busy="true" className="type-secondary text-muted">
-            AKIRA sedang menjawab…
-          </p>
+              <div
+                className={cn(
+                  "max-w-[84%] rounded-2xl px-3.5 py-2.5 shadow-xs",
+                  isUser
+                    ? "rounded-br-sm bg-primary text-cream"
+                    : "rounded-bl-sm border border-ink/12 bg-surface-card text-ink",
+                )}
+              >
+                <ChatMessageContent text={message.text} role={message.role} />
+                <p
+                  className={cn(
+                    "mt-1 text-right text-[11px] tabular-nums",
+                    isUser ? "text-cream/75" : "text-muted",
+                  )}
+                >
+                  {message.timeLabel} WIB
+                </p>
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Saran pertanyaan awal: tampil inline di dalam aliran chat saat percakapan masih baru */}
+        {!hasConversationStarted && faqStatus === "ready" && faqs.length > 0 && (
+          <div className="chat-msg-enter pl-9 pt-1">
+            <p className="mb-2 flex items-center gap-1.5 type-meta font-bold text-muted">
+              <HelpCircle aria-hidden="true" className="size-3.5 text-primary" />
+              <span>Pertanyaan yang sering diajukan</span>
+            </p>
+            <ul className="space-y-1.5">
+              {faqs.slice(0, 4).map((faq) => (
+                <li key={faq.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleFaqClick(faq)}
+                    className="group flex w-full items-center justify-between gap-2 rounded-xl border border-primary/25 bg-surface-card px-3.5 py-2.5 text-left type-secondary text-ink transition-colors duration-150 hover:border-primary hover:bg-surface-warm"
+                  >
+                    <span className="leading-snug">{faq.question}</span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-primary transition-transform duration-150 group-hover:translate-x-0.5"
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
+
+        {!hasConversationStarted && faqStatus === "loading" && (
+          <div className="space-y-2 pl-9 pt-1" aria-busy="true">
+            <div className="skeleton-shimmer h-9 w-4/5 rounded-xl" />
+            <div className="skeleton-shimmer h-9 w-3/4 rounded-xl" />
+          </div>
+        )}
+
+        {/* Indikator AKIRA sedang mengetik */}
+        {status === "sending" && (
+          <div
+            aria-busy="true"
+            aria-label="AKIRA sedang mengetik jawaban"
+            className="chat-msg-enter flex items-end gap-2"
+          >
+            <span
+              aria-hidden="true"
+              className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary/15 text-secondary"
+            >
+              <Sparkles className="size-3.5" />
+            </span>
+            <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-sm border border-ink/12 bg-surface-card px-4 py-3">
+              <span className="chat-typing-dot size-2 rounded-full bg-secondary [animation-delay:0ms]" />
+              <span className="chat-typing-dot size-2 rounded-full bg-secondary [animation-delay:160ms]" />
+              <span className="chat-typing-dot size-2 rounded-full bg-secondary [animation-delay:320ms]" />
+              <span className="sr-only">AKIRA sedang menjawab…</span>
+            </div>
+          </div>
+        )}
+
+        {/* Kartu error ramah dengan tombol Coba Lagi & eskalasi WhatsApp */}
         {status === "error" && failed && (
-          <div role="alert" className="type-secondary space-y-2 text-danger">
-            <p>{failed.message}</p>
-            <div className="flex flex-wrap items-center gap-3">
+          <div
+            role="alert"
+            className="chat-msg-enter ml-9 space-y-2.5 rounded-xl border border-danger/30 bg-surface-card p-3.5"
+          >
+            <p className="flex items-start gap-2 type-secondary text-danger">
+              <AlertCircle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <span>{failed.message}</span>
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
               {canRetry(failed.code) && (
                 <button
                   type="button"
                   onClick={handleRetry}
-                  className="hit-target rounded-full border border-primary px-4 text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
+                  className="hit-target inline-flex items-center gap-1.5 rounded-full border border-primary bg-surface-card px-3.5 type-meta font-bold text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
                 >
+                  <RefreshCw aria-hidden="true" className="size-3.5" />
                   Coba lagi
                 </button>
               )}
               <a
-                className="text-ink underline underline-offset-4"
+                className="hit-target inline-flex items-center gap-1.5 rounded-full bg-secondary px-3.5 type-meta font-bold text-cream transition-colors duration-150 hover:bg-secondary-hover"
                 href={`https://wa.me/${siteConfig.whatsappNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Tanya lewat WhatsApp
+                <MessageCircle aria-hidden="true" className="size-3.5" />
+                <span>Tanya via WhatsApp</span>
                 <span className="sr-only"> (buka di tab baru)</span>
               </a>
             </div>
           </div>
         )}
+
+        <div ref={endOfLogRef} />
       </div>
 
-      <div className="border-t border-ink/12 p-4">
-        <p className="type-meta text-muted">
-          Percakapan disimpan selama 30 hari untuk evaluasi pemilik usaha.
-        </p>
-        <p className="mt-2 type-secondary font-bold">
-          Pertanyaan yang sering diajukan
-        </p>
-
-        {faqStatus === "loading" && (
-          <p className="mt-2 type-secondary text-muted">Memuat pertanyaan…</p>
-        )}
-        {faqStatus === "error" && (
-          <p className="mt-2 type-secondary text-muted">
-            Daftar pertanyaan belum bisa dimuat. Anda tetap bisa menulis
-            pertanyaan sendiri.
-          </p>
-        )}
-        {faqStatus === "ready" && faqs.length > 0 && (
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {faqs.map((faq) => (
-              <li key={faq.id}>
-                <button
-                  type="button"
-                  onClick={() => handleFaqClick(faq)}
-                  className="hit-target rounded-full border border-primary px-4 text-left type-secondary text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
-                >
-                  {faq.question}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-4 flex items-end gap-2">
-          <label className="flex-1 type-secondary">
-            Tulis pertanyaan
-            <input
-              id="chat-input"
-              type="text"
-              autoFocus
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              className="hit-target mt-1 w-full rounded-control border border-ink/60 bg-surface px-3 type-body"
+      {/* Strip saran FAQ lipat (hanya muncul setelah percakapan berjalan agar ruang chat tetap maksimal) */}
+      {hasConversationStarted && faqStatus === "ready" && faqs.length > 0 && (
+        <div className="border-t border-ink/10 bg-surface-card/70 px-4 py-2">
+          <button
+            type="button"
+            aria-expanded={isFaqDrawerOpen}
+            onClick={() => setIsFaqDrawerOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 type-meta font-bold text-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-ink"
+          >
+            <HelpCircle aria-hidden="true" className="size-3.5" />
+            <span>
+              {isFaqDrawerOpen ? "Sembunyikan saran FAQ" : "Saran pertanyaan cepat"}
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 transition-transform duration-200",
+                isFaqDrawerOpen && "rotate-180",
+              )}
             />
+          </button>
+
+          {isFaqDrawerOpen && (
+            <ul
+              aria-label="Daftar pertanyaan cepat"
+              className="mt-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto overscroll-contain pr-1 pb-1"
+            >
+              {faqs.map((faq) => (
+                <li key={faq.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleFaqClick(faq)}
+                    className="rounded-full border border-primary/35 bg-surface-card px-3 py-1.5 text-left type-meta font-bold text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
+                  >
+                    {faq.question}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Composer input & tombol Paper Plane */}
+      <div className="border-t border-ink/12 bg-surface-card px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] md:pt-3.5 md:pb-3.5">
+        <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
+          <label htmlFor="chat-input" className="sr-only">
+            Tulis pertanyaan untuk AKIRA
           </label>
+          <input
+            id="chat-input"
+            type="text"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Tulis pertanyaan Anda di sini…"
+            autoComplete="off"
+            className="hit-target flex-1 rounded-full border border-ink/25 bg-surface px-4 type-body text-ink placeholder:text-muted/85 transition-colors duration-150 focus:border-secondary focus:bg-surface-card"
+          />
 
           <button
             type="submit"
-            disabled={status === "sending"}
+            disabled={!canSend}
             aria-busy={status === "sending"}
-            className="hit-target rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
+            aria-label="Kirim pertanyaan"
+            title="Kirim pertanyaan (Enter)"
+            className="group hit-target grid size-11 shrink-0 place-items-center rounded-full bg-primary text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
           >
-            Kirim pertanyaan
+            <Send
+              aria-hidden="true"
+              className="size-4 -translate-x-px translate-y-px transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-disabled:-translate-x-px group-disabled:translate-y-px"
+            />
           </button>
         </form>
+
+        {/* Catatan privasi ringkas + jalan pintas WhatsApp */}
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] leading-tight text-muted">
+          <span className="inline-flex align-middle items-center gap-1">
+            <ShieldCheck aria-hidden="true" className="size-3.5 shrink-0 text-secondary" />
+            <span>Disimpan untuk peningkatan layanan</span>
+          </span>
+          <a
+            href={`https://wa.me/${siteConfig.whatsappNumber}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex align-middle items-center gap-1 font-bold text-secondary underline-offset-4 hover:underline"
+          >
+            <MessageCircle aria-hidden="true" className="size-3.5 shrink-0" />
+            <span>WhatsApp Admin</span>
+            <span className="sr-only"> (buka di tab baru)</span>
+          </a>
+        </div>
       </div>
     </div>
   );
