@@ -1,0 +1,17 @@
+raw_category_norm,category_name,report_treatment
+bahan baku,Bahan Baku,COGS_PURCHASE
+bahan baku diamond,Bahan Baku,COGS_PURCHASE
+perlengkapan packaging,Perlengkapan Packaging,COGS_PURCHASE
+gaji bulanan,Gaji & Upah,OPERATING_EXPENSE
+salary,Gaji & Upah,OPERATING_EXPENSE
+daili workers,Gaji & Upah,OPERATING_EXPENSE
+20 hari stand bazzar,Gaji & Upah,OPERATING_EXPENSE
+sewa tenant,Sewa Tenant,OPERATING_EXPENSE
+transport,Transportasi,OPERATING_EXPENSE
+gas,Gas & Utilitas,OPERATING_EXPENSE
+perlengkapan kerja,Perlengkapan Kerja,OPERATING_EXPENSE
+konsumsi,Konsumsi,OPERATING_EXPENSE
+biaya promosi/marketing,Promosi & Marketing,OPERATING_EXPENSE
+pengeluaran umum,Pengeluaran Umum,OPERATING_EXPENSE
+kas kecil,Kas Kecil,OWNER_DRAW_OR_PETTY_CASH
+other,Lain-lain,

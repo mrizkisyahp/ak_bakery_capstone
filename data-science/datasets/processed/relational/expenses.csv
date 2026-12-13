@@ -1,0 +1,153 @@
+id,category_id,transaction_date,amount,payment_method,description
+1,2,2026-01-10,1900000,TRANSFER,Abim
+2,2,2026-01-10,4000000,TRANSFER,Nia Kurniati
+3,2,2026-01-10,2000000,TRANSFER,Linda Purnamawati
+4,2,2026-01-10,3900000,TRANSFER,Ismail
+5,9,2026-02-01,22000,QRIS,sukma jaya plastik foil mini
+6,4,2026-02-01,200000,TUNAI,tarik tunai
+7,1,2026-02-01,143900,QRIS,cod paket
+8,1,2026-02-01,28000,QRIS,sosis
+9,7,2026-02-01,2500,TRANSFER,admin bank
+10,12,2026-02-01,100000,TRANSFER,bensin - transmart
+11,1,2026-02-01,135000,QRIS,keju spready
+12,1,2026-02-01,105000,QRIS,keju procizz
+13,7,2026-02-01,1000,TRANSFER,fee admib shopee
+14,1,2026-02-01,147000,TRANSFER,top up shopee
+15,1,2026-02-01,85900,TRANSFER,cod paket
+16,9,2026-02-01,68000,QRIS,stiker
+17,7,2026-02-01,1000,TRANSFER,fee admin shopee
+18,1,2026-02-01,36500,TRANSFER,top up shopee
+19,9,2026-02-01,32670,QRIS,hampers ramadan
+20,1,2026-02-01,190199,QRIS,cod paket
+21,1,2026-02-01,207000,TRANSFER,top up shopee
+22,1,2026-02-01,463921,QRIS,belanja titan
+23,9,2026-02-01,75000,QRIS,sukma jaya plastik
+24,11,2026-02-01,1000000,TRANSFER,pembayaran tenant
+25,9,2026-02-01,75000,QRIS,sukma jaya plastik
+26,1,2026-02-01,478000,TRANSFER,pt melesi - tepung terigu
+27,4,2026-02-01,100000,TRANSFER,tarik tunai
+28,1,2026-02-01,310000,TRANSFER,pt melesi - susu bubuk
+29,5,2026-02-01,5000,QRIS,fries chicken
+30,9,2026-02-01,58000,QRIS,stiker
+31,1,2026-02-01,296000,QRIS,belanja titan
+32,9,2026-02-01,100000,QRIS,fee design stiker
+33,7,2026-02-01,2500,TRANSFER,fee admin BI fest
+34,12,2026-02-01,50000,TRANSFER,top up bca flazz
+35,1,2026-02-01,58000,QRIS,cod paket shopee
+36,1,2026-02-01,381000,QRIS,cod paket shopee
+37,1,2026-02-01,115500,TRANSFER,cod paket shopee + fee admin
+38,1,2026-02-01,58000,QRIS,cod paket jnt / shopee
+39,9,2026-02-05,75000,TRANSFER,opp roti tawar
+40,5,2026-02-08,200000,TUNAI,belanja mba tum
+41,1,2026-02-08,200000,TUNAI,"tepung , keju procizz"
+42,1,2026-02-08,1957000,QRIS,belanja titan (n)
+43,5,2026-02-08,71000,TUNAI,"minyak, beras"
+44,7,2026-02-08,2000,TUNAI,parkir titan
+45,6,2026-02-08,197000,QRIS,cod paket
+46,9,2026-02-09,135960,QRIS,hampers Aisah isi 2
+47,9,2026-02-09,157960,QRIS,hampers Aisah isi 3
+48,9,2026-02-09,322600,TUNAI,hampers Aisah isi 3
+49,9,2026-02-09,380000,TUNAI,hampers Aisah isi 3
+50,9,2026-02-09,152650,TUNAI,hampers Aisah isi 3
+51,9,2026-02-09,139000,TUNAI,hampers Aisah isi 2
+52,7,2026-02-09,3500,TRANSFER,fee admin
+53,9,2026-02-10,475000,QRIS,cod paket shopee / hampers
+54,9,2026-02-10,392000,QRIS,cod paket shopee/ hampers
+55,7,2026-02-10,2500,TRANSFER,fee admin tf bank
+56,2,2026-02-10,1900000,TRANSFER,gaji Muhammad Abim
+57,2,2026-02-10,3900000,TRANSFER,gaji karyawan ismail
+58,11,2026-02-10,1200000,TRANSFER,tenant - pt graha persada indah
+59,1,2026-02-10,77000,QRIS,cod paket shopee
+60,1,2026-02-10,3843847,TUNAI,PT. Sukanda Djaya - Bahan Baku Diamond
+61,12,2026-02-11,29000,TRANSFER,gopay top up
+62,10,2026-02-11,113000,TRANSFER,iklan gofood
+63,9,2026-02-11,387000,TUNAI,stiker
+64,1,2026-02-11,467470,TUNAI,belanja titan - cash
+65,1,2026-02-12,105000,QRIS,cod paket shopee
+66,6,2026-02-12,348000,TRANSFER,top up shopee
+67,6,2026-02-12,44000,TUNAI,cod paket jnt / shopee
+68,11,2026-02-12,500000,TRANSFER,tenant pesona square sawangan
+69,8,2026-02-13,602500,TRANSFER,dp kaos seragam
+70,12,2026-02-14,20000,TRANSFER,top up mandiri
+71,7,2026-02-14,1000,TRANSFER,asuransi
+72,6,2026-02-14,132000,TRANSFER,koperasi raga karya
+73,5,2026-02-14,21000,QRIS,ayam bakar camri
+74,12,2026-02-15,100000,TRANSFER,top up gopay
+75,9,2026-02-16,4586500,TRANSFER,titan - toples
+76,1,2026-02-16,26000,QRIS,cod paket shopee
+77,1,2026-02-17,136000,QRIS,cod paket shopee
+78,1,2026-02-17,237000,QRIS,belanja titan
+79,12,2026-02-17,21000,TRANSFER,gopay top up
+80,1,2026-02-17,46000,QRIS,cod shopee/jnt
+81,1,2026-02-17,145000,QRIS,inget buyung
+82,11,2026-02-19,700000,TRANSFER,bayar tenant
+83,9,2026-02-19,322000,QRIS,stiker/digital printing
+84,1,2026-02-19,251000,TUNAI,cod paket shopee
+85,1,2026-02-19,36000,TUNAI,ingat buyung - ragi
+86,1,2026-02-19,1157000,TRANSFER,belanja titan
+87,6,2026-02-19,144000,QRIS,algo parung
+88,1,2026-02-20,157000,QRIS,cod paket shopee
+89,8,2026-02-20,510500,TRANSFER,pelunasan seragam
+90,4,2026-02-20,350000,TRANSFER,tarik tunai
+91,9,2026-02-20,96000,TUNAI,digital printing - stiker
+92,1,2026-02-20,312102,TUNAI,susu cair ; mayonese
+93,1,2026-02-22,57000,TUNAI,cod paket shopee
+94,1,2026-02-22,53000,QRIS,inget buyung
+95,1,2026-02-22,288000,QRIS,inget buyung
+96,1,2026-02-22,72500,TRANSFER,cod paket shopee
+97,8,2026-02-22,73000,QRIS,sarung tangan
+98,12,2026-02-22,20000,TUNAI,top up bca flazz
+99,1,2026-02-23,43000,TUNAI,cod paket shopee
+100,1,2026-02-23,508000,QRIS,belanja titan
+101,9,2026-02-23,50000,QRIS,sinar gumantik plastik
+102,1,2026-02-23,50000,QRIS,telur
+103,7,2026-02-23,14000,QRIS,fotocopy
+104,1,2026-02-24,41000,TUNAI,chef black master liquid
+105,9,2026-02-24,18000,QRIS,stiker
+106,9,2026-02-24,36000,QRIS,stiker
+107,1,2026-02-24,143000,QRIS,inget buyung
+108,12,2026-02-24,51500,TUNAI,lalamove top up
+109,1,2026-02-24,74000,QRIS,cod paket shopee
+110,1,2026-02-25,790000,QRIS,inget buyung - butter wysman
+111,4,2026-02-25,100000,TRANSFER,tarik tunai
+112,5,2026-02-25,126500,QRIS,d'cost - konsumsi
+113,1,2026-02-25,475000,TRANSFER,cod paket shopee
+114,1,2026-02-25,57500,TRANSFER,top up shopee
+115,4,2026-02-26,100000,TRANSFER,tarik tunai
+116,1,2026-02-26,194583,TUNAI,belanja titan
+117,9,2026-02-26,182500,QRIS,stiker
+118,1,2026-02-26,25000,QRIS,cod paket shopee
+119,1,2026-02-26,459500,QRIS,cod paket shopee
+120,4,2026-02-27,300000,TRANSFER,tarik tunai
+121,12,2026-02-27,30000,TRANSFER,top up -emoney
+122,4,2026-02-28,152500,TRANSFER,tarik tunai
+123,11,2026-02-28,500000,TUNAI,bayar tenant cibis
+124,12,2026-02-28,515000,TRANSFER,lalamove top up
+125,12,2026-02-28,20000,TUNAI,top kartu flaze
+126,5,2026-02-28,59000,QRIS,tokoyaki
+127,1,2026-03-03,160200,TUNAI,dry cranberries
+128,1,2026-03-04,79000,QRIS,keju parmesan
+129,10,2026-03-04,165000,QRIS,tripod banner
+130,1,2026-03-04,180375,TUNAI,powder icing sugsr 5 kg - pt sukanda
+131,9,2026-03-08,22000,QRIS,inget buyung - foil mini
+132,1,2026-03-08,47000,TUNAI,cod paket shopee
+133,9,2026-03-10,339000,QRIS,plastik opp bakery
+134,1,2026-03-10,41420,QRIS,bacom A 100
+135,1,2026-03-10,147000,QRIS,dry cranberries
+136,2,2026-03-10,4000000,TRANSFER,Gaji Ismail
+137,9,2026-03-10,85190,QRIS,hampers Aisah isi 3
+138,2,2026-03-11,7500000,TUNAI,gaji 6 Crew
+139,1,2026-03-11,40000,QRIS,chef black master liquid
+140,1,2026-03-12,310000,TRANSFER,pt melesi - susu bubuk alfa
+141,2,2026-03-19,2500000,TRANSFER,Gaji SPG (20 Hari Stand BAZZAR)
+142,2,2026-03-26,2000000,TRANSFER,gaji karyawan abim
+143,7,2026-03-26,5000,TRANSFER,fee admin tf bank
+144,1,2026-03-29,5760000,TUNAI,telur 6 kg x32000 x 30 hr
+145,3,2026-03-29,1200000,TUNAI,gas (30 hari x 40000)
+146,1,2026-03-29,300000,TUNAI,es
+147,1,2026-03-29,1620000,TUNAI,gula (3kg x 30) x18000
+148,8,2026-03-29,40000,TUNAI,sabun cuci piring
+149,1,2026-03-29,50000,TUNAI,cengkeh
+150,1,2026-03-29,1550000,TUNAI,nanas
+151,1,2026-03-29,50000,TUNAI,kayu manis
+152,9,2026-03-29,17000,TUNAI,plastik kresek putih 35
