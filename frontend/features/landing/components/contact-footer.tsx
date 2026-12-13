@@ -10,6 +10,7 @@ const EXPLORE_LINKS = [
   { label: "Paket Snack Box", href: "/#snackbox" },
   { label: "Jadwal & Riwayat Event", href: "/event" },
   { label: "Testimoni Pelanggan", href: "/#testimoni" },
+  { label: "Tulis Ulasan Pelanggan", href: "/feedback" },
   { label: "Lokasi AK Kitchen", href: "/#lokasi" },
   { label: "Media Sosial", href: "/#media-sosial" },
 ] as const;
@@ -74,7 +75,7 @@ export function ContactFooter() {
                 variant="inverse"
                 external
               >
-                <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
+                <MessageCircle aria-hidden="true" className="size-4 shrink-0 mr-4" />
                 Chat lewat WhatsApp
               </ButtonLink>
             </div>

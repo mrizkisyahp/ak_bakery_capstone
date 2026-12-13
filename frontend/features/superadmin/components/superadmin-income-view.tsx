@@ -1029,7 +1029,10 @@ export function SuperadminIncomeView() {
                 {saleItems.map((item, idx) => {
                   const qtyNum = parseFormattedNumber(item.quantity);
                   const priceNum = parseFormattedNumber(item.unitPrice);
+                  const hppNum = parseFormattedNumber(item.unitHpp);
                   const rowSubtotal = qtyNum * priceNum;
+                  const rowHpp = qtyNum * hppNum;
+                  const rowMargin = rowSubtotal - rowHpp;
                   const prefix = `item-${idx}`;
 
                   return (
@@ -1037,30 +1040,31 @@ export function SuperadminIncomeView() {
                       key={item.id}
                       className="rounded-panel border border-ink/15 bg-surface-subtle p-4"
                     >
+                      {/* Header Ringkas Item */}
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 pb-2.5">
-                        <span className="type-secondary font-bold text-ink">
-                          Item #{idx + 1}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="type-secondary font-bold tabular-nums text-primary">
-                            Subtotal: {formatRupiah(rowSubtotal)}
+                        <div className="flex items-center gap-2">
+                          <span className="inline-grid size-6 place-items-center rounded-full bg-primary/15 type-meta font-bold tabular-nums text-primary">
+                            {idx + 1}
                           </span>
-                          {saleItems.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveItem(item.id)}
-                              aria-label={`Hapus item #${idx + 1}`}
-                              className="inline-flex h-9 items-center gap-1 rounded-control border border-danger/40 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
-                            >
-                              <Trash2 aria-hidden="true" className="size-3.5" />
-                              Hapus
-                            </button>
-                          )}
+                          <span className="type-secondary font-bold text-ink">
+                            Baris Item #{idx + 1}
+                          </span>
                         </div>
+                        {saleItems.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(item.id)}
+                            aria-label={`Hapus item #${idx + 1}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-control border border-danger/35 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
+                          >
+                            <Trash2 aria-hidden="true" className="size-3.5" />
+                            Hapus
+                          </button>
+                        )}
                       </div>
 
+                      {/* Baris 1: Identitas Produk / Paket / Custom */}
                       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-12">
-                        {/* Sumber Item */}
                         <div className="md:col-span-4">
                           <label className="block type-meta font-bold text-ink">
                             Sumber item
@@ -1088,7 +1092,6 @@ export function SuperadminIncomeView() {
                           </select>
                         </div>
 
-                        {/* Pilihan Produk/Paket atau Nama Custom */}
                         <div className="md:col-span-8">
                           <label className="block type-meta font-bold text-ink">
                             {item.source === "CATALOG"
@@ -1161,8 +1164,10 @@ export function SuperadminIncomeView() {
                             </p>
                           )}
                         </div>
+                      </div>
 
-                        {/* Jumlah, Harga Satuan, Estimasi HPP Satuan */}
+                      {/* Baris 2: Kuantitas, Harga Satuan & Estimasi HPP */}
+                      <div className="mt-3 grid grid-cols-1 gap-3 border-t border-ink/10 pt-3 md:grid-cols-12">
                         <div className="md:col-span-3">
                           <label className="block type-meta font-bold text-ink">
                             Jumlah (pcs/box){" "}
@@ -1274,49 +1279,66 @@ export function SuperadminIncomeView() {
                             )}
                           />
                         </div>
+                      </div>
 
-                        {/* Rincian Isian (khusus Snack Box / Item Custom) */}
-                        {(item.source === "SNACKBOX" ||
-                          item.source === "CUSTOM") && (
-                          <div className="md:col-span-12">
-                            <label className="block type-meta font-bold text-ink">
-                              Rincian isian / catatan request (opsional)
-                            </label>
-                            <input
-                              type="text"
-                              value={item.customDetails}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setSaleItems((prev) =>
-                                  prev.map((x) =>
-                                    x.id === item.id
-                                      ? { ...x, customDetails: val }
-                                      : x,
-                                  ),
-                                );
-                              }}
-                              placeholder="Contoh: Bolu slice, Choco Banana, Risol mayo, air mineral"
-                              className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
-                            />
-                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                              <span className="type-meta text-muted">
-                                Klik untuk tambahkan cepat:
-                              </span>
-                              {quickCustomChips.slice(0, 8).map((chip) => (
-                                <button
-                                  key={chip}
-                                  type="button"
-                                  onClick={() =>
-                                    handleAppendCustomComponent(item.id, chip)
-                                  }
-                                  className="rounded-full border border-ink/25 bg-surface-card px-2.5 py-0.5 type-meta text-ink transition-colors duration-150 hover:bg-surface-warm"
-                                >
-                                  + {chip}
-                                </button>
-                              ))}
-                            </div>
+                      {/* Rincian Isian (khusus Snack Box / Item Custom) */}
+                      {(item.source === "SNACKBOX" ||
+                        item.source === "CUSTOM") && (
+                        <div className="mt-3 border-t border-ink/10 pt-3">
+                          <label className="block type-meta font-bold text-ink">
+                            Rincian isian / catatan request (opsional)
+                          </label>
+                          <input
+                            type="text"
+                            value={item.customDetails}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setSaleItems((prev) =>
+                                prev.map((x) =>
+                                  x.id === item.id
+                                    ? { ...x, customDetails: val }
+                                    : x,
+                                ),
+                              );
+                            }}
+                            placeholder="Contoh: Bolu slice, Choco Banana, Risol mayo, air mineral"
+                            className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+                          />
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <span className="type-meta text-muted">
+                              Tambah cepat:
+                            </span>
+                            {quickCustomChips.slice(0, 6).map((chip) => (
+                              <button
+                                key={chip}
+                                type="button"
+                                onClick={() =>
+                                  handleAppendCustomComponent(item.id, chip)
+                                }
+                                className="rounded-full border border-ink/25 bg-surface-card px-2.5 py-0.5 type-meta text-ink transition-colors duration-150 hover:bg-surface-warm"
+                              >
+                                + {chip}
+                              </button>
+                            ))}
                           </div>
-                        )}
+                        </div>
+                      )}
+
+                      {/* Footer Baris: Subtotal & Estimasi Margin otomatis di kanan bawah */}
+                      <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 border-t border-ink/10 pt-2.5 type-meta tabular-nums">
+                        <span className="text-muted">
+                          Est. Margin:{" "}
+                          <strong
+                            className={cn(
+                              rowMargin >= 0 ? "text-success" : "text-danger",
+                            )}
+                          >
+                            {formatRupiah(rowMargin)}
+                          </strong>
+                        </span>
+                        <span className="type-secondary font-bold text-primary">
+                          Subtotal: {formatRupiah(rowSubtotal)}
+                        </span>
                       </div>
                     </div>
                   );
