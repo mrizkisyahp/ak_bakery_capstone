@@ -1,5 +1,10 @@
 import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
 import type { AuthRole } from "@/features/auth/types";
+import {
+  resolveStandaloneImageUrl,
+  uploadProductPrimaryImage,
+  uploadSnackBoxPrimaryImage,
+} from "./lib/media-upload";
 import type {
   AuditActionType,
   AuditDiffItem,
@@ -78,7 +83,9 @@ function mapChannelCode(raw?: string | null): SalesChannel {
 
 function mapAuditModule(entityType?: string | null): AuditModule {
   const upper = (entityType ?? "").toUpperCase();
-  if (upper.includes("WEBSITE_SETTING")) return "Poster Hero";
+  if (upper.includes("WEBSITE_SETTING") || upper.includes("CMS_MEDIA")) {
+    return "Poster Hero";
+  }
   if (upper.includes("SNACKBOX")) return "Snack Box";
   if (upper.includes("PRODUCT")) return "Produk";
   if (upper.includes("FEEDBACK")) return "Testimoni";
@@ -371,12 +378,26 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         version?: number;
         period_id: string;
         user_id: string;
+        revoked_at?: string | null;
+        is_revoked?: boolean;
         user_full_name?: string;
         full_name?: string;
         username?: string;
-        is_revoked?: boolean;
+        spg?: {
+          id?: string;
+          full_name?: string;
+          username?: string;
+          is_active?: boolean;
+        };
+        performance_summary?: {
+          total_revenue?: string | number;
+          total_items_sold?: number;
+          total_transactions?: number;
+          remaining_stock_pcs?: number;
+          remaining_stock_date?: string | null;
+        };
       }>;
-    }>("/event-assignments", { limit: 100 }),
+    }>("/event-assignments", { limit: 100, include_summary: true }),
     safeGet<{
       deliveries?: Array<{
         id: string;
@@ -672,22 +693,42 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     }),
   );
 
+  const pendingDeliveryByPeriod = new Map<string, number>();
+  for (const del of deliveriesRes?.deliveries ?? []) {
+    const pendingItems = (del.items ?? []).filter(
+      (item) => item.status === "IN_TRANSIT" || item.status === "NEEDS_REVIEW",
+    ).length;
+    if (pendingItems > 0) {
+      pendingDeliveryByPeriod.set(
+        del.period_id,
+        (pendingDeliveryByPeriod.get(del.period_id) ?? 0) + pendingItems,
+      );
+    }
+  }
+
   const assignmentsByPeriodId = new Map<
     string,
     SuperadminEvent["periods"][number]["assignments"]
   >();
   for (const asg of assignmentsRes?.assignments ?? []) {
-    if (asg.is_revoked) continue;
+    if (asg.is_revoked || asg.revoked_at) continue;
+    const summary = asg.performance_summary;
     const list = assignmentsByPeriodId.get(asg.period_id) ?? [];
     list.push({
       id: asg.id,
       userId: asg.user_id,
-      spgName: asg.user_full_name ?? asg.full_name ?? asg.username ?? "SPG",
-      salesCount: 0,
-      itemsSold: 0,
-      revenue: 0,
-      remainingStockPcs: 0,
-      pendingConfirmations: 0,
+      spgName:
+        asg.spg?.full_name ??
+        asg.user_full_name ??
+        asg.full_name ??
+        asg.spg?.username ??
+        asg.username ??
+        "SPG",
+      salesCount: Number(summary?.total_transactions ?? 0),
+      itemsSold: Number(summary?.total_items_sold ?? 0),
+      revenue: Number(summary?.total_revenue ?? 0),
+      remainingStockPcs: Number(summary?.remaining_stock_pcs ?? 0),
+      pendingConfirmations: pendingDeliveryByPeriod.get(asg.period_id) ?? 0,
     });
     assignmentsByPeriodId.set(asg.period_id, list);
   }
@@ -761,26 +802,35 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
   }));
 
   const rawAuditRows = auditRes?.audit_logs ?? auditRes?.logs ?? [];
-  const auditLogs: SuperadminAuditLog[] = rawAuditRows.map((l) => ({
-    id: l.id,
-    occurredAt: l.occurred_at ?? l.created_at ?? nowIso,
-    actorName: l.actor_name ?? l.actor_username ?? "Sistem",
-    actorRole: l.actor_role ?? "SUPERADMIN",
-    action: mapAuditAction(l.action),
-    module: mapAuditModule(l.entity_type),
-    entityName:
-      (typeof l.after_data?.name === "string" && l.after_data.name) ||
-      (typeof l.before_data?.name === "string" && l.before_data.name) ||
-      (typeof l.after_data?.question === "string" && l.after_data.question) ||
-      l.entity_id ||
-      l.entity_type ||
-      "Entitas",
-    summary:
-      l.summary ??
-      `${l.action ?? "Perubahan"} pada ${l.entity_type ?? "sistem"}`,
-    changes: extractDiffChanges(l.before_data, l.after_data),
-    reason: l.reason ?? undefined,
-  }));
+  const auditLogs: SuperadminAuditLog[] = rawAuditRows.map((l) => {
+    const actorDisplay = l.actor_name?.trim()
+      ? l.actor_username?.trim()
+        ? `${l.actor_name.trim()} (@${l.actor_username.trim()})`
+        : l.actor_name.trim()
+      : l.actor_username?.trim() || "Sistem";
+    return {
+      id: l.id,
+      occurredAt: l.occurred_at ?? l.created_at ?? nowIso,
+      actorName: actorDisplay,
+      actorRole: l.actor_role ?? "SUPERADMIN",
+      action: mapAuditAction(l.action),
+      module: mapAuditModule(l.entity_type),
+      entityName:
+        (typeof l.after_data?.name === "string" && l.after_data.name) ||
+        (typeof l.before_data?.name === "string" && l.before_data.name) ||
+        (typeof l.after_data?.question === "string" && l.after_data.question) ||
+        (typeof l.after_data?.folder === "string" &&
+          `Media ${l.after_data.folder}`) ||
+        l.entity_id ||
+        l.entity_type ||
+        "Entitas",
+      summary:
+        l.summary ??
+        `${l.action ?? "Perubahan"} pada ${l.entity_type ?? "sistem"}`,
+      changes: extractDiffChanges(l.before_data, l.after_data),
+      reason: l.reason ?? undefined,
+    };
+  });
 
   return {
     heroSlides,
@@ -811,17 +861,18 @@ export async function putSuperadminHeroSlides(
   slides: SuperadminHeroSlide[],
   settingVersion?: number,
 ): Promise<number | undefined> {
-  const ordered = [...slides]
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((s, idx) => ({
+  const sorted = [...slides].sort((a, b) => a.sortOrder - b.sortOrder);
+  const ordered = await Promise.all(
+    sorted.map(async (s, idx) => ({
       id: s.id,
       title: s.title,
-      image_url: s.imageUrl ?? "",
+      image_url: (await resolveStandaloneImageUrl(s.imageUrl, "hero")) ?? "",
       alt: s.altText,
       sort_order: idx + 1,
       is_published: s.isPublished,
       updated_at: s.updatedAt,
-    }));
+    })),
+  );
   const body: { version?: number; value: { slides: typeof ordered } } = {
     value: { slides: ordered },
   };
@@ -833,42 +884,70 @@ export async function putSuperadminHeroSlides(
   return unwrapData<{ setting?: { version?: number } }>(data).setting?.version;
 }
 
-export async function postSuperadminProduct(payload: {
-  product_category_id: string;
-  name: string;
-  retail_price: number;
-  hpp: number;
-  composition?: string;
-  description?: string;
-  is_active: boolean;
-  can_sell_individually: boolean;
-  is_published: boolean;
-}): Promise<void> {
-  await apiClient.post("/products", payload);
+export async function postSuperadminProduct(
+  payload: {
+    product_category_id: string;
+    name: string;
+    retail_price: number;
+    hpp: number;
+    composition?: string;
+    description?: string;
+    is_active: boolean;
+    can_sell_individually: boolean;
+    is_published: boolean;
+  },
+  pendingImageDataUrl?: string | null,
+): Promise<void> {
+  const { data } = await apiClient.post<{ product?: { id: string } }>(
+    "/products",
+    payload,
+  );
+  const createdId = unwrapData<{ product?: { id: string } }>(data).product?.id;
+  if (createdId && pendingImageDataUrl?.startsWith("data:image/")) {
+    await uploadProductPrimaryImage(createdId, pendingImageDataUrl);
+  }
 }
 
 export async function patchSuperadminProduct(
   id: string,
   payload: Record<string, unknown> & { version: number },
+  pendingImageDataUrl?: string | null,
 ): Promise<void> {
   await apiClient.patch(`/products/${id}`, payload);
+  if (pendingImageDataUrl?.startsWith("data:image/")) {
+    await uploadProductPrimaryImage(id, pendingImageDataUrl);
+  }
 }
 
-export async function postSuperadminSnackBox(payload: {
-  name: string;
-  packaging_cost: number;
-  description?: string;
-  is_published: boolean;
-  items: Array<{ product_id: string; quantity: number }>;
-}): Promise<void> {
-  await apiClient.post("/snackboxes", payload);
+export async function postSuperadminSnackBox(
+  payload: {
+    name: string;
+    packaging_cost: number;
+    description?: string;
+    is_published: boolean;
+    items: Array<{ product_id: string; quantity: number }>;
+  },
+  pendingImageDataUrl?: string | null,
+): Promise<void> {
+  const { data } = await apiClient.post<{ snackbox?: { id: string } }>(
+    "/snackboxes",
+    payload,
+  );
+  const createdId = unwrapData<{ snackbox?: { id: string } }>(data).snackbox?.id;
+  if (createdId && pendingImageDataUrl?.startsWith("data:image/")) {
+    await uploadSnackBoxPrimaryImage(createdId, pendingImageDataUrl);
+  }
 }
 
 export async function patchSuperadminSnackBox(
   id: string,
   payload: Record<string, unknown> & { version: number },
+  pendingImageDataUrl?: string | null,
 ): Promise<void> {
   await apiClient.patch(`/snackboxes/${id}`, payload);
+  if (pendingImageDataUrl?.startsWith("data:image/")) {
+    await uploadSnackBoxPrimaryImage(id, pendingImageDataUrl);
+  }
 }
 
 export async function postSuperadminFeedbackLink(
@@ -1006,10 +1085,14 @@ export async function postSuperadminEvent(payload: {
   image_url?: string | null;
   is_published?: boolean;
 }): Promise<string> {
-  const { data } = await apiClient.post<{ event?: { id: string } }>(
-    "/events",
-    payload,
+  const resolvedImageUrl = await resolveStandaloneImageUrl(
+    payload.image_url,
+    "events",
   );
+  const { data } = await apiClient.post<{ event?: { id: string } }>("/events", {
+    ...payload,
+    image_url: resolvedImageUrl,
+  });
   const unwrapped = unwrapData<{ event?: { id: string } }>(data);
   return unwrapped.event?.id ?? "";
 }
@@ -1018,7 +1101,14 @@ export async function patchSuperadminEvent(
   id: string,
   payload: Record<string, unknown> & { version: number },
 ): Promise<void> {
-  await apiClient.patch(`/events/${id}`, payload);
+  const nextPayload = { ...payload };
+  if (typeof nextPayload.image_url === "string") {
+    nextPayload.image_url = await resolveStandaloneImageUrl(
+      nextPayload.image_url,
+      "events",
+    );
+  }
+  await apiClient.patch(`/events/${id}`, nextPayload);
 }
 
 export async function postSuperadminEventPeriod(payload: {
@@ -1096,4 +1186,21 @@ export async function patchSuperadminUser(
   payload: Record<string, unknown> & { version: number },
 ): Promise<void> {
   await apiClient.patch(`/users/${id}`, payload);
+}
+
+export async function postSuperadminResetUserPassword(
+  id: string,
+): Promise<{ user_id: string; expires_at: string | null }> {
+  const { data } = await apiClient.post<{
+    user_id: string;
+    expires_at?: string | null;
+  }>(`/users/${encodeURIComponent(id)}/reset-password`);
+  const unwrapped = unwrapData<{
+    user_id: string;
+    expires_at?: string | null;
+  }>(data);
+  return {
+    user_id: unwrapped.user_id ?? id,
+    expires_at: unwrapped.expires_at ?? null,
+  };
 }

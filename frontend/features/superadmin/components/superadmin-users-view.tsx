@@ -285,20 +285,24 @@ export function SuperadminUsersView() {
               <Pencil aria-hidden="true" className="size-4" />
             </button>
           </Tooltip>
-          <Tooltip label="Reset kata sandi">
+          <Tooltip label="Kirim tautan reset kata sandi">
             <button
               type="button"
               onClick={() =>
                 setConfirmConfig({
-                  title: `Reset kata sandi "${u.fullName}"?`,
-                  description:
-                    "Pengguna akan diwajibkan membuat kata sandi baru saat login berikutnya.",
-                  confirmLabel: "Simpan Perubahan",
+                  title: `Kirim reset kata sandi untuk "${u.fullName}"?`,
+                  description: `Tautan reset kata sandi akan dikirim ke email ${u.email}. Tautan reset sebelumnya (jika ada) akan otomatis dibatalkan.`,
+                  confirmLabel: "Kirim Tautan Reset",
                   changes: [
                     {
-                      field: "Wajib ganti sandi",
-                      before: u.mustChangePassword ? "Ya" : "Tidak",
-                      after: "Ya (reset oleh Owner)",
+                      field: "Email tujuan",
+                      before: null,
+                      after: u.email,
+                    },
+                    {
+                      field: "Tindakan",
+                      before: "Kata sandi saat ini",
+                      after: "Kirim email tautan reset (via Brevo)",
                     },
                   ],
                   onConfirm: async () =>

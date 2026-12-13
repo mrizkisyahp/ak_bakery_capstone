@@ -899,6 +899,7 @@ export function SuperadminEventsView() {
         <form onSubmit={handleEventSubmit} noValidate className="space-y-4">
           <ImageUploadField
             label="Foto dokumentasi / poster event"
+            uploadFolder="events"
             value={eventForm.imageUrl}
             onChange={(url) => setEventForm((f) => ({ ...f, imageUrl: url }))}
             helperText="Ditampilkan pada kartu Event di Landing Page dan halaman Event (maks. 5 MB, otomatis dikonversi ke WebP)."

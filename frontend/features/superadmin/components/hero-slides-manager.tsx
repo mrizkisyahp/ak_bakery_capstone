@@ -479,6 +479,7 @@ export function HeroSlidesManager({
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <ImageUploadField
             label="Gambar poster Hero"
+            uploadFolder="hero"
             value={form.imageUrl}
             onChange={(url) => {
               setForm((f) => ({ ...f, imageUrl: url }));

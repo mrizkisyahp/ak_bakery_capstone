@@ -1,4 +1,5 @@
 import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import { resolveStandaloneImageUrl } from "@/features/superadmin/lib/media-upload";
 import type {
   AdminEventItem,
   AdminFeedbackItem,
@@ -143,17 +144,18 @@ export async function saveHeroSlidesSetting(
   slides: AdminHeroSlideItem[],
   settingVersion?: number,
 ): Promise<number | undefined> {
-  const ordered = [...slides]
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((s, idx) => ({
+  const sorted = [...slides].sort((a, b) => a.sortOrder - b.sortOrder);
+  const ordered = await Promise.all(
+    sorted.map(async (s, idx) => ({
       id: s.id,
       title: s.title,
-      image_url: s.imageUrl ?? "",
+      image_url: (await resolveStandaloneImageUrl(s.imageUrl, "hero")) ?? "",
       alt: s.altText,
       sort_order: idx + 1,
       is_published: s.isPublished,
       updated_at: s.updatedAt,
-    }));
+    })),
+  );
 
   const payload: {
     version?: number;

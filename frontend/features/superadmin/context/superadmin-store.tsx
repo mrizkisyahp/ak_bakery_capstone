@@ -39,6 +39,7 @@ import {
   postSuperadminManualSale,
   postSuperadminNonSaleIncome,
   postSuperadminProduct,
+  postSuperadminResetUserPassword,
   postSuperadminSnackBox,
   postSuperadminStockDelivery,
   postSuperadminUser,
@@ -803,20 +804,23 @@ export function SuperadminStoreProvider({
       if (isApiMode) {
         return runApiMutation(
           () =>
-            postSuperadminProduct({
-              product_category_id: resolveCategoryId(
-                input.categorySlug,
-                input.categoryLabel,
-              ),
-              name: input.name,
-              retail_price: input.unitPrice,
-              hpp: input.hpp,
-              composition: input.composition,
-              description: input.description,
-              is_active: input.isAvailable,
-              can_sell_individually: true,
-              is_published: input.isPublished,
-            }),
+            postSuperadminProduct(
+              {
+                product_category_id: resolveCategoryId(
+                  input.categorySlug,
+                  input.categoryLabel,
+                ),
+                name: input.name,
+                retail_price: input.unitPrice,
+                hpp: input.hpp,
+                composition: input.composition,
+                description: input.description,
+                is_active: input.isAvailable,
+                can_sell_individually: true,
+                is_published: input.isPublished,
+              },
+              input.imageUrl,
+            ),
           `Produk "${input.name}" berhasil ditambahkan.`,
         );
       }
@@ -865,20 +869,24 @@ export function SuperadminStoreProvider({
       if (isApiMode) {
         return runApiMutation(
           () =>
-            patchSuperadminProduct(id, {
-              product_category_id: resolveCategoryId(
-                input.categorySlug,
-                input.categoryLabel,
-              ),
-              name: input.name,
-              retail_price: input.unitPrice,
-              hpp: input.hpp,
-              composition: input.composition,
-              description: input.description,
-              is_active: input.isAvailable,
-              is_published: input.isPublished,
-              version: target.version,
-            }),
+            patchSuperadminProduct(
+              id,
+              {
+                product_category_id: resolveCategoryId(
+                  input.categorySlug,
+                  input.categoryLabel,
+                ),
+                name: input.name,
+                retail_price: input.unitPrice,
+                hpp: input.hpp,
+                composition: input.composition,
+                description: input.description,
+                is_active: input.isAvailable,
+                is_published: input.isPublished,
+                version: target.version,
+              },
+              input.imageUrl,
+            ),
           `Perubahan produk "${input.name}" berhasil disimpan.`,
         );
       }
@@ -1046,13 +1054,16 @@ export function SuperadminStoreProvider({
 
         return runApiMutation(
           () =>
-            postSuperadminSnackBox({
-              name: input.name,
-              packaging_cost: input.packagingCost,
-              description: input.description,
-              is_published: input.isPublished,
-              items: itemsPayload,
-            }),
+            postSuperadminSnackBox(
+              {
+                name: input.name,
+                packaging_cost: input.packagingCost,
+                description: input.description,
+                is_published: input.isPublished,
+                items: itemsPayload,
+              },
+              input.imageUrl,
+            ),
           `Paket "${input.name}" berhasil ditambahkan.`,
         );
       }
@@ -1094,13 +1105,17 @@ export function SuperadminStoreProvider({
       if (isApiMode) {
         return runApiMutation(
           () =>
-            patchSuperadminSnackBox(id, {
-              name: input.name,
-              packaging_cost: input.packagingCost,
-              description: input.description,
-              is_published: input.isPublished,
-              version: target.version,
-            }),
+            patchSuperadminSnackBox(
+              id,
+              {
+                name: input.name,
+                packaging_cost: input.packagingCost,
+                description: input.description,
+                is_published: input.isPublished,
+                version: target.version,
+              },
+              input.imageUrl,
+            ),
           `Perubahan paket "${input.name}" berhasil disimpan.`,
         );
       }
@@ -1217,15 +1232,18 @@ export function SuperadminStoreProvider({
       if (isApiMode) {
         return runApiMutation(
           () =>
-            postSuperadminProduct({
-              product_category_id: productCategories[0]?.id ?? "",
-              name: input.name,
-              retail_price: input.unitCost,
-              hpp: input.unitCost,
-              is_active: true,
-              can_sell_individually: false,
-              is_published: input.isPublished,
-            }),
+            postSuperadminProduct(
+              {
+                product_category_id: productCategories[0]?.id ?? "",
+                name: input.name,
+                retail_price: input.unitCost,
+                hpp: input.unitCost,
+                is_active: true,
+                can_sell_individually: false,
+                is_published: input.isPublished,
+              },
+              input.imageUrl,
+            ),
           `Isian "${input.name}" berhasil ditambahkan.`,
         );
       }
@@ -1266,12 +1284,16 @@ export function SuperadminStoreProvider({
       if (isApiMode) {
         return runApiMutation(
           () =>
-            patchSuperadminProduct(id, {
-              name: input.name,
-              hpp: input.unitCost,
-              is_published: input.isPublished,
-              version: target.version,
-            }),
+            patchSuperadminProduct(
+              id,
+              {
+                name: input.name,
+                hpp: input.unitCost,
+                is_published: input.isPublished,
+                version: target.version,
+              },
+              input.imageUrl,
+            ),
           `Isian "${input.name}" berhasil disimpan.`,
         );
       }
@@ -2752,10 +2774,9 @@ export function SuperadminStoreProvider({
       if (!target) return { ok: false, message: "Pengguna tidak ditemukan." };
 
       if (isApiMode) {
-        return {
-          ok: true,
-          message: `Arahkan "${target.fullName}" menggunakan tautan "Lupa kata sandi?" di halaman Login (email: ${target.email}).`,
-        };
+        return runApiMutation(async () => {
+          await postSuperadminResetUserPassword(id);
+        }, `Tautan reset kata sandi telah dikirim ke email ${target.email} (${target.fullName}).`);
       }
 
       setUsers((prev) =>
@@ -2783,7 +2804,7 @@ export function SuperadminStoreProvider({
         message: `Kata sandi sementara untuk "${target.fullName}" berhasil direset.`,
       };
     },
-    [users, isApiMode, appendAudit],
+    [users, isApiMode, runApiMutation, appendAudit],
   );
 
   const pendingStockReviewCount = useMemo(

@@ -10,11 +10,30 @@ const WEBP_QUALITY = 0.82;
 
 export interface WebpConversionResult {
   dataUrl: string;
+  blob: Blob;
   originalBytes: number;
   outputBytes: number;
   width: number;
   height: number;
   convertedToWebp: boolean;
+}
+
+export function dataUrlToFile(dataUrl: string, baseName = "upload"): File {
+  const [header, base64Body] = dataUrl.split(",");
+  const mimeMatch = /data:([^;]+);base64/i.exec(header ?? "");
+  const mimeType = mimeMatch?.[1] ?? "image/webp";
+  const ext =
+    mimeType === "image/png"
+      ? "png"
+      : mimeType === "image/jpeg"
+        ? "jpg"
+        : "webp";
+  const binary = atob(base64Body ?? "");
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new File([bytes], `${baseName}.${ext}`, { type: mimeType });
 }
 
 export function formatFileSize(bytes: number): string {
@@ -81,6 +100,7 @@ export async function convertImageFileToWebp(
     const fallbackUrl = await blobToDataUrl(file);
     return {
       dataUrl: fallbackUrl,
+      blob: file,
       originalBytes: file.size,
       outputBytes: file.size,
       width: srcWidth,
@@ -104,6 +124,7 @@ export async function convertImageFileToWebp(
     const fallbackUrl = await blobToDataUrl(file);
     return {
       dataUrl: fallbackUrl,
+      blob: file,
       originalBytes: file.size,
       outputBytes: file.size,
       width: srcWidth,
@@ -115,6 +136,7 @@ export async function convertImageFileToWebp(
   const dataUrl = await blobToDataUrl(webpBlob);
   return {
     dataUrl,
+    blob: webpBlob,
     originalBytes: file.size,
     outputBytes: webpBlob.size,
     width: targetWidth,
