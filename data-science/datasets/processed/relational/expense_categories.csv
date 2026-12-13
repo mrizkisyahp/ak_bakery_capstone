@@ -1,0 +1,13 @@
+id,category_name,report_treatment
+1,Bahan Baku,COGS_PURCHASE
+2,Gaji & Upah,OPERATING_EXPENSE
+3,Gas & Utilitas,OPERATING_EXPENSE
+4,Kas Kecil,OWNER_DRAW_OR_PETTY_CASH
+5,Konsumsi,OPERATING_EXPENSE
+6,Lain-lain,
+7,Pengeluaran Umum,OPERATING_EXPENSE
+8,Perlengkapan Kerja,OPERATING_EXPENSE
+9,Perlengkapan Packaging,COGS_PURCHASE
+10,Promosi & Marketing,OPERATING_EXPENSE
+11,Sewa Tenant,OPERATING_EXPENSE
+12,Transportasi,OPERATING_EXPENSE

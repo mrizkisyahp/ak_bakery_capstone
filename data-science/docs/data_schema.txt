@@ -57,3 +57,16 @@ Data Schema For Datascience:
         e. unit_hpp
         f. subtotal
         g. hpp_total
+
+    10. expense_categories:
+        a. id -> PK (int, increment)
+        b. category_name
+        c. report_treatment: OPERATING_EXPENSE, COGS_PURCHASE, OWNER_DRAW_OR_PETTY_CASH (nullable)
+
+    11. expenses:
+        a. id -> PK (int, increment)
+        b. category_id -> FK (expense_categories.id)
+        c. transaction_date
+        d. amount
+        e. payment_method: TUNAI, QRIS, TRANSFER
+        f. description

@@ -7,17 +7,23 @@ data-science/pipelines/
 ├── config/                            # Aturan & tabel referensi (edit tanpa ubah kode)
 │   ├── master_transmart_branches.csv
 │   ├── product_alias_mapping.csv
-│   └── manual_overrides.csv
+│   ├── manual_overrides.csv
+│   ├── expense_payment_mapping.csv
+│   ├── expense_category_mapping.csv
+│   └── expense_manual_overrides.csv
 ├── extract_transmart_pdf.py                    # [Stage 1] Scanner PDF Python (PFI + DRAFT, PyMuPDF)
 ├── 00_transmart_cleaning.ipynb                 # [Stage 2] Normalize, alias mapping, dedup, Quality Gate
 ├── 01_dataset_processing.ipynb                 # [Stage 3] Separating 3 CSV -> 9 tabel relasional
 ├── 02_forecasting_feature_engineering.ipynb    # [Stage 4] Feature engineering forecasting W-TUE -> datasets/processed/forecasting/
+├── 03_expense_processing.ipynb                 # [Expense] Parse Cash Book -> Quality Gate -> expense_categories & expenses
 └── README.md
 ```
 
 ---
 
 ## Urutan Alur Data
+
+### A. Alur Penjualan (Income: Transmart & Event)
 
 ```text
 datasets/ingestion/pdf/*.pdf  (258 PDF: 252 Proforma Invoice + 6 Invoice DRAFT)
@@ -36,6 +42,19 @@ datasets/ingestion/pdf/*.pdf  (258 PDF: 252 Proforma Invoice + 6 Invoice DRAFT)
    │
    ▼  [Stage 4 — 02_forecasting_feature_engineering.ipynb]
    └── Output  ──► datasets/processed/forecasting/ (model_ready_dataset, dictionary, feature_sets, spec)
+```
+
+### B. Alur Pengeluaran (Expense: Cash Book Report)
+
+```text
+datasets/ingestion/expense/*.csv  (Cash Book Report mentah, mis. raw_cashbook_jan_mar_2026.csv)
+   │
+   ▼  [03_expense_processing.ipynb + pipelines/config/expense_*.csv]
+   ├── Review  ──► datasets/ingestion/review/unmapped_rows/ (jika ada kategori/payment baru)
+   ├── Staging ──► datasets/raw/clean_expense_transaction.csv (152 baris terstandarisasi)
+   └── Output  ──► datasets/processed/relational/
+                   ├── expense_categories.csv (12 kategori x 3 kolom)
+                   └── expenses.csv (152 transaksi x 6 kolom)
 ```
 
 ---

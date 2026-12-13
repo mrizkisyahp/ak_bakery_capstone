@@ -1,0 +1,153 @@
+transaction_date,description,payment_method,category_name,report_treatment,amount,source_file,orig_row
+2026-01-10,Abim,TRANSFER,Gaji & Upah,OPERATING_EXPENSE,1900000,raw_cashbook_jan_mar_2026.csv,1
+2026-01-10,Nia Kurniati,TRANSFER,Gaji & Upah,OPERATING_EXPENSE,4000000,raw_cashbook_jan_mar_2026.csv,2
+2026-01-10,Linda Purnamawati,TRANSFER,Gaji & Upah,OPERATING_EXPENSE,2000000,raw_cashbook_jan_mar_2026.csv,3
+2026-01-10,Ismail,TRANSFER,Gaji & Upah,OPERATING_EXPENSE,3900000,raw_cashbook_jan_mar_2026.csv,4
+2026-02-01,sukma jaya plastik foil mini,QRIS,Perlengkapan Packaging,COGS_PURCHASE,22000,raw_cashbook_jan_mar_2026.csv,5
+2026-02-01,tarik tunai,TUNAI,Kas Kecil,OWNER_DRAW_OR_PETTY_CASH,200000,raw_cashbook_jan_mar_2026.csv,6
+2026-02-01,cod paket,QRIS,Bahan Baku,COGS_PURCHASE,143900,raw_cashbook_jan_mar_2026.csv,7
+2026-02-01,sosis,QRIS,Bahan Baku,COGS_PURCHASE,28000,raw_cashbook_jan_mar_2026.csv,8
+2026-02-01,admin bank,TRANSFER,Pengeluaran Umum,OPERATING_EXPENSE,2500,raw_cashbook_jan_mar_2026.csv,9
+2026-02-01,bensin - transmart,TRANSFER,Transportasi,OPERATING_EXPENSE,100000,raw_cashbook_jan_mar_2026.csv,10
+2026-02-01,keju spready,QRIS,Bahan Baku,COGS_PURCHASE,135000,raw_cashbook_jan_mar_2026.csv,11
+2026-02-01,keju procizz,QRIS,Bahan Baku,COGS_PURCHASE,105000,raw_cashbook_jan_mar_2026.csv,12
+2026-02-01,fee admib shopee,TRANSFER,Pengeluaran Umum,OPERATING_EXPENSE,1000,raw_cashbook_jan_mar_2026.csv,13
+2026-02-01,top up shopee,TRANSFER,Bahan Baku,COGS_PURCHASE,147000,raw_cashbook_jan_mar_2026.csv,14
+2026-02-01,cod paket,TRANSFER,Bahan Baku,COGS_PURCHASE,85900,raw_cashbook_jan_mar_2026.csv,15
+2026-02-01,stiker,QRIS,Perlengkapan Packaging,COGS_PURCHASE,68000,raw_cashbook_jan_mar_2026.csv,16
+2026-02-01,fee admin shopee,TRANSFER,Pengeluaran Umum,OPERATING_EXPENSE,1000,raw_cashbook_jan_mar_2026.csv,17
+2026-02-01,top up shopee,TRANSFER,Bahan Baku,COGS_PURCHASE,36500,raw_cashbook_jan_mar_2026.csv,18
+2026-02-01,hampers ramadan,QRIS,Perlengkapan Packaging,COGS_PURCHASE,32670,raw_cashbook_jan_mar_2026.csv,19
+2026-02-01,cod paket,QRIS,Bahan Baku,COGS_PURCHASE,190199,raw_cashbook_jan_mar_2026.csv,20
+2026-02-01,top up shopee,TRANSFER,Bahan Baku,COGS_PURCHASE,207000,raw_cashbook_jan_mar_2026.csv,21
+2026-02-01,belanja titan,QRIS,Bahan Baku,COGS_PURCHASE,463921,raw_cashbook_jan_mar_2026.csv,22
+2026-02-01,sukma jaya plastik,QRIS,Perlengkapan Packaging,COGS_PURCHASE,75000,raw_cashbook_jan_mar_2026.csv,23
+2026-02-01,pembayaran tenant,TRANSFER,Sewa Tenant,OPERATING_EXPENSE,1000000,raw_cashbook_jan_mar_2026.csv,24
+2026-02-01,sukma jaya plastik,QRIS,Perlengkapan Packaging,COGS_PURCHASE,75000,raw_cashbook_jan_mar_2026.csv,25
+2026-02-01,pt melesi - tepung terigu,TRANSFER,Bahan Baku,COGS_PURCHASE,478000,raw_cashbook_jan_mar_2026.csv,26
+2026-02-01,tarik tunai,TRANSFER,Kas Kecil,OWNER_DRAW_OR_PETTY_CASH,100000,raw_cashbook_jan_mar_2026.csv,27
+2026-02-01,pt melesi - susu bubuk,TRANSFER,Bahan Baku,COGS_PURCHASE,310000,raw_cashbook_jan_mar_2026.csv,28
+2026-02-01,fries chicken,QRIS,Konsumsi,OPERATING_EXPENSE,5000,raw_cashbook_jan_mar_2026.csv,29
+2026-02-01,stiker,QRIS,Perlengkapan Packaging,COGS_PURCHASE,58000,raw_cashbook_jan_mar_2026.csv,30
+2026-02-01,belanja titan,QRIS,Bahan Baku,COGS_PURCHASE,296000,raw_cashbook_jan_mar_2026.csv,31
+2026-02-01,fee design stiker,QRIS,Perlengkapan Packaging,COGS_PURCHASE,100000,raw_cashbook_jan_mar_2026.csv,32
+2026-02-01,fee admin BI fest,TRANSFER,Pengeluaran Umum,OPERATING_EXPENSE,2500,raw_cashbook_jan_mar_2026.csv,33
+2026-02-01,top up bca flazz,TRANSFER,Transportasi,OPERATING_EXPENSE,50000,raw_cashbook_jan_mar_2026.csv,34
+2026-02-01,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,58000,raw_cashbook_jan_mar_2026.csv,35
+2026-02-01,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,381000,raw_cashbook_jan_mar_2026.csv,36
+2026-02-01,cod paket shopee + fee admin,TRANSFER,Bahan Baku,COGS_PURCHASE,115500,raw_cashbook_jan_mar_2026.csv,37
+2026-02-01,cod paket jnt / shopee,QRIS,Bahan Baku,COGS_PURCHASE,58000,raw_cashbook_jan_mar_2026.csv,38
+2026-02-05,opp roti tawar,TRANSFER,Perlengkapan Packaging,COGS_PURCHASE,75000,raw_cashbook_jan_mar_2026.csv,39
+2026-02-08,belanja mba tum,TUNAI,Konsumsi,OPERATING_EXPENSE,200000,raw_cashbook_jan_mar_2026.csv,40
+2026-02-08,"tepung , keju procizz",TUNAI,Bahan Baku,COGS_PURCHASE,200000,raw_cashbook_jan_mar_2026.csv,41
+2026-02-08,belanja titan (n),QRIS,Bahan Baku,COGS_PURCHASE,1957000,raw_cashbook_jan_mar_2026.csv,42
+2026-02-08,"minyak, beras",TUNAI,Konsumsi,OPERATING_EXPENSE,71000,raw_cashbook_jan_mar_2026.csv,43
+2026-02-08,parkir titan,TUNAI,Pengeluaran Umum,OPERATING_EXPENSE,2000,raw_cashbook_jan_mar_2026.csv,44
+2026-02-08,cod paket,QRIS,Lain-lain,,197000,raw_cashbook_jan_mar_2026.csv,45
+2026-02-09,hampers Aisah isi 2,QRIS,Perlengkapan Packaging,COGS_PURCHASE,135960,raw_cashbook_jan_mar_2026.csv,46
+2026-02-09,hampers Aisah isi 3,QRIS,Perlengkapan Packaging,COGS_PURCHASE,157960,raw_cashbook_jan_mar_2026.csv,47
+2026-02-09,hampers Aisah isi 3,TUNAI,Perlengkapan Packaging,COGS_PURCHASE,322600,raw_cashbook_jan_mar_2026.csv,48
+2026-02-09,hampers Aisah isi 3,TUNAI,Perlengkapan Packaging,COGS_PURCHASE,380000,raw_cashbook_jan_mar_2026.csv,49
+2026-02-09,hampers Aisah isi 3,TUNAI,Perlengkapan Packaging,COGS_PURCHASE,152650,raw_cashbook_jan_mar_2026.csv,50
+2026-02-09,hampers Aisah isi 2,TUNAI,Perlengkapan Packaging,COGS_PURCHASE,139000,raw_cashbook_jan_mar_2026.csv,51
+2026-02-09,fee admin,TRANSFER,Pengeluaran Umum,OPERATING_EXPENSE,3500,raw_cashbook_jan_mar_2026.csv,52
+2026-02-10,cod paket shopee / hampers,QRIS,Perlengkapan Packaging,COGS_PURCHASE,475000,raw_cashbook_jan_mar_2026.csv,53
+2026-02-10,cod paket shopee/ hampers,QRIS,Perlengkapan Packaging,COGS_PURCHASE,392000,raw_cashbook_jan_mar_2026.csv,54
+2026-02-10,fee admin tf bank,TRANSFER,Pengeluaran Umum,OPERATING_EXPENSE,2500,raw_cashbook_jan_mar_2026.csv,55
+2026-02-10,gaji Muhammad Abim,TRANSFER,Gaji & Upah,OPERATING_EXPENSE,1900000,raw_cashbook_jan_mar_2026.csv,56
+2026-02-10,gaji karyawan ismail,TRANSFER,Gaji & Upah,OPERATING_EXPENSE,3900000,raw_cashbook_jan_mar_2026.csv,57
+2026-02-10,tenant - pt graha persada indah,TRANSFER,Sewa Tenant,OPERATING_EXPENSE,1200000,raw_cashbook_jan_mar_2026.csv,58
+2026-02-10,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,77000,raw_cashbook_jan_mar_2026.csv,59
+2026-02-10,PT. Sukanda Djaya - Bahan Baku Diamond,TUNAI,Bahan Baku,COGS_PURCHASE,3843847,raw_cashbook_jan_mar_2026.csv,60
+2026-02-11,gopay top up,TRANSFER,Transportasi,OPERATING_EXPENSE,29000,raw_cashbook_jan_mar_2026.csv,61
+2026-02-11,iklan gofood,TRANSFER,Promosi & Marketing,OPERATING_EXPENSE,113000,raw_cashbook_jan_mar_2026.csv,62
+2026-02-11,stiker,TUNAI,Perlengkapan Packaging,COGS_PURCHASE,387000,raw_cashbook_jan_mar_2026.csv,63
+2026-02-11,belanja titan - cash,TUNAI,Bahan Baku,COGS_PURCHASE,467470,raw_cashbook_jan_mar_2026.csv,64
+2026-02-12,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,105000,raw_cashbook_jan_mar_2026.csv,65
+2026-02-12,top up shopee,TRANSFER,Lain-lain,,348000,raw_cashbook_jan_mar_2026.csv,66
+2026-02-12,cod paket jnt / shopee,TUNAI,Lain-lain,,44000,raw_cashbook_jan_mar_2026.csv,67
+2026-02-12,tenant pesona square sawangan,TRANSFER,Sewa Tenant,OPERATING_EXPENSE,500000,raw_cashbook_jan_mar_2026.csv,68
+2026-02-13,dp kaos seragam,TRANSFER,Perlengkapan Kerja,OPERATING_EXPENSE,602500,raw_cashbook_jan_mar_2026.csv,69
+2026-02-14,top up mandiri,TRANSFER,Transportasi,OPERATING_EXPENSE,20000,raw_cashbook_jan_mar_2026.csv,70
+2026-02-14,asuransi,TRANSFER,Pengeluaran Umum,OPERATING_EXPENSE,1000,raw_cashbook_jan_mar_2026.csv,71
+2026-02-14,koperasi raga karya,TRANSFER,Lain-lain,,132000,raw_cashbook_jan_mar_2026.csv,72
+2026-02-14,ayam bakar camri,QRIS,Konsumsi,OPERATING_EXPENSE,21000,raw_cashbook_jan_mar_2026.csv,73
+2026-02-15,top up gopay,TRANSFER,Transportasi,OPERATING_EXPENSE,100000,raw_cashbook_jan_mar_2026.csv,74
+2026-02-16,titan - toples,TRANSFER,Perlengkapan Packaging,COGS_PURCHASE,4586500,raw_cashbook_jan_mar_2026.csv,75
+2026-02-16,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,26000,raw_cashbook_jan_mar_2026.csv,76
+2026-02-17,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,136000,raw_cashbook_jan_mar_2026.csv,77
+2026-02-17,belanja titan,QRIS,Bahan Baku,COGS_PURCHASE,237000,raw_cashbook_jan_mar_2026.csv,78
+2026-02-17,gopay top up,TRANSFER,Transportasi,OPERATING_EXPENSE,21000,raw_cashbook_jan_mar_2026.csv,79
+2026-02-17,cod shopee/jnt,QRIS,Bahan Baku,COGS_PURCHASE,46000,raw_cashbook_jan_mar_2026.csv,80
+2026-02-17,inget buyung,QRIS,Bahan Baku,COGS_PURCHASE,145000,raw_cashbook_jan_mar_2026.csv,81
+2026-02-19,bayar tenant,TRANSFER,Sewa Tenant,OPERATING_EXPENSE,700000,raw_cashbook_jan_mar_2026.csv,82
+2026-02-19,stiker/digital printing,QRIS,Perlengkapan Packaging,COGS_PURCHASE,322000,raw_cashbook_jan_mar_2026.csv,83
+2026-02-19,cod paket shopee,TUNAI,Bahan Baku,COGS_PURCHASE,251000,raw_cashbook_jan_mar_2026.csv,84
+2026-02-19,ingat buyung - ragi,TUNAI,Bahan Baku,COGS_PURCHASE,36000,raw_cashbook_jan_mar_2026.csv,85
+2026-02-19,belanja titan,TRANSFER,Bahan Baku,COGS_PURCHASE,1157000,raw_cashbook_jan_mar_2026.csv,86
+2026-02-19,algo parung,QRIS,Lain-lain,,144000,raw_cashbook_jan_mar_2026.csv,87
+2026-02-20,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,157000,raw_cashbook_jan_mar_2026.csv,88
+2026-02-20,pelunasan seragam,TRANSFER,Perlengkapan Kerja,OPERATING_EXPENSE,510500,raw_cashbook_jan_mar_2026.csv,89
+2026-02-20,tarik tunai,TRANSFER,Kas Kecil,OWNER_DRAW_OR_PETTY_CASH,350000,raw_cashbook_jan_mar_2026.csv,90
+2026-02-20,digital printing - stiker,TUNAI,Perlengkapan Packaging,COGS_PURCHASE,96000,raw_cashbook_jan_mar_2026.csv,91
+2026-02-20,susu cair ; mayonese,TUNAI,Bahan Baku,COGS_PURCHASE,312102,raw_cashbook_jan_mar_2026.csv,92
+2026-02-22,cod paket shopee,TUNAI,Bahan Baku,COGS_PURCHASE,57000,raw_cashbook_jan_mar_2026.csv,93
+2026-02-22,inget buyung,QRIS,Bahan Baku,COGS_PURCHASE,53000,raw_cashbook_jan_mar_2026.csv,94
+2026-02-22,inget buyung,QRIS,Bahan Baku,COGS_PURCHASE,288000,raw_cashbook_jan_mar_2026.csv,95
+2026-02-22,cod paket shopee,TRANSFER,Bahan Baku,COGS_PURCHASE,72500,raw_cashbook_jan_mar_2026.csv,96
+2026-02-22,sarung tangan,QRIS,Perlengkapan Kerja,OPERATING_EXPENSE,73000,raw_cashbook_jan_mar_2026.csv,97
+2026-02-22,top up bca flazz,TUNAI,Transportasi,OPERATING_EXPENSE,20000,raw_cashbook_jan_mar_2026.csv,98
+2026-02-23,cod paket shopee,TUNAI,Bahan Baku,COGS_PURCHASE,43000,raw_cashbook_jan_mar_2026.csv,99
+2026-02-23,belanja titan,QRIS,Bahan Baku,COGS_PURCHASE,508000,raw_cashbook_jan_mar_2026.csv,100
+2026-02-23,sinar gumantik plastik,QRIS,Perlengkapan Packaging,COGS_PURCHASE,50000,raw_cashbook_jan_mar_2026.csv,101
+2026-02-23,telur,QRIS,Bahan Baku,COGS_PURCHASE,50000,raw_cashbook_jan_mar_2026.csv,102
+2026-02-23,fotocopy,QRIS,Pengeluaran Umum,OPERATING_EXPENSE,14000,raw_cashbook_jan_mar_2026.csv,103
+2026-02-24,chef black master liquid,TUNAI,Bahan Baku,COGS_PURCHASE,41000,raw_cashbook_jan_mar_2026.csv,104
+2026-02-24,stiker,QRIS,Perlengkapan Packaging,COGS_PURCHASE,18000,raw_cashbook_jan_mar_2026.csv,105
+2026-02-24,stiker,QRIS,Perlengkapan Packaging,COGS_PURCHASE,36000,raw_cashbook_jan_mar_2026.csv,106
+2026-02-24,inget buyung,QRIS,Bahan Baku,COGS_PURCHASE,143000,raw_cashbook_jan_mar_2026.csv,107
+2026-02-24,lalamove top up,TUNAI,Transportasi,OPERATING_EXPENSE,51500,raw_cashbook_jan_mar_2026.csv,108
+2026-02-24,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,74000,raw_cashbook_jan_mar_2026.csv,109
+2026-02-25,inget buyung - butter wysman,QRIS,Bahan Baku,COGS_PURCHASE,790000,raw_cashbook_jan_mar_2026.csv,110
+2026-02-25,tarik tunai,TRANSFER,Kas Kecil,OWNER_DRAW_OR_PETTY_CASH,100000,raw_cashbook_jan_mar_2026.csv,111
+2026-02-25,d'cost - konsumsi,QRIS,Konsumsi,OPERATING_EXPENSE,126500,raw_cashbook_jan_mar_2026.csv,112
+2026-02-25,cod paket shopee,TRANSFER,Bahan Baku,COGS_PURCHASE,475000,raw_cashbook_jan_mar_2026.csv,113
+2026-02-25,top up shopee,TRANSFER,Bahan Baku,COGS_PURCHASE,57500,raw_cashbook_jan_mar_2026.csv,114
+2026-02-26,tarik tunai,TRANSFER,Kas Kecil,OWNER_DRAW_OR_PETTY_CASH,100000,raw_cashbook_jan_mar_2026.csv,115
+2026-02-26,belanja titan,TUNAI,Bahan Baku,COGS_PURCHASE,194583,raw_cashbook_jan_mar_2026.csv,116
+2026-02-26,stiker,QRIS,Perlengkapan Packaging,COGS_PURCHASE,182500,raw_cashbook_jan_mar_2026.csv,117
+2026-02-26,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,25000,raw_cashbook_jan_mar_2026.csv,118
+2026-02-26,cod paket shopee,QRIS,Bahan Baku,COGS_PURCHASE,459500,raw_cashbook_jan_mar_2026.csv,119
+2026-02-27,tarik tunai,TRANSFER,Kas Kecil,OWNER_DRAW_OR_PETTY_CASH,300000,raw_cashbook_jan_mar_2026.csv,120
+2026-02-27,top up -emoney,TRANSFER,Transportasi,OPERATING_EXPENSE,30000,raw_cashbook_jan_mar_2026.csv,121
+2026-02-28,tarik tunai,TRANSFER,Kas Kecil,OWNER_DRAW_OR_PETTY_CASH,152500,raw_cashbook_jan_mar_2026.csv,122
+2026-02-28,bayar tenant cibis,TUNAI,Sewa Tenant,OPERATING_EXPENSE,500000,raw_cashbook_jan_mar_2026.csv,123
+2026-02-28,lalamove top up,TRANSFER,Transportasi,OPERATING_EXPENSE,515000,raw_cashbook_jan_mar_2026.csv,124
+2026-02-28,top kartu flaze,TUNAI,Transportasi,OPERATING_EXPENSE,20000,raw_cashbook_jan_mar_2026.csv,125
+2026-02-28,tokoyaki,QRIS,Konsumsi,OPERATING_EXPENSE,59000,raw_cashbook_jan_mar_2026.csv,126
+2026-03-03,dry cranberries,TUNAI,Bahan Baku,COGS_PURCHASE,160200,raw_cashbook_jan_mar_2026.csv,127
+2026-03-04,keju parmesan,QRIS,Bahan Baku,COGS_PURCHASE,79000,raw_cashbook_jan_mar_2026.csv,128
+2026-03-04,tripod banner,QRIS,Promosi & Marketing,OPERATING_EXPENSE,165000,raw_cashbook_jan_mar_2026.csv,129
+2026-03-04,powder icing sugsr 5 kg - pt sukanda,TUNAI,Bahan Baku,COGS_PURCHASE,180375,raw_cashbook_jan_mar_2026.csv,130
+2026-03-08,inget buyung - foil mini,QRIS,Perlengkapan Packaging,COGS_PURCHASE,22000,raw_cashbook_jan_mar_2026.csv,131
+2026-03-08,cod paket shopee,TUNAI,Bahan Baku,COGS_PURCHASE,47000,raw_cashbook_jan_mar_2026.csv,132
+2026-03-10,plastik opp bakery,QRIS,Perlengkapan Packaging,COGS_PURCHASE,339000,raw_cashbook_jan_mar_2026.csv,133
+2026-03-10,bacom A 100,QRIS,Bahan Baku,COGS_PURCHASE,41420,raw_cashbook_jan_mar_2026.csv,134
+2026-03-10,dry cranberries,QRIS,Bahan Baku,COGS_PURCHASE,147000,raw_cashbook_jan_mar_2026.csv,135
+2026-03-10,Gaji Ismail,TRANSFER,Gaji & Upah,OPERATING_EXPENSE,4000000,raw_cashbook_jan_mar_2026.csv,136
+2026-03-10,hampers Aisah isi 3,QRIS,Perlengkapan Packaging,COGS_PURCHASE,85190,raw_cashbook_jan_mar_2026.csv,141
+2026-03-11,gaji 6 Crew,TUNAI,Gaji & Upah,OPERATING_EXPENSE,7500000,raw_cashbook_jan_mar_2026.csv,137
+2026-03-11,chef black master liquid,QRIS,Bahan Baku,COGS_PURCHASE,40000,raw_cashbook_jan_mar_2026.csv,138
+2026-03-12,pt melesi - susu bubuk alfa,TRANSFER,Bahan Baku,COGS_PURCHASE,310000,raw_cashbook_jan_mar_2026.csv,139
+2026-03-19,Gaji SPG (20 Hari Stand BAZZAR),TRANSFER,Gaji & Upah,OPERATING_EXPENSE,2500000,raw_cashbook_jan_mar_2026.csv,140
+2026-03-26,gaji karyawan abim,TRANSFER,Gaji & Upah,OPERATING_EXPENSE,2000000,raw_cashbook_jan_mar_2026.csv,142
+2026-03-26,fee admin tf bank,TRANSFER,Pengeluaran Umum,OPERATING_EXPENSE,5000,raw_cashbook_jan_mar_2026.csv,143
+2026-03-29,telur 6 kg x32000 x 30 hr,TUNAI,Bahan Baku,COGS_PURCHASE,5760000,raw_cashbook_jan_mar_2026.csv,144
+2026-03-29,gas (30 hari x 40000),TUNAI,Gas & Utilitas,OPERATING_EXPENSE,1200000,raw_cashbook_jan_mar_2026.csv,145
+2026-03-29,es,TUNAI,Bahan Baku,COGS_PURCHASE,300000,raw_cashbook_jan_mar_2026.csv,146
+2026-03-29,gula (3kg x 30) x18000,TUNAI,Bahan Baku,COGS_PURCHASE,1620000,raw_cashbook_jan_mar_2026.csv,147
+2026-03-29,sabun cuci piring,TUNAI,Perlengkapan Kerja,OPERATING_EXPENSE,40000,raw_cashbook_jan_mar_2026.csv,148
+2026-03-29,cengkeh,TUNAI,Bahan Baku,COGS_PURCHASE,50000,raw_cashbook_jan_mar_2026.csv,149
+2026-03-29,nanas,TUNAI,Bahan Baku,COGS_PURCHASE,1550000,raw_cashbook_jan_mar_2026.csv,150
+2026-03-29,kayu manis,TUNAI,Bahan Baku,COGS_PURCHASE,50000,raw_cashbook_jan_mar_2026.csv,151
+2026-03-29,plastik kresek putih 35,TUNAI,Perlengkapan Packaging,COGS_PURCHASE,17000,raw_cashbook_jan_mar_2026.csv,152

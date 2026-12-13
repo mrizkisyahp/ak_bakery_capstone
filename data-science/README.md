@@ -19,33 +19,42 @@ data-science/
 │   ├── config/                                     # Aturan & tabel referensi (bisa diedit tanpa ubah kode)
 │   │   ├── manual_overrides.csv                    # Koreksi anomali teraudit (berbasis nomor invoice)
 │   │   ├── master_transmart_branches.csv           # Master 9 cabang + kode 3 digit & prefix order
-│   │   └── product_alias_mapping.csv               # 55 pemetaan eksak nama mentah invoice -> product_id
+│   │   ├── product_alias_mapping.csv               # 55 pemetaan eksak nama mentah invoice -> product_id
+│   │   ├── expense_category_mapping.csv            # Pemetaan kategori pengeluaran -> kategori & report_treatment
+│   │   ├── expense_manual_overrides.csv            # Koreksi teraudit pengeluaran (typo tahun, kategori kosong, reklasifikasi)
+│   │   └── expense_payment_mapping.csv             # Pemetaan metode pembayaran pengeluaran -> enum backend
 │   ├── extract_transmart_pdf.py                    # Stage 1: Scanner PDF Python (PFI + DRAFT, SHA-256 manifest)
 │   ├── 00_transmart_cleaning.ipynb                 # Stage 2: Normalize, alias mapping, dedup, Quality Gate
 │   ├── 01_dataset_processing.ipynb                 # Stage 3: ETL 3 CSV -> 9 tabel relasional (assertion dinamis)
-│   └── 02_forecasting_feature_engineering.ipynb    # Stage 4: Feature engineering forecasting mingguan W-TUE
+│   ├── 02_forecasting_feature_engineering.ipynb    # Stage 4: Feature engineering forecasting mingguan W-TUE
+│   └── 03_expense_processing.ipynb                 # Pipeline pengeluaran Cash Book -> 2 tabel relasional pengeluaran
 ├── notebooks/                                      # Notebook analisis bisnis & eksplorasi forecasting
 │   ├── 02_transmart_sales_analysis.ipynb           # Pertanyaan bisnis Transmart (A1, A2, A3, C2)
 │   ├── 03_event_sales_analysis.ipynb               # Analisis penjualan Event & kontribusi kategori (B1, C1)
-│   └── 04_forecasting_data_exploration.ipynb       # Eksplorasi data sebagai dasar keputusan modeling forecasting
+│   ├── 04_forecasting_data_exploration.ipynb       # Eksplorasi data sebagai dasar keputusan modeling forecasting
+│   └── 05_expense_analysis.ipynb                   # Analisis pengeluaran & arus kas Cash Book (D1, D2, D3)
 ├── datasets/
 │   ├── ingestion/                                  # Seluruh proses masuknya data PDF sebelum masuk ke raw/
 │   │   ├── pdf/                                    # File PDF invoice asli (di-ignore Git via *.pdf) + manifest
+│   │   ├── expense/                                # File ekspor mentah Cash Book pengeluaran (*.csv)
 │   │   ├── extracted/
 │   │   │   └── raw_transmart_invoices.csv          # Data tabular mentah hasil scan PDF (2.098 baris)
 │   │   └── review/
 │   │       ├── failed_pdfs/                        # Log PDF yang gagal di-scan (failed_pdfs_log.csv)
-│   │       └── unmapped_rows/                      # Baris produk/cabang baru yang belum ada di pipelines/config/
-│   ├── raw/                                        # Data bersih input ETL 9 tabel (path lama dipertahankan)
+│   │       └── unmapped_rows/                      # Baris produk/cabang/pengeluaran baru yang belum ada di pipelines/config/
+│   ├── raw/                                        # Data bersih input ETL (path lama dipertahankan)
 │   │   ├── all_product.csv
 │   │   ├── clean_event_transaction.csv
+│   │   ├── clean_expense_transaction.csv           # Output staging 03_expense_processing.ipynb (152 baris bersih)
 │   │   └── clean_transmart_transaction.csv         # Output 00_transmart_cleaning.ipynb (2.093 baris bersih)
 │   └── processed/
-│       ├── relational/                             # 9 tabel relasional hasil 01_dataset_processing.ipynb
+│       ├── relational/                             # 11 tabel relasional (9 penjualan + 2 pengeluaran)
 │       │   ├── consignment_branches.csv
 │       │   ├── consignment_partners.csv
 │       │   ├── event_periods.csv
 │       │   ├── events.csv
+│       │   ├── expense_categories.csv
+│       │   ├── expenses.csv
 │       │   ├── product_categories.csv
 │       │   ├── products.csv
 │       │   ├── sale_items.csv
@@ -62,6 +71,7 @@ data-science/
 │   ├── plans/
 │   │   ├── plan_transmart_cleaning_pipeline.md
 │   │   ├── plan_dataset_processing.md
+│   │   ├── plan_expense_processing.md
 │   │   └── plan_transmart_analysis.md
 │   └── prompts/
 │       ├── data_science_context.txt
@@ -83,7 +93,7 @@ Jalankan tahapan secara berurutan dari hulu ke hilir:
 1. **`python data-science/pipelines/extract_transmart_pdf.py`** — Memindai PDF baru dari `datasets/ingestion/pdf/` secara *incremental* (tambahkan `--rebuild` untuk scan ulang penuh) ke `datasets/ingestion/extracted/raw_transmart_invoices.csv`.
 2. **`pipelines/00_transmart_cleaning.ipynb`** — Membersihkan `datasets/ingestion/extracted/raw_transmart_invoices.csv` memakai referensi di `pipelines/config/` + `datasets/raw/all_product.csv`, menjalankan **Quality Gate**, lalu mengekspor otomatis ke `datasets/raw/clean_transmart_transaction.csv`.
 3. **`pipelines/01_dataset_processing.ipynb`** — Memproses 3 CSV dari `datasets/raw/` (utamakan file lokal terbaru, fallback otomatis ke Google Drive) menjadi 9 CSV relasional di `datasets/processed/relational/`.
-4. **`notebooks/02_transmart_sales_analysis.ipynb`**, **`notebooks/03_event_sales_analysis.ipynb`**, & **`notebooks/04_forecasting_data_exploration.ipynb`** — Membaca tabel dari `datasets/processed/relational/` untuk analisis bisnis Transmart, Event, dan eksplorasi forecasting.
+4. **`notebooks/02_transmart_sales_analysis.ipynb`**, **`notebooks/03_event_sales_analysis.ipynb`**, **`notebooks/04_forecasting_data_exploration.ipynb`**, & **`notebooks/05_expense_analysis.ipynb`** — Membaca tabel dari `datasets/processed/relational/` untuk analisis bisnis Transmart, Event, eksplorasi forecasting, serta analisis pengeluaran (D1–D3).
 5. **`pipelines/02_forecasting_feature_engineering.ipynb`** — Membaca tabel dari `datasets/processed/relational/` dan menghasilkan 4 artefak siap training di `datasets/processed/forecasting/`.
 
 > **Mode Google Colab vs Lokal:** Notebook menyediakan switch tunggal `IS_COLAB` pada cell konfigurasi awal (`False` untuk lokal di VS Code/Jupyter, `True` untuk Google Colab dengan Google Drive).
