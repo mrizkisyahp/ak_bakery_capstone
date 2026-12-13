@@ -1,6 +1,7 @@
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BrandMark } from "@/components/ui/brand-logo";
 import { SafeImage } from "@/components/ui/safe-image";
 
 interface AuthShellProps {
@@ -33,12 +34,7 @@ export function AuthShell({
               href="/"
               className="inline-flex items-center gap-2.5 font-display text-lg font-semibold text-cream focus-visible:outline-cream"
             >
-              <span
-                aria-hidden="true"
-                className="grid size-8 place-items-center rounded-full border border-warning bg-maroon-deep text-xs font-bold text-cream"
-              >
-                AK
-              </span>
+              <BrandMark size="sm" surface="dark" priority />
               <span>AK BAKERY</span>
             </Link>
 
@@ -92,10 +88,7 @@ export function AuthShell({
                 href="/"
                 className="inline-flex items-center gap-2 font-display text-base font-semibold text-ink"
               >
-                <span
-                  aria-hidden="true"
-                  className="size-7 rounded-full bg-primary"
-                />
+                <BrandMark size="xs" priority />
                 <span>AK BAKERY</span>
               </Link>
               <span className="rounded-full bg-surface-warm px-2.5 py-0.5 type-meta font-bold text-ink">

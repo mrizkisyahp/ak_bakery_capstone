@@ -1,8 +1,11 @@
 "use client";
 
-import { Eye, EyeOff, Package, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { Eye, Package, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
+import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
 import { SafeImage } from "@/components/ui/safe-image";
+import { Tooltip } from "@/components/ui/tooltip";
+import { VisibilitySwitch } from "@/components/ui/visibility-switch";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
 import {
@@ -73,9 +76,23 @@ export function SuperadminProductsView() {
     useState<SuperadminProduct | null>(null);
   const [form, setForm] = useState<ProductFormState>(EMPTY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busyToggleId, setBusyToggleId] = useState<string | null>(null);
   const [confirmConfig, setConfirmConfig] =
     useState<ConfirmActionConfig | null>(null);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
+
+  const dynamicCategories = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of PRODUCT_CATEGORY_OPTIONS) {
+      map.set(c.slug, c.label);
+    }
+    for (const p of products) {
+      if (!map.has(p.categorySlug)) {
+        map.set(p.categorySlug, p.categoryLabel);
+      }
+    }
+    return [...map.entries()].map(([value, label]) => ({ value, label }));
+  }, [products]);
 
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
@@ -222,24 +239,13 @@ export function SuperadminProductsView() {
     });
   }
 
-  function requestToggleVisibility(product: SuperadminProduct) {
-    const nextLabel = product.isPublished ? "Disembunyikan" : "Ditampilkan";
-    setConfirmConfig({
-      title: `${product.isPublished ? "Sembunyikan" : "Tampilkan"} "${product.name}"?`,
-      description: product.isPublished
-        ? "Produk tidak akan tampil di katalog Landing Page sampai ditampilkan kembali."
-        : "Produk akan segera tampil kepada pelanggan di Landing Page.",
-      confirmLabel: product.isPublished ? "Sembunyikan" : "Tampilkan",
-      changes: [
-        {
-          field: "Visibilitas Landing Page",
-          before: product.isPublished ? "Ditampilkan" : "Disembunyikan",
-          after: nextLabel,
-        },
-      ],
-      onConfirm: async () =>
-        setFeedback(await toggleProductVisibility(product.id)),
-    });
+  async function handleInstantToggleVisibility(product: SuperadminProduct) {
+    setBusyToggleId(product.id);
+    try {
+      setFeedback(await toggleProductVisibility(product.id));
+    } finally {
+      setBusyToggleId(null);
+    }
   }
 
   function requestDelete(product: SuperadminProduct) {
@@ -335,21 +341,18 @@ export function SuperadminProductsView() {
     },
     {
       id: "status",
-      header: "Status",
-      initialWidth: 150,
+      header: "Visibilitas",
+      initialWidth: 175,
       sortValue: (p) => (p.isPublished ? "1" : "0"),
       cell: (p) => (
-        <div className="flex flex-wrap gap-1.5">
-          <span
-            className={cn(
-              "rounded-full px-2.5 py-0.5 type-meta font-bold",
-              p.isPublished
-                ? "bg-secondary text-cream"
-                : "border border-ink/25 bg-surface-subtle text-muted",
-            )}
-          >
-            {p.isPublished ? "Ditampilkan" : "Disembunyikan"}
-          </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <VisibilitySwitch
+            checked={p.isPublished}
+            busy={busyToggleId === p.id}
+            compact
+            label={`${p.isPublished ? "Sembunyikan" : "Tampilkan"} ${p.name}`}
+            onToggle={() => void handleInstantToggleVisibility(p)}
+          />
           {!p.isAvailable && (
             <span className="rounded-full bg-surface-warm px-2.5 py-0.5 type-meta font-bold text-ink">
               Habis
@@ -362,41 +365,30 @@ export function SuperadminProductsView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 185,
-      minWidth: 160,
+      initialWidth: 120,
+      minWidth: 110,
       cell: (p) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => requestToggleVisibility(p)}
-            aria-label={`${p.isPublished ? "Sembunyikan" : "Tampilkan"} ${p.name}`}
-            title={p.isPublished ? "Sembunyikan" : "Tampilkan"}
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
-          >
-            {p.isPublished ? (
-              <EyeOff aria-hidden="true" className="size-4" />
-            ) : (
-              <Eye aria-hidden="true" className="size-4" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => openEditModal(p)}
-            aria-label={`Ubah ${p.name}`}
-            title="Ubah"
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
-          >
-            <Pencil aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => requestDelete(p)}
-            aria-label={`Hapus ${p.name}`}
-            title="Hapus"
-            className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
-          >
-            <Trash2 aria-hidden="true" className="size-4" />
-          </button>
+          <Tooltip label="Ubah produk">
+            <button
+              type="button"
+              onClick={() => openEditModal(p)}
+              aria-label={`Ubah ${p.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Hapus produk">
+            <button
+              type="button"
+              onClick={() => requestDelete(p)}
+              aria-label={`Hapus ${p.name}`}
+              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
         </div>
       ),
     },
@@ -467,6 +459,38 @@ export function SuperadminProductsView() {
         </div>
       </div>
 
+      {/* Filter Kategori Berbentuk Chip Expandable (7 awal + chevron expand di bawah) */}
+      <div className="rounded-panel border border-ink/15 bg-surface-card p-3.5 md:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 md:justify-start">
+          <span className="type-meta font-bold text-muted">Kategori:</span>
+          <select
+            aria-label="Filter kategori produk"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink md:hidden"
+          >
+            <option value="all">Semua kategori</option>
+            {dynamicCategories.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+
+          <ExpandableFilterChips
+            ariaLabel="Filter kategori produk"
+            options={dynamicCategories}
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            allValue="all"
+            allLabel="Semua"
+            maxVisible={7}
+            size="sm"
+            className="hidden md:flex"
+          />
+        </div>
+      </div>
+
       <SuperadminDataTable
         rows={filteredProducts}
         getRowId={(p) => p.id}
@@ -486,32 +510,16 @@ export function SuperadminProductsView() {
         }}
         rowHighlight={(p) => (!p.isPublished ? "muted" : "default")}
         filterControls={
-          <>
-            <select
-              aria-label="Filter kategori produk"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
-            >
-              <option value="all">Semua kategori</option>
-              {PRODUCT_CATEGORY_OPTIONS.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filter visibilitas produk"
-              value={visibilityFilter}
-              onChange={(e) => setVisibilityFilter(e.target.value)}
-              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
-            >
-              <option value="all">Semua visibilitas</option>
-              <option value="published">Ditampilkan</option>
-              <option value="hidden">Disembunyikan</option>
-            </select>
-          </>
+          <select
+            aria-label="Filter visibilitas produk"
+            value={visibilityFilter}
+            onChange={(e) => setVisibilityFilter(e.target.value)}
+            className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+          >
+            <option value="all">Semua visibilitas</option>
+            <option value="published">Ditampilkan</option>
+            <option value="hidden">Disembunyikan</option>
+          </select>
         }
         emptyTitle="Belum ada produk di katalog"
         emptyDescription="Tambahkan produk pertama untuk mulai menampilkannya di Landing Page dan mencatat penjualan."

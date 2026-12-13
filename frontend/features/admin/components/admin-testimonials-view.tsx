@@ -5,6 +5,7 @@ import {
   Clock,
   Eye,
   EyeOff,
+  Globe,
   MessageSquareQuote,
   Search,
   Star,
@@ -12,6 +13,12 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { Tooltip } from "@/components/ui/tooltip";
+import {
+  QrPosterModal,
+  type QrPosterTarget,
+} from "@/features/feedback/components/qr-poster-modal";
+import { buildGeneralFeedbackPublicUrl } from "@/features/feedback/lib/qr-local";
 import { formatWibDateTimeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import { useAdminStore } from "../context/admin-store";
@@ -48,6 +55,9 @@ export function AdminTestimonialsView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilterState>("SEMUA");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [qrModalTarget, setQrModalTarget] = useState<QrPosterTarget | null>(
+    null,
+  );
   const [feedback, setFeedback] = useState<{
     message: string;
     undoTarget: { id: string; previousStatus: FeedbackPublicationStatus } | null;
@@ -126,14 +136,35 @@ export function AdminTestimonialsView() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="type-heading text-ink">
-          Visibilitas Testimoni & Ulasan
-        </h1>
-        <p className="mt-1 type-secondary text-muted">
-          Pilih ulasan pelanggan yang ingin ditampilkan di Landing Page. Isi
-          ulasan dan bintang asli pelanggan tetap dipertahankan.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="type-heading text-ink">
+            Visibilitas Testimoni &amp; Ulasan
+          </h1>
+          <p className="mt-1 type-secondary text-muted">
+            Pilih ulasan pelanggan yang ingin ditampilkan di Landing Page atau
+            bagikan QR formulir ulasan publik.
+          </p>
+        </div>
+        <Tooltip label="Lihat, salin link, atau cetak QR formulir ulasan publik (/feedback)">
+          <button
+            type="button"
+            onClick={() =>
+              setQrModalTarget({
+                heading: "Formulir Ulasan Publik AK Bakery",
+                subtitle:
+                  "Pelanggan memilih sendiri sumber informasi (Event aktif, Media Sosial, Website, atau Lainnya).",
+                url: buildGeneralFeedbackPublicUrl(),
+                fileSlug: "publik-ak-bakery",
+                badgeLabel: "QR Feedback Publik",
+              })
+            }
+            className="hit-target inline-flex items-center gap-1.5 rounded-control border border-secondary bg-surface-card px-3.5 type-secondary font-bold text-secondary hover:bg-secondary hover:text-cream"
+          >
+            <Globe aria-hidden="true" className="size-4" />
+            QR &amp; Link Publik
+          </button>
+        </Tooltip>
       </div>
 
       {/* Ringkasan KPI 4 kolom dengan satuan jelas */}
@@ -446,6 +477,11 @@ export function AdminTestimonialsView() {
       )}
 
       <AdminOwnerApprovalNote />
+
+      <QrPosterModal
+        target={qrModalTarget}
+        onClose={() => setQrModalTarget(null)}
+      />
     </div>
   );
 }

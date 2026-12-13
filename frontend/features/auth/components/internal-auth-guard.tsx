@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Loader2, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
+import { AlertTriangle, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { InternalGuardSkeleton } from "@/components/ui/skeleton";
 import { env } from "@/lib/env";
 import { fetchCurrentUser, logoutSession } from "../api";
 import {
@@ -96,23 +97,7 @@ export function InternalAuthGuard({
   }, [allowedRole, isMockMode, retryCount, router]);
 
   if (state.status === "checking") {
-    return (
-      <div className="grid min-h-dvh place-items-center bg-surface-app px-4 text-ink">
-        <div
-          role="status"
-          aria-busy="true"
-          className="flex items-center gap-3 rounded-panel border border-ink/15 bg-surface-card px-6 py-5"
-        >
-          <Loader2
-            aria-hidden="true"
-            className="size-5 shrink-0 animate-spin text-primary"
-          />
-          <p className="type-secondary font-bold text-ink">
-            Memverifikasi sesi akun…
-          </p>
-        </div>
-      </div>
-    );
+    return <InternalGuardSkeleton portalLabel={ROLE_LABELS[allowedRole]} />;
   }
 
   if (state.status === "forbidden") {

@@ -4,17 +4,23 @@ import {
   CalendarDays,
   CalendarPlus,
   ChevronDown,
-  Eye,
-  EyeOff,
   Layers,
   Pencil,
   Plus,
+  QrCode,
   UserMinus,
   UserPlus,
   Users,
 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { SafeImage } from "@/components/ui/safe-image";
+import { Tooltip } from "@/components/ui/tooltip";
+import { VisibilitySwitch } from "@/components/ui/visibility-switch";
+import {
+  QrPosterModal,
+  type QrPosterTarget,
+} from "@/features/feedback/components/qr-poster-modal";
+import { buildFeedbackPublicUrl } from "@/features/feedback/lib/qr-local";
 import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
@@ -39,18 +45,27 @@ export function SuperadminEventsView() {
     todayKey,
     events,
     users,
+    feedbackLinks,
     createEvent,
     updateEvent,
     toggleEventVisibility,
     addEventPeriod,
     assignSpgToPeriod,
     removeSpgAssignment,
+    createFeedbackLink,
   } = useSuperadminStore();
 
   const [expandedEventIds, setExpandedEventIds] = useState<string[]>(() =>
     events[0]?.id ? [events[0].id] : [],
   );
   const [visibilityFilter, setVisibilityFilter] = useState("all");
+  const [busyToggleId, setBusyToggleId] = useState<string | null>(null);
+  const [creatingQrPeriodId, setCreatingQrPeriodId] = useState<string | null>(
+    null,
+  );
+  const [qrModalTarget, setQrModalTarget] = useState<QrPosterTarget | null>(
+    null,
+  );
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
   const [confirmConfig, setConfirmConfig] =
     useState<ConfirmActionConfig | null>(null);
@@ -389,78 +404,60 @@ export function SuperadminEventsView() {
     {
       id: "status",
       header: "Landing Page",
-      initialWidth: 135,
+      initialWidth: 165,
       sortValue: (e) => (e.isPublished ? "1" : "0"),
       cell: (e) => (
-        <span
-          className={cn(
-            "rounded-full px-2.5 py-0.5 type-meta font-bold",
-            e.isPublished
-              ? "bg-secondary text-cream"
-              : "border border-ink/25 bg-surface-subtle text-muted",
-          )}
-        >
-          {e.isPublished ? "Ditampilkan" : "Disembunyikan"}
-        </span>
+        <VisibilitySwitch
+          checked={e.isPublished}
+          busy={busyToggleId === e.id}
+          compact
+          label={`${e.isPublished ? "Sembunyikan" : "Tampilkan"} ${e.name} di Landing Page`}
+          onToggle={async () => {
+            setBusyToggleId(e.id);
+            try {
+              setFeedback(await toggleEventVisibility(e.id));
+            } finally {
+              setBusyToggleId(null);
+            }
+          }}
+        />
       ),
     },
     {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 185,
+      initialWidth: 120,
       cell: (e) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setPeriodModalEvent(e);
-              setPeriodForm({ startsAt: todayKey, endsAt: todayKey, location: "" });
-              setPeriodErrors({});
-            }}
-            aria-label={`Tambah periode untuk ${e.name}`}
-            title="Tambah Periode"
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <CalendarPlus aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `${e.isPublished ? "Sembunyikan" : "Tampilkan"} "${e.name}" di Landing Page?`,
-                description:
-                  "Event dan pencatatan SPG tetap berjalan normal meskipun disembunyikan dari publik.",
-                confirmLabel: e.isPublished ? "Sembunyikan" : "Tampilkan",
-                changes: [
-                  {
-                    field: "Visibilitas Landing Page",
-                    before: e.isPublished ? "Ditampilkan" : "Disembunyikan",
-                    after: e.isPublished ? "Disembunyikan" : "Ditampilkan",
-                  },
-                ],
-                onConfirm: async () => setFeedback(await toggleEventVisibility(e.id)),
-              })
-            }
-            aria-label={`${e.isPublished ? "Sembunyikan" : "Tampilkan"} ${e.name}`}
-            title={e.isPublished ? "Sembunyikan" : "Tampilkan"}
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            {e.isPublished ? (
-              <EyeOff aria-hidden="true" className="size-4" />
-            ) : (
-              <Eye aria-hidden="true" className="size-4" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => openEditEvent(e)}
-            aria-label={`Ubah ${e.name}`}
-            title="Ubah"
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <Pencil aria-hidden="true" className="size-4" />
-          </button>
+          <Tooltip label="Tambah periode jadwal">
+            <button
+              type="button"
+              onClick={() => {
+                setPeriodModalEvent(e);
+                setPeriodForm({
+                  startsAt: todayKey,
+                  endsAt: todayKey,
+                  location: "",
+                });
+                setPeriodErrors({});
+              }}
+              aria-label={`Tambah periode untuk ${e.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <CalendarPlus aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Ubah event">
+            <button
+              type="button"
+              onClick={() => openEditEvent(e)}
+              aria-label={`Ubah ${e.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
         </div>
       ),
     },
@@ -635,28 +632,93 @@ export function SuperadminEventsView() {
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const assignedIds = period.assignments.map(
-                              (a) => a.userId,
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(() => {
+                            const periodQr = feedbackLinks.find(
+                              (fl) =>
+                                fl.periodId === period.id &&
+                                fl.status !== "REVOKED",
                             );
-                            const available = activeSpgUsers.filter(
-                              (u) => !assignedIds.includes(u.id),
+                            if (periodQr) {
+                              return (
+                                <Tooltip label="Lihat, salin link, atau cetak QR ulasan khusus event ini">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setQrModalTarget({
+                                        heading: evt.name,
+                                        subtitle: `${formatEventDateRangeShort(period.startsAt, period.endsAt)} · ${period.location}`,
+                                        url: buildFeedbackPublicUrl(
+                                          periodQr.publicCode,
+                                        ),
+                                        fileSlug: periodQr.publicCode,
+                                        badgeLabel: "QR Event",
+                                      })
+                                    }
+                                    className="hit-target inline-flex items-center gap-1.5 rounded-control border border-secondary bg-surface-card px-3 type-meta font-bold text-secondary hover:bg-secondary hover:text-cream"
+                                  >
+                                    <QrCode
+                                      aria-hidden="true"
+                                      className="size-3.5"
+                                    />
+                                    Lihat QR Event
+                                  </button>
+                                </Tooltip>
+                              );
+                            }
+
+                            return (
+                              <Tooltip label="Terbitkan QR ulasan yang otomatis terhubung ke event ini">
+                                <button
+                                  type="button"
+                                  disabled={creatingQrPeriodId === period.id}
+                                  onClick={async () => {
+                                    setCreatingQrPeriodId(period.id);
+                                    try {
+                                      setFeedback(
+                                        await createFeedbackLink(period.id),
+                                      );
+                                    } finally {
+                                      setCreatingQrPeriodId(null);
+                                    }
+                                  }}
+                                  className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface disabled:opacity-50"
+                                >
+                                  <QrCode
+                                    aria-hidden="true"
+                                    className="size-3.5 text-primary"
+                                  />
+                                  {creatingQrPeriodId === period.id
+                                    ? "Membuat QR…"
+                                    : "Buat QR Feedback"}
+                                </button>
+                              </Tooltip>
                             );
-                            setSelectedSpgId(available[0]?.id ?? "");
-                            setAssignTarget({
-                              eventId: evt.id,
-                              eventName: evt.name,
-                              periodId: period.id,
-                              assignedUserIds: assignedIds,
-                            });
-                          }}
-                          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
-                        >
-                          <UserPlus aria-hidden="true" className="size-3.5" />
-                          Tugaskan SPG
-                        </button>
+                          })()}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const assignedIds = period.assignments.map(
+                                (a) => a.userId,
+                              );
+                              const available = activeSpgUsers.filter(
+                                (u) => !assignedIds.includes(u.id),
+                              );
+                              setSelectedSpgId(available[0]?.id ?? "");
+                              setAssignTarget({
+                                eventId: evt.id,
+                                eventName: evt.name,
+                                periodId: period.id,
+                                assignedUserIds: assignedIds,
+                              });
+                            }}
+                            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
+                          >
+                            <UserPlus aria-hidden="true" className="size-3.5" />
+                            Tugaskan SPG
+                          </button>
+                        </div>
                       </div>
 
                       {period.assignments.length === 0 ? (
@@ -1033,6 +1095,11 @@ export function SuperadminEventsView() {
           </div>
         </form>
       </FormModalDialog>
+
+      <QrPosterModal
+        target={qrModalTarget}
+        onClose={() => setQrModalTarget(null)}
+      />
 
       <ConfirmActionDialog
         config={confirmConfig}

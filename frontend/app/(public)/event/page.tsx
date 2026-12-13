@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Section } from "@/components/shared/section";
 import { SectionError } from "@/components/shared/section-error";
 import { ButtonLink } from "@/components/ui/button-link";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CompletedEventCard } from "@/features/events/components/completed-event-card";
 import { CompletedEventsPagination } from "@/features/events/components/completed-events-pagination";
 import { EventWeekSchedule } from "@/features/events/components/event-week-schedule";
@@ -99,9 +100,26 @@ export default async function EventListPage({ searchParams }: EventPageProps) {
 
       <Suspense
         fallback={
-          <p aria-busy="true" className="px-4 py-12 text-muted md:px-8">
-            Memuat daftar event selesai…
-          </p>
+          <section
+            aria-busy="true"
+            aria-label="Memuat daftar event selesai"
+            className="mx-auto max-w-7xl px-4 py-12 md:px-8"
+          >
+            <Skeleton className="h-8 w-44" />
+            <div className="mt-6 grid gap-8 md:grid-cols-2 xl:grid-cols-3">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="space-y-3 rounded-panel border border-ink/10 bg-surface-card p-3.5"
+                >
+                  <Skeleton className="aspect-[16/10] w-full rounded-control" />
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-5 w-4/5" />
+                  <Skeleton className="h-3.5 w-full" />
+                </div>
+              ))}
+            </div>
+          </section>
         }
       >
         <CompletedEventsFromUrl searchParams={searchParams} />

@@ -3,6 +3,7 @@
 import { Menu } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
+import { BrandMark } from "@/components/ui/brand-logo";
 import { siteConfig } from "@/config/site";
 
 export function Navbar() {
@@ -11,9 +12,9 @@ export function Navbar() {
     return (
         <header className="sticky top-0 z-20 border-b border-ink/10 bg-surface pt-[env(safe-area-inset-top)]">
             <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-2 md:px-8">
-                <Link href="/" aria-label="AK Bakery, ke beranda" className="hit-target inline-flex items-center gap-2 type-display">
-                    <span aria-hidden="true" className="size-8 rounded-full bg-primary" />
-                    AK BAKERY
+                <Link href="/" aria-label="AK Bakery, ke beranda" className="hit-target inline-flex items-center gap-2.5 type-display">
+                    <BrandMark size="sm" priority />
+                    <span>AK BAKERY</span>
                 </Link>
 
                 <nav aria-label="Navigasi Utama">

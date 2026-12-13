@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId } from "react";
-import { cn } from "@/lib/cn";
+import { useId, useMemo } from "react";
+import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
 import { ALL_CATEGORY_SLUG } from "../constants";
 import type { ProductCategory } from "../types";
 
@@ -20,13 +20,13 @@ export function CategorySelect({ current, options }: CategorySelectProps) {
   const router = useRouter();
   const selectId = useId();
 
+  const chipOptions = useMemo(
+    () => options.map((opt) => ({ value: opt.slug, label: opt.label })),
+    [options],
+  );
+
   function selectCategory(slug: string) {
     router.push(buildCategoryUrl(slug), { scroll: false });
-  }
-
-  function toggleChip(slug: string) {
-    const next = slug === current ? ALL_CATEGORY_SLUG : slug;
-    selectCategory(next);
   }
 
   return (
@@ -41,7 +41,7 @@ export function CategorySelect({ current, options }: CategorySelectProps) {
           id={selectId}
           value={current}
           onChange={(event) => selectCategory(event.target.value)}
-          className="hit-target rounded-control bg-primary px-3 type-script text-cream [&_option]:bg-surface [&_option]:text-ink"
+          className="hit-target max-w-[70%] rounded-control bg-primary px-3 type-script text-cream [&_option]:bg-surface [&_option]:text-ink"
         >
           <option value={ALL_CATEGORY_SLUG}>Semua kategori</option>
           {options.map((option) => (
@@ -52,46 +52,17 @@ export function CategorySelect({ current, options }: CategorySelectProps) {
         </select>
       </div>
 
-      {/* Desktop (>=768px): filter chip satu klik, klik ulang untuk reset ke Semua */}
-      <div
-        role="group"
-        aria-label="Filter kategori produk"
-        className="hidden md:flex md:flex-wrap md:items-center md:gap-2"
-      >
-        <button
-          type="button"
-          aria-pressed={current === ALL_CATEGORY_SLUG}
-          onClick={() => selectCategory(ALL_CATEGORY_SLUG)}
-          className={cn(
-            "hit-target rounded-full px-4 type-label transition-colors duration-150 motion-safe:active:scale-[0.98]",
-            current === ALL_CATEGORY_SLUG
-              ? "bg-primary text-cream"
-              : "border border-ink/15 bg-surface-subtle text-ink hover:bg-surface-warm",
-          )}
-        >
-          Semua
-        </button>
-
-        {options.map((option) => {
-          const isSelected = current === option.slug;
-          return (
-            <button
-              key={option.slug}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => toggleChip(option.slug)}
-              className={cn(
-                "hit-target rounded-full px-4 type-label transition-colors duration-150 motion-safe:active:scale-[0.98]",
-                isSelected
-                  ? "bg-primary text-cream"
-                  : "border border-ink/15 bg-surface-subtle text-ink hover:bg-surface-warm",
-              )}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Desktop (>=768px): 7 chip awal + tombol chevron untuk expand sisa chip di bawah */}
+      <ExpandableFilterChips
+        ariaLabel="Filter kategori produk"
+        options={chipOptions}
+        value={current}
+        onChange={selectCategory}
+        allValue={ALL_CATEGORY_SLUG}
+        allLabel="Semua"
+        maxVisible={7}
+        className="hidden md:flex"
+      />
     </div>
   );
 }

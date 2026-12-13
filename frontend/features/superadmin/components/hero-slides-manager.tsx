@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { SafeImage } from "@/components/ui/safe-image";
+import { Tooltip } from "@/components/ui/tooltip";
+import { VisibilitySwitch } from "@/components/ui/visibility-switch";
 import { cn } from "@/lib/cn";
 import { env } from "@/lib/env";
 import { validateDuplicate, validateRequiredText } from "../lib/validators";
@@ -61,6 +63,7 @@ export function HeroSlidesManager({
   onDelete,
 }: HeroSlidesManagerProps) {
   const [statusFilter, setStatusFilter] = useState("all");
+  const [busyToggleId, setBusyToggleId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingSlide, setEditingSlide] = useState<SuperadminHeroSlide | null>(
     null,
@@ -264,88 +267,64 @@ export function HeroSlidesManager({
     {
       id: "status",
       header: "Visibilitas",
-      initialWidth: 140,
+      initialWidth: 165,
       sortValue: (s) => (s.isPublished ? "1" : "0"),
       cell: (s) => (
-        <span
-          className={cn(
-            "inline-block rounded-full px-2.5 py-0.5 type-meta font-bold",
-            s.isPublished
-              ? "bg-secondary text-cream"
-              : "border border-ink/25 bg-surface-subtle text-muted",
-          )}
-        >
-          {s.isPublished ? "Ditampilkan" : "Disembunyikan"}
-        </span>
+        <VisibilitySwitch
+          checked={s.isPublished}
+          busy={busyToggleId === s.id}
+          compact
+          label={`${s.isPublished ? "Sembunyikan" : "Tampilkan"} ${s.title}`}
+          onToggle={async () => {
+            setBusyToggleId(s.id);
+            try {
+              setFeedback(await onToggleVisibility(s.id));
+            } finally {
+              setBusyToggleId(null);
+            }
+          }}
+        />
       ),
     },
     {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 180,
+      initialWidth: 120,
       cell: (s) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `${s.isPublished ? "Sembunyikan" : "Tampilkan"} "${s.title}"?`,
-                description: s.isPublished
-                  ? "Poster tidak akan tampil di carousel Hero Landing Page sampai diaktifkan kembali."
-                  : "Poster akan langsung tampil di carousel Hero Landing Page.",
-                confirmLabel: s.isPublished ? "Sembunyikan" : "Tampilkan",
-                changes: [
-                  {
-                    field: "Visibilitas Hero",
-                    before: s.isPublished ? "Ditampilkan" : "Disembunyikan",
-                    after: s.isPublished ? "Disembunyikan" : "Ditampilkan",
-                  },
-                ],
-                onConfirm: async () =>
-                  setFeedback(await onToggleVisibility(s.id)),
-              })
-            }
-            aria-label={`${s.isPublished ? "Sembunyikan" : "Tampilkan"} ${s.title}`}
-            title={s.isPublished ? "Sembunyikan" : "Tampilkan"}
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            {s.isPublished ? (
-              <EyeOff aria-hidden="true" className="size-4" />
-            ) : (
-              <Eye aria-hidden="true" className="size-4" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => openEdit(s)}
-            aria-label={`Ubah ${s.title}`}
-            title="Ubah"
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <Pencil aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `Hapus poster "${s.title}"?`,
-                description:
-                  "Poster akan dihapus dari daftar slide carousel Hero Landing Page.",
-                confirmLabel: "Hapus",
-                tone: "danger",
-                changes: [
-                  { field: "Poster Hero", before: s.title, after: "Dihapus" },
-                ],
-                onConfirm: async () => setFeedback(await onDelete(s.id)),
-              })
-            }
-            aria-label={`Hapus ${s.title}`}
-            title="Hapus"
-            className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
-          >
-            <Trash2 aria-hidden="true" className="size-4" />
-          </button>
+          <Tooltip label="Ubah poster">
+            <button
+              type="button"
+              onClick={() => openEdit(s)}
+              aria-label={`Ubah ${s.title}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Hapus poster">
+            <button
+              type="button"
+              onClick={() =>
+                setConfirmConfig({
+                  title: `Hapus poster "${s.title}"?`,
+                  description:
+                    "Poster akan dihapus dari daftar slide carousel Hero Landing Page.",
+                  confirmLabel: "Hapus",
+                  tone: "danger",
+                  changes: [
+                    { field: "Poster Hero", before: s.title, after: "Dihapus" },
+                  ],
+                  onConfirm: async () => setFeedback(await onDelete(s.id)),
+                })
+              }
+              aria-label={`Hapus ${s.title}`}
+              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
         </div>
       ),
     },

@@ -211,6 +211,17 @@ export async function getBestSellers(): Promise<BestSeller[]> {
   }));
 }
 
+function slugifyCategoryName(name: string): string {
+  const normalized = name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return normalized || "lainnya";
+}
+
 export async function getProductCategories(): Promise<ProductCategory[]> {
   "use cache";
   cacheLife("minutes");
@@ -222,15 +233,29 @@ export async function getProductCategories(): Promise<ProductCategory[]> {
     categories: BackendCatalogCategory[];
   }>("/public/catalog/categories");
   const unwrapped = unwrapData<{ categories: BackendCatalogCategory[] }>(data);
-  return (unwrapped.categories ?? []).map((cat) => ({
-    slug: cat.id,
-    label: cat.name,
-  }));
+
+  const usedSlugs = new Set<string>();
+  return (unwrapped.categories ?? []).map((cat) => {
+    const baseSlug = slugifyCategoryName(cat.name);
+    let uniqueSlug = baseSlug;
+    let suffix = 2;
+    while (usedSlugs.has(uniqueSlug)) {
+      uniqueSlug = `${baseSlug}-${suffix}`;
+      suffix += 1;
+    }
+    usedSlugs.add(uniqueSlug);
+    return {
+      id: cat.id,
+      slug: uniqueSlug,
+      label: cat.name,
+    };
+  });
 }
 
 export async function getProducts(
   category: string,
   page: number,
+  categoryId?: string,
 ): Promise<Paginated<Product>> {
   "use cache";
   cacheLife("minutes");
@@ -258,7 +283,7 @@ export async function getProducts(
     page,
     limit: PRODUCTS_PER_PAGE,
   };
-  if (!isAll) params.category_id = category;
+  if (!isAll) params.category_id = categoryId ?? category;
 
   const { data } = await apiClient.get<{
     products: BackendCatalogProduct[];
@@ -274,7 +299,9 @@ export async function getProducts(
     items: (unwrapped.products ?? []).map((p) => ({
       id: p.id,
       name: p.name,
-      category: p.category_id,
+      category: p.category_name
+        ? slugifyCategoryName(p.category_name)
+        : p.category_id,
       composition: p.composition ?? null,
       description: p.description ?? null,
       price: Number(p.retail_price),

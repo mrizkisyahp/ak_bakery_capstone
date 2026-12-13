@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { CatalogSkeleton } from "@/components/ui/skeleton";
 import { BestSellers } from "@/features/landing/components/best-sellers";
 import { CatalogSection } from "@/features/landing/components/catalog-section";
 import { EventSection } from "@/features/landing/components/events-section";
@@ -35,13 +36,7 @@ export default function LandingPage({ searchParams }: LandingPageProps) {
     <>
       <Hero />
       <BestSellers />
-      <Suspense
-        fallback={
-          <p aria-busy="true" className="px-4 py-12 text-muted md:px-8">
-            Memuat katalog…
-          </p>
-        }
-      >
+      <Suspense fallback={<CatalogSkeleton />}>
         <CatalogFromUrl searchParams={searchParams} />
       </Suspense>
       <EventSection />

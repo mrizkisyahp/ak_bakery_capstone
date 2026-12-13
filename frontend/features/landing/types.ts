@@ -5,6 +5,7 @@ export interface Paginated<T> {
 }
 
 export interface ProductCategory {
+  id?: string;
   slug: string;
   label: string;
 }

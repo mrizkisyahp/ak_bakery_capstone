@@ -10,6 +10,12 @@ export type SalesChannel =
   | "SHOPEEFOOD";
 export type FinanceStatus = "POSTED" | "VOID";
 export type FeedbackStatus = "PENDING" | "PUBLISHED" | "HIDDEN";
+export type FeedbackLinkStatus =
+  | "ACTIVE"
+  | "NOT_STARTED"
+  | "EXPIRED"
+  | "REVOKED"
+  | "EVENT_INACTIVE";
 export type DeliveryItemStatus =
   | "IN_TRANSIT"
   | "NEEDS_REVIEW"
@@ -113,6 +119,36 @@ export interface SuperadminTestimonial {
   moderatedAt: string | null;
 }
 
+export interface SuperadminFeedbackLink {
+  id: string;
+  periodId: string;
+  eventId: string;
+  eventName: string;
+  location: string;
+  startsAt: string;
+  endsAt: string;
+  publicCode: string;
+  status: FeedbackLinkStatus;
+  isAcceptingFeedback: boolean;
+  createdBy: string;
+  createdAt: string;
+  revokedAt: string | null;
+  revokeReason: string | null;
+}
+
+export type SyncJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+
+export interface SuperadminSyncJob {
+  id: string;
+  entityId: string;
+  operation: "UPSERT" | "DELETE";
+  status: SyncJobStatus;
+  attemptCount: number;
+  lastError: string | null;
+  nextRetryAt: string | null;
+  updatedAt: string;
+}
+
 export interface SuperadminFaq {
   id: string;
   version: number;
@@ -120,6 +156,7 @@ export interface SuperadminFaq {
   answer: string;
   isActive: boolean;
   syncStatus: FaqSyncStatus;
+  latestSyncJob?: SuperadminSyncJob | null;
   createdAt: string;
   updatedAt: string;
 }

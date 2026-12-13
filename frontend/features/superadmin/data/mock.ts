@@ -4,6 +4,7 @@ import type {
   SuperadminEvent,
   SuperadminExpense,
   SuperadminFaq,
+  SuperadminFeedbackLink,
   SuperadminHeroSlide,
   SuperadminIncome,
   SuperadminProduct,
@@ -73,6 +74,7 @@ export interface SuperadminInitialMockData {
   snackBoxes: SuperadminSnackBox[];
   snackItems: SuperadminSnackItem[];
   testimonials: SuperadminTestimonial[];
+  feedbackLinks: SuperadminFeedbackLink[];
   faqs: SuperadminFaq[];
   incomes: SuperadminIncome[];
   expenses: SuperadminExpense[];
@@ -1188,6 +1190,54 @@ export function buildSuperadminMockData(
     },
   ];
 
+  const firstEvent = events[0];
+  const firstPeriod = firstEvent?.periods[0];
+  const secondEvent = events[1];
+  const secondPeriod = secondEvent?.periods[0];
+
+  const feedbackLinks: SuperadminFeedbackLink[] = [
+    ...(firstEvent && firstPeriod
+      ? [
+          {
+            id: "45000000-0000-4000-8000-000000000001",
+            periodId: firstPeriod.id,
+            eventId: firstEvent.id,
+            eventName: firstEvent.name,
+            location: firstPeriod.location,
+            startsAt: firstPeriod.startsAt,
+            endsAt: firstPeriod.endsAt,
+            publicCode: "akb-bazar-mega-syariah-2026",
+            status: "ACTIVE" as const,
+            isAcceptingFeedback: true,
+            createdBy: OWNER_MOCK_PROFILE.fullName,
+            createdAt: wibIso(yesterdayKey, "08:30:00"),
+            revokedAt: null,
+            revokeReason: null,
+          },
+        ]
+      : []),
+    ...(secondEvent && secondPeriod
+      ? [
+          {
+            id: "45000000-0000-4000-8000-000000000002",
+            periodId: secondPeriod.id,
+            eventId: secondEvent.id,
+            eventName: secondEvent.name,
+            location: secondPeriod.location,
+            startsAt: secondPeriod.startsAt,
+            endsAt: secondPeriod.endsAt,
+            publicCode: "akb-expo-umkm-depok-2026",
+            status: "EXPIRED" as const,
+            isAcceptingFeedback: false,
+            createdBy: OWNER_MOCK_PROFILE.fullName,
+            createdAt: wibIso(addDays(todayKey, -14), "08:00:00"),
+            revokedAt: null,
+            revokeReason: null,
+          },
+        ]
+      : []),
+  ];
+
   return {
     todayKey,
     profile: OWNER_MOCK_PROFILE,
@@ -1196,6 +1246,7 @@ export function buildSuperadminMockData(
     snackBoxes,
     snackItems,
     testimonials,
+    feedbackLinks,
     faqs,
     incomes,
     expenses,

@@ -10,6 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { AuthRole } from "@/features/auth/types";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -274,70 +275,75 @@ export function SuperadminUsersView() {
       initialWidth: 185,
       cell: (u) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => openEdit(u)}
-            aria-label={`Ubah akun ${u.fullName}`}
-            title="Ubah"
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <Pencil aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `Reset kata sandi "${u.fullName}"?`,
-                description:
-                  "Pengguna akan diwajibkan membuat kata sandi baru saat login berikutnya.",
-                confirmLabel: "Simpan Perubahan",
-                changes: [
-                  {
-                    field: "Wajib ganti sandi",
-                    before: u.mustChangePassword ? "Ya" : "Tidak",
-                    after: "Ya (reset oleh Owner)",
-                  },
-                ],
-                onConfirm: async () => setFeedback(await resetUserPassword(u.id)),
-              })
-            }
-            aria-label={`Reset kata sandi ${u.fullName}`}
-            title="Reset kata sandi"
-            className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-          >
-            <KeyRound aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setConfirmConfig({
-                title: `${u.isActive ? "Nonaktifkan" : "Aktifkan"} akun "${u.fullName}"?`,
-                description: u.isActive
-                  ? "Pengguna tidak akan dapat masuk ke portal internal hingga diaktifkan kembali."
-                  : "Pengguna dapat kembali masuk menggunakan kredensialnya.",
-                confirmLabel: u.isActive ? "Nonaktifkan" : "Aktifkan",
-                tone: u.isActive ? "danger" : "primary",
-                changes: [
-                  {
-                    field: "Status akun",
-                    before: u.isActive ? "Aktif" : "Nonaktif",
-                    after: u.isActive ? "Nonaktif" : "Aktif",
-                  },
-                ],
-                onConfirm: async () => setFeedback(await toggleUserActive(u.id)),
-              })
-            }
-            aria-label={`${u.isActive ? "Nonaktifkan" : "Aktifkan"} ${u.fullName}`}
-            title={u.isActive ? "Nonaktifkan" : "Aktifkan"}
-            className={cn(
-              "hit-target grid place-items-center rounded-control border transition-colors duration-150",
-              u.isActive
-                ? "border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
-                : "border-success/50 bg-surface-card text-success hover:bg-success hover:text-cream",
-            )}
-          >
-            <Power aria-hidden="true" className="size-4" />
-          </button>
+          <Tooltip label="Ubah profil & peran">
+            <button
+              type="button"
+              onClick={() => openEdit(u)}
+              aria-label={`Ubah akun ${u.fullName}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Reset kata sandi">
+            <button
+              type="button"
+              onClick={() =>
+                setConfirmConfig({
+                  title: `Reset kata sandi "${u.fullName}"?`,
+                  description:
+                    "Pengguna akan diwajibkan membuat kata sandi baru saat login berikutnya.",
+                  confirmLabel: "Simpan Perubahan",
+                  changes: [
+                    {
+                      field: "Wajib ganti sandi",
+                      before: u.mustChangePassword ? "Ya" : "Tidak",
+                      after: "Ya (reset oleh Owner)",
+                    },
+                  ],
+                  onConfirm: async () =>
+                    setFeedback(await resetUserPassword(u.id)),
+                })
+              }
+              aria-label={`Reset kata sandi ${u.fullName}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <KeyRound aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label={u.isActive ? "Nonaktifkan akun" : "Aktifkan akun"}>
+            <button
+              type="button"
+              onClick={() =>
+                setConfirmConfig({
+                  title: `${u.isActive ? "Nonaktifkan" : "Aktifkan"} akun "${u.fullName}"?`,
+                  description: u.isActive
+                    ? "Pengguna tidak akan dapat masuk ke portal internal hingga diaktifkan kembali."
+                    : "Pengguna dapat kembali masuk menggunakan kredensialnya.",
+                  confirmLabel: u.isActive ? "Nonaktifkan" : "Aktifkan",
+                  tone: u.isActive ? "danger" : "primary",
+                  changes: [
+                    {
+                      field: "Status akun",
+                      before: u.isActive ? "Aktif" : "Nonaktif",
+                      after: u.isActive ? "Nonaktif" : "Aktif",
+                    },
+                  ],
+                  onConfirm: async () =>
+                    setFeedback(await toggleUserActive(u.id)),
+                })
+              }
+              aria-label={`${u.isActive ? "Nonaktifkan" : "Aktifkan"} ${u.fullName}`}
+              className={cn(
+                "hit-target grid place-items-center rounded-control border transition-colors duration-150",
+                u.isActive
+                  ? "border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+                  : "border-success/50 bg-surface-card text-success hover:bg-success hover:text-cream",
+              )}
+            >
+              <Power aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
         </div>
       ),
     },
@@ -606,7 +612,16 @@ export function SuperadminUsersView() {
                   }));
                   setErrors((err) => ({ ...err, phoneNumber: "" }));
                 }}
-                placeholder="0812-3456-7890"
+                onPaste={(e) => {
+                  e.preventDefault();
+                  const pasted = e.clipboardData.getData("text");
+                  setForm((f) => ({
+                    ...f,
+                    phoneNumber: formatPhoneId(pasted),
+                  }));
+                  setErrors((err) => ({ ...err, phoneNumber: "" }));
+                }}
+                placeholder="0899-7935-662"
                 className={cn(
                   "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
                   errors.phoneNumber ? "border-danger" : "border-ink/50",

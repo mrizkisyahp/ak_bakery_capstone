@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
 import { cn } from "@/lib/cn";
 import { formatDateLong } from "@/lib/format";
 import { useSpgStore } from "../context/spg-store";
@@ -275,46 +276,20 @@ export function SpgStockView() {
         </div>
 
         {/* Tablet/Desktop chips */}
-        <div
-          role="group"
-          aria-label="Filter kategori stok"
-          className="hidden flex-wrap gap-2 md:flex"
-        >
-          <button
-            type="button"
-            aria-pressed={selectedCategory === "semua"}
-            onClick={() => setSelectedCategory("semua")}
-            className={cn(
-              "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
-              selectedCategory === "semua"
-                ? "bg-primary text-cream"
-                : "bg-surface-subtle text-ink hover:bg-surface-warm",
-            )}
-          >
-            Semua
-          </button>
-          {categories.map((cat) => {
-            const isActive = selectedCategory === cat.slug;
-            return (
-              <button
-                key={cat.slug}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() =>
-                  setSelectedCategory(isActive ? "semua" : cat.slug)
-                }
-                className={cn(
-                  "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
-                  isActive
-                    ? "bg-primary text-cream"
-                    : "bg-surface-subtle text-ink hover:bg-surface-warm",
-                )}
-              >
-                {cat.label}
-              </button>
-            );
-          })}
-        </div>
+        <ExpandableFilterChips
+          ariaLabel="Filter kategori stok"
+          allValue="semua"
+          allLabel="Semua"
+          value={selectedCategory}
+          onChange={setSelectedCategory}
+          options={categories.map((cat) => ({
+            value: cat.slug,
+            label: cat.label,
+          }))}
+          maxVisible={7}
+          size="sm"
+          className="hidden md:flex"
+        />
       </div>
 
       {/* Daftar Stok Produk */}

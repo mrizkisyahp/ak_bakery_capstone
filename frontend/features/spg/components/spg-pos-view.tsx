@@ -15,7 +15,9 @@ import {
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
 import { SafeImage } from "@/components/ui/safe-image";
+import { formatPhoneId } from "@/features/superadmin/lib/input-formatters";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
 import { useSpgStore } from "../context/spg-store";
@@ -283,8 +285,15 @@ function PosCheckoutPanel({
                   inputMode="tel"
                   autoComplete="off"
                   value={customerWhatsapp}
-                  onChange={(e) => onCustomerWhatsappChange(e.target.value)}
-                  placeholder="Mis. 081234567890"
+                  onChange={(e) =>
+                    onCustomerWhatsappChange(formatPhoneId(e.target.value))
+                  }
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    const pasted = e.clipboardData.getData("text");
+                    onCustomerWhatsappChange(formatPhoneId(pasted));
+                  }}
+                  placeholder="Mis. 0899-7935-662"
                   className="hit-target w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink tabular-nums placeholder:text-muted"
                 />
               </div>
@@ -725,47 +734,21 @@ export function SpgPosView() {
               </select>
             </div>
 
-            {/* Tablet & Desktop: horizontal toggle chips */}
-            <div
-              role="group"
-              aria-label="Filter kategori produk"
-              className="hidden flex-wrap gap-2 md:flex"
-            >
-              <button
-                type="button"
-                aria-pressed={selectedCategory === "semua"}
-                onClick={() => setSelectedCategory("semua")}
-                className={cn(
-                  "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
-                  selectedCategory === "semua"
-                    ? "bg-primary text-cream"
-                    : "bg-surface-subtle text-ink hover:bg-surface-warm",
-                )}
-              >
-                Semua
-              </button>
-              {categories.map((cat) => {
-                const isActive = selectedCategory === cat.slug;
-                return (
-                  <button
-                    key={cat.slug}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() =>
-                      setSelectedCategory(isActive ? "semua" : cat.slug)
-                    }
-                    className={cn(
-                      "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
-                      isActive
-                        ? "bg-primary text-cream"
-                        : "bg-surface-subtle text-ink hover:bg-surface-warm",
-                    )}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </div>
+            {/* Tablet & Desktop: 7 chip awal + chevron expand di bawah */}
+            <ExpandableFilterChips
+              ariaLabel="Filter kategori produk"
+              options={categories.map((cat) => ({
+                value: cat.slug,
+                label: cat.label,
+              }))}
+              value={selectedCategory}
+              onChange={setSelectedCategory}
+              allValue="semua"
+              allLabel="Semua"
+              maxVisible={7}
+              size="sm"
+              className="hidden md:flex"
+            />
           </div>
 
           {/* Grid produk */}
