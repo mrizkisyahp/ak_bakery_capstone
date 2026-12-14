@@ -1,3 +1,4 @@
+import { ArrowRight, CalendarDays, MapPin } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Section } from "@/components/shared/section";
@@ -17,7 +18,7 @@ const STATUS_META: Record<
 > = {
   berlangsung: {
     label: "Berlangsung",
-    chipClassName: "bg-info text-cream",
+    chipClassName: "bg-secondary text-cream",
   },
   "akan-datang": {
     label: "Akan datang",
@@ -25,7 +26,7 @@ const STATUS_META: Record<
   },
   selesai: {
     label: "Selesai",
-    chipClassName: "bg-primary text-cream",
+    chipClassName: "bg-surface-subtle text-muted border border-ink/12",
   },
 };
 
@@ -34,33 +35,45 @@ const TAB_ORDER: EventStatus[] = ["berlangsung", "akan-datang", "selesai"];
 export function EventCard({ event }: { event: LandingEvent }) {
   const { label, chipClassName } = STATUS_META[event.status];
   return (
-    <article>
-      <SafeImage
-        src={event.imageUrl}
-        alt={event.imageAlt}
-        width={800}
-        height={600}
-        sizes="(min-width: 80rem) 30vw, (min-width: 48rem) 45vw, 88vw"
-        className="aspect-4/3 w-full rounded-2xl object-cover"
-      />
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <time dateTime={event.startDate} className="type-secondary text-muted">
-          {formatDateLong(event.startDate)}
-        </time>
-
-        <span
-          className={cn(
-            "rounded-full px-3 py-1 type-secondary font-bold",
-            chipClassName,
-          )}
-        >
-          {label}
-        </span>
+    <article className="flex h-full flex-col overflow-hidden rounded-panel border border-ink/10 bg-surface-card transition-colors duration-150 hover:border-primary/30">
+      <div className="relative">
+        <SafeImage
+          src={event.imageUrl}
+          alt={event.imageAlt}
+          width={800}
+          height={600}
+          sizes="(min-width: 80rem) 30vw, (min-width: 48rem) 45vw, 88vw"
+          className="aspect-4/3 w-full object-cover"
+        />
       </div>
 
-      <h3 className="mt-2 type-heading">{event.title}</h3>
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <time
+            dateTime={event.startDate}
+            className="inline-flex items-center gap-1.5 type-meta font-bold text-primary"
+          >
+            <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" />
+            <span>{formatDateLong(event.startDate)}</span>
+          </time>
 
-      <p className="mt-1 type-secondary text-muted">{event.location}</p>
+          <span
+            className={cn(
+              "rounded-full px-2.5 py-0.5 type-meta font-bold",
+              chipClassName,
+            )}
+          >
+            {label}
+          </span>
+        </div>
+
+        <h3 className="mt-2.5 type-heading text-ink">{event.title}</h3>
+
+        <p className="mt-1.5 inline-flex items-start gap-1.5 type-secondary text-muted">
+          <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>{event.location}</span>
+        </p>
+      </div>
     </article>
   );
 }
@@ -104,12 +117,14 @@ export async function EventSection() {
     <Section
       id="event"
       title="Event"
+      subtitle="Jadwal bazar yang sedang dan akan diikuti AK Bakery beserta dokumentasi acara sebelumnya."
       action={
         <Link
           href="/event"
-          className="hit-target inline-flex items-center type-script underline underline-offset-4 transition-colors duration-150 hover:text-primary"
+          className="hit-target inline-flex items-center gap-1.5 type-secondary font-bold text-primary underline-offset-4 transition-colors duration-150 hover:underline"
         >
-          Lihat semua event
+          <span>Lihat semua event</span>
+          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
         </Link>
       }
     >

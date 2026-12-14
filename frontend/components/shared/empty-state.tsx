@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
@@ -23,7 +24,18 @@ export function EmptyState({
         className,
       )}
     >
-      {icon && <div className="mb-2.5 text-muted">{icon}</div>}
+      {icon ? (
+        <div className="mb-2.5 text-muted">{icon}</div>
+      ) : (
+        <Image
+          src="/images/mascots/toast.webp"
+          alt=""
+          aria-hidden="true"
+          width={64}
+          height={64}
+          className="mb-2 size-14 object-contain opacity-90"
+        />
+      )}
       {title && <p className="type-label text-ink">{title}</p>}
       <p className={cn("type-secondary text-muted", title && "mt-1")}>
         {message}

@@ -93,11 +93,16 @@ export function SplashScreen() {
       aria-live="polite"
       aria-label="Memuat AK Bakery"
       className={cn(
-        "fixed inset-0 z-50 flex flex-col items-center justify-center bg-surface px-6 transition-opacity duration-300",
+        "fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-surface px-6 transition-opacity duration-300",
         phase === "fading" ? "pointer-events-none opacity-0" : "opacity-100",
       )}
     >
-      <div className="splash-brand-enter flex w-full max-w-xs flex-col items-center text-center">
+      <div
+        aria-hidden="true"
+        style={{ backgroundImage: "url('/images/mascots/bakery-pattern.webp')" }}
+        className="pointer-events-none absolute inset-0 bg-[length:380px_auto] bg-repeat opacity-[0.05] mix-blend-multiply"
+      />
+      <div className="splash-brand-enter relative z-10 flex w-full max-w-xs flex-col items-center text-center">
         <BrandFullLogo
           width={210}
           height={186}

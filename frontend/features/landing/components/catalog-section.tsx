@@ -84,7 +84,11 @@ export async function CatalogSection({ category, page }: CatalogSectionProps) {
   const isAllMode = activeCategory === ALL_CATEGORY_SLUG;
 
   return (
-    <Section id="katalog" title="Katalog">
+    <Section
+      id="katalog"
+      title="Katalog"
+      subtitle="Seluruh varian roti manis, gurih, dan roti gulung produksi dapur AK Bakery."
+    >
       {categories && (
         <div className="mb-8">
           <CategorySelect current={activeCategory} options={categories} />

@@ -61,7 +61,7 @@ export function CategorySelect({ current, options }: CategorySelectProps) {
         allValue={ALL_CATEGORY_SLUG}
         allLabel="Semua"
         maxVisible={7}
-        className="hidden md:flex"
+        className="hidden md:block"
       />
     </div>
   );

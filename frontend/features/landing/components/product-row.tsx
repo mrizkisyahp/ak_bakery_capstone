@@ -1,5 +1,6 @@
 import { PriceTag } from "@/components/ui/price-tag";
 import { SafeImage } from "@/components/ui/safe-image";
+import { cn } from "@/lib/cn";
 import { formatPriceShort } from "@/lib/format";
 import type { Product } from "../types";
 
@@ -16,22 +17,29 @@ export function ProductRow({
   const Heading = headingLevel;
 
   return (
-    <article className="grid grid-cols-[8rem_minmax(0,1fr)] gap-4 md:gap-6">
+    <article
+      className={cn(
+        "grid h-full grid-cols-[6.75rem_minmax(0,1fr)] gap-4 rounded-panel border border-ink/10 bg-surface-card p-3.5 transition-colors duration-150 hover:border-primary/30 sm:grid-cols-[7.5rem_minmax(0,1fr)]",
+        isUnavailable && "opacity-80",
+      )}
+    >
       <SafeImage
         src={product.imageUrl}
         alt={product.name}
         width={256}
         height={256}
-        sizes="128px"
-        className="aspect-square size-32 rounded-2xl object-cover"
+        sizes="120px"
+        className="aspect-square w-full rounded-control object-cover"
       />
 
-      <div className="min-w-0">
-        <header className="flex items-start justify-between gap-2 border-b border-ink/20 pb-2">
+      <div className="flex min-w-0 flex-col">
+        <header className="flex items-start justify-between gap-2 border-b border-ink/10 pb-2">
           <div className="min-w-0">
-            <Heading className="type-heading">{product.name}</Heading>
+            <Heading className="type-heading leading-snug text-ink">
+              {product.name}
+            </Heading>
             {isUnavailable && (
-              <span className="mt-1 inline-block rounded-full bg-surface-subtle px-2.5 py-0.5 type-meta text-muted">
+              <span className="mt-1 inline-block rounded-full bg-surface-subtle px-2.5 py-0.5 type-meta font-bold text-muted">
                 Stok kosong
               </span>
             )}
@@ -40,13 +48,15 @@ export function ProductRow({
         </header>
 
         {product.composition && (
-          <p className="mt-2 type-secondary text-muted">
+          <p className="mt-2 type-meta font-bold text-secondary">
             {product.composition}
           </p>
         )}
 
         {product.description && (
-          <p className="mt-2 line-clamp-3">{product.description}</p>
+          <p className="mt-1.5 line-clamp-3 type-secondary text-muted">
+            {product.description}
+          </p>
         )}
       </div>
     </article>

@@ -16,7 +16,12 @@ export async function SnackBoxSection() {
   ]);
 
   return (
-    <Section id="snackbox" title="Snack Box" action={<SnackBoxTermsChip />}>
+    <Section
+      id="snackbox"
+      title="Snack Box"
+      subtitle="Pilih paket siap pesan atau susun isian custom untuk rapat, pengajian, dan acara instansi."
+      action={<SnackBoxTermsChip />}
+    >
       <SnackBoxOrderer
         packages={packages}
         items={items}

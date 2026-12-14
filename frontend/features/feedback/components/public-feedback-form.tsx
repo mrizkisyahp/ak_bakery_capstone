@@ -11,6 +11,7 @@ import {
   Send,
   Star,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
@@ -225,11 +226,21 @@ export function PublicFeedbackForm({ code }: PublicFeedbackFormProps) {
           </div>
         </div>
       ) : submitted ? (
-        <div className="content-arrive rounded-panel border border-success/40 bg-surface-card p-7 text-center">
-          <CheckCircle2
-            aria-hidden="true"
-            className="mx-auto size-11 text-success"
-          />
+        <div className="content-arrive relative overflow-hidden rounded-panel border border-success/40 bg-surface-card p-7 text-center">
+          <div className="relative mx-auto flex size-20 items-center justify-center rounded-full bg-surface-warm/70">
+            <Image
+              src="/images/mascots/croissant.webp"
+              alt=""
+              aria-hidden="true"
+              width={64}
+              height={64}
+              className="size-15 object-contain"
+            />
+            <CheckCircle2
+              aria-hidden="true"
+              className="absolute -bottom-1 -right-1 size-7 rounded-full bg-surface-card text-success"
+            />
+          </div>
           <h1 className="mt-4 type-heading text-ink">
             Terima Kasih atas Ulasan Anda!
           </h1>

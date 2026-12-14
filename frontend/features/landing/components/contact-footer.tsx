@@ -75,8 +75,8 @@ export function ContactFooter() {
                 variant="inverse"
                 external
               >
-                <MessageCircle aria-hidden="true" className="size-4 shrink-0 mr-4" />
-                Chat lewat WhatsApp
+                <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
+                <span>Chat lewat WhatsApp</span>
               </ButtonLink>
             </div>
           </div>

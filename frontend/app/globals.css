@@ -192,6 +192,105 @@
     outline: 3px solid var(--color-teal);
     outline-offset: 2px;
   }
+
+  /* Custom Branded Select — konsisten di seluruh sistem (Landing, SPG, Admin, Superadmin) */
+  select {
+    cursor: pointer;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease;
+  }
+
+  select option {
+    background-color: var(--color-surface-card);
+    color: var(--color-ink);
+  }
+
+  @supports (appearance: base-select) {
+    select,
+    select::picker(select) {
+      appearance: base-select;
+    }
+
+    select {
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    select::picker-icon {
+      color: currentColor;
+      opacity: 0.85;
+      margin-inline-start: auto;
+      transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    select:open::picker-icon {
+      transform: rotate(180deg);
+    }
+
+    select::picker(select) {
+      background-color: var(--color-surface-card);
+      color: var(--color-ink);
+      border: 1px solid color-mix(in oklab, var(--color-ink) 16%, transparent);
+      border-radius: var(--radius-panel);
+      padding: 0.375rem;
+      margin-block-start: 0.35rem;
+      min-width: anchor-size(width);
+      max-height: min(19rem, 55dvh);
+      box-shadow: 0 12px 28px -6px rgb(31 28 24 / 0.16);
+      opacity: 0;
+      transform: translateY(-4px);
+      transition:
+        opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        display 180ms,
+        overlay 180ms;
+      transition-behavior: allow-discrete;
+    }
+
+    select:open::picker(select) {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    select option {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.55rem 0.75rem;
+      border-radius: calc(var(--radius-control) - 2px);
+      font-family: var(--font-lato), system-ui, sans-serif;
+      font-size: 0.875rem;
+      line-height: 1.35;
+      color: var(--color-ink);
+      cursor: pointer;
+      transition:
+        background-color 120ms ease,
+        color 120ms ease;
+    }
+
+    select option:hover,
+    select option:focus-visible {
+      background-color: var(--color-surface-warm);
+      color: var(--color-ink);
+    }
+
+    select option:checked {
+      background-color: color-mix(
+        in oklab,
+        var(--color-maroon) 11%,
+        var(--color-surface-card)
+      );
+      color: var(--color-maroon);
+      font-weight: 700;
+    }
+
+    select option::checkmark {
+      color: var(--color-maroon);
+      font-weight: 700;
+      margin-inline-end: 0.25rem;
+    }
+  }
 }
 
 @layer components {
@@ -539,6 +638,15 @@
   animation: ak-splash-rise 420ms var(--ease-out-expo) both;
 }
 
+@supports (appearance: base-select) {
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton-shimmer,
   .content-arrive,
@@ -548,5 +656,10 @@
   .confirm-pulse-active,
   .image-mask-reveal {
     animation: none;
+  }
+
+  select::picker(select),
+  select::picker-icon {
+    transition: none;
   }
 }

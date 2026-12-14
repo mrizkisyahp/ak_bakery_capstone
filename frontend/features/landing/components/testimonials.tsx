@@ -1,4 +1,4 @@
-import { MessageSquarePlus } from "lucide-react";
+import { MessageSquarePlus, Quote, Star } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Section } from "@/components/shared/section";
@@ -6,12 +6,30 @@ import { SectionError } from "@/components/shared/section-error";
 import { cn } from "@/lib/cn";
 import { getTestimonials, safely } from "../api";
 
-const CARD_VARIANTS = [
-  "border-primary bg-surface-subtle rounded-tl-lg rounded-tr-3xl rounded-bl-3xl rounded-br-none",
-  "border-secondary bg-surface-warm rounded-tl-3xl rounded-tr-lg rounded-bl-none rounded-br-3xl",
-] as const;
-
 const LANDING_TESTIMONIAL_LIMIT = 6;
+
+function RatingStars({ rating }: { rating: number }) {
+  const clamped = Math.min(5, Math.max(1, Math.round(rating)));
+  return (
+    <div
+      aria-label={`Penilaian ${clamped} dari 5 bintang`}
+      className="inline-flex items-center gap-0.5"
+    >
+      {Array.from({ length: 5 }).map((_, idx) => (
+        <Star
+          key={idx}
+          aria-hidden="true"
+          className={cn(
+            "size-4",
+            idx < clamped
+              ? "fill-warning text-warning"
+              : "fill-surface-subtle text-ink/20",
+          )}
+        />
+      ))}
+    </div>
+  );
+}
 
 export async function Testimonials() {
   const items = await safely(() => getTestimonials(), "testimonials");
@@ -21,6 +39,7 @@ export async function Testimonials() {
     <Section
       id="testimoni"
       title="Testimoni pelanggan"
+      subtitle="Cerita dan penilaian langsung dari pelanggan acara, instansi, dan keluarga."
       action={
         <Link
           href="/feedback"
@@ -36,22 +55,38 @@ export async function Testimonials() {
       ) : featured.length === 0 ? (
         <EmptyState message="Belum ada testimoni pelanggan yang ditampilkan." />
       ) : (
-        <ul className="grid gap-6 md:grid-cols-2">
+        <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {featured.map((item, index) => (
             <li key={item.id}>
               <figure
                 className={cn(
-                  "h-full border-2 p-5",
-                  CARD_VARIANTS[index % 2],
+                  "flex h-full flex-col justify-between rounded-panel border p-5 transition-colors duration-150",
+                  index % 3 === 1
+                    ? "border-warning/40 bg-surface-warm/45"
+                    : "border-ink/10 bg-surface-card",
                 )}
               >
-                <figcaption className="type-secondary font-bold text-muted">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    {typeof item.rating === "number" ? (
+                      <RatingStars rating={item.rating} />
+                    ) : (
+                      <span />
+                    )}
+                    <Quote
+                      aria-hidden="true"
+                      className="size-5 shrink-0 text-primary/20"
+                    />
+                  </div>
+
+                  <blockquote className="mt-3 type-body leading-relaxed text-ink">
+                    &ldquo;{item.quote}&rdquo;
+                  </blockquote>
+                </div>
+
+                <figcaption className="mt-4 border-t border-ink/10 pt-3 type-secondary font-bold text-muted">
                   {item.author}
                 </figcaption>
-
-                <blockquote className="mt-2 type-body">
-                  {item.quote}
-                </blockquote>
               </figure>
             </li>
           ))}

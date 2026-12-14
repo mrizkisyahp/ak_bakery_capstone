@@ -283,15 +283,36 @@ export const BEST_SELLERS: BestSeller[] = [
     id: "double-choco",
     name: "Double Choco Salt Bread",
     description:
-      "Roti cokelat dengan baluran cokelat. Penuh cokelat luar dalam.",
+      "Salt bread renyah bermentega dengan isian dark chocolate lumer luar dalam yang selalu habis duluan di setiap bazar.",
     imageUrl: "/images/best/double-choco.webp",
   },
   {
     id: "choco-banana",
     name: "Choco Banana Roti Manis",
     description:
-      "Roti lembut berisikan cokelat lumer dengan pisang. Dibaluri dengan mentega serta potongan keju di atasnya.",
+      "Roti lembut berisikan cokelat lumer dan pisang pilihan, dibaluri mentega harum serta taburan keju di atasnya.",
     imageUrl: "/images/best/choco-banana.webp",
+  },
+  {
+    id: "original-salt-bread",
+    name: "Original Salt Bread",
+    description:
+      "Salt bread klasik bertekstur renyah di bagian bawah dengan butter New Zealand gurih dan taburan garam laut.",
+    imageUrl: "/images/products/original-salt-bread.webp",
+  },
+  {
+    id: "cranberry-cheese",
+    name: "Cranberry Cheese Sourdough",
+    description:
+      "Sourdough fermentasi alami berpadu manis-segar cranberry dan cream cheese lembut, favorit untuk oleh-oleh keluarga.",
+    imageUrl: "/images/products/cranberry-cheese.webp",
+  },
+  {
+    id: "smoke-beef-sourdough",
+    name: "Smoke Beef Sourdough",
+    description:
+      "Sourdough gurih dengan potongan smoked beef tebal dan lelehan keju cheddar, cocok untuk rapat kantor dan snack box.",
+    imageUrl: "/images/products/smoke-beef-sourdough.webp",
   },
 ];
 
@@ -299,12 +320,27 @@ export const HERO_SLIDES: HeroSlide[] = [
   {
     id: "poster-1",
     imageUrl: "/images/hero/double-choco.webp",
-    alt: "Poster promo snack box AK Bakery",
+    alt: "Double Choco Salt Bread — Favorit Bazar AK Bakery",
   },
   {
     id: "poster-2",
     imageUrl: "/images/hero/garlic-cheese.webp",
-    alt: "Poster promo roti AK Bakery",
+    alt: "Garlic Butter & Cheese — Dipanggang Hangat Setiap Hari",
+  },
+  {
+    id: "poster-3",
+    imageUrl: "/images/products/original-salt-bread.webp",
+    alt: "Original Salt Bread — Renyah Bermentega Khas AK Kitchen",
+  },
+  {
+    id: "poster-4",
+    imageUrl: "/images/products/cranberry-cheese.webp",
+    alt: "Cranberry Cheese Sourdough — Fermentasi Alami Lembut",
+  },
+  {
+    id: "poster-5",
+    imageUrl: "/images/products/choco-banana.webp",
+    alt: "Paket Snack Box Instansi & Keluarga — Siap Pesan hingga 500 Box",
   },
 ];
 

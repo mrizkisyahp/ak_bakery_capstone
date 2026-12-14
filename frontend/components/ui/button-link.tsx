@@ -27,7 +27,7 @@ export function ButtonLink({
   children,
 }: ButtonLinkProps) {
   const styles = cn(
-    "hit-target inline-flex items-center justify-center rounded-control px-6 py-2 type-label transition-colors duration-150 motion-safe:active:scale-[0.98]",
+    "hit-target inline-flex items-center justify-center gap-2 rounded-control px-6 py-2 type-label transition-colors duration-150",
     VARIANTS[variant],
     className,
   );

@@ -22,8 +22,13 @@ export function AuthShell({
   backLabel = "Kembali ke Landing Page",
 }: AuthShellProps) {
   return (
-    <div className="flex min-h-dvh flex-col justify-center bg-surface-app px-4 py-8 text-ink md:px-8">
-      <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-panel border border-ink/15 bg-surface-card md:grid md:grid-cols-[1.05fr_1fr]">
+    <div className="relative flex min-h-dvh flex-col justify-center overflow-hidden bg-surface-app px-4 py-8 text-ink md:px-8">
+      <div
+        aria-hidden="true"
+        style={{ backgroundImage: "url('/images/mascots/bakery-pattern.webp')" }}
+        className="pointer-events-none absolute inset-0 bg-[length:400px_auto] bg-repeat opacity-[0.045] mix-blend-multiply"
+      />
+      <div className="relative z-10 mx-auto w-full max-w-4xl overflow-hidden rounded-panel border border-ink/15 bg-surface-card shadow-sm md:grid md:grid-cols-[1.05fr_1fr]">
         {/* Panel Kiri (Khusus Tablet & Desktop): Identitas Portal Internal + Foto Produk Asli */}
         <aside
           aria-label="Informasi portal internal AK Bakery"
