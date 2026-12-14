@@ -2146,12 +2146,55 @@ const OPENAPI_BASE = {
                     rolling_mean_4: { type: 'number', nullable: true, example: 7.5 },
                 },
             },
+            DemandForecastWeeklyHistoryItem: {
+                type: 'object',
+                required: ['week_start', 'week_end', 'actual_qty'],
+                properties: {
+                    week_start: wibDateSchema('2026-11-11', 'Tanggal mulai pekan aktual W-TUE (Rabu).'),
+                    week_end: wibDateSchema('2026-11-17', 'Tanggal selesai pekan aktual W-TUE (Selasa).'),
+                    actual_qty: { type: 'number', minimum: 0, example: 28 },
+                },
+            },
+            DemandForecastTopSku: {
+                type: 'object',
+                required: ['product_id', 'product_name', 'predicted_weekly_qty_w4'],
+                properties: {
+                    product_id: uuidSchema('UUID produk dengan perkiraan permintaan tertinggi.'),
+                    product_name: { type: 'string', example: 'Salt Bread' },
+                    predicted_weekly_qty_w4: { type: 'number', example: 34.5 },
+                },
+            },
+            DemandForecastSummary: {
+                type: 'object',
+                required: [
+                    'total_predicted_qty',
+                    'total_lower_p10',
+                    'total_upper_p90',
+                    'eligible_count',
+                    'fallback_count',
+                    'unsupported_count',
+                    'top_sku',
+                ],
+                properties: {
+                    total_predicted_qty: { type: 'number', minimum: 0, example: 186.4 },
+                    total_lower_p10: { type: 'number', minimum: 0, example: 120.2 },
+                    total_upper_p90: { type: 'number', minimum: 0, example: 248.6 },
+                    eligible_count: { type: 'integer', minimum: 0, example: 12 },
+                    fallback_count: { type: 'integer', minimum: 0, example: 41 },
+                    unsupported_count: { type: 'integer', minimum: 0, example: 0 },
+                    top_sku: {
+                        allOf: [{ $ref: '#/components/schemas/DemandForecastTopSku' }],
+                        nullable: true,
+                    },
+                },
+            },
             DemandForecastPredictionItem: {
                 type: 'object',
                 required: [
                     'product_id',
                     'product_code',
                     'product_name',
+                    'category_name',
                     'forecast_date',
                     'target_week_start',
                     'target_week_end',
@@ -2162,11 +2205,13 @@ const OPENAPI_BASE = {
                     'upper_bound_p90',
                     'note',
                     'features',
+                    'recent_weekly_history',
                 ],
                 properties: {
                     product_id: uuidSchema('UUID produk di database AK Bakery.'),
                     product_code: { type: 'string', nullable: true, example: 'P015' },
                     product_name: { type: 'string', example: 'Bolen Coklat Keju' },
+                    category_name: { type: 'string', nullable: true, example: 'Salt Bread' },
                     forecast_date: wibDateSchema('2026-10-14', 'Tanggal awal pekan target W4 (sama dengan target_week_start).'),
                     target_week_start: wibDateSchema('2026-10-14', 'Tanggal mulai pekan target W4 (Rabu).'),
                     target_week_end: wibDateSchema('2026-10-20', 'Tanggal selesai pekan target W4 (Selasa).'),
@@ -2181,6 +2226,10 @@ const OPENAPI_BASE = {
                     upper_bound_p90: { type: 'number', nullable: true, example: 13.19 },
                     note: { type: 'string' },
                     features: { $ref: '#/components/schemas/DemandForecastFeatureSummary' },
+                    recent_weekly_history: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/DemandForecastWeeklyHistoryItem' },
+                    },
                 },
             },
             DemandForecastData: {
@@ -2198,6 +2247,7 @@ const OPENAPI_BASE = {
                     'target_week_end',
                     'generated_at',
                     'warnings',
+                    'summary',
                     'predictions',
                 ],
                 properties: {
@@ -2213,9 +2263,635 @@ const OPENAPI_BASE = {
                     target_week_end: wibDateSchema('2026-10-20', 'Tanggal selesai pekan target W4 (Selasa).'),
                     generated_at: timestampSchema(),
                     warnings: { type: 'array', items: { type: 'string' } },
+                    summary: { $ref: '#/components/schemas/DemandForecastSummary' },
                     predictions: {
                         type: 'array',
                         items: { $ref: '#/components/schemas/DemandForecastPredictionItem' },
+                    },
+                },
+            },
+            DashboardDateRange: {
+                type: 'object',
+                required: ['from_date', 'to_date', 'label'],
+                properties: {
+                    from_date: { type: 'string', format: 'date', nullable: true, example: '2026-12-01' },
+                    to_date: { type: 'string', format: 'date', nullable: true, example: '2026-12-14' },
+                    label: { type: 'string', example: '1–14 Des 2026' },
+                },
+            },
+            DashboardOverviewMeta: {
+                type: 'object',
+                required: ['period', 'trend_granularity', 'resolved_range', 'comparison_range', 'available_years'],
+                properties: {
+                    period: { type: 'string', enum: ['all', 'this_month', 'last_3_months', 'year', 'custom'], example: 'this_month' },
+                    trend_granularity: { type: 'string', enum: ['week', 'day', 'month'], example: 'week' },
+                    resolved_range: { $ref: '#/components/schemas/DashboardDateRange' },
+                    comparison_range: {
+                        allOf: [{ $ref: '#/components/schemas/DashboardDateRange' }],
+                        nullable: true,
+                    },
+                    available_years: { type: 'array', items: { type: 'integer' }, example: [2026, 2025] },
+                },
+            },
+            DashboardCashflowKpi: {
+                type: 'object',
+                required: [
+                    'net_cashflow',
+                    'total_income',
+                    'total_expense',
+                    'active_transactions',
+                    'net_cashflow_delta_pct',
+                    'income_delta_pct',
+                    'expense_delta_pct',
+                ],
+                properties: {
+                    net_cashflow: moneySchema('40500000.00'),
+                    total_income: moneySchema('54820000.00'),
+                    total_expense: moneySchema('14320000.00'),
+                    active_transactions: { type: 'integer', minimum: 0, example: 38 },
+                    net_cashflow_delta_pct: { type: 'number', nullable: true, example: 23.5 },
+                    income_delta_pct: { type: 'number', nullable: true, example: 14.8 },
+                    expense_delta_pct: { type: 'number', nullable: true, example: -4.2 },
+                },
+            },
+            DashboardOperatingProfitKpi: {
+                type: 'object',
+                required: [
+                    'estimated_operating_profit',
+                    'estimated_gross_profit',
+                    'gross_margin_pct',
+                    'total_hpp',
+                    'operating_expense',
+                    'unclassified_expense_count',
+                    'unclassified_expense_amount',
+                    'operating_profit_delta_pct',
+                ],
+                properties: {
+                    estimated_operating_profit: moneySchema('13850000.00'),
+                    estimated_gross_profit: moneySchema('21450000.00'),
+                    gross_margin_pct: { type: 'number', nullable: true, example: 39.1 },
+                    total_hpp: moneySchema('33370000.00'),
+                    operating_expense: moneySchema('7600000.00'),
+                    unclassified_expense_count: { type: 'integer', minimum: 0, example: 0 },
+                    unclassified_expense_amount: moneySchema('0.00'),
+                    operating_profit_delta_pct: { type: 'number', nullable: true, example: 12.4 },
+                },
+            },
+            DashboardTrendPoint: {
+                type: 'object',
+                required: ['bucket_key', 'label', 'from_date', 'to_date', 'income', 'expense', 'net_cashflow'],
+                properties: {
+                    bucket_key: { type: 'string', example: '2026-W50' },
+                    label: { type: 'string', example: '7–13 Des' },
+                    from_date: wibDateSchema('2026-12-07'),
+                    to_date: wibDateSchema('2026-12-13'),
+                    income: moneySchema('30720000.00'),
+                    expense: moneySchema('7900000.00'),
+                    net_cashflow: moneySchema('22820000.00'),
+                },
+            },
+            DashboardChannelRevenueSlice: {
+                type: 'object',
+                required: ['channel_key', 'channel_kind', 'label', 'revenue', 'share_pct', 'gross_profit', 'gross_margin_pct', 'tx_count', 'is_others'],
+                properties: {
+                    channel_key: { type: 'string', example: 'Transmart' },
+                    channel_kind: { type: 'string', enum: ['CONSIGNMENT', 'EVENT', 'ONLINE', 'DIRECT'], nullable: true },
+                    label: { type: 'string', example: 'Transmart' },
+                    revenue: moneySchema('31795600.00'),
+                    share_pct: { type: 'number', example: 58.0 },
+                    gross_profit: moneySchema('12400000.00'),
+                    gross_margin_pct: { type: 'number', nullable: true, example: 39.0 },
+                    tx_count: { type: 'integer', minimum: 0, example: 18 },
+                    is_others: { type: 'boolean', example: false },
+                },
+            },
+            DashboardTopExpenseCategoryItem: {
+                type: 'object',
+                required: ['category_id', 'category_name', 'report_treatment', 'amount', 'share_pct', 'tx_count', 'avg_per_tx'],
+                properties: {
+                    category_id: uuidSchema(),
+                    category_name: { type: 'string', example: 'Tepung & Bahan Kue' },
+                    report_treatment: {
+                        type: 'string',
+                        enum: ['OPERATING_EXPENSE', 'COGS_PURCHASE', 'OWNER_DRAW_OR_PETTY_CASH'],
+                        nullable: true,
+                    },
+                    amount: moneySchema('5200000.00'),
+                    share_pct: { type: 'number', example: 36.3 },
+                    tx_count: { type: 'integer', minimum: 0, example: 6 },
+                    avg_per_tx: moneySchema('866666.67'),
+                },
+            },
+            DashboardProductParetoItem: {
+                type: 'object',
+                required: ['rank', 'product_id', 'product_name', 'real_units', 'standalone_units', 'snackbox_component_units', 'share_pct', 'cum_pct', 'tier'],
+                properties: {
+                    rank: { type: 'integer', minimum: 1, example: 1 },
+                    product_id: uuidSchema(),
+                    product_name: { type: 'string', example: 'Salt Bread' },
+                    real_units: { type: 'integer', minimum: 0, example: 640 },
+                    standalone_units: { type: 'integer', minimum: 0, example: 540 },
+                    snackbox_component_units: { type: 'integer', minimum: 0, example: 100 },
+                    share_pct: { type: 'number', example: 18.7 },
+                    cum_pct: { type: 'number', example: 18.7 },
+                    tier: { type: 'string', enum: ['TOP_CORE', 'CORE_80', 'TAIL'], example: 'TOP_CORE' },
+                },
+            },
+            DashboardSnackboxPerformanceItem: {
+                type: 'object',
+                required: ['rank', 'snackbox_id', 'snackbox_name', 'packages_sold', 'revenue', 'gross_profit', 'gross_margin_pct', 'tx_count', 'avg_packages_per_tx'],
+                properties: {
+                    rank: { type: 'integer', minimum: 1, example: 1 },
+                    snackbox_id: uuidSchema(),
+                    snackbox_name: { type: 'string', example: 'Paket Snackbox A' },
+                    packages_sold: { type: 'integer', minimum: 0, example: 100 },
+                    revenue: moneySchema('5800000.00'),
+                    gross_profit: moneySchema('2200000.00'),
+                    gross_margin_pct: { type: 'number', nullable: true, example: 37.9 },
+                    tx_count: { type: 'integer', minimum: 0, example: 4 },
+                    avg_packages_per_tx: { type: 'number', example: 25.0 },
+                },
+            },
+            DashboardRecentPriceChangeItem: {
+                type: 'object',
+                required: [
+                    'price_history_id',
+                    'product_id',
+                    'product_name',
+                    'effective_at',
+                    'old_retail_price',
+                    'new_retail_price',
+                    'old_hpp',
+                    'new_hpp',
+                    'hpp_change_pct',
+                    'old_margin_pct',
+                    'new_margin_pct',
+                    'margin_delta_pp',
+                ],
+                properties: {
+                    price_history_id: uuidSchema(),
+                    product_id: uuidSchema(),
+                    product_name: { type: 'string', example: 'Salt Bread' },
+                    effective_at: timestampSchema(),
+                    old_retail_price: moneySchema('18000.00'),
+                    new_retail_price: moneySchema('19000.00'),
+                    old_hpp: moneySchema('9500.00'),
+                    new_hpp: moneySchema('10800.00'),
+                    hpp_change_pct: { type: 'number', nullable: true, example: 13.7 },
+                    old_margin_pct: { type: 'number', nullable: true, example: 47.2 },
+                    new_margin_pct: { type: 'number', nullable: true, example: 43.2 },
+                    margin_delta_pp: { type: 'number', nullable: true, example: -4.0 },
+                },
+            },
+            DashboardOverviewData: {
+                type: 'object',
+                required: [
+                    'meta',
+                    'kpi_groups',
+                    'income_expense_trend',
+                    'channel_revenue_share',
+                    'top_expense_categories',
+                    'product_pareto',
+                    'snackbox_performance',
+                    'recent_price_changes',
+                    'customer_feedback',
+                    'drilldown_options',
+                ],
+                properties: {
+                    meta: { $ref: '#/components/schemas/DashboardOverviewMeta' },
+                    kpi_groups: {
+                        type: 'object',
+                        required: ['finance', 'product_and_snackbox', 'customer_satisfaction'],
+                        properties: {
+                            finance: {
+                                type: 'object',
+                                required: ['cashflow', 'operating_profit'],
+                                properties: {
+                                    cashflow: { $ref: '#/components/schemas/DashboardCashflowKpi' },
+                                    operating_profit: { $ref: '#/components/schemas/DashboardOperatingProfitKpi' },
+                                },
+                            },
+                            product_and_snackbox: {
+                                type: 'object',
+                                required: ['product_volume', 'snackbox_volume'],
+                                properties: {
+                                    product_volume: {
+                                        type: 'object',
+                                        required: ['total_real_units', 'standalone_units', 'snackbox_component_units', 'delta_pct', 'top_product'],
+                                        properties: {
+                                            total_real_units: { type: 'integer', minimum: 0 },
+                                            standalone_units: { type: 'integer', minimum: 0 },
+                                            snackbox_component_units: { type: 'integer', minimum: 0 },
+                                            delta_pct: { type: 'number', nullable: true },
+                                            top_product: {
+                                                type: 'object',
+                                                nullable: true,
+                                                required: ['product_id', 'product_name', 'real_units'],
+                                                properties: {
+                                                    product_id: uuidSchema(),
+                                                    product_name: { type: 'string' },
+                                                    real_units: { type: 'integer', minimum: 0 },
+                                                },
+                                            },
+                                        },
+                                    },
+                                    snackbox_volume: {
+                                        type: 'object',
+                                        required: ['total_packages_sold', 'delta_pct', 'top_snackbox'],
+                                        properties: {
+                                            total_packages_sold: { type: 'integer', minimum: 0 },
+                                            delta_pct: { type: 'number', nullable: true },
+                                            top_snackbox: {
+                                                type: 'object',
+                                                nullable: true,
+                                                required: ['snackbox_id', 'snackbox_name', 'packages_sold'],
+                                                properties: {
+                                                    snackbox_id: uuidSchema(),
+                                                    snackbox_name: { type: 'string' },
+                                                    packages_sold: { type: 'integer', minimum: 0 },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            customer_satisfaction: {
+                                type: 'object',
+                                required: ['average_rating', 'total_reviews', 'low_rating_count', 'delta_points'],
+                                properties: {
+                                    average_rating: { type: 'number', nullable: true, example: 4.8 },
+                                    total_reviews: { type: 'integer', minimum: 0, example: 124 },
+                                    low_rating_count: { type: 'integer', minimum: 0, example: 5 },
+                                    delta_points: { type: 'number', nullable: true, example: 0.2 },
+                                },
+                            },
+                        },
+                    },
+                    income_expense_trend: {
+                        type: 'object',
+                        required: ['granularity', 'total_income', 'total_expense', 'series'],
+                        properties: {
+                            granularity: { type: 'string', enum: ['week', 'day', 'month'] },
+                            total_income: moneySchema(),
+                            total_expense: moneySchema(),
+                            series: { type: 'array', items: { $ref: '#/components/schemas/DashboardTrendPoint' } },
+                        },
+                    },
+                    channel_revenue_share: {
+                        type: 'object',
+                        required: ['total_revenue', 'slices'],
+                        properties: {
+                            total_revenue: moneySchema(),
+                            slices: { type: 'array', items: { $ref: '#/components/schemas/DashboardChannelRevenueSlice' } },
+                        },
+                    },
+                    top_expense_categories: {
+                        type: 'object',
+                        required: ['total_expense', 'items'],
+                        properties: {
+                            total_expense: moneySchema(),
+                            items: { type: 'array', items: { $ref: '#/components/schemas/DashboardTopExpenseCategoryItem' } },
+                        },
+                    },
+                    product_pareto: {
+                        type: 'object',
+                        required: ['threshold_pct', 'total_real_units', 'cutoff_rank', 'cutoff_product_name', 'cutoff_cum_pct', 'items'],
+                        properties: {
+                            threshold_pct: { type: 'integer', example: 80 },
+                            total_real_units: { type: 'integer', minimum: 0 },
+                            cutoff_rank: { type: 'integer', nullable: true },
+                            cutoff_product_name: { type: 'string', nullable: true },
+                            cutoff_cum_pct: { type: 'number', nullable: true },
+                            items: { type: 'array', items: { $ref: '#/components/schemas/DashboardProductParetoItem' } },
+                        },
+                    },
+                    snackbox_performance: {
+                        type: 'object',
+                        required: ['total_packages_sold', 'total_revenue', 'items'],
+                        properties: {
+                            total_packages_sold: { type: 'integer', minimum: 0 },
+                            total_revenue: moneySchema(),
+                            items: { type: 'array', items: { $ref: '#/components/schemas/DashboardSnackboxPerformanceItem' } },
+                        },
+                    },
+                    recent_price_changes: {
+                        type: 'object',
+                        required: ['items'],
+                        properties: {
+                            items: { type: 'array', items: { $ref: '#/components/schemas/DashboardRecentPriceChangeItem' } },
+                        },
+                    },
+                    customer_feedback: {
+                        type: 'object',
+                        required: ['total_reviews', 'rating_distribution', 'event_vs_general', 'sources'],
+                        properties: {
+                            total_reviews: { type: 'integer', minimum: 0 },
+                            rating_distribution: {
+                                type: 'array',
+                                items: {
+                                    type: 'object',
+                                    required: ['rating', 'count', 'share_pct'],
+                                    properties: {
+                                        rating: { type: 'integer', minimum: 1, maximum: 5 },
+                                        count: { type: 'integer', minimum: 0 },
+                                        share_pct: { type: 'number' },
+                                    },
+                                },
+                            },
+                            event_vs_general: {
+                                type: 'object',
+                                required: ['event', 'general'],
+                                properties: {
+                                    event: {
+                                        type: 'object',
+                                        required: ['avg_rating', 'count'],
+                                        properties: {
+                                            avg_rating: { type: 'number', nullable: true },
+                                            count: { type: 'integer', minimum: 0 },
+                                        },
+                                    },
+                                    general: {
+                                        type: 'object',
+                                        required: ['avg_rating', 'count'],
+                                        properties: {
+                                            avg_rating: { type: 'number', nullable: true },
+                                            count: { type: 'integer', minimum: 0 },
+                                        },
+                                    },
+                                },
+                            },
+                            sources: {
+                                type: 'object',
+                                required: ['donut_slices', 'table_rows'],
+                                properties: {
+                                    donut_slices: {
+                                        type: 'array',
+                                        items: {
+                                            type: 'object',
+                                            required: ['source_label', 'count', 'share_pct', 'avg_rating', 'is_others'],
+                                            properties: {
+                                                source_label: { type: 'string' },
+                                                count: { type: 'integer', minimum: 0 },
+                                                share_pct: { type: 'number' },
+                                                avg_rating: { type: 'number', nullable: true },
+                                                is_others: { type: 'boolean' },
+                                            },
+                                        },
+                                    },
+                                    table_rows: {
+                                        type: 'array',
+                                        items: {
+                                            type: 'object',
+                                            required: ['source_label', 'count', 'share_pct', 'avg_rating'],
+                                            properties: {
+                                                source_label: { type: 'string' },
+                                                count: { type: 'integer', minimum: 0 },
+                                                share_pct: { type: 'number' },
+                                                avg_rating: { type: 'number', nullable: true },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    drilldown_options: {
+                        type: 'object',
+                        required: [
+                            'consignment_branches',
+                            'event_periods',
+                            'online_direct_channels',
+                            'product_categories',
+                            'expense_categories',
+                            'feedback_sources',
+                        ],
+                        properties: {
+                            consignment_branches: {
+                                type: 'array',
+                                items: {
+                                    type: 'object',
+                                    required: ['branch_id', 'branch_name', 'branch_city'],
+                                    properties: {
+                                        branch_id: uuidSchema(),
+                                        branch_name: { type: 'string' },
+                                        branch_city: { type: 'string', nullable: true },
+                                    },
+                                },
+                            },
+                            event_periods: {
+                                type: 'array',
+                                items: {
+                                    type: 'object',
+                                    required: ['period_id', 'event_id', 'event_name', 'period_location', 'starts_at', 'ends_at'],
+                                    properties: {
+                                        period_id: uuidSchema(),
+                                        event_id: uuidSchema(),
+                                        event_name: { type: 'string' },
+                                        period_location: { type: 'string' },
+                                        starts_at: timestampSchema(),
+                                        ends_at: timestampSchema(),
+                                    },
+                                },
+                            },
+                            online_direct_channels: {
+                                type: 'array',
+                                items: {
+                                    type: 'object',
+                                    required: ['channel_kind', 'channel_name'],
+                                    properties: {
+                                        channel_kind: { type: 'string', enum: ['ONLINE', 'DIRECT'] },
+                                        channel_name: { type: 'string' },
+                                    },
+                                },
+                            },
+                            product_categories: {
+                                type: 'array',
+                                items: {
+                                    type: 'object',
+                                    required: ['category_id', 'category_name'],
+                                    properties: {
+                                        category_id: uuidSchema(),
+                                        category_name: { type: 'string' },
+                                    },
+                                },
+                            },
+                            expense_categories: {
+                                type: 'array',
+                                items: {
+                                    type: 'object',
+                                    required: ['category_id', 'category_name'],
+                                    properties: {
+                                        category_id: uuidSchema(),
+                                        category_name: { type: 'string' },
+                                    },
+                                },
+                            },
+                            feedback_sources: { type: 'array', items: { type: 'string' } },
+                        },
+                    },
+                },
+            },
+            DashboardFinanceIncomeDrilldownData: {
+                type: 'object',
+                required: ['section', 'channel_kind', 'items'],
+                properties: {
+                    section: { type: 'string', enum: ['income'] },
+                    channel_kind: { type: 'string', enum: ['CONSIGNMENT', 'EVENT', 'ONLINE', 'DIRECT'] },
+                    items: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['period_id', 'label', 'sublabel', 'revenue', 'gross_profit', 'gross_margin_pct', 'active_days', 'avg_daily_revenue', 'payment_mix'],
+                            properties: {
+                                period_id: { type: 'string', format: 'uuid', nullable: true },
+                                label: { type: 'string' },
+                                sublabel: { type: 'string', nullable: true },
+                                revenue: moneySchema(),
+                                gross_profit: moneySchema(),
+                                gross_margin_pct: { type: 'number', nullable: true },
+                                active_days: { type: 'integer', nullable: true },
+                                avg_daily_revenue: { type: 'string', nullable: true, example: '2271114.29' },
+                                payment_mix: {
+                                    type: 'object',
+                                    required: ['TUNAI', 'QRIS', 'TRANSFER'],
+                                    properties: {
+                                        TUNAI: moneySchema(),
+                                        QRIS: moneySchema(),
+                                        TRANSFER: moneySchema(),
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+            DashboardFinanceExpenseDrilldownData: {
+                type: 'object',
+                required: ['section', 'scope_breakdown', 'payment_summary', 'top_transactions'],
+                properties: {
+                    section: { type: 'string', enum: ['expense'] },
+                    scope_breakdown: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['scope_type', 'scope_label', 'amount', 'share_pct', 'tx_count'],
+                            properties: {
+                                scope_type: { type: 'string', enum: ['GENERAL', 'EVENT', 'CONSIGNMENT'] },
+                                scope_label: { type: 'string' },
+                                amount: moneySchema(),
+                                share_pct: { type: 'number' },
+                                tx_count: { type: 'integer', minimum: 0 },
+                            },
+                        },
+                    },
+                    payment_summary: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['payment_method', 'amount', 'tx_count'],
+                            properties: {
+                                payment_method: { type: 'string', enum: ['TUNAI', 'QRIS', 'TRANSFER'] },
+                                amount: moneySchema(),
+                                tx_count: { type: 'integer', minimum: 0 },
+                            },
+                        },
+                    },
+                    top_transactions: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['expense_id', 'transaction_date', 'category_name', 'scope_label', 'payment_method', 'description', 'amount'],
+                            properties: {
+                                expense_id: uuidSchema(),
+                                transaction_date: wibDateSchema(),
+                                category_name: { type: 'string' },
+                                scope_label: { type: 'string' },
+                                payment_method: { type: 'string', enum: ['TUNAI', 'QRIS', 'TRANSFER'] },
+                                description: { type: 'string', nullable: true },
+                                amount: moneySchema(),
+                            },
+                        },
+                    },
+                },
+            },
+            DashboardProductsDrilldownData: {
+                type: 'object',
+                required: ['total_scope_units', 'items'],
+                properties: {
+                    total_scope_units: { type: 'integer', minimum: 0 },
+                    items: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['rank', 'product_id', 'product_name', 'category_name', 'real_units', 'standalone_units', 'snackbox_component_units', 'share_pct'],
+                            properties: {
+                                rank: { type: 'integer', minimum: 1 },
+                                product_id: uuidSchema(),
+                                product_name: { type: 'string' },
+                                category_name: { type: 'string', nullable: true },
+                                real_units: { type: 'integer', minimum: 0 },
+                                standalone_units: { type: 'integer', minimum: 0 },
+                                snackbox_component_units: { type: 'integer', minimum: 0 },
+                                share_pct: { type: 'number' },
+                            },
+                        },
+                    },
+                },
+            },
+            DashboardPriceHistoryDrilldownData: {
+                type: 'object',
+                required: ['product_id', 'product_name', 'history'],
+                properties: {
+                    product_id: uuidSchema(),
+                    product_name: { type: 'string' },
+                    history: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['effective_at', 'retail_price', 'hpp', 'margin_pct'],
+                            properties: {
+                                effective_at: timestampSchema(),
+                                retail_price: moneySchema(),
+                                hpp: moneySchema(),
+                                margin_pct: { type: 'number', nullable: true },
+                            },
+                        },
+                    },
+                },
+            },
+            DashboardFeedbackDrilldownData: {
+                type: 'object',
+                required: ['view_mode', 'comparison_bars', 'reviews'],
+                properties: {
+                    view_mode: { type: 'string', enum: ['event', 'source'] },
+                    comparison_bars: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['key', 'label', 'avg_rating', 'count'],
+                            properties: {
+                                key: { type: 'string' },
+                                label: { type: 'string' },
+                                avg_rating: { type: 'number', nullable: true },
+                                count: { type: 'integer', minimum: 0 },
+                            },
+                        },
+                    },
+                    reviews: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['feedback_id', 'submitted_at', 'customer_name', 'rating', 'source_label', 'event_label', 'review'],
+                            properties: {
+                                feedback_id: uuidSchema(),
+                                submitted_at: timestampSchema(),
+                                customer_name: { type: 'string' },
+                                rating: { type: 'integer', minimum: 1, maximum: 5 },
+                                source_label: { type: 'string' },
+                                event_label: { type: 'string', nullable: true },
+                                review: { type: 'string' },
+                            },
+                        },
                     },
                 },
             },

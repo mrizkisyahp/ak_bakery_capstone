@@ -1276,12 +1276,20 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
             assert.equal(okRes.json.data.predictions.length, 3);
             assert.equal(okRes.json.data.predictions[0].product_id, p015Id);
             assert.equal(okRes.json.data.predictions[0].product_code, 'P015');
+            assert.ok(typeof okRes.json.data.predictions[0].category_name === 'string');
             assert.equal(okRes.json.data.predictions[0].predicted_weekly_qty_w4, 10.5);
+            assert.equal(okRes.json.data.predictions[0].recent_weekly_history.length, 4);
             assert.equal(okRes.json.data.predictions[1].product_id, prodBId);
             assert.equal(okRes.json.data.predictions[1].product_code, null);
             assert.equal(okRes.json.data.predictions[1].prediction_mode, 'not_supported_unknown_sku');
+            assert.deepEqual(okRes.json.data.predictions[1].recent_weekly_history, []);
             assert.equal(okRes.json.data.predictions[2].product_id, prodAId);
             assert.equal(okRes.json.data.predictions[2].predicted_weekly_qty_w4, 7);
+            assert.equal(okRes.json.data.summary.total_predicted_qty, 17.5);
+            assert.equal(okRes.json.data.summary.eligible_count, 1);
+            assert.equal(okRes.json.data.summary.fallback_count, 1);
+            assert.equal(okRes.json.data.summary.unsupported_count, 1);
+            assert.equal(okRes.json.data.summary.top_sku.product_id, p015Id);
 
             // Unknown product UUID -> 404
             const notFoundRes = await apiJson('/api/v1/forecasts/demand', {
