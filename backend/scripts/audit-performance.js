@@ -786,6 +786,82 @@ function buildBenchmarkQueries(ctx) {
                     (s.transaction_date - (((EXTRACT(DOW FROM s.transaction_date)::int + 4) % 7)))::date`,
             params: [ctx.fromDate, ctx.toDate, ctx.codedProductIds],
         },
+        {
+            name: 'Q11_dashboard_available_years',
+            sql: `SELECT DISTINCT y::int AS yr
+                  FROM (
+                    SELECT EXTRACT(YEAR FROM transaction_date)::int AS y FROM public.sales WHERE status = 'POSTED'
+                    UNION
+                    SELECT EXTRACT(YEAR FROM transaction_date)::int AS y FROM public.expenses WHERE status = 'POSTED'
+                    UNION
+                    SELECT EXTRACT(YEAR FROM submitted_at AT TIME ZONE 'Asia/Jakarta')::int AS y FROM public.feedbacks WHERE deleted_at IS NULL
+                  ) years
+                  WHERE y IS NOT NULL
+                  ORDER BY yr DESC`,
+            params: [],
+        },
+        {
+            name: 'Q12_dashboard_recent_price_changes',
+            sql: `WITH ordered AS (
+                    SELECT
+                        pph.id AS price_history_id,
+                        pph.product_id,
+                        p.name AS product_name,
+                        pph.effective_at,
+                        pph.retail_price AS new_retail_price,
+                        pph.hpp AS new_hpp,
+                        LAG(pph.retail_price) OVER (PARTITION BY pph.product_id ORDER BY pph.effective_at ASC, pph.id ASC) AS old_retail_price,
+                        LAG(pph.hpp) OVER (PARTITION BY pph.product_id ORDER BY pph.effective_at ASC, pph.id ASC) AS old_hpp
+                    FROM public.product_price_histories pph
+                    JOIN public.products p ON p.id = pph.product_id
+                    WHERE p.is_active = TRUE
+                  )
+                  SELECT price_history_id, product_id, product_name, effective_at, old_retail_price, new_retail_price, old_hpp, new_hpp
+                  FROM ordered
+                  WHERE old_retail_price IS NOT NULL
+                    AND (old_retail_price IS DISTINCT FROM new_retail_price OR old_hpp IS DISTINCT FROM new_hpp)
+                  ORDER BY effective_at DESC, price_history_id DESC
+                  LIMIT 5`,
+            params: [],
+        },
+        {
+            name: 'Q13_dashboard_product_pareto',
+            sql: `WITH standalone AS (
+                    SELECT si.product_id, SUM(si.quantity)::bigint AS standalone_units
+                    FROM public.sale_items si
+                    JOIN public.sales s ON s.id = si.sale_id
+                    WHERE si.product_id IS NOT NULL
+                      AND s.status = 'POSTED'
+                      AND s.transaction_date >= $1::date
+                      AND s.transaction_date <= $2::date
+                    GROUP BY si.product_id
+                  ),
+                  components AS (
+                    SELECT sic.product_id, SUM(si.quantity * sic.quantity_per_package)::bigint AS component_units
+                    FROM public.sale_item_components sic
+                    JOIN public.sale_items si ON si.id = sic.sale_item_id
+                    JOIN public.sales s ON s.id = si.sale_id
+                    WHERE s.status = 'POSTED'
+                      AND s.transaction_date >= $1::date
+                      AND s.transaction_date <= $2::date
+                    GROUP BY sic.product_id
+                  ),
+                  combined AS (
+                    SELECT
+                        COALESCE(st.product_id, cp.product_id) AS product_id,
+                        COALESCE(st.standalone_units, 0)::bigint AS standalone_units,
+                        COALESCE(cp.component_units, 0)::bigint AS snackbox_component_units,
+                        (COALESCE(st.standalone_units, 0) + COALESCE(cp.component_units, 0))::bigint AS real_units
+                    FROM standalone st
+                    FULL OUTER JOIN components cp ON cp.product_id = st.product_id
+                  )
+                  SELECT c.product_id, p.name AS product_name, c.standalone_units, c.snackbox_component_units, c.real_units
+                  FROM combined c
+                  JOIN public.products p ON p.id = c.product_id
+                  WHERE c.real_units > 0
+                  ORDER BY c.real_units DESC, p.name ASC`,
+            params: [ctx.fromDate, ctx.toDate],
+        },
     ];
 }
 
