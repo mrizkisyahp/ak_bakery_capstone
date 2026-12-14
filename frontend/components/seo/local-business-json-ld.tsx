@@ -18,7 +18,7 @@ export function LocalBusinessJsonLd() {
         name: siteConfig.name,
         alternateName: ["Adiskirani Bakery", "AK Bakery Depok", "AK Snack Box"],
         url: siteBase,
-        logo: `${siteBase}/images/brand/logo-ak-bakery.webp`,
+        logo: `${siteBase}/images/brand/ak-bakery-logo.webp`,
         image: `${siteBase}/images/hero/double-choco.webp`,
         description: siteConfig.description,
         telephone: `+${siteConfig.whatsappNumber}`,

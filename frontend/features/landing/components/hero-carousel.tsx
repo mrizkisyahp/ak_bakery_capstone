@@ -1,8 +1,9 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import Image from "next/image";
 import { useRef, useState, type TouchEvent } from "react";
-import { BrandMark } from "@/components/ui/brand-logo";
+import { BRAND_LOGO_FULL_SRC, BrandMark } from "@/components/ui/brand-logo";
 import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/lib/cn";
 import type { HeroSlide } from "../types";
@@ -29,7 +30,34 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
   const nextIndex = count > 1 ? (safeIndex + 1) % count : null;
   const nextSlide = nextIndex !== null ? slides[nextIndex] : null;
 
-  if (!current) return null;
+  if (!current) {
+    return (
+      <div
+        role="img"
+        aria-label="AK Bakery — belum ada poster promo yang ditampilkan"
+        className="mx-auto max-w-md"
+      >
+        <div className="overflow-hidden rounded-t-[999px] rounded-b-panel border-4 border-surface-card bg-surface-card shadow-md ring-1 ring-ink/10">
+          <div className="relative grid aspect-[4/4.25] w-full place-items-center overflow-hidden rounded-t-[999px] rounded-b-[calc(var(--radius-panel)-4px)] bg-surface-subtle p-8">
+            <Image
+              src={BRAND_LOGO_FULL_SRC}
+              alt=""
+              aria-hidden="true"
+              width={240}
+              height={212}
+              priority
+              className="h-auto w-44 max-w-[68%] select-none object-contain grayscale opacity-40 mix-blend-multiply md:w-52"
+            />
+            <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
+              <span className="max-w-[90%] truncate rounded-full border border-ink/10 bg-surface-card/95 px-3.5 py-1 type-meta font-bold text-muted shadow-xs">
+                AK Bakery · Central Kitchen Depok
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   function goPrev() {
     setActiveIndex((prev) => (prev - 1 + count) % count);

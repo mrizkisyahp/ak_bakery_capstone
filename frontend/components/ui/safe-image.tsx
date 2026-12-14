@@ -1,8 +1,8 @@
 "use client";
 
-import { ImageOff } from "lucide-react";
 import Image, { type ImageProps } from "next/image";
 import { useState } from "react";
+import { BRAND_LOGO_MARK_SRC } from "@/components/ui/brand-logo";
 import { cn } from "@/lib/cn";
 
 type SafeImageProps = Omit<ImageProps, "src"> & {
@@ -10,8 +10,8 @@ type SafeImageProps = Omit<ImageProps, "src"> & {
 };
 
 /**
- * Komponen gambar aman dengan placeholder fallback, skeleton shimmer saat memuat,
- * dan transisi "Reveal with Mask" (clip-path + opacity settle) begitu gambar selesai dimuat.
+ * Komponen gambar aman dengan placeholder logo AK Bakery grayscale saat gambar kosong/gagal muat,
+ * skeleton shimmer saat memuat, dan transisi "Reveal with Mask" (clip-path + opacity settle).
  * Gambar `priority` (LCP hero) tampil langsung tanpa menahan paint awal.
  */
 export function SafeImage({
@@ -19,13 +19,17 @@ export function SafeImage({
   alt,
   className,
   onLoad,
+  onError,
   priority,
   fill,
   ...imageProps
 }: SafeImageProps) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  if (!src) {
+  const hasValidSrc = Boolean(src) && failedSrc !== src;
+
+  if (!hasValidSrc || !src) {
     const isDecorative = alt === "";
     return (
       <div
@@ -33,12 +37,19 @@ export function SafeImage({
         aria-label={isDecorative ? undefined : alt}
         aria-hidden={isDecorative ? true : undefined}
         className={cn(
-          "grid place-items-center bg-surface-subtle text-muted",
+          "grid place-items-center bg-surface-subtle p-3",
           fill && "absolute inset-0",
           className,
         )}
       >
-        <ImageOff aria-hidden="true" className="size-8 max-h-1/2 max-w-1/2" />
+        <Image
+          src={BRAND_LOGO_MARK_SRC}
+          alt=""
+          aria-hidden="true"
+          width={96}
+          height={96}
+          className="h-auto max-h-[58%] w-16 max-w-[58%] select-none object-contain grayscale opacity-35 mix-blend-multiply"
+        />
       </div>
     );
   }
@@ -64,6 +75,10 @@ export function SafeImage({
         onLoad={(event) => {
           setLoadedSrc(src);
           onLoad?.(event);
+        }}
+        onError={(event) => {
+          setFailedSrc(src);
+          onError?.(event);
         }}
         className={cn(
           className,

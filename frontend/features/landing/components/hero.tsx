@@ -71,11 +71,9 @@ export async function Hero() {
         </ul>
       </div>
 
-      {slides && slides.length > 0 && (
-        <div className="relative z-10 mt-8 min-w-0 md:mt-0">
-          <HeroArchCarousel slides={slides} />
-        </div>
-      )}
+      <div className="relative z-10 mt-8 min-w-0 md:mt-0">
+        <HeroArchCarousel slides={slides ?? []} />
+      </div>
     </section>
   );
 }
