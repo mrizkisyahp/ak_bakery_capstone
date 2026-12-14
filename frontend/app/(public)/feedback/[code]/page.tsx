@@ -4,7 +4,7 @@ import { FeedbackFormSkeleton } from "@/components/ui/skeleton";
 import { PublicFeedbackForm } from "@/features/feedback/components/public-feedback-form";
 
 export const metadata: Metadata = {
-  title: "Ulasan Event · AK Bakery",
+  title: "Ulasan Event",
   description:
     "Bagikan pengalaman dan ulasan Anda setelah berkunjung ke booth event AK Bakery.",
   robots: { index: false, follow: false },

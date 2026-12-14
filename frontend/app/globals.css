@@ -634,6 +634,11 @@
   animation: ak-fade-in 180ms var(--ease-out-expo) both;
 }
 
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
+
 .splash-brand-enter {
   animation: ak-splash-rise 420ms var(--ease-out-expo) both;
 }

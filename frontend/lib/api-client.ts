@@ -56,6 +56,9 @@ export const apiClient = axios.create({
   baseURL: env.apiUrl,
   timeout: 10_000,
   withCredentials: true,
+  headers: {
+    "X-Requested-With": "XMLHttpRequest",
+  },
 });
 
 apiClient.interceptors.response.use(

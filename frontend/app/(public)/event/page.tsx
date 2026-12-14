@@ -14,11 +14,25 @@ import {
   safely,
 } from "@/features/landing/api";
 
+import { env } from "@/lib/env";
+
 export const metadata: Metadata = {
-  title: "Event",
+  title: "Jadwal Bazar & Event",
   description:
     "Jadwal bazar 7 hari ke depan, riwayat keikutsertaan, dan dokumentasi event selesai AK Bakery.",
   alternates: { canonical: "/event" },
+  openGraph: {
+    title: "Jadwal Bazar & Event | AK Bakery",
+    description:
+      "Jadwal bazar 7 hari ke depan, riwayat keikutsertaan, dan dokumentasi event selesai AK Bakery.",
+    url: "/event",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Jadwal Bazar & Event | AK Bakery",
+    description:
+      "Jadwal bazar 7 hari ke depan, riwayat keikutsertaan, dan dokumentasi event selesai AK Bakery.",
+  },
 };
 
 const MAX_PAGE = 100;
@@ -71,8 +85,34 @@ export default async function EventListPage({ searchParams }: EventPageProps) {
     "active-event-schedule",
   );
 
+  const siteBase = env.siteUrl.replace(/\/+$/, "");
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Beranda",
+        item: siteBase,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Jadwal Bazar & Event",
+        item: `${siteBase}/event`,
+      },
+    ],
+  };
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       <section
         aria-labelledby="event-page-title"
         className="px-4 pt-8 pb-6 md:px-8 md:pt-12"

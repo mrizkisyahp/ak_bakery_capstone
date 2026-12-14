@@ -46,34 +46,34 @@ export function SplashScreen() {
       }
 
       setPhase("active");
-      setProgress(24);
+      setProgress(28);
 
       timers.push(
         window.setTimeout(() => {
-          setProgress(58);
+          setProgress(64);
           setCaption("Menghangatkan katalog roti & snack box…");
-        }, 220),
+        }, 160),
       );
       timers.push(
         window.setTimeout(() => {
-          setProgress(88);
+          setProgress(92);
           setCaption("Hampir siap…");
-        }, 560),
+        }, 390),
       );
       timers.push(
         window.setTimeout(() => {
           setProgress(100);
-        }, 820),
+        }, 560),
       );
       timers.push(
         window.setTimeout(() => {
           setPhase("fading");
-        }, 980),
+        }, 700),
       );
       timers.push(
         window.setTimeout(() => {
           setPhase("gone");
-        }, 1280),
+        }, 960),
       );
     });
 

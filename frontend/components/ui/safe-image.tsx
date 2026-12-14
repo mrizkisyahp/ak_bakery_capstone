@@ -58,6 +58,8 @@ export function SafeImage({
         src={src}
         alt={alt}
         priority={priority}
+        fetchPriority={priority ? "high" : undefined}
+        decoding={priority ? "sync" : "async"}
         fill={fill}
         onLoad={(event) => {
           setLoadedSrc(src);

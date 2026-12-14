@@ -25,7 +25,7 @@ export function Section({
       id={id}
       aria-labelledby={titleId}
       className={cn(
-        "border-t border-ink/8 px-4 py-12 md:px-8 md:py-16",
+        "cv-auto border-t border-ink/8 px-4 py-12 md:px-8 md:py-16",
         className,
       )}
     >

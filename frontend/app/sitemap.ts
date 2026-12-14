@@ -2,8 +2,25 @@ import type { MetadataRoute } from "next";
 import { env } from "@/lib/env";
 
 export default function sitemap(): MetadataRoute.Sitemap {
+  const lastModified = new Date();
   return [
-    { url: env.siteUrl, changeFrequency: "weekly", priority: 1 },
-    { url: `${env.siteUrl}/event`, changeFrequency: "weekly", priority: 0.7 },
+    {
+      url: env.siteUrl,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 1,
+    },
+    {
+      url: `${env.siteUrl}/event`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
+    {
+      url: `${env.siteUrl}/feedback`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
   ];
 }
