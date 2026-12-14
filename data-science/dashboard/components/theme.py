@@ -224,191 +224,665 @@ def apply_standard_layout(
     return fig
 
 
+_SHARED_FONT_AND_STRUCTURE_CSS = """
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Lato:wght@400;700;900&display=swap');
+
+    :root {
+        --ak-radius-control: 8px;
+        --ak-radius-panel: 12px;
+        --ak-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    html, body, .stApp, [data-testid="stAppViewContainer"] {
+        font-family: 'Lato', system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    }
+
+    [data-testid="stMainBlockContainer"], .block-container {
+        padding-top: 3.75rem !important;
+        padding-bottom: 2.5rem !important;
+    }
+
+    [data-testid="stMetricValue"],
+    [data-testid="stMetricDelta"],
+    [data-testid="stDataFrame"] {
+        font-variant-numeric: tabular-nums;
+    }
+
+    :where(a, button, select, input, textarea, [tabindex]):focus-visible {
+        outline: 2.5px solid #355D67 !important;
+        outline-offset: 2px;
+    }
+
+    /* AK Bakery Reusable Shell Components — Structure */
+    .ak-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0.15rem 0 0.75rem 0;
+        margin-bottom: 0.55rem;
+    }
+    .ak-brand-seal {
+        width: 26px;
+        height: 26px;
+        border-radius: 9999px;
+        background-color: #9A1D22;
+        border: 2px solid rgba(224, 160, 63, 0.75);
+        flex-shrink: 0;
+    }
+    .ak-brand-text {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        line-height: 1.15;
+    }
+    .ak-brand-title {
+        font-family: 'Cinzel', Georgia, serif !important;
+        font-size: 1rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+    }
+    .ak-brand-sub {
+        font-size: 0.75rem;
+        font-weight: 400;
+        margin-top: 2px;
+    }
+    .ak-sidebar-group {
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin: 0.4rem 0 0.2rem 0;
+    }
+    .ak-nav-marker {
+        display: none;
+        height: 0;
+        margin: 0;
+        padding: 0;
+    }
+    [data-testid="stHeading"] h1,
+    .ak-page-title {
+        font-family: 'Lato', system-ui, sans-serif !important;
+        font-size: 1.65rem !important;
+        font-weight: 900 !important;
+        line-height: 1.2 !important;
+        margin: 0 0 0.15rem 0 !important;
+        padding: 0 !important;
+    }
+    .ak-page-subtitle {
+        font-size: 0.9rem;
+        line-height: 1.4;
+        margin: 0 0 0.65rem 0;
+    }
+    .ak-context-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem 1rem;
+        border-radius: 10px;
+        padding: 0.55rem 0.9rem;
+        margin-bottom: 0.9rem;
+    }
+    .ak-context-badge {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 6px;
+        padding: 0.22rem 0.65rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        line-height: 1.3;
+        font-variant-numeric: tabular-nums;
+    }
+    .ak-context-meta {
+        font-size: 0.82rem;
+        line-height: 1.35;
+        font-variant-numeric: tabular-nums;
+    }
+    .ak-section-header {
+        margin-bottom: 0.45rem;
+    }
+    .ak-section-title {
+        font-size: 1rem;
+        font-weight: 700;
+        line-height: 1.3;
+        margin: 0;
+    }
+    .ak-section-subtitle {
+        font-size: 0.83rem;
+        line-height: 1.35;
+        margin: 0.1rem 0 0 0;
+    }
+    .ak-expander-lead {
+        display: none;
+    }
+    .ak-insight-item {
+        border-radius: 10px;
+        padding: 0.75rem 0.9rem;
+        height: 100%;
+    }
+    .ak-insight-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.4rem;
+        margin-bottom: 0.3rem;
+    }
+    .ak-insight-title {
+        font-size: 0.9rem;
+        font-weight: 700;
+        line-height: 1.3;
+    }
+    .ak-insight-badge {
+        display: inline-block;
+        border-radius: 9999px;
+        padding: 0.1rem 0.5rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        line-height: 1.3;
+    }
+    .ak-insight-body {
+        font-size: 0.84rem;
+        line-height: 1.45;
+        margin: 0;
+    }
+"""
+
+
 def get_theme_css(dark_mode: bool = False) -> str:
-    """Return CSS rules enforcing crisp Light or Dark surfaces and high-contrast typography."""
+    """Return CSS rules enforcing airy Light (AK Bakery FigCraft) or accessible Dark surfaces."""
     if dark_mode:
-        return """
+        return f"""
         <style>
-            .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+            {_SHARED_FONT_AND_STRUCTURE_CSS}
+
+            .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {{
                 background-color: #0F172A;
                 color: #F8FAFC;
-            }
-            [data-testid="stHeader"] * {
+            }}
+            [data-testid="stHeader"] * {{
                 color: #F8FAFC;
-            }
-            [data-testid="stSidebar"] {
+            }}
+            [data-testid="stSidebar"] {{
                 background-color: #1E293B;
                 border-right: 1px solid #334155;
-            }
-            [data-testid="stSidebar"] * {
+            }}
+            [data-testid="stSidebar"] * {{
                 color: #F8FAFC;
-            }
-            [data-testid="stMetric"] {
+            }}
+            [data-testid="stSidebar"] [data-testid="stRadio"] label {{
+                border-radius: 8px;
+                padding: 5px 10px;
+                margin-bottom: 2px;
+                transition: background-color 150ms var(--ak-ease);
+            }}
+            [data-testid="stSidebar"] [data-testid="stRadio"] label:hover {{
+                background-color: #334155;
+            }}
+            [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {{
+                background-color: #334155;
+            }}
+            [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) p {{
+                color: #FCA5A5 !important;
+                font-weight: 700 !important;
+            }}
+            [data-testid="stElementContainer"]:has(.ak-nav-marker) + [data-testid="stElementContainer"] [data-testid="stRadio"] label > div:first-child,
+            .element-container:has(.ak-nav-marker) + .element-container [data-testid="stRadio"] label > div:first-child {{
+                display: none;
+            }}
+
+            [data-testid="stMetric"] {{
                 background-color: #1E293B;
                 border: 1px solid #334155;
-                border-radius: 10px;
-                padding: 12px 14px;
-            }
-            [data-testid="stMetricLabel"] p {
+                border-radius: 12px;
+                padding: 13px 15px;
+            }}
+            [data-testid="stMetricLabel"] p {{
                 color: #CBD5E1 !important;
-                font-size: 0.92rem !important;
-                font-weight: 600 !important;
-            }
-            [data-testid="stMetricValue"] {
-                color: #F8FAFC !important;
-                font-size: 1.45rem !important;
+                font-size: 0.84rem !important;
                 font-weight: 700 !important;
-            }
-            [data-testid="stMetricDelta"] {
+            }}
+            [data-testid="stMetricValue"] {{
+                color: #F8FAFC !important;
+                font-size: 1.38rem !important;
+                font-weight: 700 !important;
+            }}
+            [data-testid="stMetricDelta"] {{
                 color: #CBD5E1 !important;
-            }
+                font-size: 0.82rem !important;
+            }}
+
             .stMarkdown p, .stMarkdown li, .stMarkdown h1, .stMarkdown h2, .stMarkdown h3, .stMarkdown h4,
-            [data-testid="stCaptionContainer"] p, [data-testid="stHeading"] * {
+            [data-testid="stCaptionContainer"] p, [data-testid="stHeading"] * {{
                 color: #F8FAFC;
-            }
-            .stMarkdown p, .stMarkdown li, [data-testid="stCaptionContainer"] p {
-                font-size: 0.96rem;
-            }
-            [data-testid="stCaptionContainer"] p {
+            }}
+            .stMarkdown p, .stMarkdown li, [data-testid="stCaptionContainer"] p {{
+                font-size: 0.92rem;
+            }}
+            [data-testid="stCaptionContainer"] p {{
                 color: #CBD5E1;
-            }
+            }}
             [data-testid="stWidgetLabel"] p,
             [data-testid="stRadio"] label p,
             [data-testid="stCheckbox"] label p,
             [data-testid="stToggle"] label p,
-            [data-testid="stExpander"] summary p {
+            [data-testid="stSlider"] label p,
+            [data-testid="stExpander"] summary p {{
                 color: #F8FAFC !important;
-            }
-            button[data-baseweb="tab"] p {
-                color: #CBD5E1 !important;
-                font-size: 0.98rem !important;
-                font-weight: 600 !important;
-            }
-            button[data-baseweb="tab"][aria-selected="true"] p {
-                color: #60A5FA !important;
-            }
-            [data-testid="stVerticalBlockBorderWrapper"] {
+            }}
+            [data-testid="stSlider"] [data-testid="stTickBarMin"],
+            [data-testid="stSlider"] [data-testid="stTickBarMax"],
+            [data-testid="stThumbValue"] {{
+                color: #E2E8F0 !important;
+            }}
+
+            [data-baseweb="tab-list"] {{
+                border-bottom: 1px solid #334155;
+                gap: 4px;
+            }}
+            button[data-baseweb="tab"] {{
+                min-height: 42px;
+                padding: 0 14px;
+                background-color: transparent !important;
+            }}
+            button[data-baseweb="tab"] p {{
+                color: #94A3B8 !important;
+                font-size: 0.92rem !important;
+                font-weight: 700 !important;
+            }}
+            button[data-baseweb="tab"]:hover p {{
+                color: #F8FAFC !important;
+            }}
+            button[data-baseweb="tab"][aria-selected="true"] p {{
+                color: #FCA5A5 !important;
+            }}
+            [data-baseweb="tab-highlight"] {{
+                background-color: #F87171 !important;
+                height: 2.5px !important;
+            }}
+
+            [data-testid="stVerticalBlockBorderWrapper"] {{
                 border-color: #334155 !important;
                 background-color: #1E293B;
-            }
-            [data-testid="stExpander"] {
+                border-radius: 12px !important;
+                padding: 14px 16px;
+            }}
+            [data-testid="stExpander"] {{
                 background-color: #1E293B;
                 border: 1px solid #334155;
-                border-radius: 8px;
-            }
+                border-radius: 10px;
+            }}
             [data-testid="stBaseButton-secondary"],
-            [data-testid="stDownloadButton"] button {
+            [data-testid="stDownloadButton"] button {{
+                background-color: #1E293B !important;
+                border: 1px solid #475569 !important;
+                border-radius: 8px !important;
+                color: #F8FAFC !important;
+                min-height: 38px;
+                font-weight: 700 !important;
+            }}
+            [data-testid="stBaseButton-secondary"]:hover,
+            [data-testid="stDownloadButton"] button:hover {{
+                border-color: #FCA5A5 !important;
+                background-color: #334155 !important;
+            }}
+            [data-testid="stBaseButton-secondary"] p,
+            [data-testid="stDownloadButton"] button p {{
+                color: #F8FAFC !important;
+            }}
+
+            [data-baseweb="select"] > div,
+            [data-baseweb="input"] > div {{
+                background-color: #1E293B !important;
+                border-color: #475569 !important;
+                color: #F8FAFC !important;
+                border-radius: 8px !important;
+            }}
+            [data-baseweb="select"] *,
+            [data-baseweb="input"] input {{
+                color: #F8FAFC !important;
+            }}
+            [data-baseweb="tag"] {{
+                background-color: #334155 !important;
+                border: 1px solid #475569 !important;
+                color: #F8FAFC !important;
+            }}
+            [data-baseweb="popover"] > div,
+            [data-baseweb="menu"],
+            [role="listbox"] {{
                 background-color: #1E293B !important;
                 border: 1px solid #475569 !important;
                 color: #F8FAFC !important;
-            }
-            [data-testid="stBaseButton-secondary"] p,
-            [data-testid="stDownloadButton"] button p {
+            }}
+            [role="option"] {{
                 color: #F8FAFC !important;
-            }
-            [data-baseweb="select"] > div,
-            [data-baseweb="input"] > div {
+            }}
+            [role="option"]:hover,
+            [role="option"][aria-selected="true"] {{
+                background-color: #334155 !important;
+            }}
+
+            [data-testid="stFileUploaderDropzone"] {{
                 background-color: #1E293B !important;
                 border-color: #475569 !important;
+            }}
+            [data-testid="stFileUploaderDropzone"] * {{
                 color: #F8FAFC !important;
-            }
-            [data-baseweb="select"] *,
-            [data-baseweb="input"] input {
-                color: #F8FAFC !important;
-            }
-            [data-testid="stFileUploaderDropzone"] {
+            }}
+            [data-testid="stAlert"] {{
                 background-color: #1E293B !important;
-                border-color: #475569 !important;
-            }
-            [data-testid="stAlert"] {
+                border: 1px solid #475569 !important;
+                border-radius: 10px !important;
+                color: #F8FAFC !important;
+            }}
+            [data-testid="stAlert"] p,
+            [data-testid="stAlert"] li {{
+                color: #F8FAFC !important;
+            }}
+            [data-testid="stTooltipContent"] {{
                 background-color: #1E293B !important;
-                border: 1px solid #334155 !important;
                 color: #F8FAFC !important;
-            }
-            [data-testid="stAlert"] p {
+                border: 1px solid #475569 !important;
+            }}
+            [data-testid="stTooltipContent"] * {{
                 color: #F8FAFC !important;
-            }
-            code {
+            }}
+            [data-testid="stTooltipIcon"] svg {{
+                color: #CBD5E1 !important;
+            }}
+            code {{
                 background-color: #334155 !important;
                 color: #93C5FD !important;
-            }
+                border-radius: 4px;
+                padding: 0.1rem 0.35rem;
+            }}
+
+            /* AK Bakery HTML Components — Dark Mode */
+            .ak-brand {{
+                border-bottom: 1px solid #334155;
+            }}
+            .ak-brand-title {{
+                color: #F8FAFC;
+            }}
+            .ak-brand-sub {{
+                color: #CBD5E1;
+            }}
+            .ak-sidebar-group {{
+                color: #94A3B8;
+            }}
+            .ak-page-title {{
+                color: #F8FAFC;
+            }}
+            .ak-page-subtitle {{
+                color: #CBD5E1;
+            }}
+            .ak-context-bar {{
+                background-color: #1E293B;
+                border: 1px solid #334155;
+                color: #F8FAFC;
+            }}
+            .ak-context-badge {{
+                background-color: #9A1D22;
+                color: #FFFFFF;
+            }}
+            .ak-context-meta {{
+                color: #CBD5E1;
+            }}
+            .ak-section-title {{
+                color: #F8FAFC;
+            }}
+            .ak-section-subtitle {{
+                color: #CBD5E1;
+            }}
+            .ak-insight-item {{
+                background-color: #0F172A;
+                border: 1px solid #334155;
+            }}
+            .ak-insight-title {{
+                color: #F8FAFC;
+            }}
+            .ak-insight-badge {{
+                background-color: rgba(224, 160, 63, 0.22);
+                color: #FDE68A;
+                border: 1px solid rgba(224, 160, 63, 0.5);
+            }}
+            .ak-insight-body {{
+                color: #E2E8F0;
+            }}
+            .ak-insight-body strong {{
+                color: #FFFFFF;
+            }}
         </style>
         """
 
-    return """
+    return f"""
     <style>
-        .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+        {_SHARED_FONT_AND_STRUCTURE_CSS}
+
+        .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {{
+            background-color: #FAF9F5;
+            color: #1F1F1F;
+        }}
+        [data-testid="stHeader"] * {{
+            color: #1F1F1F;
+        }}
+        [data-testid="stSidebar"] {{
             background-color: #FFFFFF;
-            color: #0F172A;
-        }
-        [data-testid="stHeader"] * {
-            color: #0F172A;
-        }
-        [data-testid="stSidebar"] {
-            background-color: #F8FAFC;
-            border-right: 1px solid #E2E8F0;
-        }
-        [data-testid="stSidebar"] * {
-            color: #0F172A;
-        }
-        [data-testid="stMetric"] {
-            background-color: #F8FAFC;
-            border: 1px solid #E2E8F0;
-            border-radius: 10px;
-            padding: 12px 14px;
-        }
-        [data-testid="stMetricLabel"] p {
-            color: #334155 !important;
-            font-size: 0.92rem !important;
-            font-weight: 600 !important;
-        }
-        [data-testid="stMetricValue"] {
-            color: #0F172A !important;
-            font-size: 1.45rem !important;
+            border-right: 1px solid #EAE7E1;
+        }}
+        [data-testid="stSidebar"] * {{
+            color: #1F1F1F;
+        }}
+        [data-testid="stSidebar"] [data-testid="stRadio"] label {{
+            border-radius: 8px;
+            padding: 5px 10px;
+            margin-bottom: 2px;
+            transition: background-color 150ms var(--ak-ease);
+        }}
+        [data-testid="stSidebar"] [data-testid="stRadio"] label:hover {{
+            background-color: #F4F2EC;
+        }}
+        [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {{
+            background-color: #EFEFEF;
+        }}
+        [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) p {{
+            color: #9A1D22 !important;
             font-weight: 700 !important;
-        }
+        }}
+        [data-testid="stElementContainer"]:has(.ak-nav-marker) + [data-testid="stElementContainer"] [data-testid="stRadio"] label > div:first-child,
+        .element-container:has(.ak-nav-marker) + .element-container [data-testid="stRadio"] label > div:first-child {{
+            display: none;
+        }}
+
+        [data-testid="stMetric"] {{
+            background-color: #FFFFFF;
+            border: 1px solid #EAE7E1;
+            border-radius: 12px;
+            padding: 13px 15px;
+            transition: border-color 150ms var(--ak-ease);
+        }}
+        [data-testid="stMetric"]:hover {{
+            border-color: rgba(154, 29, 34, 0.3);
+        }}
+        [data-testid="stMetricLabel"] p {{
+            color: #525252 !important;
+            font-size: 0.84rem !important;
+            font-weight: 700 !important;
+        }}
+        [data-testid="stMetricValue"] {{
+            color: #1F1F1F !important;
+            font-size: 1.38rem !important;
+            font-weight: 700 !important;
+        }}
+        [data-testid="stMetricDelta"] {{
+            font-size: 0.82rem !important;
+        }}
+
         .stMarkdown p, .stMarkdown li, .stMarkdown h1, .stMarkdown h2, .stMarkdown h3, .stMarkdown h4,
-        [data-testid="stCaptionContainer"] p, [data-testid="stHeading"] * {
-            color: #0F172A;
-        }
-        .stMarkdown p, .stMarkdown li, [data-testid="stCaptionContainer"] p {
-            font-size: 0.96rem;
-        }
+        [data-testid="stCaptionContainer"] p, [data-testid="stHeading"] * {{
+            color: #1F1F1F;
+        }}
+        .stMarkdown p, .stMarkdown li, [data-testid="stCaptionContainer"] p {{
+            font-size: 0.92rem;
+        }}
+        [data-testid="stCaptionContainer"] p {{
+            color: #525252;
+        }}
         [data-testid="stWidgetLabel"] p,
         [data-testid="stRadio"] label p,
         [data-testid="stCheckbox"] label p,
         [data-testid="stToggle"] label p,
-        [data-testid="stExpander"] summary p {
-            color: #0F172A !important;
-        }
-        button[data-baseweb="tab"] p {
-            color: #334155 !important;
-            font-size: 0.98rem !important;
-            font-weight: 600 !important;
-        }
-        button[data-baseweb="tab"][aria-selected="true"] p {
-            color: #1D4ED8 !important;
-        }
+        [data-testid="stSlider"] label p,
+        [data-testid="stExpander"] summary p {{
+            color: #1F1F1F !important;
+        }}
+
+        [data-baseweb="tab-list"] {{
+            border-bottom: 1px solid #EAE7E1;
+            gap: 4px;
+        }}
+        button[data-baseweb="tab"] {{
+            min-height: 42px;
+            padding: 0 14px;
+            background-color: transparent !important;
+            transition: color 150ms var(--ak-ease);
+        }}
+        button[data-baseweb="tab"] p {{
+            color: #6B6B6B !important;
+            font-size: 0.92rem !important;
+            font-weight: 700 !important;
+        }}
+        button[data-baseweb="tab"]:hover p {{
+            color: #1F1F1F !important;
+        }}
+        button[data-baseweb="tab"][aria-selected="true"] p {{
+            color: #9A1D22 !important;
+        }}
+        [data-baseweb="tab-highlight"] {{
+            background-color: #9A1D22 !important;
+            height: 2.5px !important;
+        }}
+
+        [data-testid="stVerticalBlockBorderWrapper"] {{
+            background-color: #FFFFFF;
+            border-color: #EAE7E1 !important;
+            border-radius: 12px !important;
+            padding: 14px 16px;
+        }}
+        [data-testid="stExpander"] {{
+            background-color: #FFFFFF;
+            border: 1px solid #EAE7E1;
+            border-radius: 10px;
+        }}
+
         [data-testid="stBaseButton-secondary"],
-        [data-testid="stDownloadButton"] button {
+        [data-testid="stDownloadButton"] button {{
             background-color: #FFFFFF !important;
-            border: 1px solid #CBD5E1 !important;
-            color: #0F172A !important;
-        }
+            border: 1px solid #E0DCD3 !important;
+            border-radius: 8px !important;
+            color: #1F1F1F !important;
+            min-height: 38px;
+            font-weight: 700 !important;
+            transition: border-color 150ms var(--ak-ease), background-color 150ms var(--ak-ease);
+        }}
+        [data-testid="stBaseButton-secondary"]:hover,
+        [data-testid="stDownloadButton"] button:hover {{
+            border-color: #9A1D22 !important;
+            background-color: #FAF9F5 !important;
+        }}
+        [data-testid="stBaseButton-secondary"]:hover p,
+        [data-testid="stDownloadButton"] button:hover p {{
+            color: #9A1D22 !important;
+        }}
         [data-testid="stBaseButton-secondary"] p,
-        [data-testid="stDownloadButton"] button p {
-            color: #0F172A !important;
-        }
+        [data-testid="stDownloadButton"] button p {{
+            color: #1F1F1F !important;
+        }}
+
         [data-baseweb="select"] > div,
-        [data-baseweb="input"] > div {
+        [data-baseweb="input"] > div {{
             background-color: #FFFFFF !important;
-            border-color: #CBD5E1 !important;
-            color: #0F172A !important;
-        }
+            border-color: #E0DCD3 !important;
+            color: #1F1F1F !important;
+            border-radius: 8px !important;
+        }}
         [data-baseweb="select"] *,
-        [data-baseweb="input"] input {
-            color: #0F172A !important;
-        }
+        [data-baseweb="input"] input {{
+            color: #1F1F1F !important;
+        }}
+        [data-baseweb="tag"] {{
+            background-color: #EFEFEF !important;
+            border: 1px solid #E0DCD3 !important;
+            color: #1F1F1F !important;
+        }}
+        [data-testid="stAlert"] {{
+            border-radius: 10px !important;
+        }}
+        [data-testid="stTooltipIcon"] svg {{
+            color: #525252 !important;
+        }}
+        code {{
+            background-color: #EFEFEF !important;
+            color: #9A1D22 !important;
+            border-radius: 4px;
+            padding: 0.1rem 0.35rem;
+        }}
+
+        /* AK Bakery HTML Components — Light Mode (FigCraft Minimalist) */
+        .ak-brand {{
+            border-bottom: 1px solid #EAE7E1;
+        }}
+        .ak-brand-title {{
+            color: #1F1F1F;
+        }}
+        .ak-brand-sub {{
+            color: #525252;
+        }}
+        .ak-sidebar-group {{
+            color: #6B6B6B;
+        }}
+        .ak-page-title {{
+            color: #1F1F1F;
+        }}
+        .ak-page-subtitle {{
+            color: #525252;
+        }}
+        .ak-context-bar {{
+            background-color: #FFFFFF;
+            border: 1px solid #EAE7E1;
+            color: #1F1F1F;
+        }}
+        .ak-context-badge {{
+            background-color: #9A1D22;
+            color: #FFFFFF;
+        }}
+        .ak-context-meta {{
+            color: #525252;
+        }}
+        .ak-section-title {{
+            color: #1F1F1F;
+        }}
+        .ak-section-subtitle {{
+            color: #525252;
+        }}
+        .ak-insight-item {{
+            background-color: #FAF9F5;
+            border: 1px solid #EAE7E1;
+        }}
+        .ak-insight-title {{
+            color: #1F1F1F;
+        }}
+        .ak-insight-badge {{
+            background-color: #FFF4B3;
+            color: #1F1F1F;
+            border: 1px solid rgba(224, 160, 63, 0.55);
+        }}
+        .ak-insight-body {{
+            color: #3F3F46;
+        }}
+        .ak-insight-body strong {{
+            color: #1F1F1F;
+        }}
     </style>
     """
 

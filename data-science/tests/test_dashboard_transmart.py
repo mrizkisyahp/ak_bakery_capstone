@@ -622,7 +622,8 @@ def test_dashboard_has_zero_emoticons_and_forces_light_mode():
         assert cfg_path.exists(), f"Config Streamlit tidak ditemukan: {cfg_path}"
         cfg_text = cfg_path.read_text(encoding="utf-8")
         assert 'base = "light"' in cfg_text
-        assert 'backgroundColor = "#FFFFFF"' in cfg_text
+        assert 'backgroundColor = "#FAF9F5"' in cfg_text
+        assert 'primaryColor = "#9A1D22"' in cfg_text
 
     fig = apply_standard_layout(go.Figure(), "Judul Uji")
     assert fig.layout.paper_bgcolor == "#FFFFFF"

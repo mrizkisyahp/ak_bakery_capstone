@@ -7,6 +7,11 @@ from typing import Any
 
 import streamlit as st
 
+from components.ui_shell import (
+    render_sidebar_brand,
+    render_sidebar_group_label,
+    render_sidebar_nav_marker,
+)
 from services.data_loader import (
     DataValidationError,
     LoadedDataset,
@@ -238,28 +243,41 @@ def _detect_browser_dark_mode() -> bool:
     return False
 
 
-def render_theme_toggle() -> bool:
-    """Render Light/Dark mode toggle at the top of the sidebar (auto-detecting browser preference)."""
-    st.sidebar.title(":material/storefront: Adiskirani Bakery")
-    st.sidebar.caption("Dashboard Analitik Bisnis")
-
+def get_initial_dark_mode() -> bool:
+    """Return active Dark Mode state before rendering CSS and charts."""
     if "ui_dark_mode" not in st.session_state:
         st.session_state["ui_dark_mode"] = _detect_browser_dark_mode()
+    return bool(st.session_state["ui_dark_mode"])
 
+
+def render_sidebar_footer_theme_toggle() -> bool:
+    """Render Dark Mode toggle neatly in the sidebar footer."""
+    st.sidebar.divider()
+    render_sidebar_group_label("Tampilan")
     is_dark = st.sidebar.toggle(
-        "Mode Gelap (Dark Mode)",
+        "Mode Gelap",
         key="ui_dark_mode",
         help="Otomatis mengikuti tema browser saat pertama dibuka; dapat diganti kapan saja.",
     )
     return bool(is_dark)
 
 
+def render_theme_toggle() -> bool:
+    """Render brand header and Light/Dark mode toggle (backwards-compatible helper)."""
+    render_sidebar_brand()
+    return render_sidebar_footer_theme_toggle()
+
+
 def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
-    """Render top modular navigation and conditional Transmart global filters."""
+    """Render FigCraft-style sidebar navigation and concise Transmart global filters."""
+    render_sidebar_brand()
+    render_sidebar_group_label("Navigasi")
+    render_sidebar_nav_marker()
     active_page = st.sidebar.radio(
         "Navigasi Halaman",
         options=[PAGE_TRANSMART, PAGE_EVENT_CATEGORY, PAGE_EXPENSE, PAGE_FORECASTING],
         key="nav_page",
+        label_visibility="collapsed",
     )
 
     df_default = default_dataset.df_transmart
@@ -277,31 +295,12 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
             selected_categories=[],
         )
 
-    st.sidebar.divider()
-    st.sidebar.subheader(":material/database: Sumber Data")
-    source_mode = st.sidebar.radio(
-        "Pilih sumber data:",
-        options=["Dataset Lokal (Default)", "Unggah File CSV"],
-        key="data_source_mode",
-    )
-
     active_dataset = default_dataset
     upload_error: str | None = None
-    if source_mode == "Unggah File CSV":
-        st.sidebar.download_button(
-            label="Unduh Contoh Template CSV",
-            data=build_upload_template_csv(),
-            file_name="template_transmart_adiskirani.csv",
-            mime="text/csv",
-            icon=":material/download:",
-            width="stretch",
+    if st.session_state.get("data_source_mode") == "Unggah File CSV":
+        active_dataset, upload_error = resolve_uploaded_dataset(
+            st.session_state.get("transmart_csv_uploader"), default_dataset
         )
-        uploaded_file = st.sidebar.file_uploader(
-            "Unggah CSV Transmart (format pipeline / joined)",
-            type=["csv"],
-            key="transmart_csv_uploader",
-        )
-        active_dataset, upload_error = resolve_uploaded_dataset(uploaded_file, default_dataset)
 
     df_active = active_dataset.df_transmart
     active_min = df_active["transaction_date"].min().date()
@@ -310,7 +309,7 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
     sync_dataset_filter_state(st.session_state, dataset_signature, active_min, active_max)
 
     st.sidebar.divider()
-    st.sidebar.subheader(":material/filter_alt: Filter Global")
+    render_sidebar_group_label("Filter")
 
     raw_date_val = st.sidebar.date_input(
         "Rentang Tanggal",
@@ -331,14 +330,15 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
 
     all_branches = sorted(df_active["consignment_branch_name"].dropna().unique().tolist())
     selected_branches = st.sidebar.multiselect(
-        "Cabang Transmart (kosong = semua)",
+        "Cabang",
         options=all_branches,
         default=[],
+        placeholder="Semua cabang",
         key="filter_branches",
     )
 
     cat_choice = st.sidebar.radio(
-        "Mode Kategori Produk",
+        "Kategori Produk",
         options=[CATEGORY_MODE_ALL, CATEGORY_MODE_DAILY, CATEGORY_MODE_CUSTOM],
         key="filter_category_mode",
     )
@@ -352,18 +352,41 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
             "Pilih Kategori",
             options=all_categories,
             default=all_categories,
+            placeholder="Pilih kategori",
             key="filter_categories",
         )
     else:
         category_mode = "all"
 
     st.sidebar.button(
-        "Reset Semua Filter",
+        "Reset Filter",
         on_click=_reset_filter_state,
         key="reset_filters_btn",
         icon=":material/restart_alt:",
         width="stretch",
     )
+
+    with st.sidebar.expander("Sumber Data (CSV)", expanded=False):
+        source_mode = st.radio(
+            "Sumber",
+            options=["Dataset Lokal (Default)", "Unggah File CSV"],
+            key="data_source_mode",
+            label_visibility="collapsed",
+        )
+        if source_mode == "Unggah File CSV":
+            st.download_button(
+                label="Unduh Template CSV",
+                data=build_upload_template_csv(),
+                file_name="template_transmart_adiskirani.csv",
+                mime="text/csv",
+                icon=":material/download:",
+                width="stretch",
+            )
+            st.file_uploader(
+                "Unggah CSV Transmart",
+                type=["csv"],
+                key="transmart_csv_uploader",
+            )
 
     return SidebarState(
         active_page=active_page,
@@ -377,32 +400,13 @@ def render_sidebar(default_dataset: LoadedDataset) -> SidebarState:
 
 
 def render_event_category_sidebar(default_dataset: AllChannelsDataset) -> SidebarEventState:
-    """Render sidebar data-source and global filters dedicated to Event & Category (Analysis 03)."""
-    st.sidebar.divider()
-    st.sidebar.subheader(":material/database: Sumber Data")
-    source_mode = st.sidebar.radio(
-        "Pilih sumber data Event & Kategori:",
-        options=["Dataset Lokal (Default)", "Unggah CSV Event"],
-        key="ev_data_source_mode",
-    )
-
+    """Render concise sidebar filters and collapsed CSV data source for Event & Category."""
     active_dataset = default_dataset
     upload_error: str | None = None
-    if source_mode == "Unggah CSV Event":
-        st.sidebar.download_button(
-            label="Unduh Contoh Template CSV Event",
-            data=build_event_upload_template_csv(),
-            file_name="template_event_adiskirani.csv",
-            mime="text/csv",
-            icon=":material/download:",
-            width="stretch",
+    if st.session_state.get("ev_data_source_mode") == "Unggah CSV Event":
+        active_dataset, upload_error = resolve_uploaded_event_dataset(
+            st.session_state.get("ev_csv_uploader"), default_dataset
         )
-        uploaded_file = st.sidebar.file_uploader(
-            "Unggah CSV Event (format raw / template)",
-            type=["csv"],
-            key="ev_csv_uploader",
-        )
-        active_dataset, upload_error = resolve_uploaded_event_dataset(uploaded_file, default_dataset)
 
     df_active = active_dataset.df_all_sales
     active_min = df_active["transaction_date"].min().date()
@@ -411,10 +415,10 @@ def render_event_category_sidebar(default_dataset: AllChannelsDataset) -> Sideba
     _sync_event_dataset_state(st.session_state, dataset_signature)
 
     st.sidebar.divider()
-    st.sidebar.subheader(":material/filter_alt: Filter Event & Kategori")
+    render_sidebar_group_label("Filter")
 
     period_preset = st.sidebar.radio(
-        "Preset Periode",
+        "Periode",
         options=[PERIOD_PRESET_FULL, PERIOD_PRESET_EVENT, PERIOD_PRESET_CUSTOM],
         key="ev_date_preset",
     )
@@ -447,9 +451,10 @@ def render_event_category_sidebar(default_dataset: AllChannelsDataset) -> Sideba
 
     all_channels = sorted(df_active["sales_channel_name"].dropna().unique().tolist())
     selected_channels = st.sidebar.multiselect(
-        "Channel Penjualan (kosong = semua)",
+        "Kanal",
         options=all_channels,
         default=[],
+        placeholder="Semua kanal",
         key="ev_filter_channels",
     )
 
@@ -462,27 +467,51 @@ def render_event_category_sidebar(default_dataset: AllChannelsDataset) -> Sideba
         if str(ev_name).strip()
     )
     selected_events = st.sidebar.multiselect(
-        "Filter Event (kosong = semua)",
+        "Event",
         options=all_events,
         default=[],
+        placeholder="Semua event",
         key="ev_filter_events",
     )
 
     all_categories = sorted(active_dataset.df_categories["category_name"].dropna().unique().tolist())
     selected_categories = st.sidebar.multiselect(
-        "Kategori Produk (kosong = semua)",
+        "Kategori",
         options=all_categories,
         default=[],
+        placeholder="Semua kategori",
         key="ev_filter_categories",
     )
 
     st.sidebar.button(
-        "Reset Filter Event & Kategori",
+        "Reset Filter",
         on_click=_reset_event_filter_state,
         key="ev_reset_filters_btn",
         icon=":material/restart_alt:",
         width="stretch",
     )
+
+    with st.sidebar.expander("Sumber Data (CSV)", expanded=False):
+        source_mode = st.radio(
+            "Sumber Event",
+            options=["Dataset Lokal (Default)", "Unggah CSV Event"],
+            key="ev_data_source_mode",
+            label_visibility="collapsed",
+        )
+        if source_mode == "Unggah CSV Event":
+            st.download_button(
+                label="Unduh Template CSV Event",
+                data=build_event_upload_template_csv(),
+                file_name="template_event_adiskirani.csv",
+                mime="text/csv",
+                icon=":material/download:",
+                width="stretch",
+            )
+            st.file_uploader(
+                "Unggah CSV Event",
+                type=["csv"],
+                key="ev_csv_uploader",
+            )
 
     return SidebarEventState(
         dataset=active_dataset,
@@ -544,33 +573,12 @@ def _sync_expense_dataset_state(
 
 
 def render_expense_sidebar(default_dataset: ExpenseDataset) -> SidebarExpenseState:
-    """Render sidebar data-source (clean CSV template) and global filters for Expense Analysis."""
-    st.sidebar.divider()
-    st.sidebar.subheader(":material/database: Sumber Data")
-    source_mode = st.sidebar.radio(
-        "Pilih sumber data Pengeluaran:",
-        options=["Dataset Lokal (Default)", "Unggah CSV Pengeluaran"],
-        key="exp_data_source_mode",
-    )
-
+    """Render concise sidebar filters and collapsed CSV data source for Expense Analysis."""
     active_dataset = default_dataset
     upload_error: str | None = None
-    if source_mode == "Unggah CSV Pengeluaran":
-        st.sidebar.download_button(
-            label="Unduh Template CSV Pengeluaran",
-            data=build_expense_upload_template_csv(),
-            file_name="template_pengeluaran_adiskirani.csv",
-            mime="text/csv",
-            icon=":material/download:",
-            width="stretch",
-        )
-        uploaded_file = st.sidebar.file_uploader(
-            "Unggah CSV Pengeluaran (format template bersih)",
-            type=["csv"],
-            key="exp_csv_uploader",
-        )
+    if st.session_state.get("exp_data_source_mode") == "Unggah CSV Pengeluaran":
         active_dataset, upload_error = resolve_uploaded_expense_dataset(
-            uploaded_file, default_dataset
+            st.session_state.get("exp_csv_uploader"), default_dataset
         )
 
     df_active = active_dataset.df_expenses
@@ -585,10 +593,10 @@ def render_expense_sidebar(default_dataset: ExpenseDataset) -> SidebarExpenseSta
     _sync_expense_dataset_state(st.session_state, dataset_signature)
 
     st.sidebar.divider()
-    st.sidebar.subheader(":material/filter_alt: Filter Pengeluaran")
+    render_sidebar_group_label("Filter")
 
     period_preset = st.sidebar.radio(
-        "Preset Periode",
+        "Periode",
         options=[EXPENSE_PERIOD_ALL, EXPENSE_PERIOD_FEB_MAR, EXPENSE_PERIOD_CUSTOM],
         key="exp_date_preset",
     )
@@ -620,17 +628,19 @@ def render_expense_sidebar(default_dataset: ExpenseDataset) -> SidebarExpenseSta
         t for t in TREATMENT_ORDER if t in set(df_active["treatment_label"].unique())
     ]
     selected_treatments = st.sidebar.multiselect(
-        "Klasifikasi Akuntansi (kosong = semua)",
+        "Klasifikasi",
         options=available_treatments,
         default=[],
+        placeholder="Semua klasifikasi",
         key="exp_filter_treatments",
     )
 
     all_categories = sorted(df_active["category_name"].dropna().unique().tolist())
     selected_categories = st.sidebar.multiselect(
-        "Kategori Pengeluaran (kosong = semua)",
+        "Kategori",
         options=all_categories,
         default=[],
+        placeholder="Semua kategori",
         key="exp_filter_categories",
     )
 
@@ -638,19 +648,42 @@ def render_expense_sidebar(default_dataset: ExpenseDataset) -> SidebarExpenseSta
         p for p in PAYMENT_METHODS_ORDER if p in set(df_active["payment_method"].unique())
     ]
     selected_payment_methods = st.sidebar.multiselect(
-        "Metode Pembayaran (kosong = semua)",
+        "Pembayaran",
         options=available_payments,
         default=[],
+        placeholder="Semua metode",
         key="exp_filter_payments",
     )
 
     st.sidebar.button(
-        "Reset Filter Pengeluaran",
+        "Reset Filter",
         on_click=_reset_expense_filter_state,
         key="exp_reset_filters_btn",
         icon=":material/restart_alt:",
         width="stretch",
     )
+
+    with st.sidebar.expander("Sumber Data (CSV)", expanded=False):
+        source_mode = st.radio(
+            "Sumber Pengeluaran",
+            options=["Dataset Lokal (Default)", "Unggah CSV Pengeluaran"],
+            key="exp_data_source_mode",
+            label_visibility="collapsed",
+        )
+        if source_mode == "Unggah CSV Pengeluaran":
+            st.download_button(
+                label="Unduh Template CSV Pengeluaran",
+                data=build_expense_upload_template_csv(),
+                file_name="template_pengeluaran_adiskirani.csv",
+                mime="text/csv",
+                icon=":material/download:",
+                width="stretch",
+            )
+            st.file_uploader(
+                "Unggah CSV Pengeluaran",
+                type=["csv"],
+                key="exp_csv_uploader",
+            )
 
     return SidebarExpenseState(
         dataset=active_dataset,
@@ -682,33 +715,9 @@ def _reset_forecast_filter_state() -> None:
 
 
 def render_forecast_sidebar(artifacts: ForecastArtifacts) -> SidebarForecastState:
-    """Render sidebar controls for the Weekly Transmart Forecasting page."""
+    """Render concise sidebar controls and collapsed inference mode for Forecasting."""
     st.sidebar.divider()
-    st.sidebar.subheader(":material/model_training: Mode Inferensi")
-    inference_mode = st.sidebar.radio(
-        "Sumber prediksi:",
-        options=[INFERENCE_MODE_LOCAL, INFERENCE_MODE_API],
-        key="fc_inference_mode",
-    )
-
-    api_base_url = "http://localhost:8000"
-    api_key = ""
-    if inference_mode == INFERENCE_MODE_API:
-        api_base_url = st.sidebar.text_input(
-            "URL Layanan FastAPI",
-            value="http://localhost:8000",
-            key="fc_api_base_url",
-            help="Endpoint target: POST {URL}/api/v1/forecast",
-        )
-        api_key = st.sidebar.text_input(
-            "X-API-Key (opsional)",
-            value="",
-            type="password",
-            key="fc_api_key",
-        )
-
-    st.sidebar.divider()
-    st.sidebar.subheader(":material/filter_alt: Filter Cakupan SKU")
+    render_sidebar_group_label("Filter")
     sku_scope = st.sidebar.radio(
         "Cakupan SKU",
         options=[SKU_SCOPE_ELIGIBLE, SKU_SCOPE_ALL],
@@ -724,9 +733,10 @@ def render_forecast_sidebar(artifacts: ForecastArtifacts) -> SidebarForecastStat
     ].copy()
     all_categories = sorted(df_scoped_prods["category_name"].dropna().unique().tolist())
     selected_categories = st.sidebar.multiselect(
-        "Kategori Produk (kosong = semua)",
+        "Kategori",
         options=all_categories,
         default=[],
+        placeholder="Semua kategori",
         key="fc_filter_categories",
     )
 
@@ -743,20 +753,44 @@ def render_forecast_sidebar(artifacts: ForecastArtifacts) -> SidebarForecastStat
         )
     )
     selected_skus = st.sidebar.multiselect(
-        "Pilih SKU (kosong = semua)",
+        "Pilih SKU",
         options=sku_options,
         default=[],
+        placeholder="Semua produk",
         format_func=lambda pid: sku_label_map.get(pid, pid),
         key="fc_filter_skus",
     )
 
     st.sidebar.button(
-        "Reset Filter Forecasting",
+        "Reset Filter",
         on_click=_reset_forecast_filter_state,
         key="fc_reset_filters_btn",
         icon=":material/restart_alt:",
         width="stretch",
     )
+
+    with st.sidebar.expander("Mode Inferensi (Lokal / API)", expanded=False):
+        inference_mode = st.radio(
+            "Sumber prediksi",
+            options=[INFERENCE_MODE_LOCAL, INFERENCE_MODE_API],
+            key="fc_inference_mode",
+            label_visibility="collapsed",
+        )
+        api_base_url = "http://localhost:8000"
+        api_key = ""
+        if inference_mode == INFERENCE_MODE_API:
+            api_base_url = st.text_input(
+                "URL Layanan FastAPI",
+                value="http://localhost:8000",
+                key="fc_api_base_url",
+                help="Endpoint target: POST {URL}/api/v1/forecast",
+            )
+            api_key = st.text_input(
+                "X-API-Key (opsional)",
+                value="",
+                type="password",
+                key="fc_api_key",
+            )
 
     return SidebarForecastState(
         artifacts=artifacts,

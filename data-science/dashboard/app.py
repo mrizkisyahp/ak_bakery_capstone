@@ -14,11 +14,12 @@ from components.sidebar import (  # noqa: E402
     PAGE_EXPENSE,
     PAGE_FORECASTING,
     PAGE_TRANSMART,
+    get_initial_dark_mode,
     render_event_category_sidebar,
     render_expense_sidebar,
     render_forecast_sidebar,
     render_sidebar,
-    render_theme_toggle,
+    render_sidebar_footer_theme_toggle,
 )
 from components.theme import get_theme_css, set_active_theme_mode  # noqa: E402
 from pages_view.event_category_page import render_event_category_page  # noqa: E402
@@ -62,7 +63,7 @@ def main() -> None:
         layout="wide",
     )
 
-    is_dark_mode = render_theme_toggle()
+    is_dark_mode = get_initial_dark_mode()
     set_active_theme_mode(is_dark_mode)
     try:
         st.markdown(get_theme_css(dark_mode=is_dark_mode), unsafe_allow_html=True)
@@ -101,6 +102,8 @@ def main() -> None:
                 st.stop()
             forecast_state = render_forecast_sidebar(forecast_artifacts)
             render_forecast_page(forecast_state)
+
+        render_sidebar_footer_theme_toggle()
     finally:
         set_active_theme_mode(False)
 
