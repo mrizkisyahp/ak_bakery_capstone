@@ -407,7 +407,7 @@ export function SuperadminProductsView() {
         <button
           type="button"
           onClick={openCreateModal}
-          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover motion-safe:active:scale-[0.98]"
+          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
         >
           <Plus aria-hidden="true" className="size-4" />
           Tambah Produk
@@ -486,7 +486,7 @@ export function SuperadminProductsView() {
             allLabel="Semua"
             maxVisible={7}
             size="sm"
-            className="hidden md:flex"
+            className="hidden md:block"
           />
         </div>
       </div>

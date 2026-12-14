@@ -254,7 +254,7 @@ export function SuperadminDataTable<T>({
                 }}
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
-                className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-9 pr-9 type-secondary text-ink placeholder:text-muted"
+                className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-9 pr-9 type-secondary text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary"
               />
               {searchQuery && (
                 <button

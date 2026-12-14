@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   QrPosterModal,
@@ -443,7 +444,7 @@ export function AdminTestimonialsView() {
                           true,
                         )
                       }
-                      className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-60"
+                      className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/25 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <EyeOff aria-hidden="true" className="size-4" />
                       {isBusy ? "Menyimpan…" : "Sembunyikan"}
@@ -451,8 +452,9 @@ export function AdminTestimonialsView() {
                   )}
 
                   {item.publicationStatus !== "PUBLISHED" && (
-                    <button
+                    <ConfirmPulseButton
                       type="button"
+                      pulseTone="primary"
                       disabled={isBusy}
                       aria-busy={isBusy}
                       onClick={() =>
@@ -463,11 +465,11 @@ export function AdminTestimonialsView() {
                           true,
                         )
                       }
-                      className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
+                      className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
                     >
                       <CheckCircle2 aria-hidden="true" className="size-4" />
                       {isBusy ? "Menyimpan…" : "Tampilkan"}
-                    </button>
+                    </ConfirmPulseButton>
                   )}
                 </div>
               </article>

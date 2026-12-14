@@ -99,7 +99,7 @@ export function ExpandableFilterChips({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={cn("space-y-2", className)}
+      className={cn("flex-col space-y-2", className)}
     >
       <div className="flex flex-wrap items-center gap-2">
         <button

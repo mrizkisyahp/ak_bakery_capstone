@@ -358,13 +358,15 @@ export function SuperadminStockView() {
       />
 
       <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="rounded-panel border border-warning bg-surface-warm p-3 md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-ink md:flex-row md:items-center md:gap-1.5">
+        <div className="min-w-0 rounded-panel border border-warning bg-surface-warm p-3 md:p-4">
+          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-ink md:flex-row md:items-center md:gap-1.5">
             <AlertTriangle
               aria-hidden="true"
               className="size-4 shrink-0 text-primary"
             />
-            <span>Selisih (Tinjau)</span>
+            <span title="Selisih (Tinjau)" className="min-w-0 max-w-full truncate">
+              Selisih (Tinjau)
+            </span>
           </p>
           <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-primary md:text-2xl">
             {counts.needsReview}{" "}
@@ -373,10 +375,12 @@ export function SuperadminStockView() {
             </span>
           </p>
         </div>
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <Truck aria-hidden="true" className="size-4 shrink-0 text-primary" />
-            <span>Menunggu SPG</span>
+            <span title="Menunggu SPG" className="min-w-0 max-w-full truncate">
+              Menunggu SPG
+            </span>
           </p>
           <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-ink md:text-2xl">
             {counts.inTransit}{" "}
@@ -385,13 +389,15 @@ export function SuperadminStockView() {
             </span>
           </p>
         </div>
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <CheckCircle2
               aria-hidden="true"
               className="size-4 shrink-0 text-success"
             />
-            <span>Sudah Diterima</span>
+            <span title="Sudah Diterima" className="min-w-0 max-w-full truncate">
+              Sudah Diterima
+            </span>
           </p>
           <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-success md:text-2xl">
             {counts.received}{" "}

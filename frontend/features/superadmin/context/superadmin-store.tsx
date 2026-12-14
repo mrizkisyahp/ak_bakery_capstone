@@ -54,6 +54,7 @@ import type {
   AuditActionType,
   AuditDiffItem,
   AuditModule,
+  ConsignmentBranch,
   FeedbackStatus,
   IncomeSaleLineItem,
   OwnerProfile,
@@ -122,6 +123,10 @@ export interface CreateIncomeInput {
   dateKey: string;
   kind: "SALE" | "NON_SALE";
   channel: SalesChannel;
+  branchId?: string | null;
+  branchName?: string | null;
+  periodId?: string | null;
+  eventName?: string | null;
   referenceLabel: string;
   itemsSummary: string;
   lineItems?: IncomeSaleLineItem[];
@@ -135,7 +140,10 @@ export interface CreateExpenseInput {
   dateKey: string;
   category: string;
   amount: number;
+  periodId?: string | null;
   eventName: string | null;
+  branchId?: string | null;
+  branchName?: string | null;
   notes: string;
 }
 
@@ -203,6 +211,7 @@ interface SuperadminStoreValue {
   incomes: SuperadminIncome[];
   expenses: SuperadminExpense[];
   events: SuperadminEvent[];
+  consignmentBranches: ConsignmentBranch[];
   stockDeliveries: SuperadminStockDelivery[];
   users: SuperadminUser[];
   auditLogs: SuperadminAuditLog[];
@@ -393,6 +402,9 @@ export function SuperadminStoreProvider({
   const [events, setEvents] = useState<SuperadminEvent[]>(() =>
     isApiMode ? [] : initialData.events,
   );
+  const [consignmentBranches, setConsignmentBranches] = useState<
+    ConsignmentBranch[]
+  >(() => (isApiMode ? [] : initialData.consignmentBranches));
   const [stockDeliveries, setStockDeliveries] = useState<
     SuperadminStockDelivery[]
   >(() => (isApiMode ? [] : initialData.stockDeliveries));
@@ -439,6 +451,7 @@ export function SuperadminStoreProvider({
       setIncomes(bundle.incomes);
       setExpenses(bundle.expenses);
       setEvents(bundle.events);
+      setConsignmentBranches(bundle.consignmentBranches);
       setStockDeliveries(bundle.stockDeliveries);
       setUsers(bundle.users);
       setAuditLogs(bundle.auditLogs);
@@ -1844,14 +1857,27 @@ export function SuperadminStoreProvider({
               };
         });
 
+        const isEventBackfill = input.channel === "EVENT";
+        const isConsignment = input.channel === "TRANSMART";
+
         return runApiMutation(
           () =>
             postSuperadminManualSale({
+              entry_mode: isEventBackfill
+                ? "OWNER_EVENT_BACKFILL"
+                : "OWNER_MANUAL",
               channel_id: resolveChannelId(input.channel),
+              branch_id: isConsignment ? input.branchId ?? null : null,
+              period_id: isEventBackfill ? input.periodId ?? null : null,
               transaction_date: input.dateKey,
               payment_method: input.paymentMethod,
-              customer_name: input.referenceLabel,
-              entry_reason: input.itemsSummary,
+              customer_name:
+                !isConsignment && !isEventBackfill
+                  ? input.referenceLabel
+                  : undefined,
+              entry_reason: isEventBackfill
+                ? input.referenceLabel || input.itemsSummary
+                : input.itemsSummary,
               items: saleItemsPayload,
             }),
           msg,
@@ -1973,9 +1999,9 @@ export function SuperadminStoreProvider({
               transaction_date: input.dateKey,
               amount: input.amount,
               payment_method: "TRANSFER",
-              description: input.eventName
-                ? `[${input.eventName}] ${input.notes}`
-                : input.notes,
+              period_id: input.periodId ?? null,
+              branch_id: input.branchId ?? null,
+              description: input.notes,
             }),
           msg,
         );
@@ -1991,14 +2017,20 @@ export function SuperadminStoreProvider({
         voidReason: null,
       };
       setExpenses((prev) => [created, ...prev]);
+      const scopeTarget = created.eventName
+        ? `Event: ${created.eventName}`
+        : created.branchName
+          ? `Transmart: ${created.branchName}`
+          : "Umum (Central Kitchen)";
       appendAudit({
         action: "CREATE",
         module: "Keuangan",
         entityName: `Pengeluaran · ${created.category}`,
-        summary: `Mencatat pengeluaran ${created.category} sebesar ${formatRupiah(created.amount)}.`,
+        summary: `Mencatat pengeluaran ${created.category} (${scopeTarget}) sebesar ${formatRupiah(created.amount)}.`,
         changes: [
           { field: "Nominal", before: null, after: formatRupiah(created.amount) },
           { field: "Kategori", before: null, after: created.category },
+          { field: "Cakupan", before: null, after: scopeTarget },
         ],
       });
       return { ok: true, message: msg };
@@ -2834,6 +2866,7 @@ export function SuperadminStoreProvider({
       incomes,
       expenses,
       events,
+      consignmentBranches,
       stockDeliveries,
       users,
       auditLogs,
@@ -2899,6 +2932,7 @@ export function SuperadminStoreProvider({
       incomes,
       expenses,
       events,
+      consignmentBranches,
       stockDeliveries,
       users,
       auditLogs,

@@ -9,6 +9,7 @@ import type {
   AuditActionType,
   AuditDiffItem,
   AuditModule,
+  ConsignmentBranch,
   DeliveryItemStatus,
   FeedbackLinkStatus,
   FeedbackStatus,
@@ -42,6 +43,7 @@ export interface SuperadminRemoteBundle {
   heroSettingVersion?: number;
   productCategories: NamedRef[];
   salesChannels: NamedRef[];
+  consignmentBranches: ConsignmentBranch[];
   incomeCategories: NamedRef[];
   expenseCategories: NamedRef[];
   products: SuperadminProduct[];
@@ -156,6 +158,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     heroSetting,
     prodCatsRes,
     channelsRes,
+    branchesRes,
     incCatsRes,
     expCatsRes,
     productsRes,
@@ -199,6 +202,16 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       "/sales-channels",
       { limit: 100 },
     ),
+    safeGet<{
+      branches?: Array<{
+        id: string;
+        partner_name?: string | null;
+        name: string;
+        city?: string | null;
+        branch_code?: string | null;
+        is_active?: boolean;
+      }>;
+    }>("/consignment-branches", { limit: 100 }),
     safeGet<{ categories?: Array<{ id: string; name: string }> }>(
       "/income-categories",
       { limit: 100 },
@@ -310,6 +323,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         channel_code?: string | null;
         channel_name?: string | null;
         event_name?: string | null;
+        period_id?: string | null;
+        branch_id?: string | null;
         branch_name?: string | null;
         customer_name?: string | null;
         total_amount: string | number;
@@ -344,7 +359,10 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         transaction_date: string;
         category_name?: string | null;
         amount: string | number;
+        period_id?: string | null;
         event_name?: string | null;
+        branch_id?: string | null;
+        branch_name?: string | null;
         description?: string | null;
         recorded_by_name?: string | null;
         status: "POSTED" | "VOID";
@@ -644,6 +662,10 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       recordedAt: s.transaction_at ?? `${s.transaction_date}T00:00:00+07:00`,
       kind: "SALE",
       channel: mapChannelCode(s.channel_code ?? s.channel_name),
+      branchId: s.branch_id ?? null,
+      branchName: s.branch_name ?? null,
+      periodId: s.period_id ?? null,
+      eventName: s.event_name ?? null,
       referenceLabel: ref,
       itemsSummary: summary,
       quantity: qty,
@@ -688,7 +710,10 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       recordedAt: exp.created_at ?? `${exp.transaction_date}T00:00:00+07:00`,
       category: exp.category_name ?? "Operasional",
       amount: Number(exp.amount ?? 0),
+      periodId: exp.period_id ?? null,
       eventName: exp.event_name ?? null,
+      branchId: exp.branch_id ?? null,
+      branchName: exp.branch_name ?? null,
       notes: exp.description ?? "",
       recordedBy: exp.recorded_by_name ?? "Owner",
       status: exp.status,
@@ -835,11 +860,23 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     };
   });
 
+  const consignmentBranches: ConsignmentBranch[] = (
+    branchesRes?.branches ?? []
+  ).map((b) => ({
+    id: b.id,
+    partnerName: b.partner_name ?? "Transmart",
+    name: b.name,
+    city: b.city ?? "",
+    branchCode: b.branch_code ?? null,
+    isActive: b.is_active ?? true,
+  }));
+
   return {
     heroSlides,
     heroSettingVersion: heroSetting?.setting?.version,
     productCategories,
     salesChannels,
+    consignmentBranches,
     incomeCategories,
     expenseCategories,
     products,
@@ -1030,7 +1067,10 @@ export async function postSuperadminNonSaleIncome(payload: {
 }
 
 export async function postSuperadminManualSale(payload: {
+  entry_mode?: "OWNER_MANUAL" | "OWNER_EVENT_BACKFILL";
   channel_id: string;
+  branch_id?: string | null;
+  period_id?: string | null;
   transaction_date: string;
   payment_method: PaymentMethod;
   customer_name?: string;
@@ -1043,10 +1083,13 @@ export async function postSuperadminManualSale(payload: {
     unit_hpp?: number;
   }>;
 }): Promise<void> {
+  const { entry_mode, branch_id, period_id, ...rest } = payload;
   await apiClient.post("/sales", {
-    entry_mode: "OWNER_MANUAL",
+    entry_mode: entry_mode ?? "OWNER_MANUAL",
     timing_basis: "DATE_ONLY",
-    ...payload,
+    ...(branch_id ? { branch_id } : {}),
+    ...(period_id ? { period_id } : {}),
+    ...rest,
   });
 }
 
@@ -1066,8 +1109,15 @@ export async function postSuperadminExpense(payload: {
   amount: number;
   payment_method: PaymentMethod;
   description?: string;
+  period_id?: string | null;
+  branch_id?: string | null;
 }): Promise<void> {
-  await apiClient.post("/expenses", payload);
+  const { period_id, branch_id, ...rest } = payload;
+  await apiClient.post("/expenses", {
+    ...rest,
+    ...(period_id ? { period_id } : {}),
+    ...(branch_id ? { branch_id } : {}),
+  });
 }
 
 export async function postVoidExpense(

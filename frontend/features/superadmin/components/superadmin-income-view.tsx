@@ -2,15 +2,20 @@
 
 import {
   Ban,
+  CalendarDays,
   Info,
   Plus,
   Receipt,
+  Store,
   Trash2,
   TrendingUp,
   Wallet,
 } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { PAYMENT_LABELS } from "@/features/spg/lib/format-spg";
+import {
+  PAYMENT_LABELS,
+  formatEventDateRangeShort,
+} from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -75,9 +80,42 @@ export function SuperadminIncomeView() {
     products,
     snackBoxes,
     snackItems,
+    events,
+    consignmentBranches,
     createIncome,
     voidIncome,
   } = useSuperadminStore();
+
+  const activeBranches = useMemo(
+    () => consignmentBranches.filter((b) => b.isActive),
+    [consignmentBranches],
+  );
+
+  const eventPeriodOptions = useMemo(() => {
+    const list: Array<{
+      periodId: string;
+      eventId: string;
+      eventName: string;
+      location: string;
+      dateRange: string;
+      startsAt: string;
+    }> = [];
+    for (const evt of events) {
+      for (const period of evt.periods) {
+        list.push({
+          periodId: period.id,
+          eventId: evt.id,
+          eventName: evt.name,
+          location: period.location,
+          dateRange: formatEventDateRangeShort(period.startsAt, period.endsAt),
+          startsAt: period.startsAt,
+        });
+      }
+    }
+    return list.sort(
+      (a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime(),
+    );
+  }, [events]);
 
   const itemCounterRef = useRef(1);
 
@@ -104,6 +142,8 @@ export function SuperadminIncomeView() {
     dateKey: todayKey,
     kind: "SALE" as "SALE" | "NON_SALE",
     channel: "WHATSAPP" as SalesChannel,
+    branchId: "",
+    periodId: "",
     referenceLabel: "",
     paymentMethod: "TRANSFER" as PaymentMethod,
     // Khusus NON_SALE
@@ -189,6 +229,8 @@ export function SuperadminIncomeView() {
       dateKey: todayKey,
       kind: "SALE",
       channel: "WHATSAPP",
+      branchId: "",
+      periodId: "",
       referenceLabel: "",
       paymentMethod: "TRANSFER",
       nonSaleSummary: "",
@@ -310,13 +352,44 @@ export function SuperadminIncomeView() {
     const errs: Record<string, string> = {};
 
     if (!form.dateKey) errs.dateKey = "Tanggal transaksi wajib diisi.";
-    const refErr = validateRequiredText(
-      form.referenceLabel,
-      "Referensi / Pembeli / Instansi",
-      3,
-      120,
-    );
-    if (refErr) errs.referenceLabel = refErr;
+
+    const selectedBranch =
+      form.channel === "TRANSMART"
+        ? activeBranches.find((b) => b.id === form.branchId) ?? null
+        : null;
+    const selectedEventPeriod =
+      form.channel === "EVENT"
+        ? eventPeriodOptions.find((ep) => ep.periodId === form.periodId) ?? null
+        : null;
+
+    if (form.channel === "TRANSMART" && !selectedBranch) {
+      errs.branchId = "Pilih cabang Transmart terlebih dahulu.";
+    }
+    if (form.channel === "EVENT" && !selectedEventPeriod) {
+      errs.periodId = "Pilih event dan periode terlebih dahulu.";
+    }
+
+    const extraNote = form.referenceLabel.trim();
+    if (form.channel !== "TRANSMART" && form.channel !== "EVENT") {
+      const refErr = validateRequiredText(
+        form.referenceLabel,
+        "Referensi / Pembeli / Instansi",
+        3,
+        120,
+      );
+      if (refErr) errs.referenceLabel = refErr;
+    }
+
+    const resolvedReferenceLabel =
+      form.channel === "TRANSMART" && selectedBranch
+        ? extraNote
+          ? `${selectedBranch.name} · ${extraNote}`
+          : selectedBranch.name
+        : form.channel === "EVENT" && selectedEventPeriod
+          ? extraNote
+            ? `${selectedEventPeriod.eventName} · ${extraNote}`
+            : selectedEventPeriod.eventName
+          : extraNote;
 
     if (form.kind === "NON_SALE") {
       const sumErr = validateRequiredText(
@@ -343,7 +416,11 @@ export function SuperadminIncomeView() {
         dateKey: form.dateKey,
         kind: "NON_SALE" as const,
         channel: form.channel,
-        referenceLabel: form.referenceLabel.trim(),
+        branchId: selectedBranch?.id ?? null,
+        branchName: selectedBranch?.name ?? null,
+        periodId: selectedEventPeriod?.periodId ?? null,
+        eventName: selectedEventPeriod?.eventName ?? null,
+        referenceLabel: resolvedReferenceLabel,
         itemsSummary: form.nonSaleSummary.trim(),
         quantity: 1,
         totalAmount: amtRes.value,
@@ -476,7 +553,11 @@ export function SuperadminIncomeView() {
       dateKey: form.dateKey,
       kind: "SALE" as const,
       channel: form.channel,
-      referenceLabel: form.referenceLabel.trim(),
+      branchId: selectedBranch?.id ?? null,
+      branchName: selectedBranch?.name ?? null,
+      periodId: selectedEventPeriod?.periodId ?? null,
+      eventName: selectedEventPeriod?.eventName ?? null,
+      referenceLabel: resolvedReferenceLabel,
       itemsSummary,
       lineItems: parsedItems,
       quantity: totalQty,
@@ -504,6 +585,18 @@ export function SuperadminIncomeView() {
                 {CHANNEL_LABEL_MAP[payload.channel]} ·{" "}
                 {PAYMENT_LABELS[payload.paymentMethod]}
               </p>
+              {selectedBranch && (
+                <p className="mt-0.5 type-meta font-bold text-primary">
+                  Cabang: {selectedBranch.name}
+                  {selectedBranch.city ? ` (${selectedBranch.city})` : ""}
+                </p>
+              )}
+              {selectedEventPeriod && (
+                <p className="mt-0.5 type-meta font-bold text-primary">
+                  Event: {selectedEventPeriod.eventName} ·{" "}
+                  {selectedEventPeriod.dateRange}
+                </p>
+              )}
             </div>
             <span className="type-meta font-bold tabular-nums text-ink">
               {payload.dateKey}
@@ -740,31 +833,37 @@ export function SuperadminIncomeView() {
 
       {/* KPI 1 baris dengan ikon pembeda & sans-serif konsisten */}
       <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="rounded-panel bg-primary p-3 text-cream md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-cream/90 md:flex-row md:items-center md:gap-1.5">
+        <div className="min-w-0 rounded-panel bg-primary p-3 text-cream md:p-4">
+          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-cream/90 md:flex-row md:items-center md:gap-1.5">
             <Wallet aria-hidden="true" className="size-4 shrink-0 text-cream" />
-            <span>Omzet Aktif</span>
+            <span title="Omzet Aktif" className="min-w-0 max-w-full truncate">
+              Omzet Aktif
+            </span>
           </p>
           <p className="mt-1.5 text-base font-bold leading-tight tabular-nums md:text-2xl">
             {formatRupiah(stats.totalAmount)}
           </p>
         </div>
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <TrendingUp
               aria-hidden="true"
               className="size-4 shrink-0 text-success"
             />
-            <span>Est. Laba Kotor</span>
+            <span title="Est. Laba Kotor" className="min-w-0 max-w-full truncate">
+              Est. Laba Kotor
+            </span>
           </p>
           <p className="mt-1.5 text-base font-bold leading-tight tabular-nums text-success md:text-2xl">
             {formatRupiah(stats.estimatedProfit)}
           </p>
         </div>
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <Receipt aria-hidden="true" className="size-4 shrink-0 text-primary" />
-            <span>Transaksi</span>
+            <span title="Transaksi" className="min-w-0 max-w-full truncate">
+              Transaksi
+            </span>
           </p>
           <p className="mt-1.5 text-base font-bold leading-tight tabular-nums text-ink md:text-2xl">
             {stats.postedCount}{" "}
@@ -887,13 +986,22 @@ export function SuperadminIncomeView() {
               </label>
               <select
                 value={form.channel}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextChannel = e.target.value as SalesChannel;
                   setForm((f) => ({
                     ...f,
-                    channel: e.target.value as SalesChannel,
-                  }))
-                }
-                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                    channel: nextChannel,
+                    branchId: nextChannel === "TRANSMART" ? f.branchId : "",
+                    periodId: nextChannel === "EVENT" ? f.periodId : "",
+                  }));
+                  setErrors((err) => ({
+                    ...err,
+                    branchId: "",
+                    periodId: "",
+                    referenceLabel: "",
+                  }));
+                }}
+                className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
               >
                 {CHANNEL_OPTIONS.map((c) => (
                   <option key={c.value} value={c.value}>
@@ -915,7 +1023,7 @@ export function SuperadminIncomeView() {
                     paymentMethod: e.target.value as PaymentMethod,
                   }))
                 }
-                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
               >
                 <option value="TRANSFER">Transfer</option>
                 <option value="QRIS">QRIS</option>
@@ -924,30 +1032,153 @@ export function SuperadminIncomeView() {
             </div>
           </div>
 
-          <div>
-            <label className="block type-secondary font-bold text-ink">
-              Referensi / Pembeli / Instansi{" "}
-              <span className="text-danger">*</span>
-            </label>
-            <input
-              type="text"
-              value={form.referenceLabel}
-              onChange={(e) => {
-                setForm((f) => ({ ...f, referenceLabel: e.target.value }));
-                setErrors((err) => ({ ...err, referenceLabel: "" }));
-              }}
-              placeholder="Contoh: Ibu Rina (Kemenperin) · Pesanan WhatsApp atau Transmart Cilandak"
-              className={cn(
-                "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
-                errors.referenceLabel ? "border-danger" : "border-ink/50",
+          {/* Pemilihan kondisional berdasarkan kanal: Cabang Transmart / Event & Periode */}
+          {form.channel === "TRANSMART" && (
+            <div className="grid grid-cols-1 gap-4 rounded-panel border border-primary/25 bg-surface-warm/40 p-4 md:grid-cols-2">
+              <div>
+                <label className="flex items-center gap-1.5 type-secondary font-bold text-ink">
+                  <Store aria-hidden="true" className="size-4 text-primary" />
+                  <span>
+                    Cabang Transmart <span className="text-danger">*</span>
+                  </span>
+                </label>
+                <select
+                  value={form.branchId}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, branchId: e.target.value }));
+                    setErrors((err) => ({ ...err, branchId: "" }));
+                  }}
+                  className={cn(
+                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary",
+                    errors.branchId ? "border-danger" : "border-ink/25",
+                  )}
+                >
+                  <option value="">Pilih cabang Transmart…</option>
+                  {activeBranches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                      {branch.city ? ` — ${branch.city}` : ""}
+                    </option>
+                  ))}
+                </select>
+                {errors.branchId ? (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {errors.branchId}
+                  </p>
+                ) : (
+                  <p className="mt-1 type-meta text-muted">
+                    Data penjualan otomatis terhubung ke cabang konsinyasi
+                    terpilih.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Catatan / No. Faktur (opsional)
+                </label>
+                <input
+                  type="text"
+                  value={form.referenceLabel}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, referenceLabel: e.target.value }))
+                  }
+                  placeholder="Contoh: Setoran mingguan / Faktur #TM-014"
+                  className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
+                />
+              </div>
+            </div>
+          )}
+
+          {form.channel === "EVENT" && (
+            <div className="grid grid-cols-1 gap-4 rounded-panel border border-primary/25 bg-surface-warm/40 p-4 md:grid-cols-2">
+              <div>
+                <label className="flex items-center gap-1.5 type-secondary font-bold text-ink">
+                  <CalendarDays
+                    aria-hidden="true"
+                    className="size-4 text-primary"
+                  />
+                  <span>
+                    Event &amp; Periode <span className="text-danger">*</span>
+                  </span>
+                </label>
+                <select
+                  value={form.periodId}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, periodId: e.target.value }));
+                    setErrors((err) => ({ ...err, periodId: "" }));
+                  }}
+                  className={cn(
+                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary",
+                    errors.periodId ? "border-danger" : "border-ink/25",
+                  )}
+                >
+                  <option value="">Pilih event &amp; periode…</option>
+                  {eventPeriodOptions.map((ep) => (
+                    <option key={ep.periodId} value={ep.periodId}>
+                      {ep.eventName} · {ep.dateRange} ({ep.location})
+                    </option>
+                  ))}
+                </select>
+                {errors.periodId ? (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {errors.periodId}
+                  </p>
+                ) : (
+                  <p className="mt-1 type-meta text-muted">
+                    Digunakan untuk pencatatan susulan (backfill) penjualan
+                    booth event.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Catatan / Alasan pencatatan (opsional)
+                </label>
+                <input
+                  type="text"
+                  value={form.referenceLabel}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, referenceLabel: e.target.value }))
+                  }
+                  placeholder="Contoh: Rekap manual booth / nama SPG bertugas"
+                  className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
+                />
+              </div>
+            </div>
+          )}
+
+          {form.channel !== "TRANSMART" && form.channel !== "EVENT" && (
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Referensi / Pembeli / Instansi{" "}
+                <span className="text-danger">*</span>
+              </label>
+              <input
+                type="text"
+                value={form.referenceLabel}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, referenceLabel: e.target.value }));
+                  setErrors((err) => ({ ...err, referenceLabel: "" }));
+                }}
+                placeholder={
+                  form.channel === "WHATSAPP"
+                    ? "Contoh: Ibu Rina (Kemenperin) · Pesanan 100 Box"
+                    : `Contoh: Rekap harian ${CHANNEL_LABEL_MAP[form.channel]} Depok`
+                }
+                className={cn(
+                  "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary",
+                  errors.referenceLabel ? "border-danger" : "border-ink/25",
+                )}
+              />
+              {errors.referenceLabel && (
+                <p role="alert" className="mt-1 type-meta text-danger">
+                  {errors.referenceLabel}
+                </p>
               )}
-            />
-            {errors.referenceLabel && (
-              <p role="alert" className="mt-1 type-meta text-danger">
-                {errors.referenceLabel}
-              </p>
-            )}
-          </div>
+            </div>
+          )}
 
           {form.kind === "NON_SALE" ? (
             <div className="grid grid-cols-1 gap-4 rounded-panel border border-ink/15 bg-surface-subtle p-4 md:grid-cols-3">

@@ -1,12 +1,26 @@
 "use client";
 
-import { KeyRound, LogOut, Mail, MapPin, Phone, X } from "lucide-react";
+import {
+  ChevronDown,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Lock,
+  LogOut,
+  Mail,
+  MapPin,
+  Phone,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { BrandProfileAvatar } from "@/components/ui/brand-logo";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { IconCrossfade } from "@/components/ui/icon-crossfade";
 import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { changeAccountPassword, logoutSession } from "@/features/auth/api";
+import { PasswordChecklist } from "@/features/auth/components/password-checklist";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
 
@@ -26,6 +40,9 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPwd, setShowCurrentPwd] = useState(false);
+  const [showNewPwd, setShowNewPwd] = useState(false);
+  const [showConfirmPwd, setShowConfirmPwd] = useState(false);
   const [passwordFeedback, setPasswordFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -183,9 +200,13 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
                 <KeyRound aria-hidden="true" className="size-4 text-primary" />
                 Ubah kata sandi
               </span>
-              <span className="type-meta text-muted">
-                {showPasswordForm ? "Tutup" : "Buka"}
-              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-4 text-muted transition-transform duration-200",
+                  showPasswordForm && "rotate-180",
+                )}
+              />
             </button>
 
             <SmoothExpand open={showPasswordForm}>
@@ -200,14 +221,37 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
                   >
                     Kata sandi saat ini
                   </label>
-                  <input
-                    id={`${baseId}-cur-pwd`}
-                    type="password"
-                    autoComplete="current-password"
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                    className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body"
-                  />
+                  <div className="relative mt-1">
+                    <Lock
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                    />
+                    <input
+                      id={`${baseId}-cur-pwd`}
+                      type={showCurrentPwd ? "text" : "password"}
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                      className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-9 pr-11 type-body text-ink transition-colors duration-150 focus:border-primary"
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={showCurrentPwd}
+                      aria-label={
+                        showCurrentPwd
+                          ? "Sembunyikan kata sandi saat ini"
+                          : "Tampilkan kata sandi saat ini"
+                      }
+                      onClick={() => setShowCurrentPwd((prev) => !prev)}
+                      className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
+                    >
+                      <IconCrossfade
+                        active={showCurrentPwd}
+                        inactiveIcon={<Eye className="size-4" />}
+                        activeIcon={<EyeOff className="size-4" />}
+                      />
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -217,15 +261,38 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
                   >
                     Kata sandi baru (minimal 8 karakter)
                   </label>
-                  <input
-                    id={`${baseId}-new-pwd`}
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={8}
-                    value={newPassword}
-                    onChange={(event) => setNewPassword(event.target.value)}
-                    className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body"
-                  />
+                  <div className="relative mt-1">
+                    <Lock
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                    />
+                    <input
+                      id={`${baseId}-new-pwd`}
+                      type={showNewPwd ? "text" : "password"}
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-9 pr-11 type-body text-ink transition-colors duration-150 focus:border-primary"
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={showNewPwd}
+                      aria-label={
+                        showNewPwd
+                          ? "Sembunyikan kata sandi baru"
+                          : "Tampilkan kata sandi baru"
+                      }
+                      onClick={() => setShowNewPwd((prev) => !prev)}
+                      className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
+                    >
+                      <IconCrossfade
+                        active={showNewPwd}
+                        inactiveIcon={<Eye className="size-4" />}
+                        activeIcon={<EyeOff className="size-4" />}
+                      />
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -235,16 +302,44 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
                   >
                     Ulangi kata sandi baru
                   </label>
-                  <input
-                    id={`${baseId}-cnf-pwd`}
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={8}
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                    className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body"
-                  />
+                  <div className="relative mt-1">
+                    <Lock
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                    />
+                    <input
+                      id={`${baseId}-cnf-pwd`}
+                      type={showConfirmPwd ? "text" : "password"}
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-9 pr-11 type-body text-ink transition-colors duration-150 focus:border-primary"
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={showConfirmPwd}
+                      aria-label={
+                        showConfirmPwd
+                          ? "Sembunyikan konfirmasi kata sandi"
+                          : "Tampilkan konfirmasi kata sandi"
+                      }
+                      onClick={() => setShowConfirmPwd((prev) => !prev)}
+                      className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
+                    >
+                      <IconCrossfade
+                        active={showConfirmPwd}
+                        inactiveIcon={<Eye className="size-4" />}
+                        activeIcon={<EyeOff className="size-4" />}
+                      />
+                    </button>
+                  </div>
                 </div>
+
+                <PasswordChecklist
+                  password={newPassword}
+                  confirmPassword={confirmPassword}
+                />
 
                 {passwordFeedback && (
                   <p
@@ -265,9 +360,16 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
                   pulseTone="secondary"
                   disabled={isSavingPassword}
                   aria-busy={isSavingPassword}
-                  className="hit-target w-full rounded-control bg-secondary px-4 type-label text-cream transition-colors duration-150 hover:bg-secondary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
+                  className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control bg-secondary px-4 type-label text-cream transition-colors duration-150 hover:bg-secondary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
                 >
-                  {isSavingPassword ? "Menyimpan…" : "Simpan kata sandi"}
+                  {isSavingPassword ? (
+                    <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                  ) : (
+                    <KeyRound aria-hidden="true" className="size-4" />
+                  )}
+                  <span>
+                    {isSavingPassword ? "Menyimpan…" : "Simpan kata sandi"}
+                  </span>
                 </ConfirmPulseButton>
               </form>
             </SmoothExpand>

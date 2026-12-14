@@ -171,6 +171,15 @@ export interface IncomeSaleLineItem {
   unitHpp: number;
 }
 
+export interface ConsignmentBranch {
+  id: string;
+  partnerName: string;
+  name: string;
+  city: string;
+  branchCode?: string | null;
+  isActive: boolean;
+}
+
 export interface SuperadminIncome {
   id: string;
   version: number;
@@ -178,6 +187,10 @@ export interface SuperadminIncome {
   recordedAt: string;
   kind: "SALE" | "NON_SALE";
   channel: SalesChannel;
+  branchId?: string | null;
+  branchName?: string | null;
+  periodId?: string | null;
+  eventName?: string | null;
   referenceLabel: string; // nama event / cabang Transmart / instansi WA / kategori non-sale
   itemsSummary: string;
   lineItems?: IncomeSaleLineItem[];
@@ -197,7 +210,10 @@ export interface SuperadminExpense {
   recordedAt: string;
   category: string;
   amount: number;
+  periodId?: string | null;
   eventName: string | null;
+  branchId?: string | null;
+  branchName?: string | null;
   notes: string;
   recordedBy: string;
   status: FinanceStatus;

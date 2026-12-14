@@ -75,7 +75,7 @@ export function SpgShell({ children }: { children: ReactNode }) {
             <Link
               href="/spg/penjualan"
               className={cn(
-                "hit-target flex w-full items-center justify-center gap-2 rounded-control px-4 type-label transition-colors duration-150 motion-safe:active:scale-[0.98]",
+                "hit-target flex w-full items-center justify-center gap-2 rounded-control px-4 type-label transition-colors duration-150",
                 isPosPage
                   ? "bg-warning text-ink"
                   : "bg-primary text-cream hover:bg-primary-hover",
@@ -239,7 +239,7 @@ export function SpgShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => void refreshData()}
-                className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface-subtle"
+                className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/25 bg-surface-card px-3 type-meta font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
               >
                 <RefreshCw aria-hidden="true" className="size-3.5" />
                 Muat ulang
@@ -290,7 +290,7 @@ export function SpgShell({ children }: { children: ReactNode }) {
                   <Link
                     href="/spg/penjualan"
                     aria-label="Catat transaksi baru"
-                    className="-mt-7 grid size-14 place-items-center rounded-full bg-warning text-ink shadow-md ring-4 ring-surface-app transition-transform duration-150 motion-safe:active:scale-95"
+                    className="-mt-7 grid size-14 place-items-center rounded-full bg-warning text-ink shadow-md ring-4 ring-surface-app transition-colors duration-150 hover:bg-warning/90"
                   >
                     <Plus aria-hidden="true" className="size-7 stroke-[2.5]" />
                   </Link>

@@ -6,14 +6,20 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
+  Lock,
+  LogIn,
   LogOut,
   ShieldAlert,
+  User,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { IconCrossfade } from "@/components/ui/icon-crossfade";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
 import { env } from "@/lib/env";
 import {
@@ -24,6 +30,7 @@ import {
 } from "../api";
 import { MOCK_AUTH_ACCOUNTS } from "../data/mock-auth";
 import { ROLE_HOME_ROUTE, type AuthUserSession } from "../types";
+import { PasswordChecklist } from "./password-checklist";
 
 export function LoginView() {
   const router = useRouter();
@@ -58,6 +65,7 @@ export function LoginView() {
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
   const [firstLoginError, setFirstLoginError] = useState<string | null>(null);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [demoAccountsOpen, setDemoAccountsOpen] = useState(false);
 
   const resetSuccess = searchParams.get("reset") === "success";
   const isMockMode = env.dataSource === "mock";
@@ -262,6 +270,10 @@ export function LoginView() {
                 Kata sandi sementara saat ini
               </label>
               <div className="relative mt-1.5">
+                <Lock
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+                />
                 <input
                   id={`${baseId}-first-cur`}
                   type={showManualCurrentPwd ? "text" : "password"}
@@ -273,7 +285,7 @@ export function LoginView() {
                     if (firstLoginError) setFirstLoginError(null);
                   }}
                   placeholder="Masukkan kata sandi sementara"
-                  className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink placeholder:text-muted"
+                  className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-10 pr-12 type-body text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary"
                 />
                 <button
                   type="button"
@@ -286,11 +298,11 @@ export function LoginView() {
                   onClick={() => setShowManualCurrentPwd((prev) => !prev)}
                   className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
                 >
-                  {showManualCurrentPwd ? (
-                    <EyeOff aria-hidden="true" className="size-4" />
-                  ) : (
-                    <Eye aria-hidden="true" className="size-4" />
-                  )}
+                  <IconCrossfade
+                    active={showManualCurrentPwd}
+                    inactiveIcon={<Eye className="size-4" />}
+                    activeIcon={<EyeOff className="size-4" />}
+                  />
                 </button>
               </div>
             </div>
@@ -304,6 +316,10 @@ export function LoginView() {
               Kata sandi baru
             </label>
             <div className="relative mt-1.5">
+              <Lock
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+              />
               <input
                 id={`${baseId}-first-new`}
                 type={showNewPwd ? "text" : "password"}
@@ -316,7 +332,7 @@ export function LoginView() {
                   if (firstLoginError) setFirstLoginError(null);
                 }}
                 placeholder="Minimal 8 karakter"
-                className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink placeholder:text-muted"
+                className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-10 pr-12 type-body text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary"
               />
               <button
                 type="button"
@@ -329,11 +345,11 @@ export function LoginView() {
                 onClick={() => setShowNewPwd((prev) => !prev)}
                 className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
               >
-                {showNewPwd ? (
-                  <EyeOff aria-hidden="true" className="size-4" />
-                ) : (
-                  <Eye aria-hidden="true" className="size-4" />
-                )}
+                <IconCrossfade
+                  active={showNewPwd}
+                  inactiveIcon={<Eye className="size-4" />}
+                  activeIcon={<EyeOff className="size-4" />}
+                />
               </button>
             </div>
           </div>
@@ -346,6 +362,10 @@ export function LoginView() {
               Ulangi kata sandi baru
             </label>
             <div className="relative mt-1.5">
+              <Lock
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+              />
               <input
                 id={`${baseId}-first-confirm`}
                 type={showConfirmPwd ? "text" : "password"}
@@ -358,7 +378,7 @@ export function LoginView() {
                   if (firstLoginError) setFirstLoginError(null);
                 }}
                 placeholder="Ketik ulang kata sandi baru"
-                className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink placeholder:text-muted"
+                className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-10 pr-12 type-body text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary"
               />
               <button
                 type="button"
@@ -371,14 +391,19 @@ export function LoginView() {
                 onClick={() => setShowConfirmPwd((prev) => !prev)}
                 className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
               >
-                {showConfirmPwd ? (
-                  <EyeOff aria-hidden="true" className="size-4" />
-                ) : (
-                  <Eye aria-hidden="true" className="size-4" />
-                )}
+                <IconCrossfade
+                  active={showConfirmPwd}
+                  inactiveIcon={<Eye className="size-4" />}
+                  activeIcon={<EyeOff className="size-4" />}
+                />
               </button>
             </div>
           </div>
+
+          <PasswordChecklist
+            password={newPassword}
+            confirmPassword={confirmPassword}
+          />
 
           {firstLoginError && (
             <p
@@ -390,17 +415,24 @@ export function LoginView() {
           )}
 
           <div className="flex flex-col gap-2.5 pt-1">
-            <button
+            <ConfirmPulseButton
               type="submit"
+              pulseTone="primary"
               disabled={isUpdatingPassword}
               aria-busy={isUpdatingPassword}
-              className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
+              className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
             >
-              <KeyRound aria-hidden="true" className="size-4" />
-              {isUpdatingPassword
-                ? "Menyimpan kata sandi…"
-                : "Simpan & masuk ke panel"}
-            </button>
+              {isUpdatingPassword ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <KeyRound aria-hidden="true" className="size-4" />
+              )}
+              <span>
+                {isUpdatingPassword
+                  ? "Menyimpan kata sandi…"
+                  : "Simpan & masuk ke panel"}
+              </span>
+            </ConfirmPulseButton>
 
             <button
               type="button"
@@ -413,10 +445,10 @@ export function LoginView() {
                 setManualCurrentPwd("");
                 setFirstLoginError(null);
               }}
-              className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+              className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control border border-ink/25 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
             >
               <LogOut aria-hidden="true" className="size-4" />
-              Keluar dan kembali ke login
+              <span>Keluar dan kembali ke login</span>
             </button>
           </div>
         </form>
@@ -457,42 +489,48 @@ export function LoginView() {
           >
             Username atau email
           </label>
-          <input
-            ref={identifierRef}
-            id={`${baseId}-identifier`}
-            name="username"
-            type="text"
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            enterKeyHint="next"
-            required
-            value={identifier}
-            aria-invalid={Boolean(fieldErrors.identifier)}
-            aria-describedby={
-              fieldErrors.identifier ? `${baseId}-id-err` : undefined
-            }
-            onChange={(e) => {
-              setIdentifier(e.target.value);
-              if (fieldErrors.identifier) {
-                setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
+          <div className="relative mt-1.5">
+            <User
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
+            <input
+              ref={identifierRef}
+              id={`${baseId}-identifier`}
+              name="username"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="next"
+              required
+              value={identifier}
+              aria-invalid={Boolean(fieldErrors.identifier)}
+              aria-describedby={
+                fieldErrors.identifier ? `${baseId}-id-err` : undefined
               }
-              if (authError) setAuthError(null);
-            }}
-            onBlur={() => {
-              if (!identifier.trim()) {
-                setFieldErrors((prev) => ({
-                  ...prev,
-                  identifier: "Masukkan username atau email akun Anda.",
-                }));
-              }
-            }}
-            placeholder="Contoh: caitlin.spg atau nama@akbakery.id"
-            className={cn(
-              "hit-target mt-1.5 w-full rounded-control border bg-surface-card px-3 type-body text-ink placeholder:text-muted",
-              fieldErrors.identifier ? "border-danger" : "border-ink/50",
-            )}
-          />
+              onChange={(e) => {
+                setIdentifier(e.target.value);
+                if (fieldErrors.identifier) {
+                  setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
+                }
+                if (authError) setAuthError(null);
+              }}
+              onBlur={() => {
+                if (!identifier.trim()) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    identifier: "Masukkan username atau email akun Anda.",
+                  }));
+                }
+              }}
+              placeholder="Contoh: caitlin.spg atau nama@akbakery.id"
+              className={cn(
+                "hit-target w-full rounded-control border bg-surface-card pl-10 pr-3 type-body text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary",
+                fieldErrors.identifier ? "border-danger" : "border-ink/25",
+              )}
+            />
+          </div>
           {fieldErrors.identifier && (
             <p
               id={`${baseId}-id-err`}
@@ -521,6 +559,10 @@ export function LoginView() {
           </div>
 
           <div className="relative mt-1.5">
+            <Lock
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
             <input
               ref={passwordRef}
               id={`${baseId}-password`}
@@ -551,8 +593,8 @@ export function LoginView() {
               }}
               placeholder="Masukkan kata sandi"
               className={cn(
-                "hit-target w-full rounded-control border bg-surface-card pl-3 pr-12 type-body text-ink placeholder:text-muted",
-                fieldErrors.password ? "border-danger" : "border-ink/50",
+                "hit-target w-full rounded-control border bg-surface-card pl-10 pr-12 type-body text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary",
+                fieldErrors.password ? "border-danger" : "border-ink/25",
               )}
             />
             <button
@@ -594,50 +636,67 @@ export function LoginView() {
           </p>
         )}
 
-        <button
+        <ConfirmPulseButton
           type="submit"
+          pulseTone="primary"
           disabled={isSubmitting}
           aria-busy={isSubmitting}
-          className="hit-target w-full rounded-control bg-primary px-4 py-3 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
+          className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control bg-primary px-4 py-3 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
         >
-          {isSubmitting ? "Memeriksa akun…" : "Masuk"}
-        </button>
+          {isSubmitting ? (
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          ) : (
+            <LogIn aria-hidden="true" className="size-4" />
+          )}
+          <span>{isSubmitting ? "Memeriksa akun…" : "Masuk"}</span>
+        </ConfirmPulseButton>
       </form>
 
       {/* Bantuan Uji Coba hanya tampil saat NEXT_PUBLIC_DATA_SOURCE=mock */}
       {isMockMode && (
-        <details className="group rounded-control border border-ink/15 bg-surface-subtle">
-          <summary className="hit-target flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 type-meta font-bold text-ink">
+        <div className="overflow-hidden rounded-control border border-ink/15 bg-surface-subtle">
+          <button
+            type="button"
+            aria-expanded={demoAccountsOpen}
+            aria-controls={`${baseId}-demo-accounts`}
+            onClick={() => setDemoAccountsOpen((prev) => !prev)}
+            className="hit-target flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left type-meta font-bold text-ink transition-colors duration-150 hover:bg-surface"
+          >
             <span>Akun demo (mode mock)</span>
             <ChevronDown
               aria-hidden="true"
-              className="size-4 text-muted transition-transform duration-150 group-open:rotate-180"
+              className={cn(
+                "size-4 text-muted transition-transform duration-200",
+                demoAccountsOpen && "rotate-180",
+              )}
             />
-          </summary>
-          <div className="space-y-2 border-t border-ink/12 px-3.5 py-3">
-            <p className="type-meta text-muted">
-              Klik salah satu peran untuk mengisi kredensial uji coba (kata
-              sandi: <code className="font-bold text-ink">password123</code>):
-            </p>
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-              {MOCK_AUTH_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.id}
-                  type="button"
-                  onClick={() => handleFillDemo(acc.username, acc.password)}
-                  className="hit-target rounded-control border border-ink/20 bg-surface-card px-3 py-2 text-left transition-colors duration-150 hover:bg-surface"
-                >
-                  <span className="block type-meta font-bold text-ink">
-                    {acc.label}
-                  </span>
-                  <span className="block type-meta text-muted">
-                    {acc.username}
-                  </span>
-                </button>
-              ))}
+          </button>
+          <SmoothExpand open={demoAccountsOpen} id={`${baseId}-demo-accounts`}>
+            <div className="space-y-2 border-t border-ink/12 px-3.5 py-3">
+              <p className="type-meta text-muted">
+                Klik salah satu peran untuk mengisi kredensial uji coba (kata
+                sandi: <code className="font-bold text-ink">password123</code>):
+              </p>
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                {MOCK_AUTH_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={() => handleFillDemo(acc.username, acc.password)}
+                    className="hit-target rounded-control border border-ink/20 bg-surface-card px-3 py-2 text-left transition-colors duration-150 hover:border-primary/40 hover:bg-surface"
+                  >
+                    <span className="block type-meta font-bold text-ink">
+                      {acc.label}
+                    </span>
+                    <span className="block type-meta text-muted">
+                      {acc.username}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        </details>
+          </SmoothExpand>
+        </div>
       )}
     </div>
   );

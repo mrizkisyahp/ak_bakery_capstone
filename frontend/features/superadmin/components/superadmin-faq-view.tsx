@@ -322,13 +322,15 @@ export function SuperadminFaqView() {
       />
 
       <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <HelpCircle
               aria-hidden="true"
               className="size-4 shrink-0 text-primary"
             />
-            <span>Total FAQ</span>
+            <span title="Total FAQ" className="min-w-0 max-w-full truncate">
+              Total FAQ
+            </span>
           </p>
           <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-ink md:text-2xl">
             {faqs.length}{" "}
@@ -337,13 +339,15 @@ export function SuperadminFaqView() {
             </span>
           </p>
         </div>
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <CheckCircle2
               aria-hidden="true"
               className="size-4 shrink-0 text-success"
             />
-            <span>Aktif di Chatbot</span>
+            <span title="Aktif di Chatbot" className="min-w-0 max-w-full truncate">
+              Aktif di Chatbot
+            </span>
           </p>
           <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-success md:text-2xl">
             {faqs.filter((f) => f.isActive).length}{" "}
@@ -352,13 +356,15 @@ export function SuperadminFaqView() {
             </span>
           </p>
         </div>
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <RefreshCw
               aria-hidden="true"
               className="size-4 shrink-0 text-secondary"
             />
-            <span>Antrean Sinkron</span>
+            <span title="Antrean Sinkron" className="min-w-0 max-w-full truncate">
+              Antrean Sinkron
+            </span>
           </p>
           <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-primary md:text-2xl">
             {faqs.filter((f) => f.syncStatus === "PENDING").length}{" "}

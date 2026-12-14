@@ -172,14 +172,21 @@ export function KpiOverviewRow({ kpis, filter }: KpiOverviewRowProps) {
       {/* GRUP 1: KEUANGAN (Arus Kas | Estimasi Laba Usaha) */}
       <div className="grid grid-cols-1 divide-y divide-ink/10 rounded-panel border border-ink/12 bg-surface-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:col-span-2">
         {/* Sub-kartu 1A: Arus Kas */}
-        <article className="flex flex-col justify-between p-4">
-          <div>
-            <div className="flex items-center gap-1.5">
-              <Wallet
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-primary"
-              />
-              <h2 className="type-meta font-bold text-muted">Arus Kas</h2>
+        <article className="flex min-w-0 flex-col justify-between p-4">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center justify-between gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Wallet
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-primary"
+                />
+                <h2
+                  title="Arus Kas"
+                  className="min-w-0 truncate type-meta font-bold leading-snug text-muted"
+                >
+                  Arus Kas
+                </h2>
+              </div>
               <InfoPopover
                 title={DASHBOARD_INFO_COPY.kpiCashflow.title}
                 description={DASHBOARD_INFO_COPY.kpiCashflow.description}
@@ -250,55 +257,62 @@ export function KpiOverviewRow({ kpis, filter }: KpiOverviewRowProps) {
         </article>
 
         {/* Sub-kartu 1B: Estimasi Laba Usaha */}
-        <article className="flex flex-col justify-between p-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
+        <article className="flex min-w-0 flex-col justify-between p-4">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center justify-between gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <TrendingUp
                   aria-hidden="true"
                   className="size-3.5 shrink-0 text-success"
                 />
-                <h2 className="type-meta font-bold text-muted">
+                <h2
+                  title="Estimasi Laba Usaha"
+                  className="min-w-0 truncate type-meta font-bold leading-snug text-muted"
+                >
                   Estimasi Laba Usaha
                 </h2>
-                <InfoPopover
-                  title={DASHBOARD_INFO_COPY.kpiOperatingProfit.title}
-                  description={
-                    DASHBOARD_INFO_COPY.kpiOperatingProfit.description
-                  }
+              </div>
+              <InfoPopover
+                title={DASHBOARD_INFO_COPY.kpiOperatingProfit.title}
+                description={
+                  DASHBOARD_INFO_COPY.kpiOperatingProfit.description
+                }
+              />
+            </div>
+
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p
+                  className={cn(
+                    "font-sans text-xl font-bold tracking-tight tabular-nums",
+                    operatingProfit.estimatedOperatingProfit >= 0
+                      ? "text-ink"
+                      : "text-danger",
+                  )}
+                >
+                  <AnimatedNumber
+                    value={operatingProfit.estimatedOperatingProfit}
+                    format={formatRupiahFull}
+                  />
+                </p>
+
+                <DeltaLine
+                  period={filter.period}
+                  deltaPct={operatingProfit.operatingProfitDeltaPct}
                 />
               </div>
 
-              <p
-                className={cn(
-                  "mt-1.5 font-sans text-xl font-bold tracking-tight tabular-nums",
-                  operatingProfit.estimatedOperatingProfit >= 0
-                    ? "text-ink"
-                    : "text-danger",
-                )}
-              >
-                <AnimatedNumber
-                  value={operatingProfit.estimatedOperatingProfit}
-                  format={formatRupiahFull}
-                />
-              </p>
-
-              <DeltaLine
-                period={filter.period}
-                deltaPct={operatingProfit.operatingProfitDeltaPct}
+              <MiniSparkBars
+                values={operatingProfit.miniBars}
+                tone="success"
               />
-
-              <p className="mt-1.5 type-meta text-muted tabular-nums">
-                Laba Kotor{" "}
-                {formatCompactRupiahId(operatingProfit.estimatedGrossProfit)} (
-                {formatPercentId(operatingProfit.grossMarginPct)})
-              </p>
             </div>
 
-            <MiniSparkBars
-              values={operatingProfit.miniBars}
-              tone="success"
-            />
+            <p className="mt-1.5 type-meta text-muted tabular-nums">
+              Laba Kotor{" "}
+              {formatCompactRupiahId(operatingProfit.estimatedGrossProfit)} (
+              {formatPercentId(operatingProfit.grossMarginPct)})
+            </p>
           </div>
 
           <Link
@@ -314,14 +328,21 @@ export function KpiOverviewRow({ kpis, filter }: KpiOverviewRowProps) {
       {/* GRUP 2: PRODUK & SNACKBOX (Produk Terjual | Paket Snackbox) */}
       <div className="grid grid-cols-1 divide-y divide-ink/10 rounded-panel border border-ink/12 bg-surface-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:col-span-2">
         {/* Sub-kartu 2A: Produk Terjual */}
-        <article className="flex flex-col justify-between p-4">
-          <div>
-            <div className="flex items-center gap-1.5">
-              <Package
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-primary"
-              />
-              <h2 className="type-meta font-bold text-muted">Produk Terjual</h2>
+        <article className="flex min-w-0 flex-col justify-between p-4">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center justify-between gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Package
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-primary"
+                />
+                <h2
+                  title="Produk Terjual"
+                  className="min-w-0 truncate type-meta font-bold leading-snug text-muted"
+                >
+                  Produk Terjual
+                </h2>
+              </div>
               <InfoPopover
                 title={DASHBOARD_INFO_COPY.kpiProductVolume.title}
                 description={DASHBOARD_INFO_COPY.kpiProductVolume.description}
@@ -358,49 +379,56 @@ export function KpiOverviewRow({ kpis, filter }: KpiOverviewRowProps) {
         </article>
 
         {/* Sub-kartu 2B: Paket Snackbox */}
-        <article className="flex flex-col justify-between p-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
+        <article className="flex min-w-0 flex-col justify-between p-4">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center justify-between gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <PackageCheck
                   aria-hidden="true"
                   className="size-3.5 shrink-0 text-secondary"
                 />
-                <h2 className="type-meta font-bold text-muted">
+                <h2
+                  title="Paket Snackbox"
+                  className="min-w-0 truncate type-meta font-bold leading-snug text-muted"
+                >
                   Paket Snackbox
                 </h2>
-                <InfoPopover
-                  title={DASHBOARD_INFO_COPY.kpiSnackboxVolume.title}
-                  description={
-                    DASHBOARD_INFO_COPY.kpiSnackboxVolume.description
-                  }
+              </div>
+              <InfoPopover
+                title={DASHBOARD_INFO_COPY.kpiSnackboxVolume.title}
+                description={
+                  DASHBOARD_INFO_COPY.kpiSnackboxVolume.description
+                }
+              />
+            </div>
+
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-sans text-xl font-bold tracking-tight text-ink tabular-nums">
+                  <AnimatedNumber
+                    value={snackboxVolume.totalPackagesSold}
+                    format={formatIntegerId}
+                  />{" "}
+                  paket
+                </p>
+
+                <DeltaLine
+                  period={filter.period}
+                  deltaPct={snackboxVolume.deltaPct}
                 />
               </div>
 
-              <p className="mt-1.5 font-sans text-xl font-bold tracking-tight text-ink tabular-nums">
-                <AnimatedNumber
-                  value={snackboxVolume.totalPackagesSold}
-                  format={formatIntegerId}
-                />{" "}
-                paket
-              </p>
-
-              <DeltaLine
-                period={filter.period}
-                deltaPct={snackboxVolume.deltaPct}
+              <MiniSparkBars
+                values={snackboxVolume.miniBars}
+                tone="secondary"
               />
-
-              <p className="mt-1.5 truncate type-meta text-muted">
-                {snackboxVolume.topSnackbox
-                  ? `#1 ${snackboxVolume.topSnackbox.snackboxName}`
-                  : "–"}
-              </p>
             </div>
 
-            <MiniSparkBars
-              values={snackboxVolume.miniBars}
-              tone="secondary"
-            />
+            <p className="mt-1.5 truncate type-meta text-muted">
+              {snackboxVolume.topSnackbox
+                ? `#1 ${snackboxVolume.topSnackbox.snackboxName}`
+                : "–"}
+            </p>
           </div>
 
           <Link
@@ -414,80 +442,87 @@ export function KpiOverviewRow({ kpis, filter }: KpiOverviewRowProps) {
       </div>
 
       {/* KARTU 3 MANDIRI: KEPUASAN PELANGGAN */}
-      <article className="flex flex-col justify-between rounded-panel border border-ink/12 bg-surface-card p-4 xl:col-span-1">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
+      <article className="flex min-w-0 flex-col justify-between rounded-panel border border-ink/12 bg-surface-card p-4 xl:col-span-1">
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center justify-between gap-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
               <MessageSquareQuote
                 aria-hidden="true"
                 className="size-3.5 shrink-0 text-warning"
               />
-              <h2 className="type-meta font-bold text-muted">
+              <h2
+                title="Kepuasan Pelanggan"
+                className="min-w-0 truncate type-meta font-bold leading-snug text-muted"
+              >
                 Kepuasan Pelanggan
               </h2>
-              <InfoPopover
-                align="right"
-                title={DASHBOARD_INFO_COPY.kpiSatisfaction.title}
-                description={DASHBOARD_INFO_COPY.kpiSatisfaction.description}
-              />
             </div>
-
-            <p className="mt-1.5 inline-flex items-center gap-1.5 font-sans text-xl font-bold tracking-tight text-ink tabular-nums">
-              {satisfaction.averageRating !== null ? (
-                <>
-                  <span>
-                    <AnimatedNumber
-                      value={satisfaction.averageRating}
-                      format={(v) => formatDecimalId(v, 1)}
-                    />{" "}
-                    / 5,0
-                  </span>
-                  <Star
-                    aria-hidden="true"
-                    className="size-4 fill-ink text-ink"
-                  />
-                </>
-              ) : (
-                <span>–</span>
-              )}
-            </p>
-
-            {filter.period === "all" ? (
-              <p className="mt-1 type-meta text-muted">Seluruh ulasan aktif</p>
-            ) : satisfaction.deltaPoints === null ? (
-              <p className="mt-1 type-meta text-muted tabular-nums">
-                {compPrefix} –
-              </p>
-            ) : (
-              <p
-                className={cn(
-                  "mt-1 type-meta font-bold tabular-nums",
-                  satisfaction.deltaPoints >= 0 ? "text-success" : "text-danger",
-                )}
-              >
-                {compPrefix}{" "}
-                {satisfaction.deltaPoints >= 0 ? "+" : ""}
-                {formatDecimalId(satisfaction.deltaPoints)} poin
-              </p>
-            )}
-
-            <p
-              className={cn(
-                "mt-1.5 type-meta tabular-nums",
-                satisfaction.lowRatingCount > 0
-                  ? "font-bold text-danger"
-                  : "text-muted",
-              )}
-            >
-              {satisfaction.totalReviews > 0
-                ? satisfaction.lowRatingCount > 0
-                  ? `${formatIntegerId(satisfaction.totalReviews)} ulasan · ${satisfaction.lowRatingCount} perlu perhatian`
-                  : `${formatIntegerId(satisfaction.totalReviews)} ulasan aktif`
-                : "Belum ada ulasan"}
-            </p>
+            <InfoPopover
+              align="right"
+              title={DASHBOARD_INFO_COPY.kpiSatisfaction.title}
+              description={DASHBOARD_INFO_COPY.kpiSatisfaction.description}
+            />
           </div>
 
-          <MiniRatingRing rating={satisfaction.averageRating} />
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="inline-flex items-center gap-1.5 font-sans text-xl font-bold tracking-tight text-ink tabular-nums">
+                {satisfaction.averageRating !== null ? (
+                  <>
+                    <span>
+                      <AnimatedNumber
+                        value={satisfaction.averageRating}
+                        format={(v) => formatDecimalId(v, 1)}
+                      />{" "}
+                      / 5,0
+                    </span>
+                    <Star
+                      aria-hidden="true"
+                      className="size-4 fill-ink text-ink"
+                    />
+                  </>
+                ) : (
+                  <span>–</span>
+                )}
+              </p>
+
+              {filter.period === "all" ? (
+                <p className="mt-1 type-meta text-muted">Seluruh ulasan aktif</p>
+              ) : satisfaction.deltaPoints === null ? (
+                <p className="mt-1 type-meta text-muted tabular-nums">
+                  {compPrefix} –
+                </p>
+              ) : (
+                <p
+                  className={cn(
+                    "mt-1 type-meta font-bold tabular-nums",
+                    satisfaction.deltaPoints >= 0 ? "text-success" : "text-danger",
+                  )}
+                >
+                  {compPrefix}{" "}
+                  {satisfaction.deltaPoints >= 0 ? "+" : ""}
+                  {formatDecimalId(satisfaction.deltaPoints)} poin
+                </p>
+              )}
+            </div>
+
+            <MiniRatingRing rating={satisfaction.averageRating} />
+          </div>
+
+          <p
+            className={cn(
+              "mt-1.5 type-meta tabular-nums",
+              satisfaction.lowRatingCount > 0
+                ? "font-bold text-danger"
+                : "text-muted",
+            )}
+          >
+            {satisfaction.totalReviews > 0
+              ? satisfaction.lowRatingCount > 0
+                ? `${formatIntegerId(satisfaction.totalReviews)} ulasan · ${satisfaction.lowRatingCount} perlu perhatian`
+                : `${formatIntegerId(satisfaction.totalReviews)} ulasan aktif`
+              : "Belum ada ulasan"}
+          </p>
         </div>
 
         <Link

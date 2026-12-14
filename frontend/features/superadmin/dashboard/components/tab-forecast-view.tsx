@@ -382,12 +382,17 @@ export function TabForecastView({
         className="grid grid-cols-1 gap-4 md:grid-cols-3"
       >
         <article className="rounded-panel border border-ink/12 bg-surface-card p-4">
-          <p className="inline-flex items-center gap-1.5 type-meta font-bold text-muted">
+          <p className="flex min-w-0 items-center gap-1.5 type-meta font-bold text-muted">
             <CalendarRange
               aria-hidden="true"
               className="size-3.5 shrink-0 text-primary"
             />
-            <span>Pekan Target (Rabu–Selasa)</span>
+            <span
+              title="Pekan Target (Rabu–Selasa)"
+              className="min-w-0 truncate"
+            >
+              Pekan Target (Rabu–Selasa)
+            </span>
           </p>
           <p className="mt-1 font-sans text-xl font-bold text-ink tabular-nums">
             {targetWeekLabel}
@@ -398,12 +403,17 @@ export function TabForecastView({
         </article>
 
         <article className="rounded-panel border border-ink/12 bg-surface-card p-4">
-          <p className="inline-flex items-center gap-1.5 type-meta font-bold text-muted">
+          <p className="flex min-w-0 items-center gap-1.5 type-meta font-bold text-muted">
             <Package
               aria-hidden="true"
               className="size-3.5 shrink-0 text-primary"
             />
-            <span>Perkiraan Total Permintaan</span>
+            <span
+              title="Perkiraan Total Permintaan"
+              className="min-w-0 truncate"
+            >
+              Perkiraan Total Permintaan
+            </span>
           </p>
           <p className="mt-1 font-sans text-xl font-bold text-primary tabular-nums">
             <AnimatedNumber
@@ -422,12 +432,17 @@ export function TabForecastView({
         </article>
 
         <article className="rounded-panel border border-ink/12 bg-surface-card p-4">
-          <p className="inline-flex items-center gap-1.5 type-meta font-bold text-muted">
+          <p className="flex min-w-0 items-center gap-1.5 type-meta font-bold text-muted">
             <Layers
               aria-hidden="true"
               className="size-3.5 shrink-0 text-secondary"
             />
-            <span>Cakupan Produk Terprediksi</span>
+            <span
+              title="Cakupan Produk Terprediksi"
+              className="min-w-0 truncate"
+            >
+              Cakupan Produk Terprediksi
+            </span>
           </p>
           <p className="mt-1 font-sans text-xl font-bold text-secondary tabular-nums">
             <AnimatedNumber

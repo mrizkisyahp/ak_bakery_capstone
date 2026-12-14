@@ -3,6 +3,7 @@
 import { Eye, EyeOff, Package, Search, Star, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
 import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/lib/cn";
@@ -265,7 +266,7 @@ export function AdminProductsView() {
             allLabel="Semua"
             maxVisible={7}
             size="sm"
-            className="hidden md:flex"
+            className="hidden md:block"
           />
         </div>
 
@@ -382,7 +383,12 @@ export function AdminProductsView() {
           event.preventDefault();
           setPendingHideProduct(null);
         }}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.12)] backdrop:bg-ink/50"
+        onClick={(event) => {
+          if (event.target === confirmDialogRef.current) {
+            setPendingHideProduct(null);
+          }
+        }}
+        className="dialog-stage m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-xl"
       >
         <h2 id={`${baseId}-hide-title`} className="type-heading text-ink">
           Sembunyikan produk Terlaris?
@@ -396,21 +402,22 @@ export function AdminProductsView() {
           <button
             type="button"
             onClick={() => setPendingHideProduct(null)}
-            className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-label text-ink hover:bg-surface-subtle"
+            className="hit-target rounded-control border border-ink/25 bg-surface-card px-4 type-label text-ink transition-colors duration-150 hover:bg-surface-subtle"
           >
             Batal
           </button>
-          <button
+          <ConfirmPulseButton
             type="button"
+            pulseTone="primary"
             onClick={() => {
               const target = pendingHideProduct;
               setPendingHideProduct(null);
               if (target) void executeToggle(target.id, true);
             }}
-            className="hit-target rounded-control bg-primary px-4 type-label text-cream hover:bg-primary-hover"
+            className="hit-target rounded-control bg-primary px-4 type-label text-cream transition-colors duration-150 hover:bg-primary-hover"
           >
             Ya, sembunyikan
-          </button>
+          </ConfirmPulseButton>
         </div>
       </dialog>
     </div>

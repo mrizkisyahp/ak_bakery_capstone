@@ -1,11 +1,14 @@
 "use client";
 
-import { AlertTriangle, Eye, EyeOff, KeyRound } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, KeyRound, Loader2, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { IconCrossfade } from "@/components/ui/icon-crossfade";
 import { env } from "@/lib/env";
 import { completePasswordReset } from "../api";
+import { PasswordChecklist } from "./password-checklist";
 
 export function ResetPasswordView() {
   const router = useRouter();
@@ -96,6 +99,10 @@ export function ResetPasswordView() {
             Kata sandi baru
           </label>
           <div className="relative mt-1.5">
+            <Lock
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
             <input
               id={`${baseId}-new-pwd`}
               type={showNewPwd ? "text" : "password"}
@@ -108,7 +115,7 @@ export function ResetPasswordView() {
                 if (error) setError(null);
               }}
               placeholder="Minimal 8 karakter"
-              className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink placeholder:text-muted"
+              className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-10 pr-12 type-body text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary"
             />
             <button
               type="button"
@@ -121,11 +128,11 @@ export function ResetPasswordView() {
               onClick={() => setShowNewPwd((prev) => !prev)}
               className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
             >
-              {showNewPwd ? (
-                <EyeOff aria-hidden="true" className="size-4" />
-              ) : (
-                <Eye aria-hidden="true" className="size-4" />
-              )}
+              <IconCrossfade
+                active={showNewPwd}
+                inactiveIcon={<Eye className="size-4" />}
+                activeIcon={<EyeOff className="size-4" />}
+              />
             </button>
           </div>
         </div>
@@ -138,6 +145,10 @@ export function ResetPasswordView() {
             Ulangi kata sandi baru
           </label>
           <div className="relative mt-1.5">
+            <Lock
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
             <input
               id={`${baseId}-confirm-pwd`}
               type={showConfirmPwd ? "text" : "password"}
@@ -150,7 +161,7 @@ export function ResetPasswordView() {
                 if (error) setError(null);
               }}
               placeholder="Ketik ulang kata sandi baru"
-              className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink placeholder:text-muted"
+              className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-10 pr-12 type-body text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary"
             />
             <button
               type="button"
@@ -163,14 +174,19 @@ export function ResetPasswordView() {
               onClick={() => setShowConfirmPwd((prev) => !prev)}
               className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
             >
-              {showConfirmPwd ? (
-                <EyeOff aria-hidden="true" className="size-4" />
-              ) : (
-                <Eye aria-hidden="true" className="size-4" />
-              )}
+              <IconCrossfade
+                active={showConfirmPwd}
+                inactiveIcon={<Eye className="size-4" />}
+                activeIcon={<EyeOff className="size-4" />}
+              />
             </button>
           </div>
         </div>
+
+        <PasswordChecklist
+          password={newPassword}
+          confirmPassword={confirmPassword}
+        />
 
         {error && (
           <p
@@ -181,15 +197,22 @@ export function ResetPasswordView() {
           </p>
         )}
 
-        <button
+        <ConfirmPulseButton
           type="submit"
+          pulseTone="primary"
           disabled={isSubmitting}
           aria-busy={isSubmitting}
-          className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control bg-primary px-4 py-3 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
+          className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control bg-primary px-4 py-3 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
         >
-          <KeyRound aria-hidden="true" className="size-4" />
-          {isSubmitting ? "Menyimpan kata sandi…" : "Simpan kata sandi baru"}
-        </button>
+          {isSubmitting ? (
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          ) : (
+            <KeyRound aria-hidden="true" className="size-4" />
+          )}
+          <span>
+            {isSubmitting ? "Menyimpan kata sandi…" : "Simpan kata sandi baru"}
+          </span>
+        </ConfirmPulseButton>
       </form>
     </div>
   );

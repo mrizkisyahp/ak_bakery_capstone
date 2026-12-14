@@ -290,7 +290,7 @@ export function SpgStockView() {
           }))}
           maxVisible={7}
           size="sm"
-          className="hidden md:flex"
+          className="hidden md:block"
         />
       </div>
 

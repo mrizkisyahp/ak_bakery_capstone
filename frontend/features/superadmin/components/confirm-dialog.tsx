@@ -217,7 +217,7 @@ export function ConfirmActionDialog({
                 }
                 className={cn(
                   "mt-1.5 w-full rounded-control border bg-surface-card p-3 type-body text-ink placeholder:text-muted",
-                  reasonError ? "border-danger" : "border-ink/50",
+                  reasonError ? "border-danger" : "border-ink/25 focus:border-primary",
                 )}
               />
               {reasonError && (
@@ -238,7 +238,7 @@ export function ConfirmActionDialog({
               ref={cancelBtnRef}
               type="button"
               onClick={handleClose}
-              className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+              className="hit-target rounded-control border border-ink/25 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
             >
               Kembali
             </button>
@@ -348,7 +348,7 @@ export function SuperadminFeedbackBanner({
     <div
       role={feedback.ok ? "status" : "alert"}
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 bg-surface-card px-4 py-3 text-ink",
+        "content-arrive flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 bg-surface-card px-4 py-3 text-ink",
         feedback.ok ? "border-success" : "border-danger",
       )}
     >

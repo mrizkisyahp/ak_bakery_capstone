@@ -1,8 +1,9 @@
 "use client";
 
-import { CheckCircle2, Mail } from "lucide-react";
+import { CheckCircle2, Loader2, Mail, Send } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { cn } from "@/lib/cn";
 import { env } from "@/lib/env";
 import { requestPasswordReset } from "../api";
@@ -49,7 +50,7 @@ export function ForgotPasswordView() {
       </div>
 
       {submittedMessage ? (
-        <div className="space-y-4">
+        <div className="content-arrive space-y-4">
           <div
             role="status"
             className="rounded-panel border-2 border-success bg-surface-card p-4 text-ink"
@@ -80,7 +81,7 @@ export function ForgotPasswordView() {
                 </Link>
                 <Link
                   href="/reset-kata-sandi?token=expired"
-                  className="hit-target inline-flex items-center rounded-control border border-ink/50 bg-surface-card px-3.5 type-meta font-bold text-ink hover:bg-surface"
+                  className="hit-target inline-flex items-center rounded-control border border-ink/25 bg-surface-card px-3.5 type-meta font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
                 >
                   Uji tautan kedaluwarsa
                 </Link>
@@ -126,8 +127,8 @@ export function ForgotPasswordView() {
                 }}
                 placeholder="Contoh: caitlin@akbakery.id"
                 className={cn(
-                  "hit-target w-full rounded-control border bg-surface-card pl-10 pr-3 type-body text-ink placeholder:text-muted",
-                  error ? "border-danger" : "border-ink/50",
+                  "hit-target w-full rounded-control border bg-surface-card pl-10 pr-3 type-body text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary",
+                  error ? "border-danger" : "border-ink/25",
                 )}
               />
             </div>
@@ -148,14 +149,22 @@ export function ForgotPasswordView() {
             )}
           </div>
 
-          <button
+          <ConfirmPulseButton
             type="submit"
+            pulseTone="primary"
             disabled={isSubmitting}
             aria-busy={isSubmitting}
-            className="hit-target w-full rounded-control bg-primary px-4 py-3 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted motion-safe:active:scale-[0.98]"
+            className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control bg-primary px-4 py-3 type-label text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
           >
-            {isSubmitting ? "Mengirim tautan…" : "Kirim tautan atur ulang"}
-          </button>
+            {isSubmitting ? (
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            ) : (
+              <Send aria-hidden="true" className="size-4" />
+            )}
+            <span>
+              {isSubmitting ? "Mengirim tautan…" : "Kirim tautan atur ulang"}
+            </span>
+          </ConfirmPulseButton>
         </form>
       )}
     </div>

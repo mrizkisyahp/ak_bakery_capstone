@@ -1,10 +1,22 @@
 "use client";
 
-import { Eye, EyeOff, KeyRound, LogOut, Mail, MapPin, Phone } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Lock,
+  LogOut,
+  Mail,
+  MapPin,
+  Phone,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { changeAccountPassword, logoutSession } from "@/features/auth/api";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { IconCrossfade } from "@/components/ui/icon-crossfade";
+import { changeAccountPassword, logoutSession } from "@/features/auth/api";
+import { PasswordChecklist } from "@/features/auth/components/password-checklist";
 import { cn } from "@/lib/cn";
 import { useAdminStore } from "../context/admin-store";
 import { AdminAvatarSvg } from "./admin-ui";
@@ -186,13 +198,17 @@ export function AdminSettingsView() {
                   Kata sandi saat ini
                 </label>
                 <div className="relative mt-1.5">
+                  <Lock
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+                  />
                   <input
                     id={`${baseId}-cur-pwd`}
                     type={showCurrentPwd ? "text" : "password"}
                     autoComplete="current-password"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink"
+                    className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-10 pr-12 type-body text-ink transition-colors duration-150 focus:border-primary"
                   />
                   <button
                     type="button"
@@ -205,11 +221,11 @@ export function AdminSettingsView() {
                     onClick={() => setShowCurrentPwd((prev) => !prev)}
                     className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
                   >
-                    {showCurrentPwd ? (
-                      <EyeOff aria-hidden="true" className="size-4" />
-                    ) : (
-                      <Eye aria-hidden="true" className="size-4" />
-                    )}
+                    <IconCrossfade
+                      active={showCurrentPwd}
+                      inactiveIcon={<Eye className="size-4" />}
+                      activeIcon={<EyeOff className="size-4" />}
+                    />
                   </button>
                 </div>
               </div>
@@ -222,6 +238,10 @@ export function AdminSettingsView() {
                   Kata sandi baru (minimal 8 karakter)
                 </label>
                 <div className="relative mt-1.5">
+                  <Lock
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+                  />
                   <input
                     id={`${baseId}-new-pwd`}
                     type={showNewPwd ? "text" : "password"}
@@ -229,7 +249,7 @@ export function AdminSettingsView() {
                     minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink"
+                    className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-10 pr-12 type-body text-ink transition-colors duration-150 focus:border-primary"
                   />
                   <button
                     type="button"
@@ -242,11 +262,11 @@ export function AdminSettingsView() {
                     onClick={() => setShowNewPwd((prev) => !prev)}
                     className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
                   >
-                    {showNewPwd ? (
-                      <EyeOff aria-hidden="true" className="size-4" />
-                    ) : (
-                      <Eye aria-hidden="true" className="size-4" />
-                    )}
+                    <IconCrossfade
+                      active={showNewPwd}
+                      inactiveIcon={<Eye className="size-4" />}
+                      activeIcon={<EyeOff className="size-4" />}
+                    />
                   </button>
                 </div>
               </div>
@@ -259,6 +279,10 @@ export function AdminSettingsView() {
                   Ulangi kata sandi baru
                 </label>
                 <div className="relative mt-1.5">
+                  <Lock
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+                  />
                   <input
                     id={`${baseId}-cnf-pwd`}
                     type={showConfirmPwd ? "text" : "password"}
@@ -266,7 +290,7 @@ export function AdminSettingsView() {
                     minLength={8}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink"
+                    className="hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-10 pr-12 type-body text-ink transition-colors duration-150 focus:border-primary"
                   />
                   <button
                     type="button"
@@ -279,14 +303,19 @@ export function AdminSettingsView() {
                     onClick={() => setShowConfirmPwd((prev) => !prev)}
                     className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
                   >
-                    {showConfirmPwd ? (
-                      <EyeOff aria-hidden="true" className="size-4" />
-                    ) : (
-                      <Eye aria-hidden="true" className="size-4" />
-                    )}
+                    <IconCrossfade
+                      active={showConfirmPwd}
+                      inactiveIcon={<Eye className="size-4" />}
+                      activeIcon={<EyeOff className="size-4" />}
+                    />
                   </button>
                 </div>
               </div>
+
+              <PasswordChecklist
+                password={newPassword}
+                confirmPassword={confirmPassword}
+              />
 
               {feedback && (
                 <p
@@ -302,14 +331,20 @@ export function AdminSettingsView() {
                 </p>
               )}
 
-              <button
+              <ConfirmPulseButton
                 type="submit"
+                pulseTone="secondary"
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className="hit-target rounded-control bg-secondary px-5 type-label text-cream transition-colors duration-150 hover:bg-secondary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
+                className="hit-target inline-flex items-center justify-center gap-2 rounded-control bg-secondary px-5 type-label text-cream transition-colors duration-150 hover:bg-secondary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
               >
-                {isSaving ? "Menyimpan…" : "Simpan kata sandi"}
-              </button>
+                {isSaving ? (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                ) : (
+                  <KeyRound aria-hidden="true" className="size-4" />
+                )}
+                <span>{isSaving ? "Menyimpan…" : "Simpan kata sandi"}</span>
+              </ConfirmPulseButton>
             </form>
           </section>
 
@@ -348,6 +383,11 @@ export function AdminSettingsView() {
           event.preventDefault();
           setShowLogoutConfirm(false);
         }}
+        onClick={(event) => {
+          if (event.target === logoutDialogRef.current) {
+            setShowLogoutConfirm(false);
+          }
+        }}
         className="dialog-stage m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.22)]"
       >
         <h2 id={`${baseId}-logout-title`} className="type-heading text-ink">
@@ -361,7 +401,7 @@ export function AdminSettingsView() {
           <button
             type="button"
             onClick={() => setShowLogoutConfirm(false)}
-            className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-label text-ink hover:bg-surface-subtle"
+            className="hit-target rounded-control border border-ink/25 bg-surface-card px-4 type-label text-ink transition-colors duration-150 hover:bg-surface-subtle"
           >
             Batal
           </button>

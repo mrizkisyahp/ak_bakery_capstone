@@ -1,4 +1,5 @@
 import type {
+  ConsignmentBranch,
   OwnerProfile,
   SalesChannel,
   SuperadminAuditLog,
@@ -86,6 +87,7 @@ export interface SuperadminInitialMockData {
   incomes: SuperadminIncome[];
   expenses: SuperadminExpense[];
   events: SuperadminEvent[];
+  consignmentBranches: ConsignmentBranch[];
   stockDeliveries: SuperadminStockDelivery[];
   users: SuperadminUser[];
   auditLogs: SuperadminAuditLog[];
@@ -715,6 +717,57 @@ export function buildSuperadminMockData(
     }),
   );
 
+  const consignmentBranches: ConsignmentBranch[] = [
+    {
+      id: "90000000-0000-4000-8000-000000000001",
+      partnerName: "Transmart",
+      name: "Transmart Cilandak",
+      city: "Jakarta Selatan",
+      branchCode: "TM-JKS-01",
+      isActive: true,
+    },
+    {
+      id: "90000000-0000-4000-8000-000000000002",
+      partnerName: "Transmart",
+      name: "Transmart Dewi Sartika (Depok)",
+      city: "Depok",
+      branchCode: "TM-DPK-01",
+      isActive: true,
+    },
+    {
+      id: "90000000-0000-4000-8000-000000000003",
+      partnerName: "Transmart",
+      name: "Transmart Cibubur",
+      city: "Depok",
+      branchCode: "TM-DPK-02",
+      isActive: true,
+    },
+    {
+      id: "90000000-0000-4000-8000-000000000004",
+      partnerName: "Transmart",
+      name: "Transmart Yasmin Bogor",
+      city: "Bogor",
+      branchCode: "TM-BGR-01",
+      isActive: true,
+    },
+    {
+      id: "90000000-0000-4000-8000-000000000005",
+      partnerName: "Transmart",
+      name: "Transmart Buah Batu",
+      city: "Bandung",
+      branchCode: "TM-BDG-01",
+      isActive: true,
+    },
+    {
+      id: "90000000-0000-4000-8000-000000000006",
+      partnerName: "Transmart",
+      name: "Transmart Trans Studio",
+      city: "Bandung",
+      branchCode: "TM-BDG-02",
+      isActive: true,
+    },
+  ];
+
   return {
     todayKey,
     profile: OWNER_MOCK_PROFILE,
@@ -728,6 +781,7 @@ export function buildSuperadminMockData(
     incomes,
     expenses,
     events,
+    consignmentBranches,
     stockDeliveries,
     users,
     auditLogs,

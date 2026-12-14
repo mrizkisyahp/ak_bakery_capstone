@@ -1,9 +1,22 @@
 "use client";
 
-import { Eye, EyeOff, KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  LogOut,
+  Mail,
+  MapPin,
+  Phone,
+  ShieldCheck,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { IconCrossfade } from "@/components/ui/icon-crossfade";
 import { changeAccountPassword, logoutSession } from "@/features/auth/api";
+import { PasswordChecklist } from "@/features/auth/components/password-checklist";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
 import type { ActionFeedback } from "../types";
@@ -128,14 +141,33 @@ export function SuperadminSettingsView() {
           </div>
         </div>
 
-        <dl className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <dt className="type-meta font-bold text-muted">Nomor telepon</dt>
-            <dd className="mt-0.5 type-body text-ink">{profile.phoneNumber}</dd>
+        <dl className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="flex items-center gap-2.5">
+            <Mail aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <dt className="type-meta font-bold text-muted">Email</dt>
+              <dd className="mt-0.5 break-all type-secondary font-bold text-ink">
+                {profile.email}
+              </dd>
+            </div>
           </div>
-          <div>
-            <dt className="type-meta font-bold text-muted">Alamat</dt>
-            <dd className="mt-0.5 type-body text-ink">{profile.address}</dd>
+          <div className="flex items-center gap-2.5">
+            <Phone aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <dt className="type-meta font-bold text-muted">Nomor telepon</dt>
+              <dd className="mt-0.5 type-secondary font-bold tabular-nums text-ink">
+                {profile.phoneNumber}
+              </dd>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <MapPin aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <dt className="type-meta font-bold text-muted">Alamat</dt>
+              <dd className="mt-0.5 type-secondary text-ink">
+                {profile.address}
+              </dd>
+            </div>
           </div>
         </dl>
       </section>
@@ -189,6 +221,10 @@ export function SuperadminSettingsView() {
                 {field.label}
               </label>
               <div className="relative mt-1">
+                <Lock
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+                />
                 <input
                   id={field.id}
                   type={field.show ? "text" : "password"}
@@ -199,7 +235,7 @@ export function SuperadminSettingsView() {
                     if (error) setError(null);
                   }}
                   className={cn(
-                    "hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-3 pr-12 type-body text-ink",
+                    "hit-target w-full rounded-control border border-ink/25 bg-surface-card pl-10 pr-12 type-body text-ink transition-colors duration-150 focus:border-primary",
                   )}
                 />
                 <button
@@ -213,15 +249,17 @@ export function SuperadminSettingsView() {
                   onClick={field.toggle}
                   className="hit-target absolute right-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-control text-muted hover:text-ink"
                 >
-                  {field.show ? (
-                    <EyeOff aria-hidden="true" className="size-4" />
-                  ) : (
-                    <Eye aria-hidden="true" className="size-4" />
-                  )}
+                  <IconCrossfade
+                    active={field.show}
+                    inactiveIcon={<Eye className="size-4" />}
+                    activeIcon={<EyeOff className="size-4" />}
+                  />
                 </button>
               </div>
             </div>
           ))}
+
+          <PasswordChecklist password={newPwd} confirmPassword={confirmPwd} />
 
           {error && (
             <p
@@ -232,13 +270,14 @@ export function SuperadminSettingsView() {
             </p>
           )}
 
-          <button
+          <ConfirmPulseButton
             type="submit"
-            className="hit-target inline-flex items-center gap-2 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+            pulseTone="primary"
+            className="hit-target inline-flex items-center gap-2 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
           >
             <KeyRound aria-hidden="true" className="size-4" />
-            Simpan Perubahan
-          </button>
+            <span>Simpan Perubahan</span>
+          </ConfirmPulseButton>
         </form>
       </section>
 
