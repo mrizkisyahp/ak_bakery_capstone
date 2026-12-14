@@ -196,6 +196,7 @@ const submitPublicFeedbackSchema = Joi.object({
             'string.pattern.base': 'Format kode tautan QR tidak valid.',
         }),
     customer_name: requiredTextField('Nama pelanggan', 120).required(),
+    organization: nullableTextField('Asal instansi / perusahaan', 120).optional().default(null),
     rating: Joi.number()
         .integer()
         .min(1)

@@ -66,11 +66,39 @@ function formatAdminWebsiteSettingRow(row) {
     };
 }
 
+function filterPublicWebsiteSettingValue(key, value) {
+    if (key !== 'hero_slides' || !value || !Array.isArray(value.slides)) {
+        return value;
+    }
+
+    const publishedSlides = value.slides
+        .map((slide, index) => ({ slide, index }))
+        .filter(({ slide }) => slide && typeof slide === 'object' && slide.is_published !== false)
+        .sort((a, b) => {
+            const orderA =
+                typeof a.slide.sort_order === 'number' && Number.isFinite(a.slide.sort_order)
+                    ? a.slide.sort_order
+                    : Number.MAX_SAFE_INTEGER;
+            const orderB =
+                typeof b.slide.sort_order === 'number' && Number.isFinite(b.slide.sort_order)
+                    ? b.slide.sort_order
+                    : Number.MAX_SAFE_INTEGER;
+            if (orderA !== orderB) return orderA - orderB;
+            return a.index - b.index;
+        })
+        .map(({ slide }) => ({ ...slide }));
+
+    return {
+        ...value,
+        slides: publishedSlides,
+    };
+}
+
 function formatPublicWebsiteSettingRow(row) {
     if (!row) return null;
     return {
         key: row.key,
-        value: row.value,
+        value: filterPublicWebsiteSettingValue(row.key, row.value),
         updated_at: toIsoStringOrNull(row.updated_at),
     };
 }
@@ -328,6 +356,7 @@ function createWebsiteSettingService({ db = defaultDb, auditService } = {}) {
 module.exports = {
     deriveWebsiteSettingAuditEntityId,
     deepCanonicalEqual,
+    filterPublicWebsiteSettingValue,
     formatAdminWebsiteSettingRow,
     formatPublicWebsiteSettingRow,
     createWebsiteSettingService,

@@ -54,6 +54,7 @@ const { createSyncJobService } = require('./services/syncJob.service');
 const { createFaqService } = require('./services/faq.service');
 const { createChatService } = require('./services/chat.service');
 const { createReportService } = require('./services/report.service');
+const { createDashboardReportService } = require('./services/dashboardReport.service');
 const { createFeedbackService } = require('./services/feedback.service');
 const { createWebsiteSettingService } = require('./services/websiteSetting.service');
 const { createServiceCredentialService } = require('./services/serviceCredential.service');
@@ -381,6 +382,7 @@ function createApp({
     tokenUtil,
   });
   const reportService = createReportService({ db });
+  const dashboardReportService = createDashboardReportService({ db });
   const feedbackService = createFeedbackService({
     db,
     auditService,
@@ -742,6 +744,7 @@ function createApp({
     '/api/v1/reports',
     createReportsRouter({
       reportService,
+      dashboardReportService,
       authMiddleware,
       originCheck,
     })
@@ -903,6 +906,7 @@ function createApp({
       faqService,
       chatService,
       reportService,
+      dashboardReportService,
       feedbackService,
       websiteSettingService,
       feedbackConfig,
@@ -989,6 +993,7 @@ function createApp({
   app.locals.faqService = faqService;
   app.locals.chatService = chatService;
   app.locals.reportService = reportService;
+  app.locals.dashboardReportService = dashboardReportService;
   app.locals.feedbackService = feedbackService;
   app.locals.websiteSettingService = websiteSettingService;
   app.locals.serviceCredentialService = serviceCredentialService;

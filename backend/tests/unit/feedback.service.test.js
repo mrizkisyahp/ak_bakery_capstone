@@ -8,6 +8,10 @@ const {
     formatPublicFeedbackDto,
     createFeedbackService,
 } = require('../../src/services/feedback.service');
+const {
+    filterPublicWebsiteSettingValue,
+    formatPublicWebsiteSettingRow,
+} = require('../../src/services/websiteSetting.service');
 const { defaultCheckPeriodExternalDependencies } = require('../../src/services/event.service');
 
 const ACTOR_ID = '11111111-1111-4111-8111-111111111111';
@@ -92,6 +96,7 @@ describe('Slice 18 Unit: feedback.service & range guard', () => {
             moderated_by: ACTOR_ID,
             deleted_at: null,
             customer_name: 'Sari',
+            organization: 'PT Maju Bersama',
             rating: 5,
             review: 'Enak',
             source_text: 'Event: Bazaar (Depok)',
@@ -102,6 +107,7 @@ describe('Slice 18 Unit: feedback.service & range guard', () => {
         assert.equal(pubFeedbackDto.period_id, undefined);
         assert.equal(pubFeedbackDto.version, undefined);
         assert.equal(pubFeedbackDto.moderated_by, undefined);
+        assert.equal(pubFeedbackDto.organization, 'PT Maju Bersama');
         assert.equal(pubFeedbackDto.is_event_feedback, true);
     });
 
@@ -216,11 +222,12 @@ describe('Slice 18 Unit: feedback.service & range guard', () => {
                                 feedback_link_id: params[0],
                                 period_id: params[1],
                                 customer_name: params[2],
-                                rating: params[3],
-                                review: params[4],
-                                source_text: params[5],
+                                organization: params[3],
+                                rating: params[4],
+                                review: params[5],
+                                source_text: params[6],
                                 publication_status: 'PENDING',
-                                submitted_at: params[6],
+                                submitted_at: params[7],
                             }],
                         };
                     }
@@ -235,6 +242,7 @@ describe('Slice 18 Unit: feedback.service & range guard', () => {
             return service.submitPublicFeedback({
                 publicCode: 'valid_public_code_1234567890',
                 customerName: 'Rina',
+                organization: '  PNJ Depok  ',
                 rating: 5,
                 review: 'Suka banget!',
             });
@@ -259,6 +267,7 @@ describe('Slice 18 Unit: feedback.service & range guard', () => {
 
         const ok = await runWithFlags({ is_revoked: false, not_started: false, has_ended: false });
         assert.equal(ok.source_text, 'Event: Event AK (Depok Town Square)');
+        assert.equal(ok.organization, 'PNJ Depok');
         assert.equal(ok.publication_status, 'PENDING');
         assert.equal(ok.is_event_feedback, true);
     });
@@ -482,5 +491,33 @@ describe('Slice 18 Unit: feedback.service & range guard', () => {
 
         assert.equal(res.ok, false);
         assert.match(res.reason, /feedback QR event/i);
+    });
+
+    it('filterPublicWebsiteSettingValue menyembunyikan draft hero_slides & mengurutkan sort_order tanpa mutasi input', () => {
+        const rawSlides = [
+            { id: 's-legacy-first', image_url: 'https://cdn.example.com/3.webp', alt: 'Legacy tanpa flag' },
+            { id: 's-late', image_url: 'https://cdn.example.com/2.webp', alt: 'Kedua', sort_order: 2, is_published: true },
+            { id: 's-draft', image_url: 'https://cdn.example.com/draft.webp', alt: 'Draft', sort_order: 1, is_published: false },
+            { id: 's-first', image_url: 'https://cdn.example.com/1.webp', alt: 'Pertama', sort_order: 1, is_published: true },
+            { id: 's-legacy-second', image_url: 'https://cdn.example.com/4.webp', alt: 'Legacy kedua' },
+        ];
+        const rawValue = { slides: rawSlides };
+
+        const filtered = filterPublicWebsiteSettingValue('hero_slides', rawValue);
+        assert.deepEqual(
+            filtered.slides.map((s) => s.id),
+            ['s-first', 's-late', 's-legacy-first', 's-legacy-second']
+        );
+        assert.equal(rawValue.slides.length, 5);
+
+        const formatted = formatPublicWebsiteSettingRow({
+            key: 'hero_slides',
+            value: rawValue,
+            updated_at: '2026-12-14T00:00:00.000Z',
+        });
+        assert.deepEqual(
+            formatted.value.slides.map((s) => s.id),
+            ['s-first', 's-late', 's-legacy-first', 's-legacy-second']
+        );
     });
 });

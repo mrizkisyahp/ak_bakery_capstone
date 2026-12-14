@@ -23,10 +23,10 @@ const FEEDBACK_LINK_COLUMNS =
     'id, period_id, public_code, revoked_at, created_by, created_at';
 
 const FEEDBACK_COLUMNS =
-    'version, id, feedback_link_id, period_id, customer_name, rating, review, source_text, publication_status, moderated_by, moderated_at, deleted_at, submitted_at';
+    'version, id, feedback_link_id, period_id, customer_name, organization, rating, review, source_text, publication_status, moderated_by, moderated_at, deleted_at, submitted_at';
 
 const FEEDBACK_COLUMNS_ALIASED =
-    'f.version, f.id, f.feedback_link_id, f.period_id, f.customer_name, f.rating, f.review, f.source_text, f.publication_status, f.moderated_by, f.moderated_at, f.deleted_at, f.submitted_at';
+    'f.version, f.id, f.feedback_link_id, f.period_id, f.customer_name, f.organization, f.rating, f.review, f.source_text, f.publication_status, f.moderated_by, f.moderated_at, f.deleted_at, f.submitted_at';
 
 const FEEDBACK_LINK_SORT_MAP = Object.freeze({
     created_at: 'fl.created_at',
@@ -172,6 +172,7 @@ function formatAdminFeedbackRow(row) {
         event_name: row.event_name || null,
         location: row.location || null,
         customer_name: row.customer_name,
+        organization: row.organization || null,
         rating: Number(row.rating),
         review: row.review,
         source_text: row.source_text,
@@ -190,6 +191,7 @@ function formatPublicFeedbackDto(row) {
     return {
         id: row.id,
         customer_name: row.customer_name,
+        organization: row.organization || null,
         rating: Number(row.rating),
         review: row.review,
         source_text: row.source_text,
@@ -395,7 +397,7 @@ function createFeedbackService({
             const actor = await verifyActorInTx(client, {
                 actorId,
                 actorSessionId,
-                allowedRoles: ['SUPERADMIN'],
+                allowedRoles: ['SUPERADMIN', 'ADMIN'],
             });
 
             const { rows: prePeriodRows } = await client.query(
@@ -576,7 +578,7 @@ function createFeedbackService({
             const actor = await verifyActorInTx(client, {
                 actorId,
                 actorSessionId,
-                allowedRoles: ['SUPERADMIN'],
+                allowedRoles: ['SUPERADMIN', 'ADMIN'],
             });
 
             const { rows: preRows } = await client.query(
@@ -746,10 +748,13 @@ function createFeedbackService({
     async function submitPublicFeedback({
         publicCode = null,
         customerName,
+        organization = null,
         rating,
         review,
         sourceText = null,
     }) {
+        const normalizedOrganization =
+            typeof organization === 'string' && organization.trim() ? organization.trim() : null;
         const targetPool = db.pool || db;
         let client = null;
         let inTransaction = false;
@@ -853,18 +858,20 @@ function createFeedbackService({
                         feedback_link_id,
                         period_id,
                         customer_name,
+                        organization,
                         rating,
                         review,
                         source_text,
                         publication_status,
                         submitted_at
                      )
-                     VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8)
                      RETURNING ${FEEDBACK_COLUMNS}`,
                     [
                         linkRow.id,
                         linkRow.period_id,
                         customerName,
+                        normalizedOrganization,
                         rating,
                         review,
                         lockedSourceText,
@@ -882,15 +889,16 @@ function createFeedbackService({
                     feedback_link_id,
                     period_id,
                     customer_name,
+                    organization,
                     rating,
                     review,
                     source_text,
                     publication_status,
                     submitted_at
                  )
-                 VALUES (NULL, NULL, $1, $2, $3, $4, 'PENDING', clock_timestamp())
+                 VALUES (NULL, NULL, $1, $2, $3, $4, $5, 'PENDING', clock_timestamp())
                  RETURNING ${FEEDBACK_COLUMNS}`,
-                [customerName, rating, review, sourceText]
+                [customerName, normalizedOrganization, rating, review, sourceText]
             );
 
             await client.query('COMMIT');
@@ -958,6 +966,7 @@ function createFeedbackService({
                     f.id,
                     f.feedback_link_id,
                     f.customer_name,
+                    f.organization,
                     f.rating,
                     f.review,
                     f.source_text,
@@ -1054,7 +1063,7 @@ function createFeedbackService({
         if (typeof search === 'string' && search.trim()) {
             params.push(`%${escapeLikePattern(search.trim())}%`);
             conditions.push(
-                `(f.customer_name ILIKE $${params.length} ESCAPE '\\' OR f.review ILIKE $${params.length} ESCAPE '\\' OR f.source_text ILIKE $${params.length} ESCAPE '\\')`
+                `(f.customer_name ILIKE $${params.length} ESCAPE '\\' OR f.organization ILIKE $${params.length} ESCAPE '\\' OR f.review ILIKE $${params.length} ESCAPE '\\' OR f.source_text ILIKE $${params.length} ESCAPE '\\')`
             );
         }
 

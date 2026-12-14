@@ -1,15 +1,23 @@
 const express = require('express');
-const { validateQuery } = require('../middlewares/validate.middleware');
+const { validateQuery, validateUuidParam } = require('../middlewares/validate.middleware');
 const {
     financialSummaryQuerySchema,
     salesBreakdownQuerySchema,
     productSalesQuerySchema,
     eventStockUtilizationQuerySchema,
 } = require('../validators/report.validator');
+const {
+    dashboardOverviewQuerySchema,
+    dashboardFinanceDrilldownQuerySchema,
+    dashboardProductsDrilldownQuerySchema,
+    dashboardPriceHistoryQuerySchema,
+    dashboardFeedbackDrilldownQuerySchema,
+} = require('../validators/dashboardReport.validator');
 const { successResponse } = require('../utils/response');
 
 function createReportsRouter({
     reportService,
+    dashboardReportService,
     authMiddleware,
     originCheck,
 }) {
@@ -183,6 +191,182 @@ function createReportsRouter({
             }
         }
     );
+
+    if (dashboardReportService) {
+        router.get(
+            '/dashboard-overview',
+            requireAuth(),
+            requireRole('SUPERADMIN'),
+            validateQuery(dashboardOverviewQuerySchema),
+            async (req, res, next) => {
+                try {
+                    const {
+                        period,
+                        year,
+                        from_date: fromDate,
+                        to_date: toDate,
+                        trend_granularity: trendGranularity,
+                    } = req.validatedQuery;
+
+                    const data = await dashboardReportService.getDashboardOverview({
+                        period,
+                        year,
+                        fromDate,
+                        toDate,
+                        trendGranularity,
+                    });
+
+                    return successResponse(res, 200, 'Ringkasan overall dashboard owner.', data);
+                } catch (error) {
+                    return next(error);
+                }
+            }
+        );
+
+        router.get(
+            '/dashboard-overview/drilldown/finance',
+            requireAuth(),
+            requireRole('SUPERADMIN'),
+            validateQuery(dashboardFinanceDrilldownQuerySchema),
+            async (req, res, next) => {
+                try {
+                    const {
+                        period,
+                        year,
+                        from_date: fromDate,
+                        to_date: toDate,
+                        section,
+                        channel_kind: channelKind,
+                        category_id: categoryId,
+                        scope_type: scopeType,
+                    } = req.validatedQuery;
+
+                    const data = await dashboardReportService.getFinanceDrilldown({
+                        period,
+                        year,
+                        fromDate,
+                        toDate,
+                        section,
+                        channelKind,
+                        categoryId,
+                        scopeType,
+                    });
+
+                    return successResponse(res, 200, 'Detail drill-down keuangan dashboard.', data);
+                } catch (error) {
+                    return next(error);
+                }
+            }
+        );
+
+        router.get(
+            '/dashboard-overview/drilldown/products',
+            requireAuth(),
+            requireRole('SUPERADMIN'),
+            validateQuery(dashboardProductsDrilldownQuerySchema),
+            async (req, res, next) => {
+                try {
+                    const {
+                        period,
+                        year,
+                        from_date: fromDate,
+                        to_date: toDate,
+                        channel_kind: channelKind,
+                        branch_id: branchId,
+                        period_id: periodId,
+                        channel_name: channelName,
+                        category_id: categoryId,
+                        limit,
+                    } = req.validatedQuery;
+
+                    const data = await dashboardReportService.getProductsDrilldown({
+                        period,
+                        year,
+                        fromDate,
+                        toDate,
+                        channelKind,
+                        branchId,
+                        periodId,
+                        channelName,
+                        categoryId,
+                        limit,
+                    });
+
+                    return successResponse(res, 200, 'Detail drill-down produk terlaris dashboard.', data);
+                } catch (error) {
+                    return next(error);
+                }
+            }
+        );
+
+        router.get(
+            '/dashboard-overview/drilldown/price-history/:productId',
+            requireAuth(),
+            requireRole('SUPERADMIN'),
+            validateUuidParam('productId', 'produk'),
+            validateQuery(dashboardPriceHistoryQuerySchema),
+            async (req, res, next) => {
+                try {
+                    const {
+                        period,
+                        year,
+                        from_date: fromDate,
+                        to_date: toDate,
+                    } = req.validatedQuery;
+
+                    const data = await dashboardReportService.getProductPriceHistoryDrilldown({
+                        productId: req.params.productId,
+                        period,
+                        year,
+                        fromDate,
+                        toDate,
+                    });
+
+                    return successResponse(res, 200, 'Riwayat perubahan harga & HPP produk.', data);
+                } catch (error) {
+                    return next(error);
+                }
+            }
+        );
+
+        router.get(
+            '/dashboard-overview/drilldown/feedback',
+            requireAuth(),
+            requireRole('SUPERADMIN'),
+            validateQuery(dashboardFeedbackDrilldownQuerySchema),
+            async (req, res, next) => {
+                try {
+                    const {
+                        period,
+                        year,
+                        from_date: fromDate,
+                        to_date: toDate,
+                        view_mode: viewMode,
+                        rating_filter: ratingFilter,
+                        source_label: sourceLabel,
+                        period_id: periodId,
+                        limit,
+                    } = req.validatedQuery;
+
+                    const data = await dashboardReportService.getFeedbackDrilldown({
+                        period,
+                        year,
+                        fromDate,
+                        toDate,
+                        viewMode,
+                        ratingFilter,
+                        sourceLabel,
+                        periodId,
+                        limit,
+                    });
+
+                    return successResponse(res, 200, 'Detail drill-down ulasan pelanggan dashboard.', data);
+                } catch (error) {
+                    return next(error);
+                }
+            }
+        );
+    }
 
     return router;
 }

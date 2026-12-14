@@ -60,6 +60,7 @@ function createPublicFeedbackRouter({
                 const feedback = await feedbackService.submitPublicFeedback({
                     publicCode: req.body.public_code,
                     customerName: req.body.customer_name,
+                    organization: req.body.organization,
                     rating: req.body.rating,
                     review: req.body.review,
                     sourceText: req.body.source_text,

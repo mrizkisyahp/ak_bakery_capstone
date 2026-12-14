@@ -39,6 +39,8 @@ function computeWTueWindows(asOfDate) {
     const lag3WeekStart = addDaysYmd(originWeekStart, -14);
     const lag4WeekStart = addDaysYmd(originWeekStart, -21);
     const lag5WeekStart = addDaysYmd(originWeekStart, -28);
+    const lag6WeekStart = addDaysYmd(originWeekStart, -35);
+    const lag7WeekStart = addDaysYmd(originWeekStart, -42);
 
     return {
         as_of_date: asOfDate,
@@ -52,6 +54,15 @@ function computeWTueWindows(asOfDate) {
         lag_5_week_start: lag5WeekStart,
         feature_window_start: lag5WeekStart,
         feature_window_end: addDaysYmd(originWeekStart, -1),
+        history_window_start: lag7WeekStart,
+        history_week_starts: [
+            lag7WeekStart,
+            lag6WeekStart,
+            lag5WeekStart,
+            lag4WeekStart,
+            lag3WeekStart,
+            lag2WeekStart,
+        ],
     };
 }
 
@@ -94,6 +105,110 @@ function buildProductForecastFeatures(products, weeklyRows, windows) {
     }
 
     return featureMap;
+}
+
+function buildProductWeeklyHistory(products, weeklyRows, windows) {
+    const byProduct = new Map();
+
+    for (const row of weeklyRows) {
+        const prodId = row.product_id;
+        let weekMap = byProduct.get(prodId);
+        if (!weekMap) {
+            weekMap = new Map();
+            byProduct.set(prodId, weekMap);
+        }
+        const qty = Number(row.weekly_qty);
+        weekMap.set(row.week_start, Number.isFinite(qty) && qty >= 0 ? qty : 0);
+    }
+
+    const weekStarts = Array.isArray(windows.history_week_starts)
+        ? windows.history_week_starts
+        : [
+              windows.lag_5_week_start,
+              windows.lag_4_week_start,
+              windows.lag_3_week_start,
+              windows.lag_2_week_start,
+          ];
+
+    const historyMap = new Map();
+    for (const prod of products) {
+        const weekMap = byProduct.get(prod.id);
+        if (!weekMap || weekMap.size === 0) {
+            historyMap.set(prod.id, []);
+            continue;
+        }
+        const entries = [];
+        for (const weekStart of weekStarts) {
+            if (weekMap.has(weekStart)) {
+                entries.push({
+                    week_start: weekStart,
+                    week_end: addDaysYmd(weekStart, 6),
+                    actual_qty: weekMap.get(weekStart),
+                });
+            }
+        }
+        historyMap.set(prod.id, entries);
+    }
+
+    return historyMap;
+}
+
+function round1(value) {
+    return Math.round(value * 10) / 10;
+}
+
+function buildForecastSummary(predictions = []) {
+    let totalPredicted = 0;
+    let totalLower = 0;
+    let totalUpper = 0;
+    let eligibleCount = 0;
+    let fallbackCount = 0;
+    let unsupportedCount = 0;
+    let topSku = null;
+
+    for (const item of predictions) {
+        const qty = item.predicted_weekly_qty_w4;
+        const hasPrediction = typeof qty === 'number' && Number.isFinite(qty);
+
+        if (!hasPrediction) {
+            unsupportedCount += 1;
+            continue;
+        }
+
+        if (item.prediction_mode === 'ml_adaptive_ridge_fs02') {
+            eligibleCount += 1;
+        } else if (item.prediction_mode === 'historical_median_fallback') {
+            fallbackCount += 1;
+        } else {
+            unsupportedCount += 1;
+        }
+
+        totalPredicted += qty;
+        if (typeof item.lower_bound_p10 === 'number' && Number.isFinite(item.lower_bound_p10)) {
+            totalLower += item.lower_bound_p10;
+        }
+        if (typeof item.upper_bound_p90 === 'number' && Number.isFinite(item.upper_bound_p90)) {
+            totalUpper += item.upper_bound_p90;
+        }
+
+        if (!topSku || qty > topSku.predicted_weekly_qty_w4) {
+            topSku = {
+                product_id: item.product_id,
+                product_name: item.product_name,
+                predicted_weekly_qty_w4: qty,
+            };
+        }
+    }
+
+    return {
+        total_predicted_qty: round1(totalPredicted),
+        total_lower_p10: round1(totalLower),
+        total_upper_p90: round1(totalUpper),
+        eligible_count: eligibleCount,
+        fallback_count: fallbackCount,
+        unsupported_count: unsupportedCount,
+        top_sku: topSku,
+    };
 }
 
 function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
@@ -165,9 +280,10 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
             let targetProducts;
             if (normalizedProductIds) {
                 const prodRes = await client.query(
-                    `SELECT id, product_code, name
-                     FROM public.products
-                     WHERE id = ANY($1::uuid[])`,
+                    `SELECT p.id, p.product_code, p.name, pc.name AS category_name
+                     FROM public.products p
+                     LEFT JOIN public.product_categories pc ON pc.id = p.product_category_id
+                     WHERE p.id = ANY($1::uuid[])`,
                     [normalizedProductIds]
                 );
                 if (prodRes.rows.length !== normalizedProductIds.length) {
@@ -177,11 +293,12 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
                 targetProducts = normalizedProductIds.map((id) => byId.get(id));
             } else {
                 const prodRes = await client.query(
-                    `SELECT id, product_code, name
-                     FROM public.products
-                     WHERE is_active = true
-                       AND product_code IS NOT NULL
-                     ORDER BY product_code ASC, name ASC, id ASC
+                    `SELECT p.id, p.product_code, p.name, pc.name AS category_name
+                     FROM public.products p
+                     LEFT JOIN public.product_categories pc ON pc.id = p.product_category_id
+                     WHERE p.is_active = true
+                       AND p.product_code IS NOT NULL
+                     ORDER BY p.product_code ASC, p.name ASC, p.id ASC
                      LIMIT 100`
                 );
                 targetProducts = prodRes.rows;
@@ -196,7 +313,7 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
             }
 
             const params = [
-                windows.feature_window_start,
+                windows.history_window_start,
                 windows.feature_window_end,
                 codedProductIds,
             ];
@@ -259,11 +376,13 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
                 model_version: null,
                 ...baseMeta,
                 warnings,
+                summary: buildForecastSummary([]),
                 predictions: [],
             };
         }
 
         const featureMap = buildProductForecastFeatures(products, weeklyRows, windows);
+        const historyMap = buildProductWeeklyHistory(products, weeklyRows, windows);
         const codedProducts = products.filter((p) => Boolean(p.product_code));
         const uncodedCount = products.length - codedProducts.length;
         if (uncodedCount > 0) {
@@ -290,11 +409,13 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
 
         const predictions = products.map((prod) => {
             const features = featureMap.get(prod.id);
+            const recentWeeklyHistory = historyMap.get(prod.id) || [];
             if (!prod.product_code) {
                 return {
                     product_id: prod.id,
                     product_code: null,
                     product_name: prod.name,
+                    category_name: prod.category_name || null,
                     forecast_date: windows.target_week_start,
                     target_week_start: windows.target_week_start,
                     target_week_end: windows.target_week_end,
@@ -305,6 +426,7 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
                     upper_bound_p90: null,
                     note: 'Produk belum memiliki kode SKU Transmart untuk forecasting.',
                     features,
+                    recent_weekly_history: recentWeeklyHistory,
                 };
             }
 
@@ -313,6 +435,7 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
                 product_id: prod.id,
                 product_code: prod.product_code,
                 product_name: prod.name,
+                category_name: prod.category_name || null,
                 forecast_date: windows.target_week_start,
                 target_week_start: windows.target_week_start,
                 target_week_end: windows.target_week_end,
@@ -323,6 +446,7 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
                 upper_bound_p90: pred.upper_bound_p90,
                 note: pred.note,
                 features,
+                recent_weekly_history: recentWeeklyHistory,
             };
         });
 
@@ -331,6 +455,7 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
             model_version: upstreamResult?.model_version || null,
             ...baseMeta,
             warnings,
+            summary: buildForecastSummary(predictions),
             predictions,
         };
     }
@@ -343,5 +468,7 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
 module.exports = {
     computeWTueWindows,
     buildProductForecastFeatures,
+    buildProductWeeklyHistory,
+    buildForecastSummary,
     createForecastService,
 };

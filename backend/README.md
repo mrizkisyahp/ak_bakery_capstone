@@ -10,7 +10,7 @@ RESTful API backend untuk sistem digital **Adis Kirani Bakery**, meliputi manaje
 - **Database:** PostgreSQL (`pg` + driver pooler-aware untuk serverless/Neon, migrasi SQL deterministik dengan validasi AST `pgsql-parser`)
 - **Validasi & Keamanan:** Joi schema validation, Argon2id (`argon2`), Helmet (CSP/HSTS/`noSniff`), `cors`, Origin/CSRF guard, `Idempotency-Key`, optimistic locking (`version`), serta rate limiter terdistribusi (`ioredis` / Upstash Redis REST)
 - **Integrasi & Media:** Multer (`multipart/form-data` magic-byte check), Cloudinary HTTP API / memory storage, Brevo HTTP API (email reset password), JSON structured logger (`X-Request-Id` & `operation_id`)
-- **Testing & Kontrak:** `node:test`, `node:assert/strict`, OpenAPI 3.0.3 ([`openapi.json`](openapi.json) — 112 path / 158 operasi)
+- **Testing & Kontrak:** `node:test`, `node:assert/strict`, OpenAPI 3.0.3 ([`openapi.json`](openapi.json) — 124 path / 170 operasi; Swagger UI non-production di `/api/v1/docs`)
 
 ---
 
@@ -73,7 +73,7 @@ Variabel utama yang perlu disiapkan pada `.env`:
 Pastikan PostgreSQL sudah menyala dan target database di `backend/.env` sudah dibuat, lalu jalankan di folder `backend/`:
 
 ```powershell
-# 1. Cek status migrasi (001 - 046)
+# 1. Cek status migrasi (001 - 048)
 npm run db:status
 
 # 2. Terapkan seluruh migrasi schema & index
@@ -101,7 +101,7 @@ Verifikasi kesehatan server lokal:
 
 ## Kontrak API & Integrasi Frontend
 
-Kontrak REST API resmi terdokumentasi di [`openapi.json`](openapi.json) (**OpenAPI 3.0.3**, **112 path** / **158 operasi**).
+Kontrak REST API resmi terdokumentasi di [`openapi.json`](openapi.json) (**OpenAPI 3.0.3**, **124 path** / **170 operasi**). Di environment non-production (`dev`/`local`), dokumentasi interaktif Swagger UI juga tersedia langsung di `http://localhost:5000/api/v1/docs` (dan spec mentah di `/api/v1/openapi.json`; otomatis `404` di production).
 
 ### Cara Membaca Kontrak API
 - **Swagger Editor:** buka `https://editor.swagger.io`, pilih **File → Import file**, lalu pilih `backend/openapi.json`.
@@ -169,7 +169,7 @@ Kontrak REST API resmi terdokumentasi di [`openapi.json`](openapi.json) (**OpenA
 
 ```text
 backend/
-├── migrations/              # 46 file migrasi SQL terurut (dengan bagian -- migrate:down)
+├── migrations/              # 48 file migrasi SQL terurut (dengan bagian -- migrate:down)
 ├── scripts/                 # Utilitas migrasi, seed, generator OpenAPI, security scan, backup & restore drill
 ├── src/
 │   ├── config/              # Loader & validator konfigurasi runtime, DB, auth, mail, Redis, AI, DS

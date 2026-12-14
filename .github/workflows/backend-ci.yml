@@ -156,14 +156,18 @@ jobs:
               mig_count int;
               prod_count int;
               event_count int;
+              feedback_org_col_count int;
+              feedback_org_ck_count int;
               idx_count int;
             BEGIN
               SELECT count(*)::int INTO mig_count FROM public.schema_migrations;
               SELECT count(*)::int INTO prod_count FROM public.products WHERE id = '33333333-3333-4333-8333-333333333333' AND product_code IS NULL;
               SELECT count(*)::int INTO event_count FROM public.events WHERE id = '55555555-5555-4555-8555-555555555555' AND is_published = false;
+              SELECT count(*)::int INTO feedback_org_col_count FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'feedbacks' AND column_name = 'organization' AND is_nullable = 'YES';
+              SELECT count(*)::int INTO feedback_org_ck_count FROM pg_constraint WHERE conrelid = 'public.feedbacks'::regclass AND conname = 'ck_feedbacks_organization';
               SELECT count(*)::int INTO idx_count FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('idx_event_daily_stocks_stock_date_period', 'idx_products_public_catalog_name', 'idx_products_public_catalog_cat_name', 'uq_products_product_code_ci');
-              IF mig_count <> ${EXPECTED_MIG_COUNT} OR mig_count < 47 OR prod_count <> 1 OR event_count <> 1 OR idx_count <> 4 THEN
-                RAISE EXCEPTION 'Upgrade check failed: mig=% expected=% prod=% event=% idx=%', mig_count, ${EXPECTED_MIG_COUNT}, prod_count, event_count, idx_count;
+              IF mig_count <> ${EXPECTED_MIG_COUNT} OR mig_count < 48 OR prod_count <> 1 OR event_count <> 1 OR feedback_org_col_count <> 1 OR feedback_org_ck_count <> 1 OR idx_count <> 4 THEN
+                RAISE EXCEPTION 'Upgrade check failed: mig=% expected=% prod=% event=% feedback_org=% feedback_org_ck=% idx=%', mig_count, ${EXPECTED_MIG_COUNT}, prod_count, event_count, feedback_org_col_count, feedback_org_ck_count, idx_count;
               END IF;
             END \$\$;
           "

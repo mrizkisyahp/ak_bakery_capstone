@@ -25,6 +25,13 @@ const reportScopeParams = [
     qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
 ];
 
+const dashboardPeriodParams = [
+    enumParam('period', ['all', 'this_month', 'last_3_months', 'year', 'custom'], 'Mode periode filter global dashboard (default: this_month).'),
+    qParam('year', { type: 'integer', minimum: 2020, maximum: 2100 }, 'Tahun kalender (wajib saat period=year).'),
+    qParam('from_date', wibDateSchema(), 'Tanggal awal WIB YYYY-MM-DD (wajib saat period=custom).'),
+    qParam('to_date', wibDateSchema(), 'Tanggal akhir WIB YYYY-MM-DD (wajib saat period=custom).'),
+];
+
 const paths = {
     '/api/v1/sales/pos': {
         post: op({
@@ -782,6 +789,100 @@ const paths = {
             ],
             responses: {
                 200: okRes('Laporan utilisasi stok event harian.', { $ref: '#/components/schemas/EventStockUtilizationData' }),
+            },
+        }),
+    },
+    '/api/v1/reports/dashboard-overview': {
+        get: op({
+            operationId: 'getDashboardOverviewReport',
+            tags: ['Reports'],
+            summary: 'Snapshot terpadu Overall Dashboard Owner: KPI Keuangan, Produk & Snackbox, Kepuasan Pelanggan, 6 panel visual, dan opsi drill-down (SUPERADMIN)',
+            parameters: [
+                ...dashboardPeriodParams,
+                enumParam('trend_granularity', ['week', 'day', 'month'], 'Granularitas bucket Chart #1 (default: week).'),
+            ],
+            responses: {
+                200: okRes('Ringkasan overall dashboard owner.', { $ref: '#/components/schemas/DashboardOverviewData' }),
+            },
+        }),
+    },
+    '/api/v1/reports/dashboard-overview/drilldown/finance': {
+        get: op({
+            operationId: 'getDashboardFinanceDrilldown',
+            tags: ['Reports'],
+            summary: 'Drill-down Tab 1 Keuangan (sub-kanal/cabang/event pemasukan atau lingkup/transaksi terbesar pengeluaran) (SUPERADMIN)',
+            parameters: [
+                ...dashboardPeriodParams,
+                {
+                    name: 'section',
+                    in: 'query',
+                    required: true,
+                    description: 'Bagian keuangan yang di-drill-down (income atau expense).',
+                    schema: { type: 'string', enum: ['income', 'expense'] },
+                },
+                enumParam('channel_kind', ['CONSIGNMENT', 'EVENT', 'ONLINE', 'DIRECT'], 'Kanal untuk section=income (default: CONSIGNMENT).'),
+                qParam('category_id', uuidSchema(), 'Filter kategori pengeluaran untuk section=expense.'),
+                enumParam('scope_type', ['ALL', 'GENERAL', 'EVENT', 'CONSIGNMENT'], 'Lingkup biaya untuk section=expense (default: ALL).'),
+            ],
+            responses: {
+                200: okRes('Detail drill-down keuangan dashboard.', {
+                    oneOf: [
+                        { $ref: '#/components/schemas/DashboardFinanceIncomeDrilldownData' },
+                        { $ref: '#/components/schemas/DashboardFinanceExpenseDrilldownData' },
+                    ],
+                }),
+            },
+        }),
+    },
+    '/api/v1/reports/dashboard-overview/drilldown/products': {
+        get: op({
+            operationId: 'getDashboardProductsDrilldown',
+            tags: ['Reports'],
+            summary: 'Drill-down Tab 2 Top 5 / Top 10 produk terlaris (unit riil satuan + komponen snackbox) per kanal & lokasi (SUPERADMIN)',
+            parameters: [
+                ...dashboardPeriodParams,
+                enumParam('channel_kind', ['ALL', 'CONSIGNMENT', 'EVENT', 'ONLINE', 'DIRECT'], 'Filter jenis kanal (default: CONSIGNMENT).'),
+                qParam('branch_id', uuidSchema(), 'Filter UUID cabang konsinyasi.'),
+                qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
+                qParam('channel_name', { type: 'string', minLength: 1, maxLength: 120 }, 'Filter nama kanal ONLINE/DIRECT.'),
+                qParam('category_id', uuidSchema(), 'Filter UUID kategori produk.'),
+                qParam('limit', { type: 'integer', enum: [5, 10], default: 10 }, 'Jumlah produk teratas (5 atau 10).'),
+            ],
+            responses: {
+                200: okRes('Detail drill-down produk terlaris dashboard.', { $ref: '#/components/schemas/DashboardProductsDrilldownData' }),
+            },
+        }),
+    },
+    '/api/v1/reports/dashboard-overview/drilldown/price-history/{productId}': {
+        get: op({
+            operationId: 'getDashboardPriceHistoryDrilldown',
+            tags: ['Reports'],
+            summary: 'Drill-down Tab 2 riwayat perubahan harga jual, HPP, dan margin 1 produk (fallback maks 12 entri terakhir) (SUPERADMIN)',
+            parameters: [
+                pathUuidParam('productId', 'UUID produk.'),
+                ...dashboardPeriodParams,
+            ],
+            responses: {
+                200: okRes('Riwayat perubahan harga & HPP produk.', { $ref: '#/components/schemas/DashboardPriceHistoryDrilldownData' }),
+                404: { $ref: '#/components/responses/NotFoundError' },
+            },
+        }),
+    },
+    '/api/v1/reports/dashboard-overview/drilldown/feedback': {
+        get: op({
+            operationId: 'getDashboardFeedbackDrilldown',
+            tags: ['Reports'],
+            summary: 'Drill-down Tab 3 perbandingan rating per event/sumber dan daftar ulasan pelanggan terfilter (SUPERADMIN)',
+            parameters: [
+                ...dashboardPeriodParams,
+                enumParam('view_mode', ['event', 'source'], 'Mode grafik perbandingan (default: event).'),
+                enumParam('rating_filter', ['all', 'low', '5', '4', '3', '2', '1'], 'Filter bintang ulasan (default: all).'),
+                qParam('source_label', { type: 'string', minLength: 1, maxLength: 120 }, 'Filter sumber ulasan hasil normalisasi (mis. Event, Instagram, WhatsApp).'),
+                qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
+                qParam('limit', { type: 'integer', minimum: 5, maximum: 10, default: 10 }, 'Jumlah ulasan yang dikembalikan (5-10).'),
+            ],
+            responses: {
+                200: okRes('Detail drill-down ulasan pelanggan dashboard.', { $ref: '#/components/schemas/DashboardFeedbackDrilldownData' }),
             },
         }),
     },

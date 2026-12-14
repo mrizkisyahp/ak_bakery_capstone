@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const {
     computeWTueWindows,
     buildProductForecastFeatures,
+    buildProductWeeklyHistory,
+    buildForecastSummary,
     createForecastService,
 } = require('../../src/services/forecast.service');
 
@@ -133,6 +135,15 @@ describe('Forecast Service Unit Tests', () => {
         const res = await service.requestDemandForecast({ asOfDate: '2026-12-08' });
         assert.equal(upstreamCalled, false);
         assert.deepEqual(res.predictions, []);
+        assert.deepEqual(res.summary, {
+            total_predicted_qty: 0,
+            total_lower_p10: 0,
+            total_upper_p90: 0,
+            eligible_count: 0,
+            fallback_count: 0,
+            unsupported_count: 0,
+            top_sku: null,
+        });
         assert.equal(res.model_name, null);
         assert.ok(res.warnings.some((w) => w.includes('Belum ada produk aktif dengan kode SKU')));
     });
@@ -189,9 +200,9 @@ describe('Forecast Service Unit Tests', () => {
                         if (sql.includes('FROM public.products')) {
                             return {
                                 rows: [
-                                    { id: UUID_1, product_code: 'P015', name: 'Bolen Coklat Keju' },
-                                    { id: UUID_2, product_code: null, name: 'Roti Tanpa SKU' },
-                                    { id: UUID_3, product_code: 'P001', name: 'Abon Ayam' },
+                                    { id: UUID_1, product_code: 'P015', name: 'Bolen Coklat Keju', category_name: 'Pastry' },
+                                    { id: UUID_2, product_code: null, name: 'Roti Tanpa SKU', category_name: 'Roti Manis' },
+                                    { id: UUID_3, product_code: 'P001', name: 'Abon Ayam', category_name: 'Savory' },
                                 ],
                             };
                         }
@@ -271,14 +282,77 @@ describe('Forecast Service Unit Tests', () => {
         assert.equal(result.predictions.length, 3);
         assert.equal(result.predictions[0].product_id, UUID_3);
         assert.equal(result.predictions[0].product_code, 'P001');
+        assert.equal(result.predictions[0].category_name, 'Savory');
         assert.equal(result.predictions[0].prediction_mode, 'historical_median_fallback');
+        assert.deepEqual(result.predictions[0].recent_weekly_history, [
+            { week_start: '2026-11-11', week_end: '2026-11-17', actual_qty: 7 },
+        ]);
         assert.equal(result.predictions[1].product_id, UUID_2);
         assert.equal(result.predictions[1].product_code, null);
+        assert.equal(result.predictions[1].category_name, 'Roti Manis');
         assert.equal(result.predictions[1].prediction_mode, 'not_supported_unknown_sku');
         assert.equal(result.predictions[1].predicted_weekly_qty_w4, null);
+        assert.deepEqual(result.predictions[1].recent_weekly_history, []);
         assert.equal(result.predictions[2].product_id, UUID_1);
         assert.equal(result.predictions[2].product_code, 'P015');
+        assert.equal(result.predictions[2].category_name, 'Pastry');
         assert.equal(result.predictions[2].predicted_weekly_qty_w4, 8.69);
         assert.equal(result.predictions[2].forecast_date, '2026-12-09');
+        assert.deepEqual(result.predictions[2].recent_weekly_history, [
+            { week_start: '2026-11-18', week_end: '2026-11-24', actual_qty: 10 },
+            { week_start: '2026-11-25', week_end: '2026-12-01', actual_qty: 6 },
+        ]);
+        assert.deepEqual(result.summary, {
+            total_predicted_qty: 15.7,
+            total_lower_p10: 6.1,
+            total_upper_p90: 23.9,
+            eligible_count: 1,
+            fallback_count: 1,
+            unsupported_count: 1,
+            top_sku: {
+                product_id: UUID_1,
+                product_name: 'Bolen Coklat Keju',
+                predicted_weekly_qty_w4: 8.69,
+            },
+        });
+    });
+
+    it('builds chronological 6-week W-TUE history and excludes null predictions from summary', () => {
+        const windows = computeWTueWindows('2026-12-08');
+        assert.equal(windows.history_window_start, '2026-10-21');
+        assert.equal(windows.history_week_starts.length, 6);
+
+        const products = [{ id: UUID_1, product_code: 'P015', name: 'Salt Bread' }];
+        const rows = [
+            { product_id: UUID_1, week_start: '2026-11-25', weekly_qty: '32' },
+            { product_id: UUID_1, week_start: '2026-10-21', weekly_qty: '20' },
+            { product_id: UUID_1, week_start: '2026-11-04', weekly_qty: '28' },
+        ];
+        const historyMap = buildProductWeeklyHistory(products, rows, windows);
+        assert.deepEqual(historyMap.get(UUID_1), [
+            { week_start: '2026-10-21', week_end: '2026-10-27', actual_qty: 20 },
+            { week_start: '2026-11-04', week_end: '2026-11-10', actual_qty: 28 },
+            { week_start: '2026-11-25', week_end: '2026-12-01', actual_qty: 32 },
+        ]);
+
+        const summary = buildForecastSummary([
+            {
+                product_id: UUID_1,
+                product_name: 'No SKU',
+                prediction_mode: 'not_supported_unknown_sku',
+                predicted_weekly_qty_w4: null,
+                lower_bound_p10: null,
+                upper_bound_p90: null,
+            },
+        ]);
+        assert.deepEqual(summary, {
+            total_predicted_qty: 0,
+            total_lower_p10: 0,
+            total_upper_p90: 0,
+            eligible_count: 0,
+            fallback_count: 0,
+            unsupported_count: 1,
+            top_sku: null,
+        });
     });
 });

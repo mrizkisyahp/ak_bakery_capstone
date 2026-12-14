@@ -57,12 +57,33 @@ describe('Slice 18 Validators & Config: feedback, website_settings, feedbackConf
         const qrSubmit = submitPublicFeedbackSchema.validate({
             public_code: 'AbCdEf1234567890_xyz-987654',
             customer_name: '  Sari  ',
+            organization: '  PT Maju Bersama  ',
             rating: 5,
             review: 'Rotinya lembut!',
         });
         assert.equal(qrSubmit.error, undefined);
         assert.equal(qrSubmit.value.customer_name, 'Sari');
+        assert.equal(qrSubmit.value.organization, 'PT Maju Bersama');
         assert.equal(qrSubmit.value.source_text, null);
+
+        const generalValid = submitPublicFeedbackSchema.validate({
+            customer_name: 'Budi',
+            organization: '   ',
+            rating: 4,
+            review: 'Enak sekali',
+            source_text: 'Instagram',
+        });
+        assert.equal(generalValid.error, undefined);
+        assert.equal(generalValid.value.organization, null);
+
+        const orgTooLong = submitPublicFeedbackSchema.validate({
+            customer_name: 'Budi',
+            organization: 'A'.repeat(121),
+            rating: 4,
+            review: 'Enak sekali',
+            source_text: 'Instagram',
+        });
+        assert.ok(orgTooLong.error);
 
         const qrWithCustomSource = submitPublicFeedbackSchema.validate({
             public_code: 'AbCdEf1234567890_xyz-987654',
@@ -80,13 +101,14 @@ describe('Slice 18 Validators & Config: feedback, website_settings, feedbackConf
         });
         assert.ok(generalWithoutSource.error);
 
-        const generalValid = submitPublicFeedbackSchema.validate({
+        const generalOmittedOrg = submitPublicFeedbackSchema.validate({
             customer_name: 'Budi',
             rating: 4,
             review: 'Enak sekali',
             source_text: 'Instagram',
         });
-        assert.equal(generalValid.error, undefined);
+        assert.equal(generalOmittedOrg.error, undefined);
+        assert.equal(generalOmittedOrg.value.organization, null);
 
         const serverFieldInjection = submitPublicFeedbackSchema.validate({
             customer_name: 'Budi',
@@ -246,8 +268,11 @@ describe('Slice 18 Validators & Config: feedback, website_settings, feedbackConf
                 slides: [
                     {
                         id: 'poster-1',
+                        title: '  Promo Snack Box  ',
                         image_url: 'https://cdn.example.com/hero-1.webp',
                         alt: 'Promo Snack Box AK Bakery',
+                        sort_order: 2,
+                        is_published: false,
                     },
                     {
                         id: 'poster_2',
@@ -259,8 +284,13 @@ describe('Slice 18 Validators & Config: feedback, website_settings, feedbackConf
         });
         assert.equal(heroSlides.value.slides.length, 2);
         assert.equal(heroSlides.value.slides[0].id, 'poster-1');
+        assert.equal(heroSlides.value.slides[0].title, 'Promo Snack Box');
+        assert.equal(heroSlides.value.slides[0].sort_order, 2);
+        assert.equal(heroSlides.value.slides[0].is_published, false);
+        assert.equal(heroSlides.value.slides[1].title, null);
+        assert.equal(heroSlides.value.slides[1].is_published, true);
 
-        // Invalid hero_slides: duplicate id, >10 slides, javascript: URL, credentials in URL, unknown prop
+        // Invalid hero_slides: duplicate id, >10 slides, javascript: URL, credentials in URL, unknown prop, bad sort_order/is_published
         assert.throws(() =>
             validateWebsiteSettingPayload('hero_slides', {
                 value: {
@@ -310,7 +340,35 @@ describe('Slice 18 Validators & Config: feedback, website_settings, feedbackConf
                             id: 'extra-prop',
                             image_url: 'https://cdn.example.com/1.webp',
                             alt: 'Extra',
-                            title: 'Not allowed',
+                            updated_at: '2026-12-14T00:00:00.000Z',
+                        },
+                    ],
+                },
+            })
+        );
+        assert.throws(() =>
+            validateWebsiteSettingPayload('hero_slides', {
+                value: {
+                    slides: [
+                        {
+                            id: 'bad-order',
+                            image_url: 'https://cdn.example.com/1.webp',
+                            alt: 'Bad Order',
+                            sort_order: 0,
+                        },
+                    ],
+                },
+            })
+        );
+        assert.throws(() =>
+            validateWebsiteSettingPayload('hero_slides', {
+                value: {
+                    slides: [
+                        {
+                            id: 'bad-pub',
+                            image_url: 'https://cdn.example.com/1.webp',
+                            alt: 'Bad Pub',
+                            is_published: 'true',
                         },
                     ],
                 },

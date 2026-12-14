@@ -326,8 +326,22 @@ const heroSlideItemSchema = Joi.object({
             'string.max': 'ID slide hero maksimal 64 karakter.',
             'string.pattern.base': 'ID slide hero hanya boleh berisi huruf, angka, "-" atau "_".',
         }),
+    title: nullableTextField('Judul slide hero', 160).optional().default(null),
     image_url: requiredStrictHttpUrlField('URL gambar slide hero', 2048),
     alt: requiredTextField('Teks alternatif slide hero', 200).required(),
+    sort_order: Joi.number()
+        .integer()
+        .min(1)
+        .max(1000)
+        .strict()
+        .optional()
+        .messages({
+            'number.base': 'Urutan slide hero wajib berupa angka bulat.',
+            'number.integer': 'Urutan slide hero wajib berupa angka bulat.',
+            'number.min': 'Urutan slide hero minimal 1.',
+            'number.max': 'Urutan slide hero maksimal 1000.',
+        }),
+    is_published: strictBoolField('Status is_published slide hero').optional().default(true),
 })
     .unknown(false)
     .messages({
