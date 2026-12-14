@@ -319,19 +319,33 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
         }
     });
 
-    it('1. RBAC D2 & pre-validasi: feedback-links SUPERADMIN-only, ADMIN boleh moderasi/CMS tapi dilarang DELETE feedback & include_deleted', async () => {
+    it('1. RBAC D2 & pre-validasi: feedback-links ADMIN & SUPERADMIN (SPG 403), ADMIN boleh moderasi/CMS tapi dilarang DELETE feedback & include_deleted', async () => {
         const unauthLinks = await apiJson('/api/v1/feedback-links');
         assert.equal(unauthLinks.res.status, 401);
 
-        const adminPostLink = await apiJson('/api/v1/feedback-links', {
-            method: 'POST',
-            cookie: adminCookie,
-            body: { period_id: activePeriodId },
-        });
-        assert.equal(adminPostLink.res.status, 403);
+        const adminGetLinks = await apiJson('/api/v1/feedback-links', { cookie: adminCookie });
+        assert.equal(adminGetLinks.res.status, 200);
 
         const spgGetLinks = await apiJson('/api/v1/feedback-links', { cookie: spgCookie });
         assert.equal(spgGetLinks.res.status, 403);
+
+        const spgPostLink = await apiJson('/api/v1/feedback-links', {
+            method: 'POST',
+            cookie: spgCookie,
+            body: { period_id: activePeriodId },
+        });
+        assert.equal(spgPostLink.res.status, 403);
+
+        const spgGetLinkDetailPreVal = await apiJson('/api/v1/feedback-links/not-a-uuid', {
+            cookie: spgCookie,
+        });
+        assert.equal(spgGetLinkDetailPreVal.res.status, 403);
+
+        const spgRevokeLinkPreVal = await apiJson('/api/v1/feedback-links/not-a-uuid/revoke', {
+            method: 'POST',
+            cookie: spgCookie,
+        });
+        assert.equal(spgRevokeLinkPreVal.res.status, 403);
 
         const spgListFeedbacks = await apiJson('/api/v1/feedbacks', { cookie: spgCookie });
         assert.equal(spgListFeedbacks.res.status, 403);
@@ -390,7 +404,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
 
         const scheduledCreate = await apiJson('/api/v1/feedback-links', {
             method: 'POST',
-            cookie: ownerCookie,
+            cookie: adminCookie,
             body: { period_id: scheduledPeriodId },
         });
         assert.equal(scheduledCreate.res.status, 201);
@@ -398,6 +412,12 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
         scheduledPublicCode = scheduledCreate.json.data.feedback_link.public_code;
         createdFeedbackLinkIds.push(scheduledLinkId);
         assert.equal(scheduledCreate.json.data.feedback_link.status, 'SCHEDULED');
+
+        const adminGetDetail = await apiJson(`/api/v1/feedback-links/${scheduledLinkId}`, {
+            cookie: adminCookie,
+        });
+        assert.equal(adminGetDetail.res.status, 200);
+        assert.equal(adminGetDetail.json.data.feedback_link.id, scheduledLinkId);
 
         const { rows: linkAuditRows } = await pool.query(
             `SELECT after_data FROM public.audit_logs
@@ -483,6 +503,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
             body: {
                 public_code: activePublicCode,
                 customer_name: '  Rina Dewi ',
+                organization: '  PT Maju Bersama  ',
                 rating: 5,
                 review: 'Croissant-nya renyah dan wangi butter.',
             },
@@ -490,6 +511,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
         assert.equal(submitQr.res.status, 201);
         qrFeedbackId = submitQr.json.data.feedback.id;
         createdFeedbackIds.push(qrFeedbackId);
+        assert.equal(submitQr.json.data.feedback.organization, 'PT Maju Bersama');
         assert.equal(submitQr.json.data.feedback.source_text, `Event: ${TEST_PREFIX} Bazaar (Mall Cinere)`);
         assert.equal(submitQr.json.data.feedback.publication_status, 'PENDING');
         assert.equal(submitQr.json.data.feedback.is_event_feedback, true);
@@ -508,8 +530,17 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
         assert.equal(submitGeneral.res.status, 201);
         generalFeedbackId = submitGeneral.json.data.feedback.id;
         createdFeedbackIds.push(generalFeedbackId);
+        assert.equal(submitGeneral.json.data.feedback.organization, null);
         assert.equal(submitGeneral.json.data.feedback.source_text, 'Instagram');
         assert.equal(submitGeneral.json.data.feedback.is_event_feedback, false);
+
+        const searchByOrg = await apiJson('/api/v1/feedbacks?search=Maju%20Bersama', {
+            cookie: adminCookie,
+        });
+        assert.equal(searchByOrg.res.status, 200);
+        assert.equal(searchByOrg.json.data.feedbacks.length, 1);
+        assert.equal(searchByOrg.json.data.feedbacks[0].id, qrFeedbackId);
+        assert.equal(searchByOrg.json.data.feedbacks[0].organization, 'PT Maju Bersama');
 
         const pubBeforeMod = await apiJson('/api/v1/public/feedbacks');
         assert.equal(pubBeforeMod.res.status, 200);
@@ -543,7 +574,7 @@ describe('Slice 18 Integration: Event QR Feedback, Moderation, Website CMS & PG 
 
         const revokeScheduled = await apiJson(`/api/v1/feedback-links/${scheduledLinkId}/revoke`, {
             method: 'POST',
-            cookie: ownerCookie,
+            cookie: adminCookie,
             body: { reason: 'QR salah lokasi' },
         });
         assert.equal(revokeScheduled.res.status, 200);

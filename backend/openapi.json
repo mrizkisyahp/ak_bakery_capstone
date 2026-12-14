@@ -5191,6 +5191,12 @@
             "type": "string",
             "example": "Rina"
           },
+          "organization": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "example": "PT Maju Bersama"
+          },
           "rating": {
             "type": "integer",
             "minimum": 1,
@@ -5263,6 +5269,12 @@
           "customer_name": {
             "type": "string",
             "example": "Dina"
+          },
+          "organization": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "example": "PT Maju Bersama"
           },
           "rating": {
             "type": "integer",
@@ -22878,7 +22890,7 @@
         "tags": [
           "Feedback & CMS"
         ],
-        "summary": "Daftar tautan QR feedback event (SUPERADMIN)",
+        "summary": "Daftar tautan QR feedback event (ADMIN & SUPERADMIN)",
         "security": [
           {
             "cookieAuth": []
@@ -23047,7 +23059,7 @@
         "tags": [
           "Feedback & CMS"
         ],
-        "summary": "Terbitkan tautan QR feedback untuk 1 periode event (SUPERADMIN)",
+        "summary": "Terbitkan tautan QR feedback untuk 1 periode event (ADMIN & SUPERADMIN)",
         "security": [
           {
             "cookieAuth": []
@@ -23152,7 +23164,7 @@
         "tags": [
           "Feedback & CMS"
         ],
-        "summary": "Detail tautan feedback QR (SUPERADMIN)",
+        "summary": "Detail tautan feedback QR (ADMIN & SUPERADMIN)",
         "security": [
           {
             "cookieAuth": []
@@ -23231,7 +23243,7 @@
         "tags": [
           "Feedback & CMS"
         ],
-        "summary": "Cabut permanen tautan feedback QR (SUPERADMIN)",
+        "summary": "Cabut permanen tautan feedback QR (ADMIN & SUPERADMIN)",
         "security": [
           {
             "cookieAuth": []
@@ -23354,16 +23366,6 @@
             }
           },
           {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "description": "Kata kunci pencarian parsial (opsional).",
-            "schema": {
-              "type": "string",
-              "maxLength": 100
-            }
-          },
-          {
             "name": "sort_by",
             "in": "query",
             "required": false,
@@ -23391,6 +23393,16 @@
                 "desc"
               ],
               "default": "desc"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Kata kunci pencarian parsial pada customer_name, organization, review, atau source_text (opsional).",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
             }
           },
           {
@@ -24197,6 +24209,12 @@
                         "maxLength": 120,
                         "example": "Dina"
                       },
+                      "organization": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 120,
+                        "example": "PT Maju Bersama"
+                      },
                       "rating": {
                         "type": "integer",
                         "minimum": 1,
@@ -24225,6 +24243,12 @@
                         "minLength": 1,
                         "maxLength": 120,
                         "example": "Dina"
+                      },
+                      "organization": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 120,
+                        "example": "PT Maju Bersama"
                       },
                       "rating": {
                         "type": "integer",

@@ -1805,6 +1805,7 @@ const OPENAPI_BASE = {
                     event_name: { type: 'string', nullable: true },
                     location: { type: 'string', nullable: true },
                     customer_name: { type: 'string', example: 'Rina' },
+                    organization: { type: 'string', nullable: true, maxLength: 120, example: 'PT Maju Bersama' },
                     rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
                     review: { type: 'string', example: 'Rotinya lembut dan pengantaran tepat waktu.' },
                     source_text: { type: 'string', nullable: true },
@@ -1831,6 +1832,7 @@ const OPENAPI_BASE = {
                 properties: {
                     id: uuidSchema(),
                     customer_name: { type: 'string', example: 'Dina' },
+                    organization: { type: 'string', nullable: true, maxLength: 120, example: 'PT Maju Bersama' },
                     rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
                     review: { type: 'string', example: 'Rotinya lembut dan pengantaran tepat waktu.' },
                     source_text: { type: 'string', nullable: true, example: 'Instagram' },

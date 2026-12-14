@@ -634,6 +634,24 @@ describe('Integration: Public Frontend Endpoints (best-sellers, snackbox-items, 
         });
         assert.equal(badUrl.res.status, 400);
 
+        const badUnknown = await apiJson('/api/v1/website-settings/hero_slides', {
+            method: 'PUT',
+            cookie: adminCookie,
+            body: {
+                value: {
+                    slides: [
+                        {
+                            id: 's1',
+                            image_url: 'https://cdn.example.com/1.webp',
+                            alt: 'Unknown',
+                            updated_at: '2026-12-14T00:00:00.000Z',
+                        },
+                    ],
+                },
+            },
+        });
+        assert.equal(badUnknown.res.status, 400);
+
         const created = await apiJson('/api/v1/website-settings/hero_slides', {
             method: 'PUT',
             cookie: adminCookie,
@@ -641,14 +659,28 @@ describe('Integration: Public Frontend Endpoints (best-sellers, snackbox-items, 
                 value: {
                     slides: [
                         {
-                            id: 'poster-1',
-                            image_url: 'https://cdn.example.com/hero-1.webp',
-                            alt: 'Poster Promo Snack Box AK Bakery',
-                        },
-                        {
                             id: 'poster-2',
+                            title: 'Promo Roti Manis',
                             image_url: 'https://cdn.example.com/hero-2.webp',
                             alt: 'Poster Promo Roti Manis',
+                            sort_order: 2,
+                            is_published: true,
+                        },
+                        {
+                            id: 'poster-draft',
+                            title: 'Draft Tersembunyi',
+                            image_url: 'https://cdn.example.com/hero-draft.webp',
+                            alt: 'Draft Banner',
+                            sort_order: 1,
+                            is_published: false,
+                        },
+                        {
+                            id: 'poster-1',
+                            title: 'Promo Snack Box',
+                            image_url: 'https://cdn.example.com/hero-1.webp',
+                            alt: 'Poster Promo Snack Box AK Bakery',
+                            sort_order: 1,
+                            is_published: true,
                         },
                     ],
                 },
@@ -657,12 +689,32 @@ describe('Integration: Public Frontend Endpoints (best-sellers, snackbox-items, 
         assert.equal(created.res.status, 201);
         createdWebsiteSettingKeys.push('hero_slides');
         assert.equal(created.json.data.setting.version, 1);
+        assert.equal(created.json.data.setting.value.slides.length, 3);
+
+        const adminGet = await apiJson('/api/v1/website-settings/hero_slides', {
+            cookie: adminCookie,
+        });
+        assert.equal(adminGet.res.status, 200);
+        assert.equal(adminGet.json.data.setting.value.slides.length, 3);
 
         const pubGet = await apiJson('/api/v1/public/website-settings/hero_slides');
         assert.equal(pubGet.res.status, 200);
         assert.equal(pubGet.json.data.setting.key, 'hero_slides');
-        assert.equal(pubGet.json.data.setting.value.slides.length, 2);
+        assert.deepEqual(
+            pubGet.json.data.setting.value.slides.map((s) => s.id),
+            ['poster-1', 'poster-2']
+        );
+        assert.equal(pubGet.json.data.setting.value.slides[0].title, 'Promo Snack Box');
         assert.equal(pubGet.json.data.setting.version, undefined);
+
+        const pubList = await apiJson('/api/v1/public/website-settings');
+        assert.equal(pubList.res.status, 200);
+        const heroInList = pubList.json.data.settings.find((s) => s.key === 'hero_slides');
+        assert.ok(heroInList);
+        assert.deepEqual(
+            heroInList.value.slides.map((s) => s.id),
+            ['poster-1', 'poster-2']
+        );
     });
 
     it('5. Seluruh route publik katalog, events, & faqs menegakkan rate limiter 429 + Retry-After + no-store', async () => {

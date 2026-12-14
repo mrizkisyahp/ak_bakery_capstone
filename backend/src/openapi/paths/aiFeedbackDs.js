@@ -507,7 +507,7 @@ const paths = {
         get: op({
             operationId: 'listFeedbackLinks',
             tags: ['Feedback & CMS'],
-            summary: 'Daftar tautan QR feedback event (SUPERADMIN)',
+            summary: 'Daftar tautan QR feedback event (ADMIN & SUPERADMIN)',
             parameters: [
                 ...stdListParams({ sortFields: ['created_at', 'revoked_at'], defaultSortBy: 'created_at', defaultSortOrder: 'desc' }),
                 qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
@@ -528,7 +528,7 @@ const paths = {
         post: op({
             operationId: 'createFeedbackLink',
             tags: ['Feedback & CMS'],
-            summary: 'Terbitkan tautan QR feedback untuk 1 periode event (SUPERADMIN)',
+            summary: 'Terbitkan tautan QR feedback untuk 1 periode event (ADMIN & SUPERADMIN)',
             requestBody: jsonBody({
                 type: 'object',
                 required: ['period_id'],
@@ -551,7 +551,7 @@ const paths = {
         get: op({
             operationId: 'getFeedbackLinkById',
             tags: ['Feedback & CMS'],
-            summary: 'Detail tautan feedback QR (SUPERADMIN)',
+            summary: 'Detail tautan feedback QR (ADMIN & SUPERADMIN)',
             errorCodes: [400, 401, 403, 404, 500],
             responses: {
                 200: okRes('Detail tautan feedback QR.', {
@@ -566,7 +566,7 @@ const paths = {
         post: op({
             operationId: 'revokeFeedbackLink',
             tags: ['Feedback & CMS'],
-            summary: 'Cabut permanen tautan feedback QR (SUPERADMIN)',
+            summary: 'Cabut permanen tautan feedback QR (ADMIN & SUPERADMIN)',
             requestBody: jsonBody({
                 type: 'object',
                 additionalProperties: false,
@@ -589,7 +589,8 @@ const paths = {
             tags: ['Feedback & CMS'],
             summary: 'Daftar ulasan pelanggan untuk moderasi (ADMIN & SUPERADMIN; include_deleted hanya SUPERADMIN)',
             parameters: [
-                ...stdListParams({ sortFields: ['submitted_at', 'rating', 'publication_status', 'moderated_at'], defaultSortBy: 'submitted_at', defaultSortOrder: 'desc' }),
+                ...stdListParams({ sortFields: ['submitted_at', 'rating', 'publication_status', 'moderated_at'], defaultSortBy: 'submitted_at', defaultSortOrder: 'desc', includeSearch: false }),
+                qParam('search', { type: 'string', maxLength: 100 }, 'Kata kunci pencarian parsial pada customer_name, organization, review, atau source_text (opsional).'),
                 enumParam('publication_status', ['PENDING', 'PUBLISHED', 'HIDDEN'], 'Filter status moderasi.'),
                 qParam('period_id', uuidSchema(), 'Filter UUID periode event.'),
                 qParam('event_id', uuidSchema(), 'Filter UUID event.'),
@@ -772,6 +773,7 @@ const paths = {
                                 description: 'Kode QR feedback periode event.',
                             },
                             customer_name: { type: 'string', minLength: 1, maxLength: 120, example: 'Dina' },
+                            organization: { type: 'string', nullable: true, maxLength: 120, example: 'PT Maju Bersama' },
                             rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
                             review: { type: 'string', minLength: 1, maxLength: 2000 },
                         },
@@ -782,6 +784,7 @@ const paths = {
                         additionalProperties: false,
                         properties: {
                             customer_name: { type: 'string', minLength: 1, maxLength: 120, example: 'Dina' },
+                            organization: { type: 'string', nullable: true, maxLength: 120, example: 'PT Maju Bersama' },
                             rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
                             review: { type: 'string', minLength: 1, maxLength: 2000 },
                             source_text: { type: 'string', minLength: 1, maxLength: 150, example: 'Instagram' },

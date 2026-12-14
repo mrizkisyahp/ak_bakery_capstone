@@ -37,7 +37,7 @@ function createFeedbackLinksRouter({ feedbackService, authMiddleware, originChec
     router.get(
         '/',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'ADMIN'),
         validateQuery(listFeedbackLinksQuerySchema),
         async (req, res, next) => {
             try {
@@ -76,7 +76,7 @@ function createFeedbackLinksRouter({ feedbackService, authMiddleware, originChec
     router.get(
         '/:id',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', 'tautan feedback'),
         validateQuery(emptyQuerySchema),
         async (req, res, next) => {
@@ -94,7 +94,7 @@ function createFeedbackLinksRouter({ feedbackService, authMiddleware, originChec
     router.post(
         '/',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'ADMIN'),
         requireJsonContentType,
         express.json({ limit: '10kb' }),
         validate(createFeedbackLinkSchema, { stripUnknown: false }),
@@ -118,7 +118,7 @@ function createFeedbackLinksRouter({ feedbackService, authMiddleware, originChec
     router.post(
         '/:id/revoke',
         requireAuth(),
-        requireRole('SUPERADMIN'),
+        requireRole('SUPERADMIN', 'ADMIN'),
         validateUuidParam('id', 'tautan feedback'),
         requireOptionalJsonContentType,
         express.json({ limit: '10kb' }),
