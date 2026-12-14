@@ -57,6 +57,7 @@ interface BackendFeedback {
   id: string;
   version: number;
   customer_name: string;
+  organization?: string | null;
   rating: number;
   review: string;
   source_text?: string | null;
@@ -153,7 +154,6 @@ export async function saveHeroSlidesSetting(
       alt: s.altText,
       sort_order: idx + 1,
       is_published: s.isPublished,
-      updated_at: s.updatedAt,
     })),
   );
 
@@ -175,9 +175,34 @@ export async function saveHeroSlidesSetting(
   return unwrapped.setting?.version;
 }
 
+interface BackendFeedbackLink {
+  id: string;
+  period_id: string;
+  public_code: string;
+  revoked_at?: string | null;
+}
+
+export async function createAdminEventFeedbackLink(
+  periodId: string,
+): Promise<string> {
+  const { data } = await apiClient.post<{
+    feedback_link?: { public_code?: string };
+    public_code?: string;
+  }>("/feedback-links", { period_id: periodId });
+  const unwrapped = unwrapData<{
+    feedback_link?: { public_code?: string };
+    public_code?: string;
+  }>(data);
+  const code = unwrapped.feedback_link?.public_code ?? unwrapped.public_code;
+  if (!code) {
+    throw new Error("Kode tautan QR event tidak dikembalikan oleh server.");
+  }
+  return code;
+}
+
 export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
-  const [heroRes, prodRes, sbRes, evtRes, periodRes, fbRes] = await Promise.all(
-    [
+  const [heroRes, prodRes, sbRes, evtRes, periodRes, fbRes, linksRes] =
+    await Promise.all([
       fetchAdminHeroSlides(),
       apiClient.get<{ products: BackendProduct[] }>("/products", {
         params: { limit: 100 },
@@ -194,8 +219,12 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
       apiClient.get<{ feedbacks: BackendFeedback[] }>("/feedbacks", {
         params: { limit: 100 },
       }),
-    ],
-  );
+      apiClient
+        .get<{ feedback_links: BackendFeedbackLink[] }>("/feedback-links", {
+          params: { limit: 100 },
+        })
+        .catch(() => null),
+    ]);
 
   const rawProducts =
     unwrapData<{ products: BackendProduct[] }>(prodRes.data).products ?? [];
@@ -260,6 +289,17 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
     periodsByEventId.set(period.event_id, list);
   }
 
+  const rawLinks = linksRes
+    ? (unwrapData<{ feedback_links: BackendFeedbackLink[] }>(linksRes.data)
+        .feedback_links ?? [])
+    : [];
+  const activeCodeByPeriod = new Map<string, string>();
+  for (const link of rawLinks) {
+    if (!link.revoked_at && !activeCodeByPeriod.has(link.period_id)) {
+      activeCodeByPeriod.set(link.period_id, link.public_code);
+    }
+  }
+
   const events: AdminEventItem[] = rawEvents.map((ev) => {
     const list = (periodsByEventId.get(ev.id) ?? []).sort(
       (a, b) =>
@@ -274,6 +314,10 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
       startsAt: latest?.starts_at ?? new Date().toISOString(),
       endsAt: latest?.ends_at ?? new Date().toISOString(),
       periodCount: list.length,
+      latestPeriodId: latest?.id ?? null,
+      feedbackPublicCode: latest?.id
+        ? (activeCodeByPeriod.get(latest.id) ?? null)
+        : null,
       imageUrl: ev.image_url ?? null,
       isPublished: Boolean(ev.is_published),
       updatedAt: ev.updated_at ?? new Date().toISOString(),
@@ -285,7 +329,9 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
   const feedbacks: AdminFeedbackItem[] = rawFeedbacks.map((fb) => ({
     id: fb.id,
     version: fb.version,
-    customerName: fb.customer_name,
+    customerName: fb.organization?.trim()
+      ? `${fb.customer_name} · ${fb.organization.trim()}`
+      : fb.customer_name,
     rating: fb.rating,
     quote: fb.review,
     sourceLabel: fb.source_text?.trim() || "Pelanggan AK Bakery",

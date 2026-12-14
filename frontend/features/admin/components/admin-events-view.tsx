@@ -1,11 +1,26 @@
 "use client";
 
-import { CalendarDays, Eye, EyeOff, MapPin, Search, X } from "lucide-react";
+import {
+  CalendarDays,
+  Eye,
+  EyeOff,
+  Loader2,
+  MapPin,
+  QrCode,
+  Search,
+  X,
+} from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SafeImage } from "@/components/ui/safe-image";
+import {
+  QrPosterModal,
+  type QrPosterTarget,
+} from "@/features/feedback/components/qr-poster-modal";
 import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
+import { env } from "@/lib/env";
+import { createAdminEventFeedbackLink } from "../api";
 import { useAdminStore } from "../context/admin-store";
 import type { AdminEventItem } from "../types";
 import {
@@ -51,6 +66,77 @@ export function AdminEventsView() {
   } | null>(null);
   const [pendingHideEvent, setPendingHideEvent] =
     useState<AdminEventItem | null>(null);
+  const [qrTarget, setQrTarget] = useState<QrPosterTarget | null>(null);
+  const [qrBusyId, setQrBusyId] = useState<string | null>(null);
+  const [generatedCodes, setGeneratedCodes] = useState<Record<string, string>>(
+    {},
+  );
+
+  async function handleOpenEventQr(ev: AdminEventItem) {
+    const existingCode =
+      generatedCodes[ev.id] ?? ev.feedbackPublicCode ?? null;
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const slug = ev.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+    if (existingCode) {
+      setQrTarget({
+        heading: `QR Feedback — ${ev.name}`,
+        subtitle: `${ev.location} · ${formatEventDateRangeShort(ev.startsAt, ev.endsAt)}`,
+        url: `${origin}/feedback/${existingCode}`,
+        fileSlug: `qr-event-${slug || ev.id}`,
+        badgeLabel: "Terkunci ke Event",
+      });
+      return;
+    }
+
+    if (env.dataSource === "mock") {
+      const mockCode = `akb-${slug.slice(0, 20) || ev.id.slice(0, 8)}`;
+      setGeneratedCodes((prev) => ({ ...prev, [ev.id]: mockCode }));
+      setQrTarget({
+        heading: `QR Feedback — ${ev.name}`,
+        subtitle: `${ev.location} · ${formatEventDateRangeShort(ev.startsAt, ev.endsAt)}`,
+        url: `${origin}/feedback/${mockCode}`,
+        fileSlug: `qr-event-${slug || ev.id}`,
+        badgeLabel: "Terkunci ke Event",
+      });
+      return;
+    }
+
+    if (!ev.latestPeriodId) {
+      setFeedback({
+        message: `Event "${ev.name}" belum memiliki periode aktif untuk dibuatkan QR Feedback.`,
+        lastToggledId: null,
+      });
+      return;
+    }
+
+    setQrBusyId(ev.id);
+    try {
+      const code = await createAdminEventFeedbackLink(ev.latestPeriodId);
+      setGeneratedCodes((prev) => ({ ...prev, [ev.id]: code }));
+      setQrTarget({
+        heading: `QR Feedback — ${ev.name}`,
+        subtitle: `${ev.location} · ${formatEventDateRangeShort(ev.startsAt, ev.endsAt)}`,
+        url: `${origin}/feedback/${code}`,
+        fileSlug: `qr-event-${slug || ev.id}`,
+        badgeLabel: "Terkunci ke Event",
+      });
+    } catch (error) {
+      setFeedback({
+        message:
+          error instanceof Error
+            ? error.message
+            : "Gagal membuat tautan QR event. Silakan coba lagi.",
+        lastToggledId: null,
+      });
+    } finally {
+      setQrBusyId(null);
+    }
+  }
 
   useEffect(() => {
     const dialog = confirmDialogRef.current;
@@ -347,7 +433,28 @@ export function AdminEventsView() {
                     </div>
                   </div>
 
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-end gap-2.5">
+                    <button
+                      type="button"
+                      disabled={qrBusyId === ev.id}
+                      onClick={() => handleOpenEventQr(ev)}
+                      className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/20 bg-surface-card px-3 type-meta font-bold text-ink transition-colors duration-150 hover:border-primary hover:bg-surface-warm hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {qrBusyId === ev.id ? (
+                        <Loader2
+                          aria-hidden="true"
+                          className="size-4 animate-spin"
+                        />
+                      ) : (
+                        <QrCode aria-hidden="true" className="size-4" />
+                      )}
+                      <span>
+                        {generatedCodes[ev.id] || ev.feedbackPublicCode
+                          ? "Lihat QR"
+                          : "Buat QR"}
+                      </span>
+                    </button>
+
                     <VisibilitySwitch
                       checked={ev.isPublished}
                       busy={busyId === ev.id}
@@ -372,7 +479,7 @@ export function AdminEventsView() {
           event.preventDefault();
           setPendingHideEvent(null);
         }}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.12)] backdrop:bg-ink/50"
+        className="dialog-stage m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-ink/15 bg-surface-card p-5 text-ink shadow-xl"
       >
         <h2
           id={`${baseId}-hide-event-title`}
@@ -406,6 +513,8 @@ export function AdminEventsView() {
           </button>
         </div>
       </dialog>
+
+      <QrPosterModal target={qrTarget} onClose={() => setQrTarget(null)} />
     </div>
   );
 }

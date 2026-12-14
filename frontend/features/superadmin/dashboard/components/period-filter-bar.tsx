@@ -76,6 +76,13 @@ export function PeriodFilterBar({
       setRangeError("Tanggal mulai tidak boleh melebihi tanggal akhir.");
       return;
     }
+    const startMs = Date.parse(`${draftFrom}T00:00:00Z`);
+    const endMs = Date.parse(`${draftTo}T00:00:00Z`);
+    const inclusiveDays = Math.floor((endMs - startMs) / 86_400_000) + 1;
+    if (inclusiveDays > 1826) {
+      setRangeError("Rentang tanggal maksimal 5 tahun (1.826 hari).");
+      return;
+    }
     setRangeError(null);
     setOpenMenu(null);
     onChange({

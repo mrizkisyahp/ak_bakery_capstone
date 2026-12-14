@@ -10,11 +10,16 @@ import {
   Trophy,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EChartsBox } from "@/components/ui/echarts-box";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
+import { env } from "@/lib/env";
+import {
+  fetchPriceHistoryDrilldown,
+  fetchProductsDrilldown,
+} from "../api";
 import {
   buildDetailHref,
   DASHBOARD_CHART_COLORS,
@@ -24,15 +29,14 @@ import {
   formatPercentId,
   formatRupiahFull,
 } from "../formatters";
-import {
-  getMockPriceHistoryDrilldown,
-  getMockProductDrilldown,
-} from "../mock-engine";
+import { getMockProductDrilldown } from "../mock-engine";
 import type {
   ChannelKind,
   DashboardOverviewData,
   DashboardPeriodFilter,
   ParetoTier,
+  PriceHistoryDrilldownData,
+  ProductDrilldownData,
 } from "../types";
 import { DASHBOARD_INFO_COPY } from "../types";
 import { PriceHistoryDrawer } from "./price-history-drawer";
@@ -81,28 +85,73 @@ export function TabProductView({
     tab: "riwayat-harga",
   });
 
-  const priceDrawerData = useMemo(
-    () =>
-      selectedPriceProductId
-        ? getMockPriceHistoryDrilldown(selectedPriceProductId, todayKey)
-        : null,
-    [selectedPriceProductId, todayKey],
-  );
+  const [priceDrawerData, setPriceDrawerData] =
+    useState<PriceHistoryDrilldownData | null>(null);
 
-  const productDrilldown = useMemo(
-    () =>
-      getMockProductDrilldown(
-        filter,
-        {
-          channelKind: ddChannel,
-          locationKey: ddLocation,
-          categoryId: ddCategory,
-          limit: ddLimit === "5" ? 5 : 10,
-        },
-        todayKey,
-      ),
-    [filter, ddChannel, ddLocation, ddCategory, ddLimit, todayKey],
-  );
+  const [productDrilldown, setProductDrilldown] =
+    useState<ProductDrilldownData>(() =>
+      env.dataSource === "mock"
+        ? getMockProductDrilldown(
+            filter,
+            {
+              channelKind: "CONSIGNMENT",
+              locationKey: "ALL",
+              categoryId: "ALL",
+              limit: 10,
+            },
+            todayKey,
+          )
+        : { totalScopeUnits: 0, items: [] },
+    );
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadDrawer() {
+      if (!selectedPriceProductId) {
+        setPriceDrawerData(null);
+        return;
+      }
+      try {
+        const res = await fetchPriceHistoryDrilldown(
+          filter,
+          selectedPriceProductId,
+          todayKey,
+        );
+        if (!cancelled) setPriceDrawerData(res);
+      } catch {
+        if (!cancelled) setPriceDrawerData(null);
+      }
+    }
+    void loadDrawer();
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, selectedPriceProductId, todayKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadProducts() {
+      try {
+        const res = await fetchProductsDrilldown(
+          filter,
+          {
+            channelKind: ddChannel,
+            locationKey: ddLocation,
+            categoryId: ddCategory,
+            limit: ddLimit === "5" ? 5 : 10,
+          },
+          todayKey,
+        );
+        if (!cancelled) setProductDrilldown(res);
+      } catch {
+        if (!cancelled) setProductDrilldown({ totalScopeUnits: 0, items: [] });
+      }
+    }
+    void loadProducts();
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, ddChannel, ddLocation, ddCategory, ddLimit, todayKey]);
 
   // Opsi dropdown lokasi dinamis sesuai Kanal terpilih
   const locationOptions = useMemo(() => {

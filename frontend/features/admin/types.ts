@@ -62,6 +62,8 @@ export interface AdminEventItem {
   startsAt: string; // ISO 8601 WIB
   endsAt: string; // ISO 8601 WIB (exclusive)
   periodCount: number;
+  latestPeriodId?: string | null;
+  feedbackPublicCode?: string | null;
   imageUrl: string | null;
   isPublished: boolean;
   updatedAt: string;

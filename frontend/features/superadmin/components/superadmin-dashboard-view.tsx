@@ -1,28 +1,35 @@
 "use client";
 
 import {
+  AlertTriangle,
   CalendarRange,
   MessageSquareQuote,
   Package,
   Plus,
+  RefreshCw,
   Truck,
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { DashboardShellSkeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
+import { env } from "@/lib/env";
 import { useSuperadminStore } from "../context/superadmin-store";
+import {
+  fetchDashboardOverview,
+  fetchDemandForecast,
+} from "../dashboard/api";
 import { KpiOverviewRow } from "../dashboard/components/kpi-overview-row";
 import { PeriodFilterBar } from "../dashboard/components/period-filter-bar";
 import { TabFeedbackView } from "../dashboard/components/tab-feedback-view";
 import { TabFinanceView } from "../dashboard/components/tab-finance-view";
 import { TabForecastView } from "../dashboard/components/tab-forecast-view";
 import { TabProductView } from "../dashboard/components/tab-product-view";
-import {
-  getMockDemandForecast,
-  getMockDashboardOverview,
-} from "../dashboard/mock-engine";
+import { getMockDashboardOverview } from "../dashboard/mock-engine";
 import type {
+  DashboardOverviewData,
   DashboardPeriodFilter,
   DashboardTabId,
   DemandForecastData,
@@ -31,10 +38,8 @@ import type {
 
 /**
  * Overall Dashboard Owner (`/superadmin`)
- * Menggabungkan Filter Periode Global Tunggal, 5 KPI terkelompok (2 grup + 1 kartu mandiri),
- * serta 4 Tab Analitik & Prediksi Produksi lintas 7 dataset.
- * Saat ini menggunakan agregator data mock + fallback terstruktur sambil menunggu
- * endpoint `/api/v1/reports/dashboard-overview*` dari tim Backend.
+ * Terhubung ke GET /api/v1/reports/dashboard-overview, 4 endpoint /drilldown/*,
+ * dan POST /api/v1/forecasts/demand (mode API) dengan fallback mock lokal.
  */
 export function SuperadminDashboardView() {
   const { todayKey } = useSuperadminStore();
@@ -50,42 +55,88 @@ export function SuperadminDashboardView() {
   const [granularity, setGranularity] = useState<TrendGranularity>("week");
   const [activeTab, setActiveTab] = useState<DashboardTabId>("keuangan");
 
-  // Lazy-load state untuk Tab 4 (Prediksi Produksi — tidak terikat filter periode historis)
+  // Overview state (mode mock langsung sinkron; mode API memuat dari backend)
+  const [overview, setOverview] = useState<DashboardOverviewData | null>(() =>
+    env.dataSource === "mock"
+      ? getMockDashboardOverview(
+          {
+            period: "this_month",
+            year: defaultYear,
+            fromDate: `${safeTodayKey.slice(0, 7)}-01`,
+            toDate: safeTodayKey,
+          },
+          "week",
+          safeTodayKey,
+        )
+      : null,
+  );
+  const [overviewLoading, setOverviewLoading] = useState(
+    env.dataSource !== "mock",
+  );
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [reloadCounter, setReloadCounter] = useState(0);
+
+  // Lazy-load state untuk Tab 4 (Prediksi Produksi — tidak terikat Filter Periode historis)
   const [forecastData, setForecastData] = useState<DemandForecastData | null>(
     null,
   );
   const [forecastLoading, setForecastLoading] = useState(false);
   const [forecastError, setForecastError] = useState<string | null>(null);
 
-  const overview = useMemo(
-    () => getMockDashboardOverview(periodFilter, granularity, safeTodayKey),
-    [periodFilter, granularity, safeTodayKey],
-  );
+  useEffect(() => {
+    let cancelled = false;
+    async function loadOverview() {
+      setOverviewLoading(true);
+      setOverviewError(null);
+      try {
+        const result = await fetchDashboardOverview(
+          periodFilter,
+          granularity,
+          safeTodayKey,
+        );
+        if (!cancelled) {
+          setOverview(result);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setOverviewError(
+            error instanceof Error
+              ? error.message
+              : "Gagal memuat ringkasan dashboard. Silakan coba muat ulang.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setOverviewLoading(false);
+        }
+      }
+    }
+    void loadOverview();
+    return () => {
+      cancelled = true;
+    };
+  }, [periodFilter, granularity, safeTodayKey, reloadCounter]);
 
-  const loadForecast = useCallback(() => {
+  const loadForecast = useCallback(async () => {
     setForecastLoading(true);
     setForecastError(null);
-    // Simulasi muat ulang ringan di sisi client agar transisi lazy-load terasa alami & responsif
-    window.setTimeout(() => {
-      try {
-        const result = getMockDemandForecast(safeTodayKey);
-        setForecastData(result);
-        setForecastError(null);
-      } catch {
-        setForecastError(
-          "Layanan prediksi produksi sedang tidak tersedia. Data penjualan dan keuangan di tab lain tetap aman digunakan.",
-        );
-      } finally {
-        setForecastLoading(false);
-      }
-    }, 180);
+    try {
+      const result = await fetchDemandForecast(safeTodayKey);
+      setForecastData(result);
+    } catch {
+      setForecastError(
+        "Layanan prediksi produksi sedang tidak tersedia. Data penjualan, arus kas, produk, dan ulasan di tab lain tetap aman digunakan.",
+      );
+    } finally {
+      setForecastLoading(false);
+    }
   }, [safeTodayKey]);
 
   function handleTabChange(nextTabId: string) {
     const next = nextTabId as DashboardTabId;
     setActiveTab(next);
     if (next === "prediksi" && !forecastData && !forecastLoading) {
-      loadForecast();
+      void loadForecast();
     }
   }
 
@@ -119,78 +170,118 @@ export function SuperadminDashboardView() {
         </div>
       </header>
 
-      {/* Filter Periode Global Tunggal */}
-      <PeriodFilterBar
-        filter={periodFilter}
-        meta={overview.meta}
-        todayKey={safeTodayKey}
-        onChange={setPeriodFilter}
-      />
+      {/* Banner Error API bila gagal/timeout */}
+      {overviewError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-danger/30 bg-danger/5 px-4 py-3 text-ink"
+        >
+          <p className="inline-flex items-center gap-2 type-secondary font-bold text-danger">
+            <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+            <span>{overviewError}</span>
+          </p>
+          <ConfirmPulseButton
+            type="button"
+            pulseTone="primary"
+            onClick={() => setReloadCounter((c) => c + 1)}
+            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-3.5 type-meta font-bold text-cream hover:bg-primary-hover"
+          >
+            <RefreshCw aria-hidden="true" className="size-3.5" />
+            <span>Muat ulang</span>
+          </ConfirmPulseButton>
+        </div>
+      )}
 
-      {/* Baris KPI Tetap (2 Grup + 1 Kartu Mandiri) */}
-      <KpiOverviewRow kpis={overview.kpiGroups} filter={periodFilter} />
+      {/* Skeleton saat muat awal mode API */}
+      {!overview ? (
+        overviewLoading ? (
+          <DashboardShellSkeleton kpiCount={5} rowCount={4} />
+        ) : null
+      ) : (
+        <div
+          aria-busy={overviewLoading}
+          className={
+            overviewLoading
+              ? "space-y-5 opacity-75 transition-opacity duration-150"
+              : "space-y-5 transition-opacity duration-150"
+          }
+        >
+          {/* Filter Periode Global Tunggal */}
+          <PeriodFilterBar
+            filter={periodFilter}
+            meta={overview.meta}
+            todayKey={safeTodayKey}
+            onChange={setPeriodFilter}
+          />
 
-      {/* Area Visual 4 Tab */}
-      <Tabs
-        label="Kategori analitik dashboard owner"
-        variant="underline"
-        defaultTabId="keuangan"
-        activeTabId={activeTab}
-        onTabChange={handleTabChange}
-        tabs={[
-          {
-            id: "keuangan",
-            label: "Pemasukan & Pengeluaran",
-            icon: <Wallet className="size-4" />,
-            content: (
-              <TabFinanceView
-                overview={overview}
-                filter={periodFilter}
-                granularity={granularity}
-                todayKey={safeTodayKey}
-                onGranularityChange={setGranularity}
-              />
-            ),
-          },
-          {
-            id: "produk",
-            label: "Produk & Snackbox",
-            icon: <Package className="size-4" />,
-            content: (
-              <TabProductView
-                overview={overview}
-                filter={periodFilter}
-                todayKey={safeTodayKey}
-              />
-            ),
-          },
-          {
-            id: "ulasan",
-            label: "Ulasan & Rating",
-            icon: <MessageSquareQuote className="size-4" />,
-            content: (
-              <TabFeedbackView
-                overview={overview}
-                filter={periodFilter}
-                todayKey={safeTodayKey}
-              />
-            ),
-          },
-          {
-            id: "prediksi",
-            label: "Prediksi Produksi",
-            icon: <CalendarRange className="size-4" />,
-            content: (
-              <TabForecastView
-                forecast={forecastData}
-                loading={forecastLoading}
-                errorMessage={forecastError}
-                onReload={loadForecast}
-              />
-            ),
-          },
-        ]}
-      />
+          {/* Baris KPI Tetap (2 Grup + 1 Kartu Mandiri) */}
+          <KpiOverviewRow kpis={overview.kpiGroups} filter={periodFilter} />
+
+          {/* Area Visual 4 Tab */}
+          <Tabs
+            label="Kategori analitik dashboard owner"
+            variant="underline"
+            defaultTabId="keuangan"
+            activeTabId={activeTab}
+            onTabChange={handleTabChange}
+            tabs={[
+              {
+                id: "keuangan",
+                label: "Pemasukan & Pengeluaran",
+                icon: <Wallet className="size-4" />,
+                content: (
+                  <TabFinanceView
+                    overview={overview}
+                    filter={periodFilter}
+                    granularity={granularity}
+                    todayKey={safeTodayKey}
+                    onGranularityChange={setGranularity}
+                  />
+                ),
+              },
+              {
+                id: "produk",
+                label: "Produk & Snackbox",
+                icon: <Package className="size-4" />,
+                content: (
+                  <TabProductView
+                    overview={overview}
+                    filter={periodFilter}
+                    todayKey={safeTodayKey}
+                  />
+                ),
+              },
+              {
+                id: "ulasan",
+                label: "Ulasan & Rating",
+                icon: <MessageSquareQuote className="size-4" />,
+                content: (
+                  <TabFeedbackView
+                    overview={overview}
+                    filter={periodFilter}
+                    todayKey={safeTodayKey}
+                  />
+                ),
+              },
+              {
+                id: "prediksi",
+                label: "Prediksi Produksi",
+                icon: <CalendarRange className="size-4" />,
+                content: (
+                  <TabForecastView
+                    forecast={forecastData}
+                    loading={forecastLoading}
+                    errorMessage={forecastError}
+                    onReload={() => {
+                      void loadForecast();
+                    }}
+                  />
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
     </div>
   );
 }

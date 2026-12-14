@@ -109,6 +109,7 @@ interface BackendHeroSlidesSetting {
 interface BackendPublicFeedback {
   id: string;
   customer_name: string;
+  organization?: string | null;
   review: string;
   rating?: number;
 }
@@ -482,7 +483,9 @@ export async function getTestimonials(): Promise<Testimonial[]> {
 
   return (unwrapped.feedbacks ?? []).map((item) => ({
     id: item.id,
-    author: item.customer_name,
+    author: item.organization?.trim()
+      ? `${item.customer_name} · ${item.organization.trim()}`
+      : item.customer_name,
     quote: item.review,
     rating: item.rating,
   }));

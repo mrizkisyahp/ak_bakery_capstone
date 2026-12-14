@@ -128,8 +128,8 @@ export function PublicFeedbackForm({ code }: PublicFeedbackFormProps) {
       errs.customerName = "Nama maksimal 80 karakter.";
     }
 
-    if (organization.trim().length > 60) {
-      errs.organization = "Asal instansi maksimal 60 karakter.";
+    if (organization.trim().length > 120) {
+      errs.organization = "Asal instansi maksimal 120 karakter.";
     }
 
     if (trimmedReview.length < 6) {

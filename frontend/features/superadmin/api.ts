@@ -246,6 +246,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         id: string;
         version: number;
         customer_name: string;
+        organization?: string | null;
         rating: number;
         review: string;
         source_text?: string | null;
@@ -551,7 +552,9 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
   ).map((fb) => ({
     id: fb.id,
     version: fb.version,
-    customerName: fb.customer_name,
+    customerName: fb.organization?.trim()
+      ? `${fb.customer_name} · ${fb.organization.trim()}`
+      : fb.customer_name,
     rating: fb.rating,
     quote: fb.review,
     sourceLabel: fb.source_text?.trim() || "Pelanggan AK Bakery",
@@ -870,7 +873,6 @@ export async function putSuperadminHeroSlides(
       alt: s.altText,
       sort_order: idx + 1,
       is_published: s.isPublished,
-      updated_at: s.updatedAt,
     })),
   );
   const body: { version?: number; value: { slides: typeof ordered } } = {

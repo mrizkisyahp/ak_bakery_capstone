@@ -78,19 +78,6 @@ const MOCK_ACTIVE_EVENTS: ActiveEventOption[] = [
   },
 ];
 
-/**
- * Menggabungkan nama pelanggan dan asal instansi (opsional) ke format rapi
- * sesuai batas 120 karakter kontrak POST /api/v1/public/feedbacks saat ini
- * (backend belum memiliki kolom organization terpisah).
- */
-function formatCustomerNameWithOrg(name: string, organization?: string): string {
-  const cleanName = name.trim();
-  const cleanOrg = organization?.trim();
-  if (!cleanOrg) return cleanName.slice(0, 120);
-  const combined = `${cleanName} · ${cleanOrg}`;
-  return combined.slice(0, 120);
-}
-
 export async function fetchActiveEventsForFeedback(): Promise<
   ActiveEventOption[]
 > {
@@ -176,10 +163,8 @@ export async function submitPublicEventFeedback(payload: {
 
   await apiClient.post("/public/feedbacks", {
     public_code: payload.publicCode,
-    customer_name: formatCustomerNameWithOrg(
-      payload.customerName,
-      payload.organization,
-    ),
+    customer_name: payload.customerName.trim().slice(0, 120),
+    organization: payload.organization?.trim().slice(0, 120) || null,
     rating: payload.rating,
     review: payload.review,
   });
@@ -199,10 +184,8 @@ export async function submitPublicGeneralFeedback(payload: {
 
   await apiClient.post("/public/feedbacks", {
     source_text: payload.sourceText.trim().slice(0, 150),
-    customer_name: formatCustomerNameWithOrg(
-      payload.customerName,
-      payload.organization,
-    ),
+    customer_name: payload.customerName.trim().slice(0, 120),
+    organization: payload.organization?.trim().slice(0, 120) || null,
     rating: payload.rating,
     review: payload.review,
   });

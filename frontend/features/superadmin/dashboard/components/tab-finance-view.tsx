@@ -9,12 +9,17 @@ import {
   TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EChartsBox, type EChartsClickEvent } from "@/components/ui/echarts-box";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
+import { env } from "@/lib/env";
+import {
+  fetchFinanceExpenseDrilldown,
+  fetchFinanceIncomeDrilldown,
+} from "../api";
 import {
   buildDetailHref,
   DASHBOARD_CHART_COLORS,
@@ -35,6 +40,8 @@ import type {
   DashboardPeriodFilter,
   ExpenseScopeType,
   ExpenseTreatment,
+  FinanceExpenseDrilldown,
+  FinanceIncomeDrilldown,
   TrendGranularity,
 } from "../types";
 import {
@@ -98,21 +105,78 @@ export function TabFinanceView({
     filter,
   );
 
-  // Drill-Down #1A & #1B (mewarisi Filter Periode Global)
-  const incomeDrilldown = useMemo(
-    () => getMockFinanceIncomeDrilldown(filter, selectedChannelKind, todayKey),
-    [filter, selectedChannelKind, todayKey],
-  );
-  const expenseDrilldown = useMemo(
-    () =>
-      getMockFinanceExpenseDrilldown(
-        filter,
-        selectedExpCatId,
-        selectedExpScope,
-        todayKey,
-      ),
-    [filter, selectedExpCatId, selectedExpScope, todayKey],
-  );
+  // Drill-Down #1A & #1B (mewarisi Filter Periode Global, live API / mock fallback)
+  const [incomeDrilldown, setIncomeDrilldown] =
+    useState<FinanceIncomeDrilldown>(() =>
+      env.dataSource === "mock"
+        ? getMockFinanceIncomeDrilldown(filter, "CONSIGNMENT", todayKey)
+        : { section: "income", channelKind: "CONSIGNMENT", items: [] },
+    );
+  const [expenseDrilldown, setExpenseDrilldown] =
+    useState<FinanceExpenseDrilldown>(() =>
+      env.dataSource === "mock"
+        ? getMockFinanceExpenseDrilldown(filter, "ALL", "ALL", todayKey)
+        : {
+            section: "expense",
+            scopeBreakdown: [],
+            paymentSummary: [],
+            topTransactions: [],
+          },
+    );
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetchFinanceIncomeDrilldown(
+          filter,
+          selectedChannelKind,
+          todayKey,
+        );
+        if (!cancelled) setIncomeDrilldown(res);
+      } catch {
+        if (!cancelled) {
+          setIncomeDrilldown({
+            section: "income",
+            channelKind: selectedChannelKind,
+            items: [],
+          });
+        }
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, selectedChannelKind, todayKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetchFinanceExpenseDrilldown(
+          filter,
+          selectedExpCatId,
+          selectedExpScope,
+          todayKey,
+        );
+        if (!cancelled) setExpenseDrilldown(res);
+      } catch {
+        if (!cancelled) {
+          setExpenseDrilldown({
+            section: "expense",
+            scopeBreakdown: [],
+            paymentSummary: [],
+            topTransactions: [],
+          });
+        }
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, selectedExpCatId, selectedExpScope, todayKey]);
 
   // Chart #1: Tren Pemasukan vs Pengeluaran (Line / Bar)
   const trendOption = useMemo<EChartsCoreOption>(() => {

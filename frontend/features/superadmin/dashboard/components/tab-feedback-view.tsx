@@ -14,12 +14,14 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EChartsBox, type EChartsClickEvent } from "@/components/ui/echarts-box";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
+import { env } from "@/lib/env";
+import { fetchFeedbackDrilldown } from "../api";
 import {
   buildDetailHref,
   DASHBOARD_CHART_COLORS,
@@ -32,6 +34,7 @@ import { getMockFeedbackDrilldown } from "../mock-engine";
 import type {
   DashboardOverviewData,
   DashboardPeriodFilter,
+  FeedbackDrilldownData,
   FeedbackRatingFilter,
 } from "../types";
 import { DASHBOARD_INFO_COPY } from "../types";
@@ -82,20 +85,51 @@ export function TabFeedbackView({
 
   const feedbackHref = buildDetailHref("/superadmin/testimoni", filter);
 
-  const drilldown = useMemo(
-    () =>
-      getMockFeedbackDrilldown(
-        filter,
-        {
-          viewMode: compareMode,
-          ratingFilter,
-          sourceLabel: sourceFilter,
-          periodId: periodIdFilter?.id ?? null,
-        },
-        todayKey,
-      ),
-    [filter, compareMode, ratingFilter, sourceFilter, periodIdFilter, todayKey],
+  const [drilldown, setDrilldown] = useState<FeedbackDrilldownData>(() =>
+    env.dataSource === "mock"
+      ? getMockFeedbackDrilldown(
+          filter,
+          {
+            viewMode: "event",
+            ratingFilter: "all",
+            sourceLabel: "ALL",
+            periodId: null,
+          },
+          todayKey,
+        )
+      : { viewMode: "event", comparisonBars: [], reviews: [] },
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetchFeedbackDrilldown(
+          filter,
+          {
+            viewMode: compareMode,
+            ratingFilter,
+            sourceLabel: sourceFilter,
+            periodId: periodIdFilter?.id ?? null,
+          },
+          todayKey,
+        );
+        if (!cancelled) setDrilldown(res);
+      } catch {
+        if (!cancelled) {
+          setDrilldown({
+            viewMode: compareMode,
+            comparisonBars: [],
+            reviews: [],
+          });
+        }
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, compareMode, ratingFilter, sourceFilter, periodIdFilter, todayKey]);
 
   // Panel #6 Sisi Kanan: Donut Sumber Ulasan (Top 4 + Lainnya)
   const sourceDonutOption = useMemo<EChartsCoreOption>(() => {
