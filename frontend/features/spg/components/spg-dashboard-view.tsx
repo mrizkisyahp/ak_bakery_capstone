@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
@@ -334,7 +335,10 @@ export function SpgDashboardView() {
           <div className="rounded-panel border border-ink/12 bg-surface-card p-5">
             <p className="type-secondary text-muted">Jumlah Terjual</p>
             <p className="mt-2 text-3xl font-bold tabular-nums leading-tight text-ink">
-              {totalPcsToday}{" "}
+              <AnimatedNumber
+                value={totalPcsToday}
+                format={(v) => Math.round(v).toLocaleString("id-ID")}
+              />{" "}
               <span className="text-base font-normal text-muted">pcs</span>
             </p>
             <p className="mt-1 type-meta text-muted">Hari ini</p>
@@ -343,7 +347,10 @@ export function SpgDashboardView() {
           <div className="rounded-panel border border-ink/12 bg-surface-card p-5">
             <p className="type-secondary text-muted">Jumlah Pendapatan</p>
             <p className="mt-2 break-words text-2xl font-bold tabular-nums leading-tight text-primary md:text-3xl">
-              {formatRupiah(totalRevenueToday)}
+              <AnimatedNumber
+                value={totalRevenueToday}
+                format={(v) => formatRupiah(Math.round(v))}
+              />
             </p>
             <p className="mt-1 type-meta text-muted">
               {todaySales.length} transaksi hari ini

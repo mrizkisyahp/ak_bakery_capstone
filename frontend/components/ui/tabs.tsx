@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 export interface TabItem {
   id: string;
   label: string;
+  icon?: ReactNode;
   content: ReactNode;
 }
 
@@ -20,6 +21,7 @@ interface TabsProps {
   label: string;
   tabs: TabItem[];
   defaultTabId: string;
+  activeTabId?: string;
   variant?: "pill" | "underline";
   onTabChange?: (tabId: string) => void;
 }
@@ -28,12 +30,21 @@ export function Tabs({
   label,
   tabs,
   defaultTabId,
+  activeTabId,
   variant = "pill",
   onTabChange,
 }: TabsProps) {
   const baseId = useId();
-  const [selectedId, setSelectedId] = useState(defaultTabId);
+  const [internalId, setInternalId] = useState(defaultTabId);
+  const selectedId = activeTabId ?? internalId;
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  function selectTab(nextId: string) {
+    if (activeTabId === undefined) {
+      setInternalId(nextId);
+    }
+    onTabChange?.(nextId);
+  }
 
   function handleKeyDown(event: KeyboardEvent, index: number) {
     const last = tabs.length - 1;
@@ -48,8 +59,7 @@ export function Tabs({
     if (nextIndex === undefined) return;
     event.preventDefault();
     const nextTab = tabs[nextIndex];
-    setSelectedId(nextTab.id);
-    onTabChange?.(nextTab.id);
+    selectTab(nextTab.id);
     tabRefs.current[nextTab.id]?.focus();
   }
 
@@ -78,22 +88,25 @@ export function Tabs({
               id={tabId}
               type="button"
               role="tab"
+              data-variant={variant}
               aria-selected={isSelected}
               aria-controls={panelId}
               tabIndex={isSelected ? 0 : -1}
-              onClick={() => {
-                setSelectedId(tab.id);
-                onTabChange?.(tab.id);
-              }}
+              onClick={() => selectTab(tab.id)}
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={cn(
-                "hit-target shrink-0 transition-colors duration-150",
+                "hit-target inline-flex shrink-0 items-center gap-2 transition-colors duration-150",
                 variant === "underline"
-                  ? "px-1 pb-2.5 type-label text-muted hover:text-ink aria-selected:text-ink"
+                  ? "px-1 pb-3 type-label text-muted hover:text-ink aria-selected:text-primary"
                   : "rounded-full bg-surface-subtle px-4 type-script text-ink hover:bg-surface-warm aria-selected:bg-warning",
               )}
             >
-              {tab.label}
+              {tab.icon && (
+                <span aria-hidden="true" className="inline-flex shrink-0 items-center">
+                  {tab.icon}
+                </span>
+              )}
+              <span>{tab.label}</span>
             </button>
           );
         })}

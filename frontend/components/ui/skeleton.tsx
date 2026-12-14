@@ -152,7 +152,7 @@ export function DashboardShellSkeleton({
   kpiCount = 3,
   rowCount = 5,
 }: {
-  kpiCount?: 3 | 4;
+  kpiCount?: 3 | 4 | 5;
   rowCount?: number;
 }) {
   return (
@@ -174,7 +174,11 @@ export function DashboardShellSkeleton({
       <div
         className={cn(
           "grid gap-2 md:gap-4",
-          kpiCount === 4 ? "grid-cols-2 xl:grid-cols-4" : "grid-cols-3",
+          kpiCount === 5
+            ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-5"
+            : kpiCount === 4
+              ? "grid-cols-2 xl:grid-cols-4"
+              : "grid-cols-3",
         )}
       >
         {Array.from({ length: kpiCount }).map((_, idx) => (

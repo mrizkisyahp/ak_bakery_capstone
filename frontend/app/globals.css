@@ -404,6 +404,12 @@
     inset: auto 0.75rem 0.25rem;
     border-block-end: 3px solid var(--color-maroon);
   }
+
+  [role="tab"][data-variant="underline"][aria-selected="true"]::after {
+    inset: auto 0 0;
+    border-block-end-width: 2px;
+    border-radius: 9999px;
+  }
 }
 
 @media (forced-colors: active) {
