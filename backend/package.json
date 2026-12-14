@@ -25,6 +25,9 @@
   },
   "keywords": [],
   "type": "commonjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "dependencies": {
     "argon2": "^0.45.2",
     "cors": "^2.8.6",
