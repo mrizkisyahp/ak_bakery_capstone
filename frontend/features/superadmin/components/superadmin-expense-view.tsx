@@ -1,6 +1,14 @@
 "use client";
 
-import { Ban, CalendarDays, FileText, Plus, Receipt, Store } from "lucide-react";
+import {
+  Ban,
+  CalendarDays,
+  Download,
+  FileText,
+  Plus,
+  Receipt,
+  Store,
+} from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
@@ -17,6 +25,7 @@ import {
   type ConfirmActionConfig,
 } from "./confirm-dialog";
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
+import { FinanceExportModal } from "./finance-export-modal";
 
 export function SuperadminExpenseView() {
   const {
@@ -60,6 +69,7 @@ export function SuperadminExpenseView() {
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [form, setForm] = useState({
     dateKey: todayKey,
     category: EXPENSE_CATEGORIES[0] as string,
@@ -314,17 +324,27 @@ export function SuperadminExpenseView() {
             dan pengiriman.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setErrors({});
-            setModalOpen(true);
-          }}
-          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
-        >
-          <Plus aria-hidden="true" className="size-4" />
-          Catat Pengeluaran
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="hit-target inline-flex items-center gap-1.5 rounded-control border border-secondary/40 bg-surface-card px-4 type-secondary font-bold text-secondary transition-colors duration-150 hover:bg-secondary hover:text-cream"
+          >
+            <Download aria-hidden="true" className="size-4 shrink-0" />
+            <span>Ekspor Laporan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setErrors({});
+              setModalOpen(true);
+            }}
+            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
+          >
+            <Plus aria-hidden="true" className="size-4 shrink-0" />
+            <span>Catat Pengeluaran</span>
+          </button>
+        </div>
       </div>
 
       <SuperadminFeedbackBanner
@@ -641,6 +661,12 @@ export function SuperadminExpenseView() {
       <ConfirmActionDialog
         config={confirmConfig}
         onClose={() => setConfirmConfig(null)}
+      />
+
+      <FinanceExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        onExportSuccess={(message) => setFeedback({ ok: true, message })}
       />
     </div>
   );
