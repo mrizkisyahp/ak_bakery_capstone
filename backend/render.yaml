@@ -6,7 +6,7 @@ services:
     rootDir: backend
     buildCommand: npm ci --omit=dev
     startCommand: npm start
-    healthCheckPath: /api/v1/health/ready
+    healthCheckPath: /api/v1/health/live
     envVars:
       - key: NODE_VERSION
         value: "24"
@@ -29,7 +29,7 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: COOKIE_SAME_SITE
-        value: lax
+        value: none
       - key: SESSION_COOKIE_NAME
         value: __Host-ak_session
       - key: SESSION_TTL_DAYS
@@ -66,6 +66,12 @@ services:
         value: "true"
       - key: DB_POOL_MAX
         value: "10"
+      - key: DB_CONNECTION_TIMEOUT_MS
+        value: "15000"
+      - key: AI_SERVICE_CHAT_TIMEOUT_MS
+        value: "25000"
+      - key: DS_SERVICE_FORECAST_TIMEOUT_MS
+        value: "20000"
       - key: DATABASE_URL
         sync: false
       - key: UPSTASH_REDIS_REST_URL
