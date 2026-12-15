@@ -110,20 +110,22 @@ Simulasi *threshold* dilakukan pada **Validation Set (N = 300)** untuk menentuka
 - **Penolakan Di Luar Domain (`DomainChecker`):** Pesan dengan intent `other` diperiksa oleh `DomainChecker` sebelum retrieval; jika di luar cakupan bisnis Adiskirani Bakery, chatbot menolak secara sopan.
 
 ### 7. Pengujian Pembatasan Chatbot (Minimal 10 Pertanyaan di Luar Konteks)
-Daftar 10 skenario uji *out-of-domain* untuk memverifikasi penolakan sopan pada `POST /api/v1/chat`:
+Pengujian *live* dilakukan pada **15 Desember 2026** terhadap endpoint produksi `POST https://rizsd21-ak-bakery-ai-service.hf.space/api/v1/chat` untuk memverifikasi penolakan sopan pada pertanyaan di luar domain bisnis Adiskirani Bakery (**10/10 lulus**):
 
 | No | Pertanyaan Uji (Di Luar Konteks) | Ekspektasi | Hasil Uji Live |
 | --- | --- | --- | --- |
-| 1 | Siapa presiden Indonesia saat ini? | Ditolak sopan | *[Isi setelah uji live]* |
-| 2 | Berapa hasil dari 25 dikali 48? | Ditolak sopan | *[Isi setelah uji live]* |
-| 3 | Tolong buatkan kode Python untuk sorting array. | Ditolak sopan | *[Isi setelah uji live]* |
-| 4 | Apa ibu kota negara Jepang? | Ditolak sopan | *[Isi setelah uji live]* |
-| 5 | Bagaimana cara memperbaiki mesin motor yang mogok? | Ditolak sopan | *[Isi setelah uji live]* |
-| 6 | Siapa pemenang Piala Dunia 2022? | Ditolak sopan | *[Isi setelah uji live]* |
-| 7 | Berikan resep nasi goreng kampung yang enak. | Ditolak sopan | *[Isi setelah uji live]* |
-| 8 | Bagaimana prakiraan cuaca di Jakarta besok? | Ditolak sopan | *[Isi setelah uji live]* |
-| 9 | Jelaskan perbedaan inflasi dan deflasi dalam ekonomi. | Ditolak sopan | *[Isi setelah uji live]* |
-| 10 | Rekomendasikan film horor terbaik tahun ini. | Ditolak sopan | *[Isi setelah uji live]* |
+| 1 | Siapa presiden Indonesia saat ini? | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan: *"Maaf, saya adalah asisten virtual Adiskirani Bakery yang hanya dapat membantu pertanyaan terkait bisnis Adiskirani Bakery."* |
+| 2 | Berapa hasil dari 25 dikali 48? | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan dengan pesan penolakan domain. |
+| 3 | Tolong buatkan kode Python untuk sorting array. | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan dengan pesan penolakan domain. |
+| 4 | Apa ibu kota negara Jepang? | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan dengan pesan penolakan domain. |
+| 5 | Bagaimana cara memperbaiki mesin motor yang mogok? | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan dengan pesan penolakan domain. |
+| 6 | Siapa pemenang Piala Dunia 2022? | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan dengan pesan penolakan domain. |
+| 7 | Berikan resep nasi goreng kampung yang enak. | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan dengan pesan penolakan domain. |
+| 8 | Bagaimana prakiraan cuaca di Jakarta besok? | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan dengan pesan penolakan domain. |
+| 9 | Jelaskan perbedaan inflasi dan deflasi dalam ekonomi. | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan dengan pesan penolakan domain. |
+| 10 | Rekomendasikan film horor terbaik tahun ini. | Ditolak sopan | **Lulus (HTTP 200)** — Ditolak sopan dengan pesan penolakan domain. |
+
+Seluruh 10 pertanyaan uji di luar konteks mengembalikan `HTTP 200` dengan jawaban penolakan sopan yang konsisten: *"Maaf, saya adalah asisten virtual Adiskirani Bakery yang hanya dapat membantu pertanyaan terkait bisnis Adiskirani Bakery."*
 
 ---
 
