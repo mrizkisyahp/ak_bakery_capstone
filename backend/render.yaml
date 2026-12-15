@@ -3,6 +3,7 @@ services:
     name: ak-bakery-backend
     runtime: node
     plan: free
+    region: singapore
     rootDir: backend
     buildCommand: npm ci --omit=dev
     startCommand: npm start
@@ -93,8 +94,6 @@ services:
       - key: CLOUDINARY_API_SECRET
         sync: false
       - key: SYNC_JOB_CRON_SECRET
-        sync: false
-      - key: PROXY_SHARED_SECRET
         sync: false
       - key: AI_SERVICE_BASE_URL
         sync: false

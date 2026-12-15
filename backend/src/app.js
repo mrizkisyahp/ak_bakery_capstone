@@ -128,7 +128,7 @@ function createApp({
   tokenUtil,
   mediaStorage,
   logger,
-  healthCheckTimeoutMs = 3000,
+  healthCheckTimeoutMs = 8000,
   mailProvider: customMailProvider,
   aiSyncClient: customAiSyncClient,
   aiChatClient: customAiChatClient,

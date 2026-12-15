@@ -858,7 +858,7 @@ function createForecastService({
         inFlightByKey.set(flightKey, executionPromise);
         try {
             const result = await executionPromise;
-            return reorderPredictionsForRequest(result, normalizedProductIds);
+            return reorderPredictionsForRequest(structuredClone(result), normalizedProductIds);
         } finally {
             if (inFlightByKey.get(flightKey) === executionPromise) {
                 inFlightByKey.delete(flightKey);
