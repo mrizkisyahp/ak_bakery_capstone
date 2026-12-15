@@ -23,6 +23,7 @@ const KITCHEN_PHOTOS: ReadonlyArray<{ src: string | null; alt: string }> = [
 ];
 
 function buildMapsUrl(): string {
+  if (siteConfig.kitchen.mapsUrl) return siteConfig.kitchen.mapsUrl;
   const { street, district, city, province, postalCode } = siteConfig.kitchen;
   const query = [street, district, city, province, postalCode].join(", ");
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;

@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
@@ -43,6 +44,9 @@ const HISTORY_BADGE_MAP: Record<
   },
 };
 
+const STOCK_PAGE_SIZE = 12;
+const HISTORY_PAGE_SIZE = 10;
+
 export function SpgStockView() {
   const {
     todayKey,
@@ -55,6 +59,8 @@ export function SpgStockView() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("semua");
+  const [stockPage, setStockPage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   const categories = useMemo(() => {
@@ -132,6 +138,32 @@ export function SpgStockView() {
           new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
       ),
     [stockHistory],
+  );
+
+  const safeStockPage = Math.min(
+    stockPage,
+    Math.max(1, Math.ceil(filteredStocks.length / STOCK_PAGE_SIZE)),
+  );
+  const paginatedStocks = useMemo(
+    () =>
+      filteredStocks.slice(
+        (safeStockPage - 1) * STOCK_PAGE_SIZE,
+        safeStockPage * STOCK_PAGE_SIZE,
+      ),
+    [filteredStocks, safeStockPage],
+  );
+
+  const safeHistoryPage = Math.min(
+    historyPage,
+    Math.max(1, Math.ceil(sortedHistory.length / HISTORY_PAGE_SIZE)),
+  );
+  const paginatedHistory = useMemo(
+    () =>
+      sortedHistory.slice(
+        (safeHistoryPage - 1) * HISTORY_PAGE_SIZE,
+        safeHistoryPage * HISTORY_PAGE_SIZE,
+      ),
+    [sortedHistory, safeHistoryPage],
   );
 
   if (!activeAssignment) {
@@ -238,14 +270,20 @@ export function SpgStockView() {
             id={`${baseId}-search`}
             type="search"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setStockPage(1);
+            }}
             placeholder="Cari nama produk…"
             className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-10 pr-11 type-body text-ink placeholder:text-muted"
           />
           {searchQuery && (
             <button
               type="button"
-              onClick={() => setSearchQuery("")}
+              onClick={() => {
+                setSearchQuery("");
+                setStockPage(1);
+              }}
               aria-label="Hapus pencarian"
               className="hit-target absolute right-0 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
             >
@@ -265,7 +303,10 @@ export function SpgStockView() {
           <select
             id={`${baseId}-category-select`}
             value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
+            onChange={(e) => {
+              setSelectedCategory(e.target.value);
+              setStockPage(1);
+            }}
             className="hit-target rounded-full bg-primary px-4 type-secondary font-bold text-cream"
           >
             <option value="semua">Semua</option>
@@ -283,7 +324,10 @@ export function SpgStockView() {
           allValue="semua"
           allLabel="Semua"
           value={selectedCategory}
-          onChange={setSelectedCategory}
+          onChange={(nextValue) => {
+            setSelectedCategory(nextValue);
+            setStockPage(1);
+          }}
           options={categories.map((cat) => ({
             value: cat.slug,
             label: cat.label,
@@ -301,12 +345,13 @@ export function SpgStockView() {
           message="Ubah kata kunci pencarian atau pilih kategori Semua."
         />
       ) : (
-        <section
-          aria-label="Daftar sisa stok produk"
-          className="overflow-hidden rounded-panel border border-ink/12 bg-surface-card"
-        >
-          <ul className="divide-y divide-ink/12">
-            {filteredStocks.map((stock) => {
+        <div className="space-y-4">
+          <section
+            aria-label="Daftar sisa stok produk"
+            className="overflow-hidden rounded-panel border border-ink/12 bg-surface-card"
+          >
+            <ul className="divide-y divide-ink/12">
+              {paginatedStocks.map((stock) => {
               const confirmedTotal =
                 stock.confirmedOpeningStock + stock.restockedReceived;
               const ratio =
@@ -418,8 +463,18 @@ export function SpgStockView() {
                 </li>
               );
             })}
-          </ul>
-        </section>
+            </ul>
+          </section>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman stok booth"
+            currentPage={safeStockPage}
+            totalItems={filteredStocks.length}
+            pageSize={STOCK_PAGE_SIZE}
+            itemLabel="produk"
+            onPageChange={setStockPage}
+          />
+        </div>
       )}
 
       {/* Accordion Riwayat Pergerakan Stok Hari Ini */}
@@ -457,8 +512,9 @@ export function SpgStockView() {
                 Belum ada pergerakan stok yang tercatat hari ini.
               </p>
             ) : (
-              <ol className="divide-y divide-ink/12">
-                {sortedHistory.map((entry) => {
+              <div className="space-y-3">
+                <ol className="divide-y divide-ink/12">
+                  {paginatedHistory.map((entry) => {
                   const badge = HISTORY_BADGE_MAP[entry.action];
                   const deltaLabel =
                     entry.delta > 0 ? `+${entry.delta}` : `${entry.delta}`;
@@ -501,7 +557,17 @@ export function SpgStockView() {
                     </li>
                   );
                 })}
-              </ol>
+                </ol>
+
+                <ClientPaginationBar
+                  ariaLabel="Navigasi halaman riwayat pergerakan stok"
+                  currentPage={safeHistoryPage}
+                  totalItems={sortedHistory.length}
+                  pageSize={HISTORY_PAGE_SIZE}
+                  itemLabel="aktivitas"
+                  onPageChange={setHistoryPage}
+                />
+              </div>
             )}
           </RubberBandContainer>
         </SmoothExpand>

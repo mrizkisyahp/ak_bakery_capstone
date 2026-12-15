@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { AnimatedNumber } from "@/components/ui/animated-number";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
@@ -24,6 +25,9 @@ import {
 
 type SortOrder = "terbaru" | "terlama";
 
+const DASHBOARD_SALES_PAGE_SIZE = 8;
+const DASHBOARD_SOLD_PAGE_SIZE = 10;
+
 export function SpgDashboardView() {
   const {
     todayKey,
@@ -35,6 +39,8 @@ export function SpgDashboardView() {
   } = useSpgStore();
 
   const [sortOrder, setSortOrder] = useState<SortOrder>("terbaru");
+  const [salesPage, setSalesPage] = useState(1);
+  const [soldPage, setSoldPage] = useState(1);
 
   const todaySales = useMemo(() => {
     if (!activeAssignment) return [];
@@ -99,6 +105,32 @@ export function SpgDashboardView() {
     [assignments, todayKey],
   );
 
+  const safeSalesPage = Math.min(
+    salesPage,
+    Math.max(1, Math.ceil(todaySales.length / DASHBOARD_SALES_PAGE_SIZE)),
+  );
+  const paginatedTodaySales = useMemo(
+    () =>
+      todaySales.slice(
+        (safeSalesPage - 1) * DASHBOARD_SALES_PAGE_SIZE,
+        safeSalesPage * DASHBOARD_SALES_PAGE_SIZE,
+      ),
+    [todaySales, safeSalesPage],
+  );
+
+  const safeSoldPage = Math.min(
+    soldPage,
+    Math.max(1, Math.ceil(productsSoldToday.length / DASHBOARD_SOLD_PAGE_SIZE)),
+  );
+  const paginatedSoldProducts = useMemo(
+    () =>
+      productsSoldToday.slice(
+        (safeSoldPage - 1) * DASHBOARD_SOLD_PAGE_SIZE,
+        safeSoldPage * DASHBOARD_SOLD_PAGE_SIZE,
+      ),
+    [productsSoldToday, safeSoldPage],
+  );
+
   const dashboardTabs: TabItem[] = [
     {
       id: "riwayat",
@@ -125,7 +157,10 @@ export function SpgDashboardView() {
                     key={opt.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setSortOrder(opt.id)}
+                    onClick={() => {
+                      setSortOrder(opt.id);
+                      setSalesPage(1);
+                    }}
                     className={cn(
                       "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
                       active
@@ -159,9 +194,10 @@ export function SpgDashboardView() {
               />
             </div>
           ) : (
-            <div className="mt-4 overflow-hidden rounded-panel border border-ink/12 bg-surface-card">
-              <ul className="divide-y divide-ink/12">
-                {todaySales.map((sale) => {
+            <div className="mt-4 space-y-3">
+              <div className="overflow-hidden rounded-panel border border-ink/12 bg-surface-card">
+                <ul className="divide-y divide-ink/12">
+                  {paginatedTodaySales.map((sale) => {
                   const summaryText = sale.items
                     .map((item) => `${item.quantity} ${item.productName}`)
                     .join(", ");
@@ -202,6 +238,16 @@ export function SpgDashboardView() {
                   <ArrowRight aria-hidden="true" className="size-4" />
                 </Link>
               </div>
+              </div>
+
+              <ClientPaginationBar
+                ariaLabel="Navigasi halaman transaksi hari ini"
+                currentPage={safeSalesPage}
+                totalItems={todaySales.length}
+                pageSize={DASHBOARD_SALES_PAGE_SIZE}
+                itemLabel="transaksi"
+                onPageChange={setSalesPage}
+              />
             </div>
           )}
         </div>
@@ -223,8 +269,9 @@ export function SpgDashboardView() {
               />
             </div>
           ) : (
-            <ul className="mt-4 divide-y divide-ink/12">
-              {productsSoldToday.map((item) => (
+            <div className="mt-4 space-y-3">
+              <ul className="divide-y divide-ink/12">
+                {paginatedSoldProducts.map((item) => (
                 <li
                   key={item.productId}
                   className="flex items-center justify-between gap-4 py-3"
@@ -253,7 +300,17 @@ export function SpgDashboardView() {
                   </span>
                 </li>
               ))}
-            </ul>
+              </ul>
+
+              <ClientPaginationBar
+                ariaLabel="Navigasi halaman produk terjual hari ini"
+                currentPage={safeSoldPage}
+                totalItems={productsSoldToday.length}
+                pageSize={DASHBOARD_SOLD_PAGE_SIZE}
+                itemLabel="produk"
+                onPageChange={setSoldPage}
+              />
+            </div>
           )}
         </div>
       ),

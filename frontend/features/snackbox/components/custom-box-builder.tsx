@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { SafeImage } from "@/components/ui/safe-image";
 import type { SnackItem } from "@/features/landing/types";
 import { cn } from "@/lib/cn";
@@ -16,19 +18,30 @@ interface CustomBoxBuilderProps {
   onAdjust: (itemId: string, delta: number) => void;
 }
 
+const CUSTOM_ITEMS_PAGE_SIZE = 16;
+
 export function CustomBoxBuilder({
   items,
   selection,
   disabled = false,
   onAdjust,
 }: CustomBoxBuilderProps) {
+  const [page, setPage] = useState(1);
   const total = countItems(selection);
   const isFull = total >= MAX_ITEMS_PER_BOX;
+  const safePage = Math.min(
+    page,
+    Math.max(1, Math.ceil(items.length / CUSTOM_ITEMS_PAGE_SIZE)),
+  );
+  const visibleItems = items.slice(
+    (safePage - 1) * CUSTOM_ITEMS_PAGE_SIZE,
+    safePage * CUSTOM_ITEMS_PAGE_SIZE,
+  );
 
   return (
     <div className={cn(disabled && "opacity-60")}>
       <ul className="grid grid-cols-3 gap-x-2 gap-y-6 md:grid-cols-4 xl:grid-cols-8">
-        {items.map((item) => {
+        {visibleItems.map((item) => {
           const quantity = selection[item.id] ?? 0;
           return (
             <li key={item.id} className="text-center">
@@ -80,6 +93,16 @@ export function CustomBoxBuilder({
       <p aria-live="polite" className="mt-4 text-right tabular-nums">
         Maksimal item per box: {total}/{MAX_ITEMS_PER_BOX}
       </p>
+
+      <ClientPaginationBar
+        ariaLabel="Navigasi halaman pilihan item custom snack box"
+        currentPage={safePage}
+        totalItems={items.length}
+        pageSize={CUSTOM_ITEMS_PAGE_SIZE}
+        itemLabel="item"
+        onPageChange={setPage}
+        className="mt-4"
+      />
     </div>
   );
 }

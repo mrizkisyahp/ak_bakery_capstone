@@ -100,12 +100,14 @@ export function AdminStoreProvider({
             fullName: authUser.fullName,
             username: authUser.username,
             email: authUser.email,
-            phoneNumber: authUser.phoneNumber ?? seed.profile.phoneNumber,
-            address: authUser.address ?? seed.profile.address,
+            phoneNumber:
+              authUser.phoneNumber ?? (isApiMode ? "" : seed.profile.phoneNumber),
+            address:
+              authUser.address ?? (isApiMode ? "" : seed.profile.address),
             role: "ADMIN",
           }
         : seed.profile,
-    [authUser, seed.profile],
+    [authUser, isApiMode, seed.profile],
   );
 
   const [heroSlides, setHeroSlides] = useState<AdminHeroSlideItem[]>(() =>

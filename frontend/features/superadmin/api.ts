@@ -1,4 +1,5 @@
 import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import { formatCategoryLabel } from "@/lib/format";
 import type { AuthRole } from "@/features/auth/types";
 import {
   resolveStandaloneImageUrl,
@@ -548,7 +549,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         updatedAt: p.updated_at ?? nowIso,
       });
     } else {
-      const catLabel = p.category_name?.trim() || "Produk";
+      const catLabel = formatCategoryLabel(p.category_name ?? "");
       products.push({
         id: p.id,
         version: p.version,

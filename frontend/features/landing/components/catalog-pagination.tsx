@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { SealNumber } from "@/components/ui/seal-number";
+import { LinkPaginationBar } from "@/components/ui/pagination-bar";
 import { ALL_CATEGORY_SLUG } from "../constants";
 
 interface CatalogPaginationProps {
@@ -21,26 +20,12 @@ export function CatalogPagination({
   currentPage,
   totalPages,
 }: CatalogPaginationProps) {
-  if (totalPages <= 1) return null;
-
-  const pages = Array.from({ length: totalPages }, (_, index) => index + 1);
-
   return (
-    <nav aria-label="Halaman katalog" className="mt-8">
-      <ul className="flex justify-center gap-1">
-        {pages.map((page) => (
-          <li key={page}>
-            <Link
-              href={buildCatalogHref(category, page)}
-              aria-label={`Halaman ${page}`}
-              aria-current={page === currentPage ? "page" : undefined}
-              className="hit-target grid place-items-center"
-            >
-              <SealNumber isActive={page === currentPage}>{page}</SealNumber>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <LinkPaginationBar
+      ariaLabel="Halaman katalog"
+      currentPage={currentPage}
+      totalPages={totalPages}
+      buildHref={(page) => buildCatalogHref(category, page)}
+    />
   );
 }

@@ -17,6 +17,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { SafeImage } from "@/components/ui/safe-image";
 import { formatPhoneId } from "@/features/superadmin/lib/input-formatters";
 import { cn } from "@/lib/cn";
@@ -26,6 +27,7 @@ import { PAYMENT_LABELS, createClientRequestKey } from "../lib/format-spg";
 import type { PaymentMethod, SpgDailyStock } from "../types";
 
 const PAYMENT_OPTIONS: PaymentMethod[] = ["TUNAI", "QRIS", "TRANSFER"];
+const POS_PAGE_SIZE = 12;
 
 interface CartLineItem {
   stock: SpgDailyStock;
@@ -426,6 +428,7 @@ export function SpgPosView() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("semua");
+  const [page, setPage] = useState(1);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("TUNAI");
   const [customerName, setCustomerName] = useState("");
@@ -478,6 +481,20 @@ export function SpgPosView() {
       return true;
     });
   }, [dailyStocks, searchQuery, selectedCategory]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredStocks.length / POS_PAGE_SIZE),
+  );
+  const safePage = Math.min(page, totalPages);
+  const paginatedStocks = useMemo(
+    () =>
+      filteredStocks.slice(
+        (safePage - 1) * POS_PAGE_SIZE,
+        safePage * POS_PAGE_SIZE,
+      ),
+    [filteredStocks, safePage],
+  );
 
   const cartItems = useMemo<CartLineItem[]>(() => {
     const list: CartLineItem[] = [];
@@ -697,14 +714,20 @@ export function SpgPosView() {
                 id={`${baseId}-search`}
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Cari nama produk…"
                 className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-10 pr-11 type-body text-ink placeholder:text-muted"
               />
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
+                  onClick={() => {
+                    setSearchQuery("");
+                    setPage(1);
+                  }}
                   aria-label="Hapus pencarian"
                   className="hit-target absolute right-0 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
                 >
@@ -724,7 +747,10 @@ export function SpgPosView() {
               <select
                 id={`${baseId}-category-select`}
                 value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
+                onChange={(e) => {
+                  setSelectedCategory(e.target.value);
+                  setPage(1);
+                }}
                 className="hit-target rounded-full bg-primary px-4 type-secondary font-bold text-cream"
               >
                 <option value="semua">Semua</option>
@@ -744,7 +770,10 @@ export function SpgPosView() {
                 label: cat.label,
               }))}
               value={selectedCategory}
-              onChange={setSelectedCategory}
+              onChange={(nextValue) => {
+                setSelectedCategory(nextValue);
+                setPage(1);
+              }}
               allValue="semua"
               allLabel="Semua"
               maxVisible={7}
@@ -760,8 +789,9 @@ export function SpgPosView() {
               message="Coba ubah kata kunci pencarian atau pilih kategori Semua."
             />
           ) : (
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-              {filteredStocks.map((stock) => {
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                {paginatedStocks.map((stock) => {
                 const qty = quantities[stock.productId] ?? 0;
                 const isOutOfStock = stock.realTimeStock === 0;
                 const isLowStock =
@@ -844,6 +874,16 @@ export function SpgPosView() {
                   </article>
                 );
               })}
+              </div>
+
+              <ClientPaginationBar
+                ariaLabel="Navigasi halaman katalog POS SPG"
+                currentPage={safePage}
+                totalItems={filteredStocks.length}
+                pageSize={POS_PAGE_SIZE}
+                itemLabel="produk"
+                onPageChange={setPage}
+              />
             </div>
           )}
         </section>

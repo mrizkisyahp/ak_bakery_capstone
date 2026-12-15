@@ -14,14 +14,21 @@ export const siteConfig = {
     city: "Kota Depok",
     province: "Jawa Barat",
     postalCode: "16513",
+    mapsUrl: "https://maps.app.goo.gl/ExzsaE6b92ByV2XD6",
   },
   socialLinks: [
-    { label: "Instagram", href: "#" },
-    { label: "TikTok", href: "#" },
-    { label: "YouTube", href: "#" },
-    { label: "GoFood", href: "#" },
-    { label: "GrabFood", href: "#" },
-    { label: "ShopeeFood", href: "#" },
+    { label: "Instagram", href: "https://www.instagram.com/adiskirani_bakery" },
+    { label: "TikTok", href: "https://www.tiktok.com/@adiskirani_bakery" },
+    { label: "YouTube", href: "https://www.youtube.com/@adiskirani_bakery" },
+    {
+      label: "GoFood",
+      href: "https://gofood.co.id/jakarta/restaurant/adiskirani-bakery-roti-cake-cookies-abdf9821-7151-41a5-9385-2e82529c4156",
+    },
+    {
+      label: "GrabFood",
+      href: "https://food.grab.com/id/id/restaurant/adiskirani-bakery---pangkalan-jati-baru/6-C6E1BBNWEBKBJJ",
+    },
+    { label: "Shopee", href: "https://shopee.co.id/nia_kurniati8104" },
   ],
   navLinks: [
     { label: "Terlaris", href: "/#terlaris" },

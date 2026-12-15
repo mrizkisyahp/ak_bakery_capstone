@@ -202,6 +202,8 @@ interface SuperadminStoreValue {
   todayKey: string;
   profile: OwnerProfile;
   heroSlides: SuperadminHeroSlide[];
+  productCategories: NamedRef[];
+  expenseCategories: NamedRef[];
   products: SuperadminProduct[];
   snackBoxes: SuperadminSnackBox[];
   snackItems: SuperadminSnackItem[];
@@ -425,12 +427,15 @@ export function SuperadminStoreProvider({
             fullName: authUser.fullName,
             username: authUser.username,
             email: authUser.email,
-            phoneNumber: authUser.phoneNumber ?? initialData.profile.phoneNumber,
-            address: authUser.address ?? initialData.profile.address,
+            phoneNumber:
+              authUser.phoneNumber ??
+              (isApiMode ? "" : initialData.profile.phoneNumber),
+            address:
+              authUser.address ?? (isApiMode ? "" : initialData.profile.address),
             role: "SUPERADMIN",
           }
         : initialData.profile,
-    [authUser, initialData.profile],
+    [authUser, isApiMode, initialData.profile],
   );
 
   const applyRemoteBundle = useCallback(
@@ -1990,7 +1995,9 @@ export function SuperadminStoreProvider({
 
       if (isApiMode) {
         const matchedCat = expenseCategories.find(
-          (c) => c.name.toLowerCase() === input.category.toLowerCase(),
+          (c) =>
+            c.id === input.category ||
+            c.name.toLowerCase() === input.category.toLowerCase(),
         );
         return runApiMutation(
           () =>
@@ -2857,6 +2864,8 @@ export function SuperadminStoreProvider({
       todayKey: initialData.todayKey,
       profile,
       heroSlides,
+      productCategories,
+      expenseCategories,
       products,
       snackBoxes,
       snackItems,
@@ -2923,6 +2932,8 @@ export function SuperadminStoreProvider({
       initialData.todayKey,
       profile,
       heroSlides,
+      productCategories,
+      expenseCategories,
       products,
       snackBoxes,
       snackItems,

@@ -12,7 +12,8 @@ import {
 import { useMemo, useState, type FormEvent } from "react";
 import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/format";
+import { env } from "@/lib/env";
+import { formatCategoryLabel, formatRupiah } from "@/lib/format";
 import { useSuperadminStore } from "../context/superadmin-store";
 import { EXPENSE_CATEGORIES } from "../data/mock";
 import { formatThousandsId, stripNonDigits } from "../lib/input-formatters";
@@ -31,11 +32,34 @@ export function SuperadminExpenseView() {
   const {
     todayKey,
     expenses,
+    expenseCategories,
     events,
     consignmentBranches,
     createExpense,
     voidExpense,
   } = useSuperadminStore();
+
+  const dynamicExpenseCategories = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const c of expenseCategories) {
+      const label = formatCategoryLabel(c.name);
+      if (!seen.has(label.toLowerCase())) {
+        seen.set(label.toLowerCase(), label);
+      }
+    }
+    for (const e of expenses) {
+      const label = formatCategoryLabel(e.category);
+      if (!seen.has(label.toLowerCase())) {
+        seen.set(label.toLowerCase(), label);
+      }
+    }
+    if (seen.size === 0 && env.dataSource === "mock") {
+      for (const cat of EXPENSE_CATEGORIES) {
+        seen.set(cat.toLowerCase(), cat);
+      }
+    }
+    return [...seen.values()];
+  }, [expenseCategories, expenses]);
 
   const activeBranches = useMemo(
     () => consignmentBranches.filter((b) => b.isActive),
@@ -72,7 +96,7 @@ export function SuperadminExpenseView() {
   const [exportOpen, setExportOpen] = useState(false);
   const [form, setForm] = useState({
     dateKey: todayKey,
-    category: EXPENSE_CATEGORIES[0] as string,
+    category: "",
     amount: "",
     scope: "GENERAL" as "GENERAL" | "EVENT" | "CONSIGNMENT",
     periodId: "",
@@ -86,7 +110,13 @@ export function SuperadminExpenseView() {
 
   const filtered = useMemo(() => {
     return expenses.filter((e) => {
-      if (categoryFilter !== "all" && e.category !== categoryFilter) return false;
+      if (
+        categoryFilter !== "all" &&
+        formatCategoryLabel(e.category).toLowerCase() !==
+          categoryFilter.toLowerCase()
+      ) {
+        return false;
+      }
       if (statusFilter !== "all" && e.status !== statusFilter) return false;
       return true;
     });
@@ -132,6 +162,11 @@ export function SuperadminExpenseView() {
       errs.branchId = "Pilih cabang Transmart terlebih dahulu.";
     }
 
+    const resolvedCategory = form.category || dynamicExpenseCategories[0] || "";
+    if (!resolvedCategory) {
+      errs.category = "Kategori pengeluaran wajib dipilih.";
+    }
+
     const notesErr = validateRequiredText(form.notes, "Keterangan", 5, 280);
     if (notesErr) errs.notes = notesErr;
 
@@ -142,7 +177,7 @@ export function SuperadminExpenseView() {
 
     const payload = {
       dateKey: form.dateKey,
-      category: form.category,
+      category: resolvedCategory,
       amount: amtRes.value,
       periodId: selectedPeriod?.periodId ?? null,
       eventName: selectedPeriod?.eventName ?? null,
@@ -336,6 +371,11 @@ export function SuperadminExpenseView() {
           <button
             type="button"
             onClick={() => {
+              setForm((prev) => ({
+                ...prev,
+                dateKey: prev.dateKey || todayKey,
+                category: prev.category || dynamicExpenseCategories[0] || "",
+              }));
               setErrors({});
               setModalOpen(true);
             }}
@@ -425,7 +465,7 @@ export function SuperadminExpenseView() {
               className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
             >
               <option value="all">Semua kategori</option>
-              {EXPENSE_CATEGORIES.map((cat) => (
+              {dynamicExpenseCategories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>
@@ -472,18 +512,28 @@ export function SuperadminExpenseView() {
                 Kategori <span className="text-danger">*</span>
               </label>
               <select
-                value={form.category}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, category: e.target.value }))
-                }
+                value={form.category || dynamicExpenseCategories[0] || ""}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, category: e.target.value }));
+                  setErrors((err) => ({ ...err, category: "" }));
+                }}
                 className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
               >
-                {EXPENSE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
+                {dynamicExpenseCategories.length === 0 ? (
+                  <option value="">Belum ada kategori pengeluaran</option>
+                ) : (
+                  dynamicExpenseCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))
+                )}
               </select>
+              {errors.category && (
+                <p role="alert" className="mt-1 type-meta text-danger">
+                  {errors.category}
+                </p>
+              )}
             </div>
           </div>
 
