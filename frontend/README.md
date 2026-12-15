@@ -1,36 +1,259 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Frontend — Adis Kirani Bakery (AK Bakery)
 
-## Getting Started
+Aplikasi web frontend untuk **Adis Kirani Bakery (AK Bakery)**, central kitchen roti, kue, dan snack box berbasis di Depok. Aplikasi ini mencakup **Landing Page publik** (katalog, jadwal bazar, pemesanan snack box via WhatsApp, form ulasan, dan asisten AI Chatbot **AKIRA**) serta **tiga portal internal berbasis peran** (**SPG**, **Admin CMS**, dan **Owner / Superadmin**) dalam satu codebase Next.js App Router.
 
-First, run the development server:
+---
+
+## Daftar Isi
+
+1. [Tech Stack](#tech-stack)
+2. [Prasyarat & Cara Menjalankan](#prasyarat--cara-menjalankan)
+3. [Variabel Lingkungan (.env)](#variabel-lingkungan-env)
+4. [Akun Uji Coba (Mode Mock)](#akun-uji-coba-mode-mock)
+5. [Struktur Direktori](#struktur-direktori)
+6. [Peta Rute & Fitur per Peran](#peta-rute--fitur-per-peran)
+7. [Design System & Standar UI/UX](#design-system--standar-uiux)
+8. [Integrasi Backend & Mode Data](#integrasi-backend--mode-data)
+9. [SEO, Performa (Core Web Vitals), & Keamanan](#seo-performa-core-web-vitals--keamanan)
+10. [Verifikasi Sebelum Commit](#verifikasi-sebelum-commit)
+
+---
+
+## Tech Stack
+
+| Kategori | Teknologi | Versi |
+| --- | --- | --- |
+| Framework | [Next.js](https://nextjs.org/) (App Router, Turbopack, Cache Components) | `16.4.5` |
+| UI Runtime | React & React DOM | `19.3.0` |
+| Bahasa | TypeScript (`strict`) | `5.x` |
+| Styling | Tailwind CSS v4 (`@tailwindcss/turbopack`) + `clsx` + `tailwind-merge` | `4.x` |
+| Visualisasi Data | Apache ECharts (`echarts`) | `6.1.0` |
+| HTTP Client | Axios (`withCredentials: true`) | `1.21.0` |
+| Ikon | Lucide React (`lucide-react`) | `1.69.0` |
+| QR Generator Lokal | `qrcode` (tanpa API pihak ke-3) | `1.5.4` |
+| Linter | ESLint 9 + `eslint-config-next` | `9.x` / `16.4.5` |
+
+---
+
+## Prasyarat & Cara Menjalankan
+
+- **Node.js** `>= 20.x` (disarankan Node 22/24 LTS)
+- **npm** `>= 10.x`
+
+### 1. Instalasi Dependensi
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd frontend
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Salin Konfigurasi Environment
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+cp .env.example .env.local
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Sesuaikan nilai di `.env.local` (lihat bagian [Variabel Lingkungan](#variabel-lingkungan-env)). Secara bawaan, `NEXT_PUBLIC_DATA_SOURCE=mock` memungkinkan seluruh halaman publik dan ketiga portal internal diuji langsung tanpa perlu menyalakan server backend.
 
-## Learn More
+### 3. Perintah Pengembangan & Produksi
 
-To learn more about Next.js, take a look at the following resources:
+| Perintah | Fungsi |
+| --- | --- |
+| `npm run dev` | Menjalankan server pengembangan lokal di `http://localhost:3000` (Turbopack) |
+| `npm run build` | Memvalidasi TypeScript dan membangun bundle produksi (39 rute) |
+| `npm run start` | Menjalankan server produksi dari hasil `npm run build` |
+| `npm run lint` | Menjalankan pemeriksaan ESLint (termasuk aturan React 19 & Next.js) |
+| `npx tsc --noEmit` | Pengecekan tipe TypeScript penuh tanpa menghasilkan file keluaran |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Variabel Lingkungan (.env)
 
-## Deploy on Vercel
+Lihat referensi pada [`.env.example`](./.env.example):
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Variabel | Wajib | Default | Keterangan |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | Ya (prod) | `http://localhost:3000` | URL publik situs untuk canonical, Open Graph, JSON-LD, `robots.txt`, dan `sitemap.xml`. Mengaktifkan HSTS & `upgrade-insecure-requests` secara otomatis jika diawali `https://`. |
+| `NEXT_PUBLIC_API_URL` | Ya (mode `api`) | `""` | Base URL backend Express (mis. `http://localhost:5000/api/v1` atau URL produksi). Juga dipakai otomatis untuk whitelist `connect-src` pada CSP. |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER` | Opsional | `628997935662` | Nomor WhatsApp resmi AK Bakery (format internasional tanpa `+`) untuk CTA pemesanan Snack Box & kontak. |
+| `NEXT_PUBLIC_DATA_SOURCE` | Ya | `mock` | Sumber data aplikasi: `mock` (data simulasi lengkap offline) atau `api` (terhubung langsung ke backend live). |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## Akun Uji Coba (Mode Mock)
+
+Saat `NEXT_PUBLIC_DATA_SOURCE=mock`, halaman `/login` menampilkan panel **Akun demo (mode mock)** dengan pengisian satu klik. Kata sandi seluruh akun demo adalah `password123`:
+
+| Peran | Username | Email | Skenario |
+| --- | --- | --- | --- |
+| **SPG** | `caitlin.spg` | `caitlin@akbakery.id` | SPG dengan event aktif, transaksi, stok, dan notifikasi kiriman |
+| **SPG (Baru)** | `liza.spg` | `liza.spg@akbakery.id` | Simulasi wajib ganti kata sandi saat login pertama (`must_change_password`) |
+| **Admin CMS** | `nadia.admin` | `nadia.admin@akbakery.id` | Pengaturan visibilitas konten Landing Page & QR Feedback |
+| **Owner (Superadmin)** | `owner.ak` | `owner@akbakery.id` | Akses penuh Overall Dashboard Owner, keuangan, operasional, & audit log |
+
+---
+
+## Struktur Direktori
+
+Frontend menggunakan arsitektur **feature-first** di bawah `features/` yang dipisahkan dari routing (`app/`) dan komponen generik (`components/`):
+
+```text
+frontend/
+├── app/                          # Next.js App Router (39 rute)
+│   ├── (public)/                 # Layout publik (Navbar, Footer, Chatbot AKIRA, JSON-LD)
+│   │   ├── page.tsx              # Landing Page utama (/)
+│   │   ├── event/page.tsx        # Jadwal bazar 7 hari & event selesai (/event)
+│   │   └── feedback/             # Form ulasan publik (/feedback) & QR event (/feedback/[code])
+│   ├── (internal)/               # Layout noindex untuk autentikasi & 3 portal internal
+│   │   ├── login/                # Halaman masuk portal internal (/login)
+│   │   ├── lupa-kata-sandi/      # Permintaan tautan reset sandi (/lupa-kata-sandi)
+│   │   ├── reset-kata-sandi/     # Pengaturan ulang sandi bertoken (/reset-kata-sandi)
+│   │   ├── spg/                  # Portal SPG (/spg, /transaksi, /penjualan, /stok, /jadwal, /notifikasi)
+│   │   ├── admin/                # Portal Admin CMS (/admin, /produk, /snackbox, /event, /testimoni, /hero, /pengaturan)
+│   │   └── superadmin/           # Portal Owner (/superadmin, /keuangan/*, /event, /stok, /produk, /snackbox, /hero, /testimoni, /faq, /pengguna, /audit-log, /pengaturan)
+│   ├── globals.css               # Design tokens (Tier 1 & 2), utilitas tipografi, animasi, & custom <select>
+│   ├── layout.tsx                # Root layout, metadata SEO/OG/Twitter, SplashScreen, RouteProgressBar
+│   ├── robots.ts                 # Aturan crawler (/robots.txt)
+│   └── sitemap.ts                # Peta situs dinamis (/sitemap.xml)
+├── components/
+│   ├── seo/                      # LocalBusinessJsonLd (Schema.org Bakery & WebSite)
+│   ├── shared/                   # Section, EmptyState, SplashScreen, RouteProgressBar, ScrollToTop, SnapCarousel
+│   └── ui/                       # Primitif UI reusable (SafeImage, BrandLogo, ConfirmPulseButton, SmoothExpand, IconCrossfade, ExpandableFilterChips, AnimatedNumber, EChartsBox, InfoPopover, Tabs, Tooltip, VisibilitySwitch, Skeleton, dll.)
+├── config/                       # Konfigurasi global (site.ts, fonts.ts, navigation.ts)
+├── features/
+│   ├── landing/                  # Hero Arch Carousel, Bento Best Sellers, Katalog, Event, Testimoni, Lokasi, Sosial, Footer
+│   ├── snackbox/                 # Paket & custom builder Snack Box + generator pesan WhatsApp
+│   ├── events/                   # Kalender 7 hari (H-1..H+5), timeline periode, kartu event selesai
+│   ├── feedback/                 # Form ulasan publik & tied-to-event + pembuat poster QR lokal
+│   ├── chatbot/                  # Launcher top-layer popover AKIRA, parser Markdown aman, error boundary
+│   ├── auth/                     # AuthShell, Login (+ first-login password), Forgot/Reset Password, PasswordChecklist
+│   ├── spg/                      # SpgStore, POS kasir, riwayat transaksi, stok booth, jadwal, konfirmasi kiriman
+│   ├── admin/                    # AdminStore, pengelolaan visibilitas konten Landing Page & QR Event/Publik
+│   └── superadmin/               # SuperadminStore, DataTable (sort/search/resize/paginate), ConfirmActionDialog, CRUD seluruh entitas
+│       └── dashboard/            # Overall Dashboard Owner (5 KPI, 5 mode filter periode, 4 tab ECharts, drill-down, forecast, mock-engine)
+├── lib/                          # api-client.ts (Axios), env.ts, format.ts, cn.ts
+├── public/
+│   ├── images/                   # Aset WebP teroptimasi (brand/, hero/, products/, best/, mascots/)
+│   └── shapes/                   # Mask SVG brand (seal.svg, brush.svg)
+├── catatan-backend.md            # Log sinkronisasi & kontrak integrasi FE ↔ BE
+└── next.config.ts                # Konfigurasi Next.js, optimasi paket/gambar, & OWASP security headers
+```
+
+---
+
+## Peta Rute & Fitur per Peran
+
+### 1. Halaman Publik (`(public)`)
+- **`/` (Landing Page):**
+  - **Hero Arch Window Carousel** dengan pratinjau slide berikutnya (tampil dengan placeholder logo AK Bakery grayscale bila belum ada poster aktif).
+  - **Best Sellers** bergaya *Asymmetric Bento Grid* + **Katalog Produk** dengan filter chip kategori yang dapat diekspansi (`ExpandableFilterChips`), pembatas label kategori, dan pagination URL-synced (`/?kategori=<nama>#katalog`).
+  - **Event Selesai** lengkap dengan overlay produk terlaris per event.
+  - **Testimoni** dengan rating bintang 1–5 dan asal instansi (`organization`).
+  - **Snack Box Builder & Paket:** mendukung pemilihan paket siap pesan maupun racik custom (saling eksklusif), dilengkapi modal syarat & ketentuan (min. 100 box untuk antar kurir, < 100 box ambil di AK Kitchen, maks. 500 box, > 200 box maks. H-2, < 100 box bisa H-1) serta form nama/instansi, jumlah box, tanggal acara, dan metode bayar menuju WhatsApp.
+  - **Lokasi AK Kitchen**, tautan sosial/ojek online, footer lengkap (termasuk akses ke Portal Internal), dan **Asisten AI AKIRA** (top-layer popover dengan animasi popping & parser Markdown aman tanpa `dangerouslySetInnerHTML`).
+- **`/event`:** Kalender 7 hari (`H-1` + hari ini + `H+5`), detail riwayat keikutsertaan berbentuk timeline (`event_periods`), serta daftar event selesai terpaginasi.
+- **`/feedback` & `/feedback/[code]`:** Formulir ulasan publik (pilihan *"Tahu AK Bakery dari mana?"*: event aktif, media sosial, website, lainnya) dan formulir ulasan terikat event via kode QR (asal event terisi otomatis).
+
+### 2. Autentikasi (`(internal)`)
+- **`/login`:** Layout split 2 kolom pada desktop (panel identitas AK Bakery + foto produk berbingkai lengkung di kiri, form di kanan) dan 1 kolom ringkas pada mobile. Mendukung alur wajib ganti kata sandi saat login pertama (`must_change_password = true`) lengkap dengan `PasswordChecklist` real-time.
+- **`/lupa-kata-sandi` & `/reset-kata-sandi`:** Permintaan dan penyelesaian reset kata sandi bertoken sekali pakai (berlaku 30 menit) dengan pesan status netral agar tidak membocorkan status akun. Setelah logout dari peran mana pun, pengguna selalu diarahkan kembali ke `/login`.
+
+### 3. Portal SPG (`/spg/*`)
+Dirancang untuk kecepatan operasional di booth (bottom navigation bar + tombol `+` melayang di mobile; sidebar tetap di tablet/desktop):
+- **`/spg`:** Ringkasan event aktif, angka item terjual & omzet harian (`AnimatedNumber`), tab riwayat transaksi & produk terjual.
+- **`/spg/penjualan`:** Antarmuka POS cepat dengan pencarian, filter chip kategori, keranjang belanja, pemilihan metode bayar (Tunai dengan kalkulator kembalian opsional, QRIS, Transfer), serta input opsional nama & WhatsApp pembeli.
+- **`/spg/transaksi`:** Riwayat transaksi per hari selama event dengan panel rincian struk yang dapat diekspansi (`SmoothExpand`).
+- **`/spg/stok`:** Sisa stok real-time vs. stok awal + tambahan stok masuk hari ini, riwayat mutasi, dan penandaan stok menipis.
+- **`/spg/jadwal`:** Daftar seluruh penugasan event SPG dengan chip tanggal bergaya kalender.
+- **`/spg/notifikasi`:** Konfirmasi penerimaan kiriman stok dari AK Kitchen (Terima Sesuai atau Lapor Selisih dengan catatan).
+- **Profil & Ganti Sandi (`ProfileDialog`):** Detail akun, ganti kata sandi dengan `PasswordChecklist`, dan konfirmasi logout.
+
+### 4. Portal Admin CMS (`/admin/*`)
+Fokus murni pada manajemen visibilitas konten Landing Page (sidebar desktop + burger menu drawer di mobile):
+- **`/admin` & `/admin/produk`:** Toggle visibilitas produk (konfirmasi tambahan bila menyembunyikan produk Terlaris).
+- **`/admin/snackbox`:** Toggle visibilitas Paket Snack Box dan Isian Snack Box.
+- **`/admin/event`:** Toggle visibilitas event (operasional event tetap berjalan meski disembunyikan dari publik) serta pembuatan & cetak poster **QR Event** (`/feedback/[code]`).
+- **`/admin/testimoni`:** Peninjauan & pengaturan visibilitas ulasan pelanggan + generator poster **QR Publik** (`/feedback`).
+- **`/admin/hero`:** Pengelolaan urutan dan visibilitas poster carousel Hero.
+- **`/admin/pengaturan`:** Profil akun Admin, ubah kata sandi, dan logout.
+
+### 5. Portal Owner / Superadmin (`/superadmin/*`)
+Navigasi sidebar bersarang (nested dropdown) yang diurutkan berdasarkan prioritas kerja Owner (**Dashboard → Keuangan → Event & Stok → Katalog & CMS → Sistem**), dengan dialog konfirmasi pratinjau perubahan (`ConfirmActionDialog`) untuk aksi krusial:
+- **`/superadmin` (Overall Dashboard Owner):**
+  - **5 Kartu KPI** dalam 2 wadah grup (*Keuangan: Arus Kas & Estimasi Laba Usaha*; *Produk & Snackbox*) + 1 kartu mandiri (*Kepuasan Pelanggan*), lengkap dengan `AnimatedNumber`, `InfoPopover`, dan judul 1 baris sejajar ikon.
+  - **Filter Periode 5 Mode** saling eksklusif (*Bulan Ini*, *3 Bulan*, *Tahun*, *Semua*, *Kustom* dengan validasi maks. `1.826` hari).
+  - **4 Tab Analitik ECharts:** *Keuangan* (Arus Kas + Drill-Down), *Produk & Snack Box* (Pareto + Matriks Kuadran + Riwayat Harga Drawer), *Ulasan Pelanggan* (Rating & Sentimen), dan *Prediksi Produksi* (Proyeksi pekan depan khusus Transmart + rentang aman P10–P90 + ekspor CSV).
+- **`/superadmin/keuangan/pemasukan`:** Pencatatan penjualan multi-item (gabungan Katalog, Paket Snack Box, maupun Item Custom + estimasi HPP), **pemilih kondisional Cabang Transmart (`branch_id`)** saat kanal `Transmart` dan **Event & Periode (`period_id`)** saat kanal `Event Booth`, pratinjau Struk Penjualan (kembali ke modal tanpa menghapus isian), serta pembatalan audit-safe (*Void* dengan alasan wajib).
+- **`/superadmin/keuangan/pengeluaran`:** Pencatatan pengeluaran operasional berdasarkan **Cakupan Biaya** (*Umum / Central Kitchen*, *Event Booth*, atau *Cabang Transmart*) + pembatalan *Void*.
+- **`/superadmin/event` & `/superadmin/stok`:** CRUD Event, tambah periode, penugasan SPG beserta ringkasan performa, kirim stok ke booth, serta revisi/pembatalan selisih kiriman.
+- **`/superadmin/produk`, `/snackbox`, `/hero`, `/testimoni`, `/faq`:** CRUD penuh dengan unggah gambar konversi WebP otomatis (maks. 5 MB), tabel `SuperadminDataTable` (cari, urutkan, filter, resize kolom, pagination, tampilan kartu adaptif mobile), toggle visibilitas instan, generator QR, serta tombol **Retry / Sinkronkan Antrean** RAG untuk FAQ (`sync-jobs`).
+- **`/superadmin/pengguna`, `/audit-log`, `/pengaturan`:** CRUD pengguna + reset kata sandi via email, pelacakan Audit Log dengan diff perubahan sebelum/sesudah, dan pengaturan akun Owner.
+
+---
+
+## Design System & Standar UI/UX
+
+### Palet Warna & Permukaan (`app/globals.css`)
+- **Surface A (Landing Page):** Latar hangat `--color-surface` (`#fffbe6` Cream), teks utama `--color-ink` (`oklch(0.2 0 0)`), teks sekunder `--color-muted` (`#525252`).
+- **Surface B (Portal Internal & Auth):** Latar tenang `--color-surface-app` (`#faf9f5` Canvas) dengan kartu `--color-surface-card` (`#ffffff`) dan permukaan sekunder `--color-surface-subtle` (`#efefef`).
+- **Aksen Brand & Semantik:**
+  - Primary: Maroon (`#9a1d22`, hover `#7f161b`)
+  - Secondary / Info: Teal (`#355d67`, hover `#294952`)
+  - Warning / Highlight: Gold (`#e0a03f`) & Butter (`#fff4b3`)
+  - Success: Forest (`#1f6f4a`)
+  - Danger: Crimson (`#b42318`)
+
+### Tipografi (`config/fonts.ts`)
+- **Display (`Cinzel`, 600):** Judul Hero & judul seksi Landing Page (`type-hero`, `type-display`).
+- **Heading & Body (`Lato`, 400/700):** Seluruh UI, heading kartu, tabel, form, dan angka KPI (`tabular-nums`).
+- **Script Aksen (`Caveat`, 600):** Aksen editorial selektif (`preload: false` agar tidak menghambat LCP).
+
+### Primitif Interaksi & Aksesibilitas
+- **Fitts's Law & WCAG 2.2 AA:** Seluruh elemen interaktif memakai kelas `.hit-target` (`min-block-size: 44px; min-inline-size: 44px`), fokus keyboard jelas, dan dukungan penuh `prefers-reduced-motion: reduce`.
+- **Component Stability:** Tidak ada efek `active:scale` yang menggeser kotak luar tombol; tombol konfirmasi memakai `ConfirmPulseButton` (*pulse-to-confirm* 1 kali non-looping).
+- **Transisi Halus:** `SmoothExpand` (CSS Grid `0fr -> 1fr` untuk akordeon/panel expand), `IconCrossfade` (transisi blur antar ikon seperti toggle sandi), `.dialog-stage` (modal native `<dialog>`), `RubberBandContainer` (scroll elastis), serta kustomisasi `<select>` modern berbasis `@supports (appearance: base-select)` + `@starting-style`.
+- **Fallback Gambar Konsisten (`SafeImage`):** Seluruh gambar kosong atau gagal muat otomatis menampilkan emblem **logo AK Bakery grayscale** (tidak pernah ikon gambar dicoret) dan animasi *reveal with mask* begitu gambar selesai dimuat.
+- **Format Input Ramah Kognitif:** Nominal Rupiah otomatis diformat dengan pemisah titik ribuan dan nomor telepon otomatis diformat per 4 digit termasuk saat di-paste.
+
+---
+
+## Integrasi Backend & Mode Data
+
+- **Axios Client ([`lib/api-client.ts`](./lib/api-client.ts)):** Mengirim `withCredentials: true` (cookie sesi HttpOnly `ak_session` & `ak_chat_session`) dan header `X-Requested-With: XMLHttpRequest`, serta memetakan kode error standar backend (`STALE_VERSION`, `INSUFFICIENT_STOCK`, `IDEMPOTENCY_CONFLICT`).
+- **Upload Media WebP ([`features/superadmin/lib/image-webp.ts`](./features/superadmin/lib/image-webp.ts) & [`media-upload.ts`](./features/superadmin/lib/media-upload.ts)):** Gambar yang dipilih pengguna otomatis dikonversi di browser menjadi WebP terkompresi (batas maks. 5 MB) lalu dikirim via `multipart/form-data` ke Cloudinary melalui endpoint backend (`/media/upload`, `/products/{id}/images`, `/snackboxes/{id}/images`).
+- **Log Kontrak Integrasi:** Detail seluruh endpoint yang telah tersambung antara FE dan BE terdokumentasi di [`catatan-backend.md`](./catatan-backend.md).
+
+---
+
+## SEO, Performa (Core Web Vitals), & Keamanan
+
+### SEO & Structured Data
+- Metadata root ([`app/layout.tsx`](./app/layout.tsx)) menyediakan `title.template`, deskripsi, kata kunci lokal, Open Graph (dengan gambar hero 1200×630), Twitter Card (`summary_large_image`), dan canonical URL.
+- Schema.org JSON-LD `@graph` ([`components/seo/local-business-json-ld.tsx`](./components/seo/local-business-json-ld.tsx)) memublikasikan entitas `Bakery` + `WebSite` lengkap dengan alamat AK Kitchen, kontak WhatsApp, logo, rentang harga, dan area layanan; halaman `/event` menambahkan `BreadcrumbList` JSON-LD.
+- [`app/robots.ts`](./app/robots.ts) memblokir crawler dari seluruh rute autentikasi, portal internal (`/spg`, `/admin`, `/superadmin`), dan tautan feedback bertoken (`/feedback/`), sementara [`app/sitemap.ts`](./app/sitemap.ts) mendaftarkan rute publik utama (`/`, `/event`, `/feedback`).
+
+### Performa & Core Web Vitals
+- `experimental.optimizePackageImports: ["lucide-react", "echarts"]`, `compress: true`, dan `images.formats: ["image/avif", "image/webp"]` dengan `minimumCacheTTL: 86400` di [`next.config.ts`](./next.config.ts).
+- Prioritas LCP eksplisit (`priority`, `fetchPriority="high"`, `decoding="sync"`) pada gambar Hero serta `decoding="async"` pada gambar di bawah lipatan (`SafeImage`).
+- CSS `.cv-auto` (`content-visibility: auto; contain-intrinsic-size: auto 560px`) diterapkan pada seksi di bawah Hero agar browser melewati layout/paint konten di luar layar saat render awal.
+- Inisialisasi ECharts ditunda melalui `ResizeObserver` hingga dimensi kontainer non-nol (`EChartsBox`), dan panel Chatbot AKIRA di-load secara dinamis (`next/dynamic`) hanya saat tombol dibuka.
+
+### Keamanan Frontend
+- **HTTP Security Headers ([`next.config.ts`](./next.config.ts)):** `Content-Security-Policy` (dinamis mengikuti `NEXT_PUBLIC_API_URL`, mengizinkan `res.cloudinary.com`, melarang `object-src` & `frame-ancestors`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `poweredByHeader: false`, serta `Strict-Transport-Security` + `upgrade-insecure-requests` otomatis saat berjalan di produksi HTTPS.
+- **No-Store untuk Rute Sensitif:** `Cache-Control: no-store, max-age=0` diterapkan pada `/login`, `/lupa-kata-sandi`, `/reset-kata-sandi`, dan seluruh rute `/spg/*`, `/admin/*`, `/superadmin/*`.
+- **Anti-XSS & Safe Links:** Output Markdown chatbot dirender murni sebagai elemen React dengan whitelist protokol URL aman (`https:`, `http:`, `mailto:`, `tel:`), seluruh tautan eksternal `target="_blank"` dilengkapi `rel="noopener noreferrer"`, dan JSON-LD meng-escape `<` menjadi `\u003c`.
+
+---
+
+## Verifikasi Sebelum Commit
+
+Jalankan tiga pemeriksaan berikut di dalam folder `frontend/` sebelum melakukan commit atau merge:
+
+```bash
+cd frontend
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+Pastikan seluruh pemeriksaan lolos dengan **0 error** dan seluruh **39 rute** Next.js terkompilasi tanpa peringatan.
