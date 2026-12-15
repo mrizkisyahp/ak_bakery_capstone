@@ -13,7 +13,9 @@ Layanan AI berbasis **FastAPI** untuk sistem digital UMKM **Adiskirani Bakery** 
 Express.js Backend (API Gateway + PostgreSQL)
         │  HTTP + Header X-API-Key
         ▼
-FastAPI AI Service (/api/v1)
+FastAPI AI Service
+ ├── GET  /                  → Redirect ke dokumentasi interaktif Swagger UI (/docs)
+ ├── GET  /health            → Public health check (status kesiapan chat_service & forecast_service)
  ├── POST /api/v1/chat       → ML Intent Classifier → Intent Router → DomainChecker → Qdrant Retrieval → LLM Generation
  ├── POST /api/v1/faq/sync   → Embedding API (Gonka BAAI/bge-m3) → Qdrant Upsert (UUID)
  ├── DELETE /api/v1/faq/{id} → Qdrant Physical Delete (UUID)
@@ -259,14 +261,16 @@ Template konfigurasi tersedia di [`.env.example`](.env.example). **Jangan pernah
 
 ## Endpoint API
 
-Seluruh endpoint di bawah `/api/v1` wajib menyertakan header `X-API-Key: <AI_SERVICE_API_KEY>`.
+Endpoint publik (`/` dan `/health`) dapat diakses tanpa autentikasi, sedangkan seluruh endpoint di bawah `/api/v1` wajib menyertakan header `X-API-Key: <AI_SERVICE_API_KEY>`.
 
-| Method | Path | Keterangan |
-| --- | --- | --- |
-| `POST` | `/api/v1/chat` | Memproses pesan chatbot (Intent Classification → Routing → Domain Check → RAG Retrieval → Generation). |
-| `POST` | `/api/v1/faq/sync` | Membuat atau memperbarui embedding & payload FAQ di Qdrant (`faq_id` UUID, `question`, `answer`, `is_active`). |
-| `DELETE` | `/api/v1/faq/{faq_id}` | Menghapus point FAQ dari Qdrant berdasarkan UUID. |
-| `POST` | `/api/v1/forecast` | Menghasilkan estimasi penjualan mingguan pekan target W4 beserta interval P10–P90 secara batch (1–100 produk). |
+| Method | Path | Autentikasi | Keterangan |
+| --- | --- | --- | --- |
+| `GET` | `/` | Publik | Mengarahkan pengunjung secara otomatis ke dokumentasi interaktif Swagger UI (`/docs`). |
+| `GET` | `/health` | Publik | Memeriksa kesiapan service (`chat_service` dan `forecast_service`), mengembalikan `200 OK` (`{"status": "ok"}`) atau `503`. |
+| `POST` | `/api/v1/chat` | `X-API-Key` | Memproses pesan chatbot (Intent Classification → Routing → Domain Check → RAG Retrieval → Generation). |
+| `POST` | `/api/v1/faq/sync` | `X-API-Key` | Membuat atau memperbarui embedding & payload FAQ di Qdrant (`faq_id` UUID, `question`, `answer`, `is_active`). |
+| `DELETE` | `/api/v1/faq/{faq_id}` | `X-API-Key` | Menghapus point FAQ dari Qdrant berdasarkan UUID. |
+| `POST` | `/api/v1/forecast` | `X-API-Key` | Menghasilkan estimasi penjualan mingguan pekan target W4 beserta interval P10–P90 secara batch (1–100 produk). |
 
 ### Contoh Request & Response `POST /api/v1/chat`
 ```json
@@ -329,6 +333,54 @@ Seluruh kegagalan validasi (`422`), autentikasi (`401`), input tidak valid (`400
 
 ---
 
+## Deployment & Akses Layanan Online (Hugging Face Spaces)
+
+Layanan AI Service di-deploy menggunakan **Docker SDK** pada **Hugging Face Spaces** (port `7860`, konfigurasi di [`Dockerfile`](Dockerfile) dan [`.dockerignore`](.dockerignore)).
+
+- **Base URL:** `https://rizsd21-ak-bakery-ai-service.hf.space`
+- **Health Check (Publik):** `https://rizsd21-ak-bakery-ai-service.hf.space/health`
+- **Swagger UI (Interaktif):** `https://rizsd21-ak-bakery-ai-service.hf.space/docs` *(akses ke root `/` otomatis diarahkan ke `/docs`)*
+
+> **Catatan:** Endpoint `POST /api/v1/*` tidak dapat diakses langsung melalui address bar browser karena membutuhkan metode `POST` dan header `X-API-Key`. Gunakan Swagger UI, Postman, `curl`, atau panggil melalui backend Express.js.
+
+### 1. Menguji Melalui Swagger UI
+1. Buka `https://rizsd21-ak-bakery-ai-service.hf.space/docs`.
+2. Klik tombol **Authorize** di pojok kanan atas, masukkan nilai `AI_SERVICE_API_KEY`, lalu klik **Authorize** dan **Close**.
+3. Pilih endpoint (`POST /api/v1/chat` atau `POST /api/v1/forecast`), klik **Try it out**, masukkan payload JSON, lalu klik **Execute**.
+
+### 2. Menguji Melalui `curl` / Postman
+Sertakan header `Content-Type: application/json` dan `X-API-Key: <AI_SERVICE_API_KEY>`:
+
+```bash
+# Cek health (publik)
+curl https://rizsd21-ak-bakery-ai-service.hf.space/health
+
+# Uji chatbot RAG
+curl -X POST "https://rizsd21-ak-bakery-ai-service.hf.space/api/v1/chat" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: <AI_SERVICE_API_KEY>" \
+  -d '{"message": "Produk roti apa saja yang tersedia di Adiskirani Bakery?"}'
+
+# Uji sales forecasting
+curl -X POST "https://rizsd21-ak-bakery-ai-service.hf.space/api/v1/forecast" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: <AI_SERVICE_API_KEY>" \
+  -d '{"records": [{"product_id": "P015", "lag_2": 11.0, "lag_3": 7.0, "rolling_mean_4": 12.5}]}'
+```
+
+### 3. Konfigurasi Integrasi Backend Express.js
+Pada environment backend (`backend/.env` atau environment Render), atur base URL layanan AI (tanpa path `/api/v1/...`) beserta API key yang sama dengan Hugging Face Space Secrets:
+
+```env
+AI_SERVICE_BASE_URL=https://rizsd21-ak-bakery-ai-service.hf.space
+AI_SERVICE_API_KEY=<AI_SERVICE_API_KEY>
+
+DS_SERVICE_BASE_URL=https://rizsd21-ak-bakery-ai-service.hf.space
+DS_SERVICE_API_KEY=<AI_SERVICE_API_KEY>
+```
+
+---
+
 ## Pengujian
 
 Seluruh pengujian otomatis ditulis menggunakan modul bawaan Python (`unittest`) sehingga tidak memerlukan instalasi tambahan. Dari folder `ai-service/` (dengan `.venv` aktif):
@@ -377,6 +429,8 @@ ai-service/
 │   ├── unit/                    # Unit test otomatis (tanpa network call)
 │   ├── integration/             # Integration test otomatis
 │   └── manual/                  # Skrip uji live ke Gonka/LLM/Qdrant
+├── .dockerignore                # Pengecualian file saat Docker build
 ├── .env.example                 # Template environment variables
+├── Dockerfile                   # Konfigurasi container Hugging Face Spaces (Python 3.11, port 7860)
 └── requirements.txt             # Dependensi runtime Python
 ```
