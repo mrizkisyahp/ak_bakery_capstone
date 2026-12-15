@@ -3,6 +3,7 @@
 import {
   Ban,
   CalendarDays,
+  Download,
   Info,
   Plus,
   Receipt,
@@ -43,6 +44,7 @@ import {
   type ConfirmActionConfig,
 } from "./confirm-dialog";
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
+import { FinanceExportModal } from "./finance-export-modal";
 
 const CHANNEL_OPTIONS: Array<{ value: SalesChannel; label: string }> = [
   { value: "EVENT", label: "Event Booth" },
@@ -122,6 +124,7 @@ export function SuperadminIncomeView() {
   const [channelFilter, setChannelFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const makeInitialItem = (): SaleItemDraft => {
     const firstProd = products[0];
@@ -813,17 +816,27 @@ export function SuperadminIncomeView() {
             GrabFood, ShopeeFood) dan pemasukan non-penjualan.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setErrors({});
-            setModalOpen(true);
-          }}
-          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
-        >
-          <Plus aria-hidden="true" className="size-4" />
-          Catat Penjualan
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="hit-target inline-flex items-center gap-1.5 rounded-control border border-secondary/40 bg-surface-card px-4 type-secondary font-bold text-secondary transition-colors duration-150 hover:bg-secondary hover:text-cream"
+          >
+            <Download aria-hidden="true" className="size-4 shrink-0" />
+            <span>Ekspor Laporan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setErrors({});
+              setModalOpen(true);
+            }}
+            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
+          >
+            <Plus aria-hidden="true" className="size-4 shrink-0" />
+            <span>Catat Penjualan</span>
+          </button>
+        </div>
       </div>
 
       <SuperadminFeedbackBanner
@@ -1627,6 +1640,12 @@ export function SuperadminIncomeView() {
       <ConfirmActionDialog
         config={confirmConfig}
         onClose={() => setConfirmConfig(null)}
+      />
+
+      <FinanceExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        onExportSuccess={(message) => setFeedback({ ok: true, message })}
       />
     </div>
   );

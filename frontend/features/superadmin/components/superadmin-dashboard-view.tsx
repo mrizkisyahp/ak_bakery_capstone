@@ -3,6 +3,7 @@
 import {
   AlertTriangle,
   CalendarRange,
+  Download,
   MessageSquareQuote,
   Package,
   Plus,
@@ -27,6 +28,7 @@ import { TabFeedbackView } from "../dashboard/components/tab-feedback-view";
 import { TabFinanceView } from "../dashboard/components/tab-finance-view";
 import { TabForecastView } from "../dashboard/components/tab-forecast-view";
 import { TabProductView } from "../dashboard/components/tab-product-view";
+import { FinanceExportModal } from "./finance-export-modal";
 import { getMockDashboardOverview } from "../dashboard/mock-engine";
 import type {
   DashboardOverviewData,
@@ -54,6 +56,7 @@ export function SuperadminDashboardView() {
   });
   const [granularity, setGranularity] = useState<TrendGranularity>("week");
   const [activeTab, setActiveTab] = useState<DashboardTabId>("keuangan");
+  const [exportOpen, setExportOpen] = useState(false);
 
   // Overview state (mode mock langsung sinkron; mode API memuat dari backend)
   const [overview, setOverview] = useState<DashboardOverviewData | null>(() =>
@@ -167,6 +170,14 @@ export function SuperadminDashboardView() {
             <Truck aria-hidden="true" className="size-4 shrink-0 text-secondary" />
             <span>Kirim Stok</span>
           </Link>
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control border border-secondary/40 bg-surface-card px-4 type-secondary font-bold text-secondary transition-colors duration-150 hover:bg-secondary hover:text-cream"
+          >
+            <Download aria-hidden="true" className="size-4 shrink-0" />
+            <span>Ekspor Laporan</span>
+          </button>
         </div>
       </header>
 
@@ -282,6 +293,12 @@ export function SuperadminDashboardView() {
           />
         </div>
       )}
+
+      <FinanceExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        defaultPeriodType={periodFilter.period === "year" ? "YEARLY" : "MONTHLY"}
+      />
     </div>
   );
 }

@@ -1,0 +1,772 @@
+import { PAYMENT_LABELS } from "@/features/spg/lib/format-spg";
+import { apiClient, unwrapData } from "@/lib/api-client";
+import { env } from "@/lib/env";
+import type {
+  PaymentMethod,
+  SalesChannel,
+  SuperadminExpense,
+  SuperadminIncome,
+} from "../../types";
+
+export type ReportPeriodType = "WEEKLY" | "MONTHLY" | "YEARLY" | "CUSTOM";
+export type ExportFileFormat = "PDF" | "EXCEL";
+
+export const REPORT_CHANNEL_LABELS: Record<SalesChannel, string> = {
+  EVENT: "Event Booth",
+  TRANSMART: "Transmart (Konsinyasi)",
+  WHATSAPP: "WhatsApp / B2B",
+  GOFOOD: "GoFood",
+  GRABFOOD: "GrabFood",
+  SHOPEEFOOD: "ShopeeFood",
+};
+
+export const MONTH_NAMES_ID = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+] as const;
+
+const SHORT_MONTH_NAMES_ID = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+] as const;
+
+export interface ResolvedReportPeriod {
+  type: ReportPeriodType;
+  typeLabel: string;
+  fromDate: string; // YYYY-MM-DD
+  toDate: string; // YYYY-MM-DD
+  displayLabel: string;
+  fileSlug: string;
+  reportCode: string;
+}
+
+export interface FinanceReportSummary {
+  salesRevenue: number;
+  nonSaleRevenue: number;
+  totalIncome: number;
+  estimatedHpp: number;
+  grossProfit: number;
+  grossMarginPct: number;
+  totalExpense: number;
+  operatingProfit: number;
+  operatingMarginPct: number;
+  netCashflow: number;
+  activeSalesCount: number;
+  activeNonSaleCount: number;
+  totalItemsSold: number;
+  activeExpenseCount: number;
+  voidIncomeCount: number;
+  voidIncomeAmount: number;
+  voidExpenseCount: number;
+  voidExpenseAmount: number;
+}
+
+export interface ChannelBreakdownRow {
+  channel: SalesChannel;
+  label: string;
+  txCount: number;
+  totalQty: number;
+  revenue: number;
+  hpp: number;
+  grossProfit: number;
+  marginPct: number;
+  sharePct: number;
+}
+
+export interface PaymentBreakdownRow {
+  method: PaymentMethod;
+  label: string;
+  txCount: number;
+  amount: number;
+  sharePct: number;
+}
+
+export interface ExpenseCategoryRow {
+  category: string;
+  txCount: number;
+  amount: number;
+  sharePct: number;
+}
+
+export interface ExpenseScopeRow {
+  scopeKey: "GENERAL" | "EVENT" | "CONSIGNMENT";
+  label: string;
+  txCount: number;
+  amount: number;
+  sharePct: number;
+}
+
+export interface PeriodicRecapRow {
+  key: string;
+  label: string;
+  income: number;
+  hpp: number;
+  expense: number;
+  netCashflow: number;
+  operatingProfit: number;
+  txCount: number;
+}
+
+export interface FinanceReportData {
+  period: ResolvedReportPeriod;
+  preparedBy: string;
+  generatedAtWib: string;
+  includeVoided: boolean;
+  periodicGranularity: "DAILY" | "MONTHLY";
+  summary: FinanceReportSummary;
+  byChannel: ChannelBreakdownRow[];
+  byPaymentMethod: PaymentBreakdownRow[];
+  byExpenseCategory: ExpenseCategoryRow[];
+  byExpenseScope: ExpenseScopeRow[];
+  periodicSeries: PeriodicRecapRow[];
+  incomeRows: SuperadminIncome[];
+  expenseRows: SuperadminExpense[];
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function parseDateParts(dateKey: string): [number, number, number] {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return [y || 2026, m || 1, d || 1];
+}
+
+function toUtcDate(dateKey: string): Date {
+  const [y, m, d] = parseDateParts(dateKey);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function fromUtcDate(date: Date): string {
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+}
+
+export function addDaysDateKey(dateKey: string, deltaDays: number): string {
+  const d = toUtcDate(dateKey);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return fromUtcDate(d);
+}
+
+export function formatDateIdShort(dateKey: string): string {
+  const [y, m, d] = parseDateParts(dateKey);
+  return `${d} ${SHORT_MONTH_NAMES_ID[m - 1] ?? ""} ${y}`;
+}
+
+export function formatDateIdLong(dateKey: string): string {
+  const [y, m, d] = parseDateParts(dateKey);
+  return `${d} ${MONTH_NAMES_ID[m - 1] ?? ""} ${y}`;
+}
+
+export function getLastDayOfMonth(year: number, month1To12: number): string {
+  const last = new Date(Date.UTC(year, month1To12, 0));
+  return fromUtcDate(last);
+}
+
+/**
+ * Menghitung rentang pekan Senin–Minggu yang mencakup `anchorDateKey` (YYYY-MM-DD).
+ */
+export function getIsoWeekBounds(anchorDateKey: string): {
+  fromDate: string;
+  toDate: string;
+} {
+  const d = toUtcDate(anchorDateKey);
+  const day = d.getUTCDay(); // 0=Min, 1=Sen, ..., 6=Sab
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(d);
+  monday.setUTCDate(d.getUTCDate() + diffToMonday);
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  return {
+    fromDate: fromUtcDate(monday),
+    toDate: fromUtcDate(sunday),
+  };
+}
+
+export function resolveReportPeriod(params: {
+  type: ReportPeriodType;
+  weekAnchorDate: string;
+  monthYear: number;
+  monthNumber: number; // 1..12
+  yearNumber: number;
+  customFrom: string;
+  customTo: string;
+}): ResolvedReportPeriod {
+  if (params.type === "WEEKLY") {
+    const { fromDate, toDate } = getIsoWeekBounds(params.weekAnchorDate);
+    return {
+      type: "WEEKLY",
+      typeLabel: "Laporan Keuangan Mingguan",
+      fromDate,
+      toDate,
+      displayLabel: `${formatDateIdShort(fromDate)} – ${formatDateIdShort(toDate)}`,
+      fileSlug: `laporan-keuangan-ak-bakery-mingguan-${fromDate}-sd-${toDate}`,
+      reportCode: `AKB-FIN-W-${fromDate.replace(/-/g, "")}`,
+    };
+  }
+
+  if (params.type === "MONTHLY") {
+    const mm = pad2(params.monthNumber);
+    const fromDate = `${params.monthYear}-${mm}-01`;
+    const toDate = getLastDayOfMonth(params.monthYear, params.monthNumber);
+    const monthName = MONTH_NAMES_ID[params.monthNumber - 1] ?? mm;
+    return {
+      type: "MONTHLY",
+      typeLabel: "Laporan Keuangan Bulanan",
+      fromDate,
+      toDate,
+      displayLabel: `${monthName} ${params.monthYear} (${formatDateIdShort(fromDate)} – ${formatDateIdShort(toDate)})`,
+      fileSlug: `laporan-keuangan-ak-bakery-bulanan-${params.monthYear}-${mm}`,
+      reportCode: `AKB-FIN-M-${params.monthYear}${mm}`,
+    };
+  }
+
+  if (params.type === "YEARLY") {
+    const fromDate = `${params.yearNumber}-01-01`;
+    const toDate = `${params.yearNumber}-12-31`;
+    return {
+      type: "YEARLY",
+      typeLabel: "Laporan Keuangan Tahunan",
+      fromDate,
+      toDate,
+      displayLabel: `Tahun Buku ${params.yearNumber} (1 Jan – 31 Des ${params.yearNumber})`,
+      fileSlug: `laporan-keuangan-ak-bakery-tahunan-${params.yearNumber}`,
+      reportCode: `AKB-FIN-Y-${params.yearNumber}`,
+    };
+  }
+
+  const fromDate =
+    params.customFrom <= params.customTo ? params.customFrom : params.customTo;
+  const toDate =
+    params.customFrom <= params.customTo ? params.customTo : params.customFrom;
+
+  return {
+    type: "CUSTOM",
+    typeLabel: "Laporan Keuangan Periode Kustom",
+    fromDate,
+    toDate,
+    displayLabel: `${formatDateIdShort(fromDate)} – ${formatDateIdShort(toDate)}`,
+    fileSlug: `laporan-keuangan-ak-bakery-${fromDate}-sd-${toDate}`,
+    reportCode: `AKB-FIN-C-${fromDate.replace(/-/g, "")}`,
+  };
+}
+
+function daysBetweenInclusive(fromDate: string, toDate: string): number {
+  const diffMs = toUtcDate(toDate).getTime() - toUtcDate(fromDate).getTime();
+  return Math.max(1, Math.round(diffMs / 86_400_000) + 1);
+}
+
+function nowWibDisplay(): string {
+  const now = new Date();
+  const datePart = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  }).format(now);
+  const timePart = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(now)
+    .replace(".", ":");
+  return `${datePart}, ${timePart} WIB`;
+}
+
+function mapChannelCode(raw?: string | null): SalesChannel {
+  const upper = (raw ?? "").toUpperCase();
+  if (upper.includes("EVENT") || upper.includes("POS")) return "EVENT";
+  if (upper.includes("TRANSMART") || upper.includes("CONSIGN")) return "TRANSMART";
+  if (upper.includes("GOFOOD") || upper.includes("GOJEK")) return "GOFOOD";
+  if (upper.includes("GRAB")) return "GRABFOOD";
+  if (upper.includes("SHOPEE")) return "SHOPEEFOOD";
+  return "WHATSAPP";
+}
+
+interface BackendPagination {
+  total_pages?: number;
+  page?: number;
+}
+
+/**
+ * Mengambil seluruh baris pemasukan & pengeluaran untuk rentang tanggal tertentu.
+ * Pada mode `api`, memuat seluruh halaman dari backend agar laporan bulanan/tahunan lengkap
+ * (tidak terpotong limit tampilan 100 baris). Pada mode `mock` atau jika gagal, memakai store lokal.
+ */
+export async function fetchFinanceRecordsForPeriod(
+  fromDate: string,
+  toDate: string,
+  fallbackIncomes: SuperadminIncome[],
+  fallbackExpenses: SuperadminExpense[],
+): Promise<{ incomes: SuperadminIncome[]; expenses: SuperadminExpense[] }> {
+  if (env.dataSource !== "api") {
+    return {
+      incomes: fallbackIncomes.filter(
+        (i) => i.dateKey >= fromDate && i.dateKey <= toDate,
+      ),
+      expenses: fallbackExpenses.filter(
+        (e) => e.dateKey >= fromDate && e.dateKey <= toDate,
+      ),
+    };
+  }
+
+  try {
+    const MAX_PAGES = 10;
+
+    async function fetchAllPages<T>(
+      path: string,
+      listKey: string,
+      extraParams: Record<string, unknown>,
+    ): Promise<T[]> {
+      const collected: T[] = [];
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const res = await apiClient.get<Record<string, unknown>>(path, {
+          params: {
+            from_date: fromDate,
+            to_date: toDate,
+            limit: 100,
+            page,
+            ...extraParams,
+          },
+        });
+        const unwrapped = unwrapData<Record<string, unknown>>(res.data);
+        const batch = (unwrapped?.[listKey] as T[] | undefined) ?? [];
+        collected.push(...batch);
+        const pagination = unwrapped?.pagination as BackendPagination | undefined;
+        const totalPages = pagination?.total_pages ?? 1;
+        if (page >= totalPages || batch.length === 0) break;
+      }
+      return collected;
+    }
+
+    const [rawSales, rawNonSaleIncomes, rawExpenses] = await Promise.all([
+      fetchAllPages<{
+        id: string;
+        version: number;
+        transaction_date: string;
+        transaction_at?: string | null;
+        channel_code?: string | null;
+        channel_name?: string | null;
+        event_name?: string | null;
+        period_id?: string | null;
+        branch_id?: string | null;
+        branch_name?: string | null;
+        customer_name?: string | null;
+        total_amount: string | number;
+        total_hpp?: string | number;
+        payment_method: PaymentMethod;
+        recorded_by_name?: string | null;
+        recorded_by_username?: string | null;
+        status: "POSTED" | "VOID";
+        void_reason?: string | null;
+        items?: Array<{ product_name?: string; quantity: number }>;
+      }>("/sales", "sales", { include_items: true }),
+      fetchAllPages<{
+        id: string;
+        version: number;
+        transaction_date: string;
+        category_name?: string | null;
+        description?: string | null;
+        amount: string | number;
+        payment_method: PaymentMethod;
+        recorded_by_name?: string | null;
+        status: "POSTED" | "VOID";
+        void_reason?: string | null;
+        created_at?: string;
+      }>("/incomes", "incomes", {}),
+      fetchAllPages<{
+        id: string;
+        version: number;
+        transaction_date: string;
+        category_name?: string | null;
+        amount: string | number;
+        period_id?: string | null;
+        event_name?: string | null;
+        branch_id?: string | null;
+        branch_name?: string | null;
+        description?: string | null;
+        recorded_by_name?: string | null;
+        status: "POSTED" | "VOID";
+        void_reason?: string | null;
+        created_at?: string;
+      }>("/expenses", "expenses", {}),
+    ]);
+
+    const mappedSales: SuperadminIncome[] = rawSales.map((s) => {
+      const qty = (s.items ?? []).reduce((sum, item) => sum + item.quantity, 0) || 1;
+      const summary =
+        (s.items ?? [])
+          .map((item) => `${item.product_name ?? "Produk"} (${item.quantity}x)`)
+          .join(", ") || "Penjualan produk";
+      const ref =
+        s.event_name ||
+        s.branch_name ||
+        s.customer_name ||
+        s.channel_name ||
+        "Penjualan";
+      return {
+        id: s.id,
+        version: s.version,
+        dateKey: s.transaction_date,
+        recordedAt: s.transaction_at ?? `${s.transaction_date}T00:00:00+07:00`,
+        kind: "SALE",
+        channel: mapChannelCode(s.channel_code ?? s.channel_name),
+        branchId: s.branch_id ?? null,
+        branchName: s.branch_name ?? null,
+        periodId: s.period_id ?? null,
+        eventName: s.event_name ?? null,
+        referenceLabel: ref,
+        itemsSummary: summary,
+        quantity: qty,
+        totalAmount: Number(s.total_amount ?? 0),
+        estimatedHppTotal: Number(s.total_hpp ?? 0),
+        paymentMethod: s.payment_method,
+        recordedBy: s.recorded_by_name ?? s.recorded_by_username ?? "Sistem",
+        status: s.status,
+        voidReason: s.void_reason ?? null,
+      };
+    });
+
+    const mappedNonSales: SuperadminIncome[] = rawNonSaleIncomes.map((inc) => ({
+      id: inc.id,
+      version: inc.version,
+      dateKey: inc.transaction_date,
+      recordedAt: inc.created_at ?? `${inc.transaction_date}T00:00:00+07:00`,
+      kind: "NON_SALE",
+      channel: "WHATSAPP",
+      referenceLabel: inc.category_name ?? "Pemasukan Non-Penjualan",
+      itemsSummary: inc.description ?? "Pemasukan tambahan",
+      quantity: 1,
+      totalAmount: Number(inc.amount ?? 0),
+      estimatedHppTotal: 0,
+      paymentMethod: inc.payment_method,
+      recordedBy: inc.recorded_by_name ?? "Owner",
+      status: inc.status,
+      voidReason: inc.void_reason ?? null,
+    }));
+
+    const mappedExpenses: SuperadminExpense[] = rawExpenses.map((exp) => ({
+      id: exp.id,
+      version: exp.version,
+      dateKey: exp.transaction_date,
+      recordedAt: exp.created_at ?? `${exp.transaction_date}T00:00:00+07:00`,
+      category: exp.category_name ?? "Operasional",
+      amount: Number(exp.amount ?? 0),
+      periodId: exp.period_id ?? null,
+      eventName: exp.event_name ?? null,
+      branchId: exp.branch_id ?? null,
+      branchName: exp.branch_name ?? null,
+      notes: exp.description ?? "",
+      recordedBy: exp.recorded_by_name ?? "Owner",
+      status: exp.status,
+      voidReason: exp.void_reason ?? null,
+    }));
+
+    return {
+      incomes: [...mappedSales, ...mappedNonSales],
+      expenses: mappedExpenses,
+    };
+  } catch {
+    return {
+      incomes: fallbackIncomes.filter(
+        (i) => i.dateKey >= fromDate && i.dateKey <= toDate,
+      ),
+      expenses: fallbackExpenses.filter(
+        (e) => e.dateKey >= fromDate && e.dateKey <= toDate,
+      ),
+    };
+  }
+}
+
+export function buildFinanceReportData(options: {
+  period: ResolvedReportPeriod;
+  incomes: SuperadminIncome[];
+  expenses: SuperadminExpense[];
+  preparedBy: string;
+  includeVoided: boolean;
+}): FinanceReportData {
+  const { period, preparedBy, includeVoided } = options;
+
+  const periodIncomes = options.incomes
+    .filter((i) => i.dateKey >= period.fromDate && i.dateKey <= period.toDate)
+    .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
+
+  const periodExpenses = options.expenses
+    .filter((e) => e.dateKey >= period.fromDate && e.dateKey <= period.toDate)
+    .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
+
+  const postedIncomes = periodIncomes.filter((i) => i.status === "POSTED");
+  const voidIncomes = periodIncomes.filter((i) => i.status === "VOID");
+  const postedExpenses = periodExpenses.filter((e) => e.status === "POSTED");
+  const voidExpenses = periodExpenses.filter((e) => e.status === "VOID");
+
+  let salesRevenue = 0;
+  let nonSaleRevenue = 0;
+  let estimatedHpp = 0;
+  let activeSalesCount = 0;
+  let activeNonSaleCount = 0;
+  let totalItemsSold = 0;
+
+  for (const inc of postedIncomes) {
+    if (inc.kind === "SALE") {
+      salesRevenue += inc.totalAmount;
+      estimatedHpp += inc.estimatedHppTotal;
+      activeSalesCount += 1;
+      totalItemsSold += inc.quantity;
+    } else {
+      nonSaleRevenue += inc.totalAmount;
+      activeNonSaleCount += 1;
+    }
+  }
+
+  const totalIncome = salesRevenue + nonSaleRevenue;
+  const grossProfit = salesRevenue - estimatedHpp;
+  const grossMarginPct = salesRevenue > 0 ? (grossProfit / salesRevenue) * 100 : 0;
+  const totalExpense = postedExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const operatingProfit = grossProfit - totalExpense;
+  const operatingMarginPct =
+    totalIncome > 0 ? (operatingProfit / totalIncome) * 100 : 0;
+  const netCashflow = totalIncome - totalExpense;
+
+  const summary: FinanceReportSummary = {
+    salesRevenue,
+    nonSaleRevenue,
+    totalIncome,
+    estimatedHpp,
+    grossProfit,
+    grossMarginPct,
+    totalExpense,
+    operatingProfit,
+    operatingMarginPct,
+    netCashflow,
+    activeSalesCount,
+    activeNonSaleCount,
+    totalItemsSold,
+    activeExpenseCount: postedExpenses.length,
+    voidIncomeCount: voidIncomes.length,
+    voidIncomeAmount: voidIncomes.reduce((s, i) => s + i.totalAmount, 0),
+    voidExpenseCount: voidExpenses.length,
+    voidExpenseAmount: voidExpenses.reduce((s, e) => s + e.amount, 0),
+  };
+
+  // 1. Breakdown per Kanal Penjualan
+  const channelAcc = new Map<
+    SalesChannel,
+    { txCount: number; totalQty: number; revenue: number; hpp: number }
+  >();
+  for (const inc of postedIncomes) {
+    const cur = channelAcc.get(inc.channel) ?? {
+      txCount: 0,
+      totalQty: 0,
+      revenue: 0,
+      hpp: 0,
+    };
+    cur.txCount += 1;
+    cur.totalQty += inc.quantity;
+    cur.revenue += inc.totalAmount;
+    cur.hpp += inc.estimatedHppTotal;
+    channelAcc.set(inc.channel, cur);
+  }
+
+  const byChannel: ChannelBreakdownRow[] = [...channelAcc.entries()]
+    .map(([channel, v]) => {
+      const gp = v.revenue - v.hpp;
+      return {
+        channel,
+        label: REPORT_CHANNEL_LABELS[channel],
+        txCount: v.txCount,
+        totalQty: v.totalQty,
+        revenue: v.revenue,
+        hpp: v.hpp,
+        grossProfit: gp,
+        marginPct: v.revenue > 0 ? (gp / v.revenue) * 100 : 0,
+        sharePct: totalIncome > 0 ? (v.revenue / totalIncome) * 100 : 0,
+      };
+    })
+    .sort((a, b) => b.revenue - a.revenue);
+
+  // 2. Breakdown per Metode Pembayaran
+  const paymentAcc = new Map<PaymentMethod, { txCount: number; amount: number }>();
+  for (const inc of postedIncomes) {
+    const cur = paymentAcc.get(inc.paymentMethod) ?? { txCount: 0, amount: 0 };
+    cur.txCount += 1;
+    cur.amount += inc.totalAmount;
+    paymentAcc.set(inc.paymentMethod, cur);
+  }
+  const byPaymentMethod: PaymentBreakdownRow[] = (
+    ["TRANSFER", "QRIS", "TUNAI"] as PaymentMethod[]
+  )
+    .filter((method) => paymentAcc.has(method))
+    .map((method) => {
+      const v = paymentAcc.get(method)!;
+      return {
+        method,
+        label: PAYMENT_LABELS[method],
+        txCount: v.txCount,
+        amount: v.amount,
+        sharePct: totalIncome > 0 ? (v.amount / totalIncome) * 100 : 0,
+      };
+    })
+    .sort((a, b) => b.amount - a.amount);
+
+  // 3. Breakdown Pengeluaran per Kategori
+  const expCatAcc = new Map<string, { txCount: number; amount: number }>();
+  for (const exp of postedExpenses) {
+    const cur = expCatAcc.get(exp.category) ?? { txCount: 0, amount: 0 };
+    cur.txCount += 1;
+    cur.amount += exp.amount;
+    expCatAcc.set(exp.category, cur);
+  }
+  const byExpenseCategory: ExpenseCategoryRow[] = [...expCatAcc.entries()]
+    .map(([category, v]) => ({
+      category,
+      txCount: v.txCount,
+      amount: v.amount,
+      sharePct: totalExpense > 0 ? (v.amount / totalExpense) * 100 : 0,
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  // 4. Breakdown Pengeluaran per Cakupan Biaya
+  const scopeAcc: Record<
+    "GENERAL" | "EVENT" | "CONSIGNMENT",
+    { label: string; txCount: number; amount: number }
+  > = {
+    GENERAL: { label: "Umum (Central Kitchen)", txCount: 0, amount: 0 },
+    EVENT: { label: "Event Booth", txCount: 0, amount: 0 },
+    CONSIGNMENT: { label: "Cabang Transmart", txCount: 0, amount: 0 },
+  };
+  for (const exp of postedExpenses) {
+    const key = exp.eventName
+      ? "EVENT"
+      : exp.branchName
+        ? "CONSIGNMENT"
+        : "GENERAL";
+    scopeAcc[key].txCount += 1;
+    scopeAcc[key].amount += exp.amount;
+  }
+  const byExpenseScope: ExpenseScopeRow[] = (
+    ["GENERAL", "EVENT", "CONSIGNMENT"] as const
+  )
+    .filter((k) => scopeAcc[k].txCount > 0)
+    .map((k) => ({
+      scopeKey: k,
+      label: scopeAcc[k].label,
+      txCount: scopeAcc[k].txCount,
+      amount: scopeAcc[k].amount,
+      sharePct: totalExpense > 0 ? (scopeAcc[k].amount / totalExpense) * 100 : 0,
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  // 5. Rekap Periodik (Harian vs Bulanan)
+  const totalDays = daysBetweenInclusive(period.fromDate, period.toDate);
+  const periodicGranularity: "DAILY" | "MONTHLY" =
+    period.type === "YEARLY" || totalDays > 62 ? "MONTHLY" : "DAILY";
+
+  const bucketMap = new Map<
+    string,
+    { label: string; income: number; hpp: number; expense: number; txCount: number }
+  >();
+
+  if (period.type === "YEARLY") {
+    const year = period.fromDate.slice(0, 4);
+    for (let m = 1; m <= 12; m += 1) {
+      const key = `${year}-${pad2(m)}`;
+      bucketMap.set(key, {
+        label: `${MONTH_NAMES_ID[m - 1]} ${year}`,
+        income: 0,
+        hpp: 0,
+        expense: 0,
+        txCount: 0,
+      });
+    }
+  } else if (period.type === "WEEKLY") {
+    for (let offset = 0; offset < 7; offset += 1) {
+      const key = addDaysDateKey(period.fromDate, offset);
+      bucketMap.set(key, {
+        label: formatDateIdShort(key),
+        income: 0,
+        hpp: 0,
+        expense: 0,
+        txCount: 0,
+      });
+    }
+  }
+
+  function ensureBucket(dateKey: string) {
+    const key =
+      periodicGranularity === "MONTHLY" ? dateKey.slice(0, 7) : dateKey;
+    let bucket = bucketMap.get(key);
+    if (!bucket) {
+      const [y, m] = parseDateParts(dateKey);
+      const label =
+        periodicGranularity === "MONTHLY"
+          ? `${MONTH_NAMES_ID[m - 1] ?? pad2(m)} ${y}`
+          : formatDateIdShort(dateKey);
+      bucket = { label, income: 0, hpp: 0, expense: 0, txCount: 0 };
+      bucketMap.set(key, bucket);
+    }
+    return bucket;
+  }
+
+  for (const inc of postedIncomes) {
+    const bucket = ensureBucket(inc.dateKey);
+    bucket.income += inc.totalAmount;
+    bucket.hpp += inc.estimatedHppTotal;
+    bucket.txCount += 1;
+  }
+  for (const exp of postedExpenses) {
+    const bucket = ensureBucket(exp.dateKey);
+    bucket.expense += exp.amount;
+    bucket.txCount += 1;
+  }
+
+  const periodicSeries: PeriodicRecapRow[] = [...bucketMap.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, b]) => ({
+      key,
+      label: b.label,
+      income: b.income,
+      hpp: b.hpp,
+      expense: b.expense,
+      netCashflow: b.income - b.expense,
+      operatingProfit: b.income - b.hpp - b.expense,
+      txCount: b.txCount,
+    }));
+
+  return {
+    period,
+    preparedBy,
+    generatedAtWib: nowWibDisplay(),
+    includeVoided,
+    periodicGranularity,
+    summary,
+    byChannel,
+    byPaymentMethod,
+    byExpenseCategory,
+    byExpenseScope,
+    periodicSeries,
+    incomeRows: includeVoided ? periodIncomes : postedIncomes,
+    expenseRows: includeVoided ? periodExpenses : postedExpenses,
+  };
+}

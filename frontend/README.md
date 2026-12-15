@@ -31,6 +31,7 @@ Aplikasi web frontend untuk **Adis Kirani Bakery (AK Bakery)**, central kitchen 
 | HTTP Client | Axios (`withCredentials: true`) | `1.21.0` |
 | Ikon | Lucide React (`lucide-react`) | `1.69.0` |
 | QR Generator Lokal | `qrcode` (tanpa API pihak ke-3) | `1.5.4` |
+| Ekspor Laporan | `exceljs` (Excel `.xlsx` multi-sheet) & `jspdf` + `jspdf-autotable` (PDF A4 vektor, lazy-loaded) | terbaru |
 | Linter | ESLint 9 + `eslint-config-next` | `9.x` / `16.4.5` |
 
 ---
@@ -185,6 +186,7 @@ Navigasi sidebar bersarang (nested dropdown) yang diurutkan berdasarkan priorita
   - **4 Tab Analitik ECharts:** *Keuangan* (Arus Kas + Drill-Down), *Produk & Snack Box* (Pareto + Matriks Kuadran + Riwayat Harga Drawer), *Ulasan Pelanggan* (Rating & Sentimen), dan *Prediksi Produksi* (Proyeksi pekan depan khusus Transmart + rentang aman P10–P90 + ekspor CSV).
 - **`/superadmin/keuangan/pemasukan`:** Pencatatan penjualan multi-item (gabungan Katalog, Paket Snack Box, maupun Item Custom + estimasi HPP), **pemilih kondisional Cabang Transmart (`branch_id`)** saat kanal `Transmart` dan **Event & Periode (`period_id`)** saat kanal `Event Booth`, pratinjau Struk Penjualan (kembali ke modal tanpa menghapus isian), serta pembatalan audit-safe (*Void* dengan alasan wajib).
 - **`/superadmin/keuangan/pengeluaran`:** Pencatatan pengeluaran operasional berdasarkan **Cakupan Biaya** (*Umum / Central Kitchen*, *Event Booth*, atau *Cabang Transmart*) + pembatalan *Void*.
+- **Ekspor Laporan Keuangan (PDF & Excel `.xlsx`):** Tersedia langsung di Dashboard, Pemasukan, dan Pengeluaran dengan pilihan periode **Mingguan**, **Bulanan**, **Tahunan** (rekap 12 bulan Jan–Des), dan **Kustom** — memuat Ringkasan Laba Rugi & Arus Kas, Rekap Periodik, Analisis Kanal/Metode Bayar/Kategori & Cakupan Biaya, serta Buku Besar Pemasukan & Pengeluaran audit-safe (termasuk lampiran Void opsional).
 - **`/superadmin/event` & `/superadmin/stok`:** CRUD Event, tambah periode, penugasan SPG beserta ringkasan performa, kirim stok ke booth, serta revisi/pembatalan selisih kiriman.
 - **`/superadmin/produk`, `/snackbox`, `/hero`, `/testimoni`, `/faq`:** CRUD penuh dengan unggah gambar konversi WebP otomatis (maks. 5 MB), tabel `SuperadminDataTable` (cari, urutkan, filter, resize kolom, pagination, tampilan kartu adaptif mobile), toggle visibilitas instan, generator QR, serta tombol **Retry / Sinkronkan Antrean** RAG untuk FAQ (`sync-jobs`).
 - **`/superadmin/pengguna`, `/audit-log`, `/pengaturan`:** CRUD pengguna + reset kata sandi via email, pelacakan Audit Log dengan diff perubahan sebelum/sesudah, dan pengaturan akun Owner.
