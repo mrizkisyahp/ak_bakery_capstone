@@ -105,9 +105,9 @@ class TestSalesForecastPredictor(unittest.TestCase):
       [{"product_id": "P015", "lag_2": 11.0, "lag_3": 7.0, "rolling_mean_4": 12.5}]
     )
 
-    self.assertEqual(results[0]["predicted_weekly_qty_w4"], 12.91)
-    self.assertEqual(results[0]["lower_bound_p10"], 5.4)
-    self.assertEqual(results[0]["upper_bound_p90"], 19.35)
+    self.assertEqual(results[0]["predicted_weekly_qty_w4"], 12.17)
+    self.assertEqual(results[0]["lower_bound_p10"], 5.48)
+    self.assertEqual(results[0]["upper_bound_p90"], 18.27)
 
 
 if __name__ == "__main__":

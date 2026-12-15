@@ -88,6 +88,14 @@ class DomainChecker:
       "Kamu bertugas menentukan apakah pertanyaan pengguna "
       "masih berkaitan dengan bisnis Adiskirani Bakery.\n\n"
 
+      "Catatan nama merek:\n"
+      "- 'Adiskirani Bakery', 'Adiskirani', 'Adis Kirani Bakery', "
+      "'Adis Kirani', 'AK Bakery', 'AK Kitchen', 'AK', dan asisten "
+      "virtual 'AKIRA' semuanya merujuk pada bisnis yang sama "
+      "(Adiskirani Bakery).\n"
+      "- Jangan pernah menolak pertanyaan hanya karena perbedaan "
+      "spasi, huruf besar/kecil, atau singkatan nama merek tersebut.\n\n"
+
       "Cakupan domain Adiskirani Bakery meliputi:\n"
       "- Produk bakery dan snack box.\n"
       "- Informasi produk dan layanan.\n"
@@ -100,13 +108,15 @@ class DomainChecker:
 
       "Aturan klasifikasi:\n"
       "1. is_in_domain bernilai true jika pertanyaan "
-      "berkaitan dengan bisnis Adiskirani Bakery.\n"
+      "berkaitan dengan bisnis Adiskirani Bakery "
+      "(termasuk seluruh alias merek di atas).\n"
       "2. is_in_domain bernilai false jika pertanyaan "
       "tidak berkaitan dengan bisnis Adiskirani Bakery.\n"
       "3. Pertanyaan tentang informasi Adiskirani yang "
       "belum tentu tersedia di FAQ tetap termasuk domain.\n"
-      "4. Jangan menganggap semua pertanyaan tentang roti "
-      "atau makanan otomatis berkaitan dengan Adiskirani.\n"
+      "4. Jangan menganggap semua pertanyaan umum tentang roti "
+      "atau makanan (tanpa kaitan dengan layanan/produk Adiskirani) "
+      "otomatis berkaitan dengan Adiskirani.\n"
       "5. Jangan menjawab pertanyaan pengguna. "
       "Tugasmu hanya mengklasifikasikan domain.\n\n"
 
