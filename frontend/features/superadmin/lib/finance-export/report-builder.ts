@@ -2,11 +2,15 @@ import { PAYMENT_LABELS } from "@/features/spg/lib/format-spg";
 import { apiClient, unwrapData } from "@/lib/api-client";
 import { env } from "@/lib/env";
 import type {
+  ExpenseReportTreatment,
+  IncomeClass,
   PaymentMethod,
   SalesChannel,
   SuperadminExpense,
   SuperadminIncome,
 } from "../../types";
+
+export const MAX_EXPORT_RANGE_DAYS = 366;
 
 export type ReportPeriodType = "WEEKLY" | "MONTHLY" | "YEARLY" | "CUSTOM";
 export type ExportFileFormat = "PDF" | "EXCEL";
@@ -62,15 +66,22 @@ export interface ResolvedReportPeriod {
 
 export interface FinanceReportSummary {
   salesRevenue: number;
+  otherRevenue: number;
+  capitalInflow: number;
   nonSaleRevenue: number;
-  totalIncome: number;
+  operatingRevenue: number; // salesRevenue + otherRevenue
+  totalIncome: number; // total kas masuk (termasuk capitalInflow)
   estimatedHpp: number;
   grossProfit: number;
   grossMarginPct: number;
-  totalExpense: number;
-  operatingProfit: number;
+  operatingExpense: number; // hanya OPERATING_EXPENSE (bebas double-count COGS & prive)
+  cogsPurchaseExpense: number; // COGS_PURCHASE (bahan baku / kemasan)
+  ownerDrawExpense: number; // OWNER_DRAW_OR_PETTY_CASH
+  unclassifiedExpense: number; // UNCLASSIFIED
+  totalExpense: number; // seluruh kas keluar aktif
+  operatingProfit: number; // grossProfit + otherRevenue - operatingExpense
   operatingMarginPct: number;
-  netCashflow: number;
+  netCashflow: number; // totalIncome - totalExpense
   activeSalesCount: number;
   activeNonSaleCount: number;
   totalItemsSold: number;
@@ -270,9 +281,36 @@ export function resolveReportPeriod(params: {
   };
 }
 
-function daysBetweenInclusive(fromDate: string, toDate: string): number {
+export function daysBetweenInclusive(fromDate: string, toDate: string): number {
   const diffMs = toUtcDate(toDate).getTime() - toUtcDate(fromDate).getTime();
   return Math.max(1, Math.round(diffMs / 86_400_000) + 1);
+}
+
+/**
+ * Menentukan klasifikasi perlakuan biaya secara konsisten dengan backend
+ * `expense_categories.report_treatment` (dan inferensi aman untuk mode mock).
+ */
+export function resolveExpenseTreatment(
+  exp: SuperadminExpense,
+): ExpenseReportTreatment {
+  if (exp.reportTreatment) return exp.reportTreatment;
+  const cat = exp.category.toLowerCase();
+  if (cat.includes("bahan") || cat.includes("kemasan") || cat.includes("box")) {
+    return "COGS_PURCHASE";
+  }
+  if (cat.includes("prive") || cat.includes("kas kecil") || cat.includes("owner")) {
+    return "OWNER_DRAW_OR_PETTY_CASH";
+  }
+  return "OPERATING_EXPENSE";
+}
+
+function resolveIncomeClass(inc: SuperadminIncome): IncomeClass {
+  if (inc.incomeClass) return inc.incomeClass;
+  const label = `${inc.referenceLabel} ${inc.itemsSummary}`.toLowerCase();
+  if (label.includes("modal") || label.includes("capital")) {
+    return "CAPITAL";
+  }
+  return "OTHER_REVENUE";
 }
 
 function nowWibDisplay(): string {
@@ -294,13 +332,25 @@ function nowWibDisplay(): string {
   return `${datePart}, ${timePart} WIB`;
 }
 
-function mapChannelCode(raw?: string | null): SalesChannel {
-  const upper = (raw ?? "").toUpperCase();
-  if (upper.includes("EVENT") || upper.includes("POS")) return "EVENT";
-  if (upper.includes("TRANSMART") || upper.includes("CONSIGN")) return "TRANSMART";
-  if (upper.includes("GOFOOD") || upper.includes("GOJEK")) return "GOFOOD";
-  if (upper.includes("GRAB")) return "GRABFOOD";
-  if (upper.includes("SHOPEE")) return "SHOPEEFOOD";
+function mapChannelCode(
+  channelKind?: string | null,
+  channelName?: string | null,
+): SalesChannel {
+  const kind = (channelKind ?? "").toUpperCase();
+  const name = (channelName ?? "").toUpperCase();
+  if (kind === "EVENT" || name.includes("EVENT") || name.includes("POS")) {
+    return "EVENT";
+  }
+  if (
+    kind === "CONSIGNMENT" ||
+    name.includes("TRANSMART") ||
+    name.includes("CONSIGN")
+  ) {
+    return "TRANSMART";
+  }
+  if (name.includes("GOFOOD") || name.includes("GOJEK")) return "GOFOOD";
+  if (name.includes("GRAB")) return "GRABFOOD";
+  if (name.includes("SHOPEE")) return "SHOPEEFOOD";
   return "WHATSAPP";
 }
 
@@ -367,6 +417,7 @@ export async function fetchFinanceRecordsForPeriod(
         transaction_date: string;
         transaction_at?: string | null;
         channel_code?: string | null;
+        channel_kind?: string | null;
         channel_name?: string | null;
         event_name?: string | null;
         period_id?: string | null;
@@ -376,6 +427,7 @@ export async function fetchFinanceRecordsForPeriod(
         total_amount: string | number;
         total_hpp?: string | number;
         payment_method: PaymentMethod;
+        created_by_username?: string | null;
         recorded_by_name?: string | null;
         recorded_by_username?: string | null;
         status: "POSTED" | "VOID";
@@ -387,9 +439,11 @@ export async function fetchFinanceRecordsForPeriod(
         version: number;
         transaction_date: string;
         category_name?: string | null;
+        income_class?: IncomeClass | null;
         description?: string | null;
         amount: string | number;
         payment_method: PaymentMethod;
+        created_by_username?: string | null;
         recorded_by_name?: string | null;
         status: "POSTED" | "VOID";
         void_reason?: string | null;
@@ -400,12 +454,18 @@ export async function fetchFinanceRecordsForPeriod(
         version: number;
         transaction_date: string;
         category_name?: string | null;
+        category_report_treatment?:
+          | "OPERATING_EXPENSE"
+          | "COGS_PURCHASE"
+          | "OWNER_DRAW_OR_PETTY_CASH"
+          | null;
         amount: string | number;
         period_id?: string | null;
         event_name?: string | null;
         branch_id?: string | null;
         branch_name?: string | null;
         description?: string | null;
+        created_by_username?: string | null;
         recorded_by_name?: string | null;
         status: "POSTED" | "VOID";
         void_reason?: string | null;
@@ -431,7 +491,7 @@ export async function fetchFinanceRecordsForPeriod(
         dateKey: s.transaction_date,
         recordedAt: s.transaction_at ?? `${s.transaction_date}T00:00:00+07:00`,
         kind: "SALE",
-        channel: mapChannelCode(s.channel_code ?? s.channel_name),
+        channel: mapChannelCode(s.channel_kind ?? s.channel_code, s.channel_name),
         branchId: s.branch_id ?? null,
         branchName: s.branch_name ?? null,
         periodId: s.period_id ?? null,
@@ -442,7 +502,11 @@ export async function fetchFinanceRecordsForPeriod(
         totalAmount: Number(s.total_amount ?? 0),
         estimatedHppTotal: Number(s.total_hpp ?? 0),
         paymentMethod: s.payment_method,
-        recordedBy: s.recorded_by_name ?? s.recorded_by_username ?? "Sistem",
+        recordedBy:
+          s.recorded_by_name ??
+          s.created_by_username ??
+          s.recorded_by_username ??
+          "Sistem",
         status: s.status,
         voidReason: s.void_reason ?? null,
       };
@@ -454,6 +518,7 @@ export async function fetchFinanceRecordsForPeriod(
       dateKey: inc.transaction_date,
       recordedAt: inc.created_at ?? `${inc.transaction_date}T00:00:00+07:00`,
       kind: "NON_SALE",
+      incomeClass: inc.income_class ?? "OTHER_REVENUE",
       channel: "WHATSAPP",
       referenceLabel: inc.category_name ?? "Pemasukan Non-Penjualan",
       itemsSummary: inc.description ?? "Pemasukan tambahan",
@@ -461,7 +526,7 @@ export async function fetchFinanceRecordsForPeriod(
       totalAmount: Number(inc.amount ?? 0),
       estimatedHppTotal: 0,
       paymentMethod: inc.payment_method,
-      recordedBy: inc.recorded_by_name ?? "Owner",
+      recordedBy: inc.recorded_by_name ?? inc.created_by_username ?? "Owner",
       status: inc.status,
       voidReason: inc.void_reason ?? null,
     }));
@@ -472,13 +537,14 @@ export async function fetchFinanceRecordsForPeriod(
       dateKey: exp.transaction_date,
       recordedAt: exp.created_at ?? `${exp.transaction_date}T00:00:00+07:00`,
       category: exp.category_name ?? "Operasional",
+      reportTreatment: exp.category_report_treatment ?? "UNCLASSIFIED",
       amount: Number(exp.amount ?? 0),
       periodId: exp.period_id ?? null,
       eventName: exp.event_name ?? null,
       branchId: exp.branch_id ?? null,
       branchName: exp.branch_name ?? null,
       notes: exp.description ?? "",
-      recordedBy: exp.recorded_by_name ?? "Owner",
+      recordedBy: exp.recorded_by_name ?? exp.created_by_username ?? "Owner",
       status: exp.status,
       voidReason: exp.void_reason ?? null,
     }));
@@ -522,7 +588,8 @@ export function buildFinanceReportData(options: {
   const voidExpenses = periodExpenses.filter((e) => e.status === "VOID");
 
   let salesRevenue = 0;
-  let nonSaleRevenue = 0;
+  let otherRevenue = 0;
+  let capitalInflow = 0;
   let estimatedHpp = 0;
   let activeSalesCount = 0;
   let activeNonSaleCount = 0;
@@ -535,27 +602,59 @@ export function buildFinanceReportData(options: {
       activeSalesCount += 1;
       totalItemsSold += inc.quantity;
     } else {
-      nonSaleRevenue += inc.totalAmount;
+      const cls = resolveIncomeClass(inc);
+      if (cls === "CAPITAL") {
+        capitalInflow += inc.totalAmount;
+      } else {
+        otherRevenue += inc.totalAmount;
+      }
       activeNonSaleCount += 1;
     }
   }
 
+  let operatingExpense = 0;
+  let cogsPurchaseExpense = 0;
+  let ownerDrawExpense = 0;
+  let unclassifiedExpense = 0;
+
+  for (const exp of postedExpenses) {
+    const treatment = resolveExpenseTreatment(exp);
+    if (treatment === "OPERATING_EXPENSE") operatingExpense += exp.amount;
+    else if (treatment === "COGS_PURCHASE") cogsPurchaseExpense += exp.amount;
+    else if (treatment === "OWNER_DRAW_OR_PETTY_CASH")
+      ownerDrawExpense += exp.amount;
+    else unclassifiedExpense += exp.amount;
+  }
+
+  const nonSaleRevenue = otherRevenue + capitalInflow;
+  const operatingRevenue = salesRevenue + otherRevenue;
   const totalIncome = salesRevenue + nonSaleRevenue;
   const grossProfit = salesRevenue - estimatedHpp;
   const grossMarginPct = salesRevenue > 0 ? (grossProfit / salesRevenue) * 100 : 0;
-  const totalExpense = postedExpenses.reduce((sum, e) => sum + e.amount, 0);
-  const operatingProfit = grossProfit - totalExpense;
+  const totalExpense =
+    operatingExpense +
+    cogsPurchaseExpense +
+    ownerDrawExpense +
+    unclassifiedExpense;
+  const operatingProfit = grossProfit + otherRevenue - operatingExpense;
   const operatingMarginPct =
-    totalIncome > 0 ? (operatingProfit / totalIncome) * 100 : 0;
+    operatingRevenue > 0 ? (operatingProfit / operatingRevenue) * 100 : 0;
   const netCashflow = totalIncome - totalExpense;
 
   const summary: FinanceReportSummary = {
     salesRevenue,
+    otherRevenue,
+    capitalInflow,
     nonSaleRevenue,
+    operatingRevenue,
     totalIncome,
     estimatedHpp,
     grossProfit,
     grossMarginPct,
+    operatingExpense,
+    cogsPurchaseExpense,
+    ownerDrawExpense,
+    unclassifiedExpense,
     totalExpense,
     operatingProfit,
     operatingMarginPct,
@@ -685,7 +784,15 @@ export function buildFinanceReportData(options: {
 
   const bucketMap = new Map<
     string,
-    { label: string; income: number; hpp: number; expense: number; txCount: number }
+    {
+      label: string;
+      income: number;
+      operatingRevenue: number;
+      hpp: number;
+      expense: number;
+      operatingExpense: number;
+      txCount: number;
+    }
   >();
 
   if (period.type === "YEARLY") {
@@ -695,8 +802,10 @@ export function buildFinanceReportData(options: {
       bucketMap.set(key, {
         label: `${MONTH_NAMES_ID[m - 1]} ${year}`,
         income: 0,
+        operatingRevenue: 0,
         hpp: 0,
         expense: 0,
+        operatingExpense: 0,
         txCount: 0,
       });
     }
@@ -706,8 +815,10 @@ export function buildFinanceReportData(options: {
       bucketMap.set(key, {
         label: formatDateIdShort(key),
         income: 0,
+        operatingRevenue: 0,
         hpp: 0,
         expense: 0,
+        operatingExpense: 0,
         txCount: 0,
       });
     }
@@ -723,7 +834,15 @@ export function buildFinanceReportData(options: {
         periodicGranularity === "MONTHLY"
           ? `${MONTH_NAMES_ID[m - 1] ?? pad2(m)} ${y}`
           : formatDateIdShort(dateKey);
-      bucket = { label, income: 0, hpp: 0, expense: 0, txCount: 0 };
+      bucket = {
+        label,
+        income: 0,
+        operatingRevenue: 0,
+        hpp: 0,
+        expense: 0,
+        operatingExpense: 0,
+        txCount: 0,
+      };
       bucketMap.set(key, bucket);
     }
     return bucket;
@@ -732,12 +851,18 @@ export function buildFinanceReportData(options: {
   for (const inc of postedIncomes) {
     const bucket = ensureBucket(inc.dateKey);
     bucket.income += inc.totalAmount;
+    if (inc.kind === "SALE" || resolveIncomeClass(inc) !== "CAPITAL") {
+      bucket.operatingRevenue += inc.totalAmount;
+    }
     bucket.hpp += inc.estimatedHppTotal;
     bucket.txCount += 1;
   }
   for (const exp of postedExpenses) {
     const bucket = ensureBucket(exp.dateKey);
     bucket.expense += exp.amount;
+    if (resolveExpenseTreatment(exp) === "OPERATING_EXPENSE") {
+      bucket.operatingExpense += exp.amount;
+    }
     bucket.txCount += 1;
   }
 
@@ -750,7 +875,7 @@ export function buildFinanceReportData(options: {
       hpp: b.hpp,
       expense: b.expense,
       netCashflow: b.income - b.expense,
-      operatingProfit: b.income - b.hpp - b.expense,
+      operatingProfit: b.operatingRevenue - b.hpp - b.operatingExpense,
       txCount: b.txCount,
     }));
 

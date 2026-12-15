@@ -23,9 +23,11 @@ import { useSuperadminStore } from "../context/superadmin-store";
 import { exportFinanceReportExcel } from "../lib/finance-export/export-excel";
 import { exportFinanceReportPdf } from "../lib/finance-export/export-pdf";
 import {
+  MAX_EXPORT_RANGE_DAYS,
   MONTH_NAMES_ID,
   addDaysDateKey,
   buildFinanceReportData,
+  daysBetweenInclusive,
   fetchFinanceRecordsForPeriod,
   resolveReportPeriod,
   type ExportFileFormat,
@@ -134,12 +136,26 @@ export function FinanceExportModal({
   const hasAnyRecord =
     previewReport.incomeRows.length > 0 || previewReport.expenseRows.length > 0;
 
+  const customRangeDays = useMemo(
+    () => daysBetweenInclusive(resolvedPeriod.fromDate, resolvedPeriod.toDate),
+    [resolvedPeriod.fromDate, resolvedPeriod.toDate],
+  );
+  const isRangeTooLong =
+    periodType === "CUSTOM" && customRangeDays > MAX_EXPORT_RANGE_DAYS;
+
   async function handleExport() {
     setExportError(null);
     setLastSuccess(null);
 
     if (periodType === "CUSTOM" && (!customFrom || !customTo)) {
       setExportError("Lengkapi tanggal mulai dan tanggal akhir periode kustom.");
+      return;
+    }
+
+    if (isRangeTooLong) {
+      setExportError(
+        `Rentang tanggal kustom maksimal ${MAX_EXPORT_RANGE_DAYS} hari (1 tahun) sesuai batas query laporan server. Rentang saat ini: ${customRangeDays} hari.`,
+      );
       return;
     }
 
@@ -345,29 +361,47 @@ export function FinanceExportModal({
             )}
 
             {periodType === "CUSTOM" && (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div>
-                  <label className="block type-meta font-bold text-ink">
-                    Dari Tanggal
-                  </label>
-                  <input
-                    type="date"
-                    value={customFrom}
-                    onChange={(e) => setCustomFrom(e.target.value)}
-                    className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
-                  />
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div>
+                    <label className="block type-meta font-bold text-ink">
+                      Dari Tanggal
+                    </label>
+                    <input
+                      type="date"
+                      value={customFrom}
+                      onChange={(e) => {
+                        setCustomFrom(e.target.value);
+                        setExportError(null);
+                      }}
+                      className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block type-meta font-bold text-ink">
+                      Sampai Tanggal
+                    </label>
+                    <input
+                      type="date"
+                      value={customTo}
+                      onChange={(e) => {
+                        setCustomTo(e.target.value);
+                        setExportError(null);
+                      }}
+                      className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block type-meta font-bold text-ink">
-                    Sampai Tanggal
-                  </label>
-                  <input
-                    type="date"
-                    value={customTo}
-                    onChange={(e) => setCustomTo(e.target.value)}
-                    className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
-                  />
-                </div>
+                <p
+                  className={cn(
+                    "type-meta tabular-nums",
+                    isRangeTooLong ? "font-bold text-danger" : "text-muted",
+                  )}
+                >
+                  Durasi: {customRangeDays} hari (maksimal{" "}
+                  {MAX_EXPORT_RANGE_DAYS} hari per laporan agar selaras batas
+                  query server).
+                </p>
               </div>
             )}
 
@@ -608,7 +642,7 @@ export function FinanceExportModal({
           <ConfirmPulseButton
             type="button"
             pulseTone={format === "PDF" ? "primary" : "secondary"}
-            disabled={isExporting}
+            disabled={isExporting || isRangeTooLong}
             aria-busy={isExporting}
             onClick={() => void handleExport()}
             className={cn(

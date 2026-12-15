@@ -278,6 +278,147 @@ export async function exportFinanceReportPdf(
   // =========================================================================
   y = drawSectionHeading("1. Ringkasan Laba Rugi & Arus Kas", y);
 
+  const pnlRowsMeta: Array<{
+    cells: [string, string, string, string];
+    highlight?: "cream" | "butter" | "subtle";
+    amountTone?: "gross" | "operating" | "cashflow";
+  }> = [
+    {
+      cells: [
+        "Pendapatan Penjualan (Produk & Snack Box)",
+        formatRupiah(s.salesRevenue),
+        s.operatingRevenue > 0
+          ? fmtPct((s.salesRevenue / s.operatingRevenue) * 100)
+          : "-",
+        `${s.activeSalesCount} transaksi aktif (${s.totalItemsSold} pcs/box)`,
+      ],
+    },
+    {
+      cells: [
+        "Pendapatan Lain-Lain (Non-Penjualan)",
+        formatRupiah(s.otherRevenue),
+        s.operatingRevenue > 0
+          ? fmtPct((s.otherRevenue / s.operatingRevenue) * 100)
+          : "-",
+        "Pemasukan usaha non-penjualan (OTHER_REVENUE)",
+      ],
+    },
+    ...(s.capitalInflow > 0
+      ? [
+          {
+            cells: [
+              "Setoran Modal Owner (Non-Usaha)",
+              formatRupiah(s.capitalInflow),
+              s.totalIncome > 0
+                ? fmtPct((s.capitalInflow / s.totalIncome) * 100)
+                : "-",
+              "Masuk Arus Kas, tidak dihitung sebagai Laba Usaha",
+            ] as [string, string, string, string],
+          },
+        ]
+      : []),
+    {
+      cells: [
+        "Total Kas Masuk (Pemasukan Bruto)",
+        formatRupiah(s.totalIncome),
+        s.totalIncome > 0 ? "100,0%" : "-",
+        "Total seluruh pemasukan berstatus Aktif",
+      ],
+      highlight: "cream",
+    },
+    {
+      cells: [
+        "(-) Estimasi HPP (Harga Pokok Penjualan)",
+        fmtSignedRp(-s.estimatedHpp),
+        s.salesRevenue > 0
+          ? fmtPct((s.estimatedHpp / s.salesRevenue) * 100)
+          : "-",
+        "Estimasi biaya pokok atas item terjual",
+      ],
+    },
+    {
+      cells: [
+        "Estimasi Laba Kotor (Gross Profit)",
+        fmtSignedRp(s.grossProfit),
+        fmtPct(s.grossMarginPct),
+        "Pendapatan Penjualan dikurangi Estimasi HPP",
+      ],
+      highlight: "subtle",
+      amountTone: "gross",
+    },
+    {
+      cells: [
+        "(-) Beban Operasional (OPERATING_EXPENSE)",
+        fmtSignedRp(-s.operatingExpense),
+        s.operatingRevenue > 0
+          ? fmtPct((s.operatingExpense / s.operatingRevenue) * 100)
+          : "-",
+        "Biaya operasional murni (bebas hitung ganda COGS)",
+      ],
+    },
+    {
+      cells: [
+        "Estimasi Laba Usaha (Operating Profit)",
+        fmtSignedRp(s.operatingProfit),
+        fmtPct(s.operatingMarginPct),
+        "Laba Kotor + Pendapatan Lain dikurangi Beban Operasional",
+      ],
+      highlight: "butter",
+      amountTone: "operating",
+    },
+    {
+      cells: [
+        "Belanja Bahan & Kemasan (COGS_PURCHASE)",
+        fmtSignedRp(-s.cogsPurchaseExpense),
+        s.totalExpense > 0
+          ? fmtPct((s.cogsPurchaseExpense / s.totalExpense) * 100)
+          : "-",
+        "Dicatat di Arus Kas (sudah diwakili HPP pada Laba Usaha)",
+      ],
+    },
+    ...(s.ownerDrawExpense + s.unclassifiedExpense > 0
+      ? [
+          {
+            cells: [
+              "Prive / Kas Kecil & Biaya Non-Operasional",
+              fmtSignedRp(-(s.ownerDrawExpense + s.unclassifiedExpense)),
+              s.totalExpense > 0
+                ? fmtPct(
+                    ((s.ownerDrawExpense + s.unclassifiedExpense) /
+                      s.totalExpense) *
+                      100,
+                  )
+                : "-",
+              "Memengaruhi Arus Kas Bersih, bukan Laba Usaha",
+            ] as [string, string, string, string],
+          },
+        ]
+      : []),
+    {
+      cells: [
+        "Total Kas Keluar (Seluruh Pengeluaran)",
+        fmtSignedRp(-s.totalExpense),
+        s.totalIncome > 0
+          ? fmtPct((s.totalExpense / s.totalIncome) * 100)
+          : "-",
+        `${s.activeExpenseCount} nota pengeluaran berstatus Aktif`,
+      ],
+      highlight: "subtle",
+    },
+    {
+      cells: [
+        "Arus Kas Bersih (Net Cashflow)",
+        fmtSignedRp(s.netCashflow),
+        s.totalIncome > 0
+          ? fmtPct((s.netCashflow / s.totalIncome) * 100)
+          : "-",
+        "Total Kas Masuk dikurangi Total Kas Keluar",
+      ],
+      highlight: "cream",
+      amountTone: "cashflow",
+    },
+  ];
+
   autoTable(doc, {
     startY: y,
     margin: { left: marginX, right: marginX },
@@ -296,56 +437,7 @@ export async function exportFinanceReportPdf(
     },
     alternateRowStyles: { fillColor: SUBTLE },
     head: [["Pos Keuangan", "Nominal (Rp)", "Rasio", "Keterangan"]],
-    body: safeRows([
-      [
-        "Pendapatan Penjualan (Produk & Snack Box)",
-        formatRupiah(s.salesRevenue),
-        s.totalIncome > 0 ? fmtPct((s.salesRevenue / s.totalIncome) * 100) : "-",
-        `${s.activeSalesCount} transaksi aktif (${s.totalItemsSold} pcs/box)`,
-      ],
-      [
-        "Pendapatan Non-Penjualan (DP / Lainnya)",
-        formatRupiah(s.nonSaleRevenue),
-        s.totalIncome > 0 ? fmtPct((s.nonSaleRevenue / s.totalIncome) * 100) : "-",
-        `${s.activeNonSaleCount} catatan aktif`,
-      ],
-      [
-        "Total Pemasukan Bruto",
-        formatRupiah(s.totalIncome),
-        s.totalIncome > 0 ? "100,0%" : "-",
-        "Total seluruh pemasukan berstatus Aktif",
-      ],
-      [
-        "(-) Estimasi HPP (Harga Pokok Penjualan)",
-        fmtSignedRp(-s.estimatedHpp),
-        s.salesRevenue > 0 ? fmtPct((s.estimatedHpp / s.salesRevenue) * 100) : "-",
-        "Estimasi biaya pokok atas item terjual",
-      ],
-      [
-        "Estimasi Laba Kotor (Gross Profit)",
-        fmtSignedRp(s.grossProfit),
-        fmtPct(s.grossMarginPct),
-        "Pendapatan Penjualan dikurangi Estimasi HPP",
-      ],
-      [
-        "(-) Total Pengeluaran Operasional",
-        fmtSignedRp(-s.totalExpense),
-        s.totalIncome > 0 ? fmtPct((s.totalExpense / s.totalIncome) * 100) : "-",
-        `${s.activeExpenseCount} nota pengeluaran aktif`,
-      ],
-      [
-        "Estimasi Laba Usaha (Operating Profit)",
-        fmtSignedRp(s.operatingProfit),
-        fmtPct(s.operatingMarginPct),
-        "Estimasi Laba Kotor dikurangi Pengeluaran Operasional",
-      ],
-      [
-        "Arus Kas Bersih (Net Cashflow)",
-        fmtSignedRp(s.netCashflow),
-        s.totalIncome > 0 ? fmtPct((s.netCashflow / s.totalIncome) * 100) : "-",
-        "Total Pemasukan Bruto dikurangi Total Pengeluaran",
-      ],
-    ]),
+    body: safeRows(pnlRowsMeta.map((r) => r.cells)),
     columnStyles: {
       0: { cellWidth: 62 },
       1: { halign: "right", cellWidth: 32 },
@@ -354,17 +446,24 @@ export async function exportFinanceReportPdf(
     },
     didParseCell(data) {
       if (data.section !== "body") return;
-      const highlightRows = new Set([2, 4, 6, 7]);
-      if (highlightRows.has(data.row.index)) {
+      const meta = pnlRowsMeta[data.row.index];
+      if (!meta) return;
+      if (meta.highlight) {
         data.cell.styles.fontStyle = "bold";
-        data.cell.styles.fillColor = data.row.index === 6 ? BUTTER : CREAM;
+        data.cell.styles.fillColor =
+          meta.highlight === "butter"
+            ? BUTTER
+            : meta.highlight === "cream"
+              ? CREAM
+              : SUBTLE;
       }
-      if (data.column.index === 1) {
-        if (data.row.index === 4) {
+      if (data.column.index === 1 && meta.amountTone) {
+        if (meta.amountTone === "gross") {
           data.cell.styles.textColor = s.grossProfit >= 0 ? SUCCESS : DANGER;
-        } else if (data.row.index === 6) {
-          data.cell.styles.textColor = s.operatingProfit >= 0 ? SUCCESS : DANGER;
-        } else if (data.row.index === 7) {
+        } else if (meta.amountTone === "operating") {
+          data.cell.styles.textColor =
+            s.operatingProfit >= 0 ? SUCCESS : DANGER;
+        } else if (meta.amountTone === "cashflow") {
           data.cell.styles.textColor = s.netCashflow >= 0 ? SUCCESS : DANGER;
         }
       }
