@@ -1164,6 +1164,7 @@ const paths = {
                     product_ids: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: uuidSchema() },
                     channel_kind: { type: 'string', enum: ['CONSIGNMENT'] },
                     partner_id: uuidSchema(),
+                    force_refresh: { type: 'boolean', default: false, description: 'Jika true, lewati cache snapshot dan hitung ulang langsung ke layanan AI.' },
                 },
             }),
             errorCodes: [400, 401, 403, 404, 415, 500],

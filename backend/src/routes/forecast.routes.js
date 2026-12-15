@@ -31,6 +31,7 @@ function createForecastsRouter({ forecastService, authMiddleware, originCheck })
                     productIds: req.body.product_ids,
                     partnerId: req.body.partner_id,
                     horizonDays: req.body.horizon_days,
+                    forceRefresh: req.body.force_refresh,
                 });
                 return successResponse(
                     res,

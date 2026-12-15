@@ -244,6 +244,9 @@ const demandForecastBodySchema = Joi.object({
             'any.only': 'Model forecasting saat ini hanya mendukung channel_kind CONSIGNMENT.',
         }),
     partner_id: uuidField('partner_id').optional(),
+    force_refresh: Joi.boolean().strict().default(false).optional().messages({
+        'boolean.base': 'Parameter force_refresh harus berupa boolean.',
+    }),
 })
     .unknown(false)
     .messages({

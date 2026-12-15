@@ -6568,6 +6568,8 @@
           "target_week_start",
           "target_week_end",
           "generated_at",
+          "cache_hit",
+          "stale",
           "warnings",
           "summary",
           "predictions"
@@ -6640,6 +6642,16 @@
             "type": "string",
             "format": "date-time",
             "example": "2026-10-15T10:30:00.000Z"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "example": false,
+            "description": "True jika hasil disajikan dari snapshot tersimpan di database."
+          },
+          "stale": {
+            "type": "boolean",
+            "example": false,
+            "description": "True jika menampilkan snapshot terakhir sebagai fallback saat layanan AI tidak tersedia."
           },
           "warnings": {
             "type": "array",
@@ -28666,6 +28678,11 @@
                   "partner_id": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "force_refresh": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Jika true, lewati cache snapshot dan hitung ulang langsung ke layanan AI."
                   }
                 }
               }

@@ -294,8 +294,15 @@ function createDsForecastClient({ dsConfig = loadDsConfig(), fetchFn = globalThi
         };
     }
 
+    function getCacheIdentity() {
+        return {
+            base_url: dsConfig.baseUrl || null,
+        };
+    }
+
     return {
         assertConfigured,
+        getCacheIdentity,
         requestWeeklyForecast,
     };
 }

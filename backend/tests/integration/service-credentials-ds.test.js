@@ -1290,6 +1290,63 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
             assert.equal(okRes.json.data.summary.fallback_count, 1);
             assert.equal(okRes.json.data.summary.unsupported_count, 1);
             assert.equal(okRes.json.data.summary.top_sku.product_id, p015Id);
+            assert.equal(okRes.json.data.cache_hit, false);
+            assert.equal(okRes.json.data.stale, false);
+
+            // Second identical call (even with reversed product_ids) -> exact DB cache hit without calling upstream
+            const cachedRes = await apiJson('/api/v1/forecasts/demand', {
+                method: 'POST',
+                cookie: ownerCookie,
+                targetUrl: goodUrl,
+                body: {
+                    as_of_date: '2026-12-08',
+                    product_ids: [prodAId, prodBId, p015Id],
+                    partner_id: partnerId,
+                },
+            });
+            assert.equal(cachedRes.res.status, 200);
+            assert.equal(cachedRes.json.data.cache_hit, true);
+            assert.equal(cachedRes.json.data.stale, false);
+            assert.equal(cachedRes.json.data.generated_at, okRes.json.data.generated_at);
+            assert.equal(cachedRes.json.data.predictions[0].product_id, prodAId);
+            assert.equal(cachedRes.json.data.predictions[2].product_id, p015Id);
+
+            // Same scope with failing upstream + force_refresh -> graceful fallback (200, stale=true)
+            const fallbackApp = appModule.createApp({
+                dsForecastClient: createDsForecastClient({
+                    dsConfig: loadDsConfig({
+                        DS_SERVICE_BASE_URL: 'https://ds.internal.local',
+                        DS_SERVICE_API_KEY: 'secret-key',
+                    }),
+                    fetchFn: async () => {
+                        const err = new Error('timeout https://ds.internal.local');
+                        err.name = 'TimeoutError';
+                        throw err;
+                    },
+                }),
+            });
+            const fallbackServer = await new Promise((resolve) => {
+                const s = fallbackApp.listen(0, '127.0.0.1', () => resolve(s));
+            });
+            activeRaceCleanupFns.push(async () => closeServer(fallbackServer));
+            const fallbackRes = await apiJson('/api/v1/forecasts/demand', {
+                method: 'POST',
+                cookie: ownerCookie,
+                targetUrl: `http://127.0.0.1:${fallbackServer.address().port}`,
+                body: {
+                    as_of_date: '2026-12-08',
+                    product_ids: [p015Id, prodBId, prodAId],
+                    partner_id: partnerId,
+                    force_refresh: true,
+                },
+            });
+            assert.equal(fallbackRes.res.status, 200);
+            assert.equal(fallbackRes.json.data.cache_hit, true);
+            assert.equal(fallbackRes.json.data.stale, true);
+            assert.equal(fallbackRes.json.data.generated_at, okRes.json.data.generated_at);
+            assert.ok(
+                fallbackRes.json.data.warnings.some((w) => w.includes('prediksi tersimpan terakhir'))
+            );
 
             // Unknown product UUID -> 404
             const notFoundRes = await apiJson('/api/v1/forecasts/demand', {
@@ -1373,6 +1430,7 @@ describe('Slice 20 Integration: Service Credentials (DS_READ), Curated DS API, F
             assert.equal(errRes.res.status, 502);
             assert.equal(errRes.json.message.includes('secret-key'), false);
         } finally {
+            await pool.query(`DELETE FROM public.forecast_snapshots WHERE partner_id = $1`, [partnerId]);
             await pool.query(`DELETE FROM public.sale_items WHERE sale_id = ANY($1::uuid[])`, [extraSaleIds]);
             await pool.query(`DELETE FROM public.sales WHERE id = ANY($1::uuid[])`, [extraSaleIds]);
             await pool.query(`DELETE FROM public.product_price_histories WHERE product_id = $1`, [p015Id]);

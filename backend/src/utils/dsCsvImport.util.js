@@ -19,6 +19,12 @@ const IMPORT_LOCK_KEY = 982347104;
 const BATCH_INSERT_SIZE = 500;
 const PRODUCT_CODE_REGEX = /^[A-Z0-9][A-Z0-9_-]{0,31}$/;
 const ALLOWED_CHANNEL_KINDS = new Set(['EVENT', 'CONSIGNMENT', 'ONLINE', 'DIRECT']);
+const ALLOWED_EXPENSE_REPORT_TREATMENTS = new Set([
+    'OPERATING_EXPENSE',
+    'COGS_PURCHASE',
+    'OWNER_DRAW_OR_PETTY_CASH',
+]);
+const ALLOWED_PAYMENT_METHODS = new Set(['TUNAI', 'QRIS', 'TRANSFER']);
 
 const REQUIRED_FILES = Object.freeze([
     'product_categories.csv',
@@ -30,6 +36,11 @@ const REQUIRED_FILES = Object.freeze([
     'event_periods.csv',
     'sales.csv',
     'sale_items.csv',
+]);
+
+const OPTIONAL_EXPENSE_FILES = Object.freeze([
+    'expense_categories.csv',
+    'expenses.csv',
 ]);
 
 function parseCsvText(rawText) {
@@ -541,6 +552,107 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
         }
     }
 
+    const expenseCatPath = path.join(resolvedDir, 'expense_categories.csv');
+    const expensesPath = path.join(resolvedDir, 'expenses.csv');
+    const hasExpenseCategoriesFile = fs.existsSync(expenseCatPath);
+    const hasExpensesFile = fs.existsSync(expensesPath);
+
+    if (hasExpenseCategoriesFile !== hasExpensesFile) {
+        throw new Error(
+            'File CSV pengeluaran harus berpasangan: expense_categories.csv dan expenses.csv.'
+        );
+    }
+
+    let expenseCategories = [];
+    let expenses = [];
+    let totalExpenseCents = 0n;
+
+    if (hasExpenseCategoriesFile && hasExpensesFile) {
+        const rawExpenseCategories = parseCsvText(fs.readFileSync(expenseCatPath, 'utf8'));
+        const rawExpenses = parseCsvText(fs.readFileSync(expensesPath, 'utf8'));
+
+        const expenseCategoryByCsvId = new Map();
+        const expenseCategoryNamesSeen = new Set();
+        expenseCategories = rawExpenseCategories.map((row, idx) => {
+            const csvId = requireNonEmpty(row.id, `expense_categories[${idx}].id`);
+            const name = requireNonEmpty(
+                row.category_name,
+                `expense_categories[${idx}].category_name`
+            );
+            const reportTreatmentRaw = nullIfBlank(row.report_treatment);
+            const reportTreatment = reportTreatmentRaw ? reportTreatmentRaw.toUpperCase() : null;
+            if (reportTreatment && !ALLOWED_EXPENSE_REPORT_TREATMENTS.has(reportTreatment)) {
+                throw new Error(
+                    `report_treatment tidak valid pada expense_categories[${idx}]: ${reportTreatment}`
+                );
+            }
+            if (expenseCategoryByCsvId.has(csvId)) {
+                throw new Error(`Duplikat expense_categories.id: ${csvId}`);
+            }
+            const nameKey = name.toLowerCase();
+            if (expenseCategoryNamesSeen.has(nameKey)) {
+                throw new Error(`Duplikat expense_categories.category_name: ${name}`);
+            }
+            expenseCategoryNamesSeen.add(nameKey);
+            const entry = { csvId, name, reportTreatment };
+            expenseCategoryByCsvId.set(csvId, entry);
+            return entry;
+        });
+
+        const seenExpenseCsvIds = new Set();
+        expenses = rawExpenses.map((row, idx) => {
+            const csvId = requireNonEmpty(row.id, `expenses[${idx}].id`);
+            if (seenExpenseCsvIds.has(csvId)) {
+                throw new Error(`Duplikat expenses.id: ${csvId}`);
+            }
+            seenExpenseCsvIds.add(csvId);
+
+            const categoryCsvId = requireNonEmpty(row.category_id, `expenses[${idx}].category_id`);
+            if (!expenseCategoryByCsvId.has(categoryCsvId)) {
+                throw new Error(
+                    `expenses[${idx}] merujuk kategori pengeluaran tidak dikenal: ${categoryCsvId}`
+                );
+            }
+
+            const transactionDate = requireNonEmpty(
+                row.transaction_date,
+                `expenses[${idx}].transaction_date`
+            );
+            if (!isValidDateString(transactionDate)) {
+                throw new Error(`expenses[${idx}].transaction_date tidak valid: ${transactionDate}`);
+            }
+
+            const amount = parseNonNegativeMoney(row.amount, `expenses[${idx}].amount`, {
+                maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+            });
+            const amountCents = moneyToCents(amount, `expenses[${idx}].amount`, {
+                maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+            });
+            if (amountCents <= 0n) {
+                throw new Error(`expenses[${idx}].amount wajib lebih besar dari 0.`);
+            }
+
+            const paymentMethod = requireNonEmpty(
+                row.payment_method,
+                `expenses[${idx}].payment_method`
+            ).toUpperCase();
+            if (!ALLOWED_PAYMENT_METHODS.has(paymentMethod)) {
+                throw new Error(`payment_method tidak valid pada expenses[${idx}]: ${paymentMethod}`);
+            }
+
+            totalExpenseCents += amountCents;
+            return {
+                csvId,
+                categoryCsvId,
+                transactionDate,
+                amount,
+                amountCents,
+                paymentMethod,
+                description: nullIfBlank(row.description),
+            };
+        });
+    }
+
     return {
         datasetDir: resolvedDir,
         categories,
@@ -552,9 +664,12 @@ function loadAndValidateDsRelationalDataset(datasetDir = DEFAULT_DATASET_DIR) {
         eventPeriods,
         sales,
         saleItems,
+        expenseCategories,
+        expenses,
         totals: {
             revenue: centsToMoney(totalRevenueCents),
             hpp: centsToMoney(totalHppCents),
+            expense: centsToMoney(totalExpenseCents),
         },
     };
 }
@@ -619,6 +734,8 @@ async function importDsRelationalDataset({
         event_periods: { total: dataset.eventPeriods.length, inserted: 0, reused: 0 },
         sales: { total: dataset.sales.length, inserted: 0, reused: 0 },
         sale_items: { total: dataset.saleItems.length, inserted: 0, reused: 0 },
+        expense_categories: { total: dataset.expenseCategories.length, inserted: 0, reused: 0 },
+        expenses: { total: dataset.expenses.length, inserted: 0, reused: 0 },
     };
 
     try {
@@ -1231,6 +1348,159 @@ async function importDsRelationalDataset({
             counters.sale_items.reused += chunk.length - rowCount;
         }
 
+        const expenseCategoryIdMap = new Map();
+        for (const cat of dataset.expenseCategories) {
+            const deterministicId = deriveImportUuid('expense_categories', cat.csvId);
+            const { rows: existing } = await client.query(
+                `SELECT id, report_treatment
+                 FROM public.expense_categories
+                 WHERE id = $1 OR lower(name) = lower($2)
+                 ORDER BY (id = $1) DESC, id ASC
+                 LIMIT 1`,
+                [deterministicId, cat.name]
+            );
+            if (existing[0]) {
+                if (
+                    existing[0].report_treatment !== null &&
+                    cat.reportTreatment !== null &&
+                    existing[0].report_treatment !== cat.reportTreatment
+                ) {
+                    throw new Error(
+                        `Konflik report_treatment untuk kategori pengeluaran "${cat.name}": DB=${existing[0].report_treatment}, CSV=${cat.reportTreatment}.`
+                    );
+                }
+                expenseCategoryIdMap.set(cat.csvId, existing[0].id);
+                counters.expense_categories.reused += 1;
+            } else {
+                await client.query(
+                    `INSERT INTO public.expense_categories (id, name, is_active, report_treatment)
+                     VALUES ($1, $2, true, $3)`,
+                    [deterministicId, cat.name, cat.reportTreatment]
+                );
+                expenseCategoryIdMap.set(cat.csvId, deterministicId);
+                counters.expense_categories.inserted += 1;
+            }
+        }
+
+        const expectedExpenseByUuid = new Map();
+        const allExpenseUuids = [];
+        for (const exp of dataset.expenses) {
+            const expUuid = deriveImportUuid('expenses', exp.csvId);
+            allExpenseUuids.push(expUuid);
+            expectedExpenseByUuid.set(expUuid, {
+                csvId: exp.csvId,
+                categoryUuid: expenseCategoryIdMap.get(exp.categoryCsvId),
+                transactionDate: exp.transactionDate,
+                amountCents: exp.amountCents,
+                paymentMethod: exp.paymentMethod,
+                description: exp.description,
+            });
+        }
+
+        if (allExpenseUuids.length > 0) {
+            const { rows: existingExpenses } = await client.query(
+                `SELECT id,
+                        category_id,
+                        to_char(transaction_date, 'YYYY-MM-DD') AS transaction_date,
+                        amount,
+                        payment_method::text AS payment_method,
+                        description
+                 FROM public.expenses
+                 WHERE id = ANY($1::uuid[])`,
+                [allExpenseUuids]
+            );
+
+            for (const row of existingExpenses) {
+                const expected = expectedExpenseByUuid.get(row.id);
+                const dbAmountCents = moneyToCents(row.amount, 'expenses.amount', {
+                    maxIntegerDigits: MAX_TOTAL_MONEY_INTEGER_DIGITS,
+                });
+                if (
+                    row.category_id !== expected.categoryUuid ||
+                    row.transaction_date !== expected.transactionDate ||
+                    dbAmountCents !== expected.amountCents ||
+                    row.payment_method !== expected.paymentMethod ||
+                    (row.description ?? null) !== expected.description
+                ) {
+                    throw new Error(
+                        `Konflik snapshot dataset DS pada expenses.id=${expected.csvId} (${row.id}): data pengeluaran di database berbeda dengan CSV (kemungkinan ID CSV bergeser/di-renumber). Jangan menimpa langsung di atas snapshot lama.`
+                    );
+                }
+            }
+        }
+
+        for (let offset = 0; offset < dataset.expenses.length; offset += BATCH_INSERT_SIZE) {
+            const chunk = dataset.expenses.slice(offset, offset + BATCH_INSERT_SIZE);
+            const ids = [];
+            const categoryIds = [];
+            const transactionDates = [];
+            const amounts = [];
+            const paymentMethods = [];
+            const descriptions = [];
+
+            for (const exp of chunk) {
+                ids.push(deriveImportUuid('expenses', exp.csvId));
+                categoryIds.push(expenseCategoryIdMap.get(exp.categoryCsvId));
+                transactionDates.push(exp.transactionDate);
+                amounts.push(exp.amount);
+                paymentMethods.push(exp.paymentMethod);
+                descriptions.push(exp.description);
+            }
+
+            const { rowCount } = await client.query(
+                `INSERT INTO public.expenses (
+                    id,
+                    category_id,
+                    transaction_date,
+                    amount,
+                    payment_method,
+                    description,
+                    period_id,
+                    branch_id,
+                    status,
+                    created_by
+                 )
+                 SELECT
+                    u.id,
+                    u.category_id,
+                    u.transaction_date,
+                    u.amount,
+                    u.payment_method::public.payment_method,
+                    u.description,
+                    NULL,
+                    NULL,
+                    'POSTED'::public.financial_status,
+                    $7::uuid
+                 FROM UNNEST(
+                    $1::uuid[],
+                    $2::uuid[],
+                    $3::date[],
+                    $4::numeric[],
+                    $5::text[],
+                    $6::text[]
+                 ) AS u(
+                    id,
+                    category_id,
+                    transaction_date,
+                    amount,
+                    payment_method,
+                    description
+                 )
+                 ON CONFLICT (id) DO NOTHING`,
+                [
+                    ids,
+                    categoryIds,
+                    transactionDates,
+                    amounts,
+                    paymentMethods,
+                    descriptions,
+                    actor.id,
+                ]
+            );
+            counters.expenses.inserted += rowCount;
+            counters.expenses.reused += chunk.length - rowCount;
+        }
+
         const totalInserted = Object.values(counters).reduce((sum, c) => sum + c.inserted, 0);
         if (!dryRun && totalInserted > 0) {
             const batchEntityId = deriveImportUuid('import_batch', 'relational-v1');
@@ -1279,6 +1549,7 @@ async function importDsRelationalDataset({
 module.exports = {
     DEFAULT_DATASET_DIR,
     REQUIRED_FILES,
+    OPTIONAL_EXPENSE_FILES,
     parseCsvText,
     deriveImportUuid,
     loadAndValidateDsRelationalDataset,

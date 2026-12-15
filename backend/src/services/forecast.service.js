@@ -1,9 +1,14 @@
+const crypto = require('node:crypto');
 const defaultDb = require('../config/db');
 const AppError = require('../utils/appError');
 const { normalizeUuid } = require('../utils/query.util');
 const { isValidDateString, getTodayWib } = require('../utils/wibDate.util');
+const { defaultLogger, extractSafeErrorCode } = require('../utils/logger.util');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_SNAPSHOTS_PER_SCOPE = 20;
+const STALE_FALLBACK_WARNING =
+    'Menampilkan hasil prediksi tersimpan terakhir karena layanan AI sedang tidak tersedia.';
 
 function parseYmdUtc(dateStr) {
     const [year, month, day] = dateStr.split('-').map(Number);
@@ -157,6 +162,123 @@ function round1(value) {
     return Math.round(value * 10) / 10;
 }
 
+function round4(value) {
+    return Math.round(value * 10000) / 10000;
+}
+
+function buildForecastScopeKey({ channelKind = 'CONSIGNMENT', partnerId = null, productIds = null } = {}) {
+    const channel = String(channelKind || 'CONSIGNMENT').toUpperCase();
+    const partner = partnerId ? String(partnerId).toLowerCase() : 'ALL';
+    let productScope = 'ALL';
+    if (Array.isArray(productIds) && productIds.length > 0) {
+        const sortedIds = [...productIds].map((id) => String(id).toLowerCase()).sort();
+        const digest = crypto.createHash('sha256').update(sortedIds.join(','), 'utf8').digest('hex').slice(0, 16);
+        productScope = `list:${digest}`;
+    }
+    return `ch=${channel}|partner=${partner}|products=${productScope}`;
+}
+
+function computeForecastInputHash({
+    channelKind = 'CONSIGNMENT',
+    windows,
+    horizonDays = 14,
+    partnerId = null,
+    requestedProductIds = null,
+    upstreamIdentity = null,
+    products = [],
+    featureMap,
+    historyMap,
+}) {
+    const sortedProducts = [...products].sort((a, b) => {
+        const codeA = a.product_code || '';
+        const codeB = b.product_code || '';
+        if (codeA !== codeB) {
+            return codeA < codeB ? -1 : 1;
+        }
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
+
+    const canonical = {
+        schema_version: 'forecast-snapshot-v1',
+        channel_kind: String(channelKind || 'CONSIGNMENT').toUpperCase(),
+        as_of_date: windows.as_of_date,
+        origin_week_start: windows.origin_week_start,
+        target_week_start: windows.target_week_start,
+        target_week_end: windows.target_week_end,
+        horizon_days: horizonDays ?? 14,
+        partner_id: partnerId ? String(partnerId).toLowerCase() : null,
+        requested_product_ids:
+            Array.isArray(requestedProductIds) && requestedProductIds.length > 0
+                ? [...requestedProductIds].map((id) => String(id).toLowerCase()).sort()
+                : null,
+        upstream_identity: upstreamIdentity || null,
+        products: sortedProducts.map((p) => {
+            const feat = featureMap.get(p.id) || { lag_2: null, lag_3: null, rolling_mean_4: null };
+            const hist = historyMap.get(p.id) || [];
+            return {
+                id: p.id,
+                product_code: p.product_code || null,
+                name: p.name,
+                category_name: p.category_name || null,
+                lag_2: feat.lag_2 === null ? null : round4(feat.lag_2),
+                lag_3: feat.lag_3 === null ? null : round4(feat.lag_3),
+                rolling_mean_4: feat.rolling_mean_4 === null ? null : round4(feat.rolling_mean_4),
+                recent_weekly_history: hist.map((h) => ({
+                    week_start: h.week_start,
+                    week_end: h.week_end,
+                    actual_qty: round4(h.actual_qty),
+                })),
+            };
+        }),
+    };
+
+    return crypto.createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
+}
+
+function reorderPredictionsForRequest(payload, requestedProductIds) {
+    if (
+        !payload ||
+        !Array.isArray(payload.predictions) ||
+        !Array.isArray(requestedProductIds) ||
+        requestedProductIds.length === 0
+    ) {
+        return payload;
+    }
+    const byId = new Map(payload.predictions.map((item) => [item.product_id, item]));
+    const reordered = requestedProductIds
+        .map((id) => byId.get(id))
+        .filter((item) => Boolean(item));
+    if (reordered.length !== payload.predictions.length) {
+        return payload;
+    }
+    return {
+        ...payload,
+        predictions: reordered,
+    };
+}
+
+function isFallbackableUpstreamError(err) {
+    if (!err) return false;
+    const status = Number(err.statusCode);
+    if (Number.isInteger(status)) {
+        return status >= 500;
+    }
+    return true;
+}
+
+function isValidPersistablePayload(payload, codedCount) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        return false;
+    }
+    if (!Array.isArray(payload.predictions)) {
+        return false;
+    }
+    if (codedCount > 0 && (!payload.model_name || !payload.model_version)) {
+        return false;
+    }
+    return true;
+}
+
 function buildForecastSummary(predictions = []) {
     let totalPredicted = 0;
     let totalLower = 0;
@@ -211,7 +333,14 @@ function buildForecastSummary(predictions = []) {
     };
 }
 
-function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
+function createForecastService({
+    db = defaultDb,
+    dsForecastClient,
+    maxSnapshotsPerScope = MAX_SNAPSHOTS_PER_SCOPE,
+    logger = defaultLogger,
+} = {}) {
+    const inFlightByKey = new Map();
+
     async function runReadOnlySnapshot(fn) {
         const pool = db.pool || db;
         let client = null;
@@ -244,7 +373,182 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
         }
     }
 
-    async function requestDemandForecast({ asOfDate, productIds, partnerId, horizonDays } = {}) {
+    async function querySnapshot(sql, params) {
+        const pool = db.pool || db;
+        if (typeof pool.query === 'function') {
+            return pool.query(sql, params);
+        }
+        if (typeof pool.connect === 'function') {
+            const client = await pool.connect();
+            try {
+                return await client.query(sql, params);
+            } finally {
+                client.release();
+            }
+        }
+        return { rows: [] };
+    }
+
+    async function findExactSnapshot(scopeKey, inputHash) {
+        try {
+            const res = await querySnapshot(
+                `SELECT payload, generated_at
+                 FROM public.forecast_snapshots
+                 WHERE scope_key = $1
+                   AND input_hash = $2
+                 LIMIT 1`,
+                [scopeKey, inputHash]
+            );
+            const row = res?.rows?.[0];
+            if (!row || !row.payload || typeof row.payload !== 'object') {
+                return null;
+            }
+            return {
+                payload: row.payload,
+                generated_at:
+                    row.generated_at instanceof Date
+                        ? row.generated_at.toISOString()
+                        : String(row.generated_at || row.payload.generated_at || new Date().toISOString()),
+            };
+        } catch (err) {
+            if (!err || err.code !== '42P01') {
+                logger.warn('forecast_snapshot.find_exact_failed', {
+                    error_code: extractSafeErrorCode(err),
+                });
+            }
+            return null;
+        }
+    }
+
+    async function findLatestSnapshot(scopeKey) {
+        try {
+            const res = await querySnapshot(
+                `SELECT payload, generated_at
+                 FROM public.forecast_snapshots
+                 WHERE scope_key = $1
+                 ORDER BY generated_at DESC, id DESC
+                 LIMIT 1`,
+                [scopeKey]
+            );
+            const row = res?.rows?.[0];
+            if (!row || !row.payload || typeof row.payload !== 'object') {
+                return null;
+            }
+            return {
+                payload: row.payload,
+                generated_at:
+                    row.generated_at instanceof Date
+                        ? row.generated_at.toISOString()
+                        : String(row.generated_at || row.payload.generated_at || new Date().toISOString()),
+            };
+        } catch (err) {
+            if (!err || err.code !== '42P01') {
+                logger.warn('forecast_snapshot.find_latest_failed', {
+                    error_code: extractSafeErrorCode(err),
+                });
+            }
+            return null;
+        }
+    }
+
+    async function persistSnapshotAndPrune({
+        scopeKey,
+        asOfDate,
+        targetWeekStart,
+        partnerId,
+        inputHash,
+        payload,
+        forceRefresh = false,
+    }) {
+        const pool = db.pool || db;
+        if (typeof pool.connect !== 'function') {
+            return;
+        }
+        let client = null;
+        let inTransaction = false;
+        let rollbackError;
+        try {
+            client = await pool.connect();
+            await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+            inTransaction = true;
+
+            const conflictClause = forceRefresh
+                ? `ON CONFLICT (scope_key, input_hash) DO UPDATE
+                   SET model_name = EXCLUDED.model_name,
+                       model_version = EXCLUDED.model_version,
+                       payload = EXCLUDED.payload,
+                       generated_at = EXCLUDED.generated_at`
+                : 'ON CONFLICT (scope_key, input_hash) DO NOTHING';
+
+            await client.query(
+                `INSERT INTO public.forecast_snapshots (
+                    scope_key,
+                    as_of_date,
+                    target_week_start,
+                    partner_id,
+                    input_hash,
+                    model_name,
+                    model_version,
+                    payload,
+                    generated_at
+                 )
+                 VALUES ($1, $2::date, $3::date, $4::uuid, $5, $6, $7, $8::jsonb, $9::timestamptz)
+                 ${conflictClause}`,
+                [
+                    scopeKey,
+                    asOfDate,
+                    targetWeekStart,
+                    partnerId || null,
+                    inputHash,
+                    payload.model_name || null,
+                    payload.model_version || null,
+                    JSON.stringify(payload),
+                    payload.generated_at,
+                ]
+            );
+
+            await client.query(
+                `DELETE FROM public.forecast_snapshots
+                 WHERE scope_key = $1
+                   AND id NOT IN (
+                       SELECT id
+                       FROM public.forecast_snapshots
+                       WHERE scope_key = $1
+                       ORDER BY generated_at DESC, id DESC
+                       LIMIT $2
+                   )`,
+                [scopeKey, maxSnapshotsPerScope]
+            );
+
+            await client.query('COMMIT');
+            inTransaction = false;
+        } catch (err) {
+            if (inTransaction && client) {
+                await client.query('ROLLBACK').catch((rbErr) => {
+                    rollbackError = rbErr;
+                });
+                inTransaction = false;
+            }
+            if (!err || err.code !== '42P01') {
+                logger.warn('forecast_snapshot.persist_failed', {
+                    error_code: extractSafeErrorCode(err),
+                });
+            }
+        } finally {
+            if (client) {
+                client.release(rollbackError);
+                client = null;
+            }
+        }
+    }
+
+    async function requestDemandForecast({
+        asOfDate,
+        productIds,
+        partnerId,
+        horizonDays,
+        forceRefresh = false,
+    } = {}) {
         if (!dsForecastClient || typeof dsForecastClient.assertConfigured !== 'function') {
             throw new AppError('Layanan prediksi Data Science belum dikonfigurasi.', 503);
         }
@@ -366,7 +670,6 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
             origin_week_end: windows.origin_week_end,
             target_week_start: windows.target_week_start,
             target_week_end: windows.target_week_end,
-            generated_at: new Date().toISOString(),
         };
 
         if (products.length === 0) {
@@ -375,6 +678,9 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
                 model_name: null,
                 model_version: null,
                 ...baseMeta,
+                generated_at: new Date().toISOString(),
+                cache_hit: false,
+                stale: false,
                 warnings,
                 summary: buildForecastSummary([]),
                 predictions: [],
@@ -389,75 +695,175 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
             warnings.push(`${uncodedCount} produk belum memiliki kode SKU Transmart sehingga dilewati dari inferensi model.`);
         }
 
-        let upstreamResult = null;
-        if (codedProducts.length > 0) {
-            const records = codedProducts.map((p) => {
-                const feat = featureMap.get(p.id);
+        const scopeKey = buildForecastScopeKey({
+            channelKind: 'CONSIGNMENT',
+            partnerId: normalizedPartnerId,
+            productIds: normalizedProductIds,
+        });
+        const upstreamIdentity =
+            typeof dsForecastClient.getCacheIdentity === 'function'
+                ? dsForecastClient.getCacheIdentity()
+                : null;
+        const inputHash = computeForecastInputHash({
+            channelKind: 'CONSIGNMENT',
+            windows,
+            horizonDays: horizonDays ?? 14,
+            partnerId: normalizedPartnerId,
+            requestedProductIds: normalizedProductIds,
+            upstreamIdentity,
+            products,
+            featureMap,
+            historyMap,
+        });
+
+        if (!forceRefresh) {
+            const exactCached = await findExactSnapshot(scopeKey, inputHash);
+            if (exactCached) {
+                const orderedPayload = reorderPredictionsForRequest(
+                    exactCached.payload,
+                    normalizedProductIds
+                );
                 return {
-                    product_id: p.product_code,
-                    lag_2: feat.lag_2,
-                    lag_3: feat.lag_3,
-                    rolling_mean_4: feat.rolling_mean_4,
+                    ...orderedPayload,
+                    generated_at: exactCached.generated_at,
+                    cache_hit: true,
+                    stale: false,
                 };
-            });
-            upstreamResult = await dsForecastClient.requestWeeklyForecast({ records });
+            }
         }
 
-        const upstreamBySku = new Map(
-            (upstreamResult?.predictions || []).map((pred) => [pred.product_id, pred])
-        );
+        const flightKey = `${scopeKey}:${inputHash}:${forceRefresh ? 'force' : 'normal'}`;
+        if (inFlightByKey.has(flightKey)) {
+            const sharedResult = await inFlightByKey.get(flightKey);
+            return reorderPredictionsForRequest(structuredClone(sharedResult), normalizedProductIds);
+        }
 
-        const predictions = products.map((prod) => {
-            const features = featureMap.get(prod.id);
-            const recentWeeklyHistory = historyMap.get(prod.id) || [];
-            if (!prod.product_code) {
+        const executionPromise = (async () => {
+            let upstreamResult = null;
+            try {
+                if (codedProducts.length > 0) {
+                    const records = codedProducts.map((p) => {
+                        const feat = featureMap.get(p.id);
+                        return {
+                            product_id: p.product_code,
+                            lag_2: feat.lag_2,
+                            lag_3: feat.lag_3,
+                            rolling_mean_4: feat.rolling_mean_4,
+                        };
+                    });
+                    upstreamResult = await dsForecastClient.requestWeeklyForecast({ records });
+                }
+            } catch (upstreamErr) {
+                if (isFallbackableUpstreamError(upstreamErr)) {
+                    const fallbackSnapshot = await findLatestSnapshot(scopeKey);
+                    if (fallbackSnapshot) {
+                        const orderedFallback = reorderPredictionsForRequest(
+                            fallbackSnapshot.payload,
+                            normalizedProductIds
+                        );
+                        const fallbackWarnings = Array.isArray(orderedFallback.warnings)
+                            ? [...orderedFallback.warnings]
+                            : [];
+                        if (!fallbackWarnings.includes(STALE_FALLBACK_WARNING)) {
+                            fallbackWarnings.push(STALE_FALLBACK_WARNING);
+                        }
+                        return {
+                            ...orderedFallback,
+                            generated_at: fallbackSnapshot.generated_at,
+                            warnings: fallbackWarnings,
+                            cache_hit: true,
+                            stale: true,
+                        };
+                    }
+                }
+                throw upstreamErr;
+            }
+
+            const upstreamBySku = new Map(
+                (upstreamResult?.predictions || []).map((pred) => [pred.product_id, pred])
+            );
+
+            const predictions = products.map((prod) => {
+                const features = featureMap.get(prod.id);
+                const recentWeeklyHistory = historyMap.get(prod.id) || [];
+                if (!prod.product_code) {
+                    return {
+                        product_id: prod.id,
+                        product_code: null,
+                        product_name: prod.name,
+                        category_name: prod.category_name || null,
+                        forecast_date: windows.target_week_start,
+                        target_week_start: windows.target_week_start,
+                        target_week_end: windows.target_week_end,
+                        eligible: false,
+                        prediction_mode: 'not_supported_unknown_sku',
+                        predicted_weekly_qty_w4: null,
+                        lower_bound_p10: null,
+                        upper_bound_p90: null,
+                        note: 'Produk belum memiliki kode SKU Transmart untuk forecasting.',
+                        features,
+                        recent_weekly_history: recentWeeklyHistory,
+                    };
+                }
+
+                const pred = upstreamBySku.get(prod.product_code);
                 return {
                     product_id: prod.id,
-                    product_code: null,
+                    product_code: prod.product_code,
                     product_name: prod.name,
                     category_name: prod.category_name || null,
                     forecast_date: windows.target_week_start,
                     target_week_start: windows.target_week_start,
                     target_week_end: windows.target_week_end,
-                    eligible: false,
-                    prediction_mode: 'not_supported_unknown_sku',
-                    predicted_weekly_qty_w4: null,
-                    lower_bound_p10: null,
-                    upper_bound_p90: null,
-                    note: 'Produk belum memiliki kode SKU Transmart untuk forecasting.',
+                    eligible: pred.eligible,
+                    prediction_mode: pred.prediction_mode,
+                    predicted_weekly_qty_w4: pred.predicted_weekly_qty_w4,
+                    lower_bound_p10: pred.lower_bound_p10,
+                    upper_bound_p90: pred.upper_bound_p90,
+                    note: pred.note,
                     features,
                     recent_weekly_history: recentWeeklyHistory,
                 };
+            });
+
+            const freshPayload = {
+                model_name: upstreamResult?.model_name || null,
+                model_version: upstreamResult?.model_version || null,
+                ...baseMeta,
+                generated_at: new Date().toISOString(),
+                warnings,
+                summary: buildForecastSummary(predictions),
+                predictions,
+            };
+
+            if (isValidPersistablePayload(freshPayload, codedProducts.length)) {
+                await persistSnapshotAndPrune({
+                    scopeKey,
+                    asOfDate: windows.as_of_date,
+                    targetWeekStart: windows.target_week_start,
+                    partnerId: normalizedPartnerId,
+                    inputHash,
+                    payload: freshPayload,
+                    forceRefresh,
+                });
             }
 
-            const pred = upstreamBySku.get(prod.product_code);
             return {
-                product_id: prod.id,
-                product_code: prod.product_code,
-                product_name: prod.name,
-                category_name: prod.category_name || null,
-                forecast_date: windows.target_week_start,
-                target_week_start: windows.target_week_start,
-                target_week_end: windows.target_week_end,
-                eligible: pred.eligible,
-                prediction_mode: pred.prediction_mode,
-                predicted_weekly_qty_w4: pred.predicted_weekly_qty_w4,
-                lower_bound_p10: pred.lower_bound_p10,
-                upper_bound_p90: pred.upper_bound_p90,
-                note: pred.note,
-                features,
-                recent_weekly_history: recentWeeklyHistory,
+                ...freshPayload,
+                cache_hit: false,
+                stale: false,
             };
-        });
+        })();
 
-        return {
-            model_name: upstreamResult?.model_name || null,
-            model_version: upstreamResult?.model_version || null,
-            ...baseMeta,
-            warnings,
-            summary: buildForecastSummary(predictions),
-            predictions,
-        };
+        inFlightByKey.set(flightKey, executionPromise);
+        try {
+            const result = await executionPromise;
+            return reorderPredictionsForRequest(result, normalizedProductIds);
+        } finally {
+            if (inFlightByKey.get(flightKey) === executionPromise) {
+                inFlightByKey.delete(flightKey);
+            }
+        }
     }
 
     return {
@@ -466,9 +872,13 @@ function createForecastService({ db = defaultDb, dsForecastClient } = {}) {
 }
 
 module.exports = {
+    MAX_SNAPSHOTS_PER_SCOPE,
+    STALE_FALLBACK_WARNING,
     computeWTueWindows,
     buildProductForecastFeatures,
     buildProductWeeklyHistory,
     buildForecastSummary,
+    buildForecastScopeKey,
+    computeForecastInputHash,
     createForecastService,
 };

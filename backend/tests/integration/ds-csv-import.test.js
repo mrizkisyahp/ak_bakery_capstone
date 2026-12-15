@@ -37,6 +37,8 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
         periodIds: [],
         saleIds: [],
         itemIds: [],
+        expenseCategoryIds: [],
+        expenseIds: [],
         batchAuditEntityId: deriveImportUuid('import_batch', 'relational-v1'),
     };
 
@@ -116,6 +118,26 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
             ].join('\n'),
             'utf8'
         );
+        fs.writeFileSync(
+            path.join(fixtureDir, 'expense_categories.csv'),
+            [
+                'id,category_name,report_treatment',
+                `1,${TEST_PREFIX}_BahanBaku,COGS_PURCHASE`,
+                `2,${TEST_PREFIX}_Gaji,OPERATING_EXPENSE`,
+                `3,${TEST_PREFIX}_Lainnya,`,
+            ].join('\n'),
+            'utf8'
+        );
+        fs.writeFileSync(
+            path.join(fixtureDir, 'expenses.csv'),
+            [
+                'id,category_id,transaction_date,amount,payment_method,description',
+                '1,1,2026-10-01,50000,TRANSFER,Beli tepung',
+                '2,2,2026-10-02,125000,QRIS,Upah harian',
+                '3,3,2026-10-02,15000,TUNAI,',
+            ].join('\n'),
+            'utf8'
+        );
 
         importedIds.categoryIds = ['1', '2'].map((k) => deriveImportUuid('product_categories', k));
         importedIds.productIds = ['P901', 'P902'].map((k) => deriveImportUuid('products', k));
@@ -128,6 +150,10 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
         importedIds.itemIds = ['101:P901', '102:P901', '102:P902', '103:P902'].map((k) =>
             deriveImportUuid('sale_items', k)
         );
+        importedIds.expenseCategoryIds = ['1', '2', '3'].map((k) =>
+            deriveImportUuid('expense_categories', k)
+        );
+        importedIds.expenseIds = ['1', '2', '3'].map((k) => deriveImportUuid('expenses', k));
 
         ownerId = randomUUID();
         const passwordHash = await hashPassword('OwnerTest!2026');
@@ -188,6 +214,8 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
             fs.rmSync(fixtureDir, { recursive: true, force: true });
         }
 
+        await pool.query(`DELETE FROM public.expenses WHERE id = ANY($1::uuid[])`, [importedIds.expenseIds]);
+        await pool.query(`DELETE FROM public.expense_categories WHERE id = ANY($1::uuid[])`, [importedIds.expenseCategoryIds]);
         await pool.query(`DELETE FROM public.sale_items WHERE id = ANY($1::uuid[])`, [importedIds.itemIds]);
         await pool.query(`DELETE FROM public.sales WHERE id = ANY($1::uuid[])`, [importedIds.saleIds]);
         await pool.query(`DELETE FROM public.event_periods WHERE id = ANY($1::uuid[])`, [importedIds.periodIds]);
@@ -245,8 +273,11 @@ describe('Integration: DS Relational CSV Importer (Idempotency, Triggers, Endpoi
         assert.equal(run1.tables.event_periods.inserted, 1);
         assert.equal(run1.tables.sales.inserted, 3);
         assert.equal(run1.tables.sale_items.inserted, 4);
+        assert.equal(run1.tables.expense_categories.inserted, 3);
+        assert.equal(run1.tables.expenses.inserted, 3);
         assert.equal(run1.totals.revenue, '72000.00');
         assert.equal(run1.totals.hpp, '25700.00');
+        assert.equal(run1.totals.expense, '190000.00');
 
         const { rows: [onlineSaleRow] } = await pool.query(
             `SELECT branch_id, period_id, payment_method, entry_reason FROM public.sales WHERE id = $1`,

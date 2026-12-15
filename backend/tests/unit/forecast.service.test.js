@@ -2,10 +2,13 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
+    STALE_FALLBACK_WARNING,
     computeWTueWindows,
     buildProductForecastFeatures,
     buildProductWeeklyHistory,
     buildForecastSummary,
+    buildForecastScopeKey,
+    computeForecastInputHash,
     createForecastService,
 } = require('../../src/services/forecast.service');
 
@@ -354,5 +357,171 @@ describe('Forecast Service Unit Tests', () => {
             unsupported_count: 1,
             top_sku: null,
         });
+    });
+
+    it('computes deterministic canonical input_hash regardless of product order and invalidates on scope/horizon/upstream changes', () => {
+        const windows = computeWTueWindows('2026-12-08');
+        const p1 = { id: UUID_1, product_code: 'P015', name: 'Bolen', category_name: 'Pastry' };
+        const p2 = { id: UUID_2, product_code: 'P001', name: 'Roti Abon', category_name: 'Roti' };
+        const featureMap = new Map([
+            [UUID_1, { lag_2: 6, lag_3: 10, rolling_mean_4: 7.50001 }],
+            [UUID_2, { lag_2: null, lag_3: 5, rolling_mean_4: 3.5 }],
+        ]);
+        const historyMap = new Map([
+            [UUID_1, [{ week_start: '2026-11-25', week_end: '2026-12-01', actual_qty: 6 }]],
+            [UUID_2, []],
+        ]);
+
+        const h1 = computeForecastInputHash({
+            windows,
+            horizonDays: 14,
+            partnerId: PARTNER_UUID,
+            requestedProductIds: [UUID_1, UUID_2],
+            upstreamIdentity: { base_url: 'https://hf.space' },
+            products: [p1, p2],
+            featureMap,
+            historyMap,
+        });
+        const h2 = computeForecastInputHash({
+            windows,
+            horizonDays: 14,
+            partnerId: PARTNER_UUID.toUpperCase(),
+            requestedProductIds: [UUID_2, UUID_1],
+            upstreamIdentity: { base_url: 'https://hf.space' },
+            products: [p2, p1],
+            featureMap: new Map([
+                [UUID_1, { lag_2: 6, lag_3: 10, rolling_mean_4: 7.50004 }],
+                [UUID_2, { lag_2: null, lag_3: 5, rolling_mean_4: 3.5 }],
+            ]),
+            historyMap,
+        });
+        assert.equal(h1, h2);
+        assert.match(h1, /^[0-9a-f]{64}$/);
+
+        // Different horizon, upstream target, or partner must change hash
+        const hDiffHorizon = computeForecastInputHash({
+            windows,
+            horizonDays: 21,
+            partnerId: PARTNER_UUID,
+            requestedProductIds: [UUID_1, UUID_2],
+            upstreamIdentity: { base_url: 'https://hf.space' },
+            products: [p1, p2],
+            featureMap,
+            historyMap,
+        });
+        const hDiffUpstream = computeForecastInputHash({
+            windows,
+            horizonDays: 14,
+            partnerId: PARTNER_UUID,
+            requestedProductIds: [UUID_1, UUID_2],
+            upstreamIdentity: { base_url: 'https://hf-v2.space' },
+            products: [p1, p2],
+            featureMap,
+            historyMap,
+        });
+        assert.notEqual(h1, hDiffHorizon);
+        assert.notEqual(h1, hDiffUpstream);
+
+        // Scope key is order-independent for productIds
+        assert.equal(
+            buildForecastScopeKey({ partnerId: PARTNER_UUID, productIds: [UUID_1, UUID_2] }),
+            buildForecastScopeKey({ partnerId: PARTNER_UUID, productIds: [UUID_2, UUID_1] })
+        );
+    });
+
+    it('deduplicates concurrent upstream requests via single-flight and falls back with stale=true when upstream fails', async () => {
+        let upstreamCalls = 0;
+        let savedSnapshot = null;
+
+        const fakeDb = {
+            pool: {
+                query: async (sql) => {
+                    if (sql.includes('FROM public.forecast_snapshots') && sql.includes('input_hash = $2')) {
+                        return { rows: [] };
+                    }
+                    if (sql.includes('FROM public.forecast_snapshots') && sql.includes('ORDER BY generated_at DESC')) {
+                        return savedSnapshot ? { rows: [savedSnapshot] } : { rows: [] };
+                    }
+                    return { rows: [] };
+                },
+                connect: async () => ({
+                    query: async (sql, params) => {
+                        if (sql.includes('FROM public.products')) {
+                            return {
+                                rows: [{ id: UUID_1, product_code: 'P015', name: 'Bolen', category_name: 'Pastry' }],
+                            };
+                        }
+                        if (sql.includes('INSERT INTO public.forecast_snapshots')) {
+                            savedSnapshot = {
+                                payload: JSON.parse(params[7]),
+                                generated_at: params[8],
+                            };
+                            return { rowCount: 1 };
+                        }
+                        return { rows: [] };
+                    },
+                    release: () => {},
+                }),
+            },
+        };
+
+        let shouldFail = false;
+        const service = createForecastService({
+            db: fakeDb,
+            dsForecastClient: {
+                assertConfigured: () => {},
+                getCacheIdentity: () => ({ base_url: 'https://hf.space' }),
+                requestWeeklyForecast: async () => {
+                    upstreamCalls += 1;
+                    await new Promise((r) => setTimeout(r, 30));
+                    if (shouldFail) {
+                        const err = new Error('timeout');
+                        err.statusCode = 504;
+                        throw err;
+                    }
+                    return {
+                        model_name: 'Adaptive50+Ridge',
+                        model_version: '1.1.0',
+                        predictions: [
+                            {
+                                product_id: 'P015',
+                                eligible: true,
+                                prediction_mode: 'ml_adaptive_ridge_fs02',
+                                predicted_weekly_qty_w4: 12,
+                                lower_bound_p10: 6,
+                                upper_bound_p90: 18,
+                                note: 'OK',
+                            },
+                        ],
+                    };
+                },
+            },
+        });
+
+        // Two concurrent calls with identical hash -> only 1 upstream call (single-flight)
+        const [r1, r2] = await Promise.all([
+            service.requestDemandForecast({ asOfDate: '2026-12-08' }),
+            service.requestDemandForecast({ asOfDate: '2026-12-08' }),
+        ]);
+        assert.equal(upstreamCalls, 1);
+        assert.equal(r1.cache_hit, false);
+        assert.equal(r1.stale, false);
+        assert.equal(r2.predictions[0].predicted_weekly_qty_w4, 12);
+        assert.ok(savedSnapshot);
+
+        // Single-flight callers receive isolated clones (no shared mutable references)
+        r1.predictions[0].predicted_weekly_qty_w4 = 999;
+        r1.warnings.push('mutated');
+        assert.equal(r2.predictions[0].predicted_weekly_qty_w4, 12);
+        assert.equal(r2.warnings.includes('mutated'), false);
+
+        // Upstream now fails with 504 -> falls back to latest saved snapshot with stale=true
+        shouldFail = true;
+        const fallbackRes = await service.requestDemandForecast({ asOfDate: '2026-12-08', forceRefresh: true });
+        assert.equal(fallbackRes.cache_hit, true);
+        assert.equal(fallbackRes.stale, true);
+        assert.equal(fallbackRes.generated_at, savedSnapshot.generated_at);
+        assert.ok(fallbackRes.warnings.includes(STALE_FALLBACK_WARNING));
+        assert.equal(fallbackRes.predictions[0].predicted_weekly_qty_w4, 12);
     });
 });

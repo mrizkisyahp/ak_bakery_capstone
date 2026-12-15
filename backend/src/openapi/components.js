@@ -2246,6 +2246,8 @@ const OPENAPI_BASE = {
                     'target_week_start',
                     'target_week_end',
                     'generated_at',
+                    'cache_hit',
+                    'stale',
                     'warnings',
                     'summary',
                     'predictions',
@@ -2262,6 +2264,8 @@ const OPENAPI_BASE = {
                     target_week_start: wibDateSchema('2026-10-14', 'Tanggal mulai pekan target W4 (Rabu).'),
                     target_week_end: wibDateSchema('2026-10-20', 'Tanggal selesai pekan target W4 (Selasa).'),
                     generated_at: timestampSchema(),
+                    cache_hit: { type: 'boolean', example: false, description: 'True jika hasil disajikan dari snapshot tersimpan di database.' },
+                    stale: { type: 'boolean', example: false, description: 'True jika menampilkan snapshot terakhir sebagai fallback saat layanan AI tidak tersedia.' },
                     warnings: { type: 'array', items: { type: 'string' } },
                     summary: { $ref: '#/components/schemas/DemandForecastSummary' },
                     predictions: {

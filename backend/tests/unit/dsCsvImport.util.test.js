@@ -44,7 +44,7 @@ describe('dsCsvImport.util', () => {
         assert.notEqual(a1, c);
     });
 
-    it('loadAndValidateDsRelationalDataset memvalidasi seluruh 9 CSV aktual di data-science/datasets/processed/relational', () => {
+    it('loadAndValidateDsRelationalDataset memvalidasi seluruh 11 CSV aktual di data-science/datasets/processed/relational', () => {
         const dataset = loadAndValidateDsRelationalDataset(DEFAULT_DATASET_DIR);
         assert.ok(dataset.categories.length >= 1);
         assert.ok(dataset.products.length >= 66);
@@ -55,12 +55,15 @@ describe('dsCsvImport.util', () => {
         assert.ok(dataset.eventPeriods.length >= 1);
         assert.ok(dataset.sales.length > 0);
         assert.ok(dataset.saleItems.length >= dataset.sales.length);
+        assert.ok(dataset.expenseCategories.length >= 12);
+        assert.ok(dataset.expenses.length >= 152);
 
         for (const prod of dataset.products) {
             assert.match(prod.productCode, /^P[0-9]{3,}$/);
         }
         assert.match(dataset.totals.revenue, /^\d+\.\d{2}$/);
         assert.match(dataset.totals.hpp, /^\d+\.\d{2}$/);
+        assert.match(dataset.totals.expense, /^\d+\.\d{2}$/);
     });
 
     it('parseCsvText menolak kutip di tengah field, karakter setelah kutip penutup, dan header duplikat', () => {
@@ -161,6 +164,34 @@ describe('dsCsvImport.util', () => {
                 'sale_items.csv': 'sale_id,product_id,quantity,unit_price,unit_hpp,subtotal,hpp_total\n',
             });
             assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /tidak memiliki baris item/i);
+
+            writeFixture();
+            // Unpaired expense CSV must be rejected
+            fs.writeFileSync(
+                path.join(tmpDir, 'expense_categories.csv'),
+                'id,category_name,report_treatment\n1,Bahan Baku,COGS_PURCHASE\n',
+                'utf8'
+            );
+            assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /berpasangan/i);
+
+            // Invalid expense amount <= 0 must be rejected
+            fs.writeFileSync(
+                path.join(tmpDir, 'expenses.csv'),
+                'id,category_id,transaction_date,amount,payment_method,description\n1,1,2026-01-10,0,TRANSFER,Nol\n',
+                'utf8'
+            );
+            assert.throws(() => loadAndValidateDsRelationalDataset(tmpDir), /lebih besar dari 0/i);
+
+            // Valid paired expense CSVs pass
+            fs.writeFileSync(
+                path.join(tmpDir, 'expenses.csv'),
+                'id,category_id,transaction_date,amount,payment_method,description\n1,1,2026-01-10,150000,TRANSFER,Tepung\n',
+                'utf8'
+            );
+            const withExpenses = loadAndValidateDsRelationalDataset(tmpDir);
+            assert.equal(withExpenses.expenseCategories.length, 1);
+            assert.equal(withExpenses.expenses.length, 1);
+            assert.equal(withExpenses.totals.expense, '150000.00');
         } finally {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
