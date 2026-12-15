@@ -3,7 +3,8 @@
 > **Proyek:** Capstone Project — Sistem Digital Adiskirani Bakery (`ak_bakery_capstone`)  
 > **Program:** ASAH 2026 (Dicoding Indonesia × GoTo)  
 > **Track:** Data Science Specialist (`data-science/`)  
-> **Cakupan:** Data Wrangling (*Gathering, Assessing, Cleaning*), Skema Relasional 11 Tabel, Analisis Bisnis 3 Domain, Dashboard Analitik Streamlit (4 Halaman), serta Persiapan & Feature Engineering Dataset Forecasting Anti-Leakage.
+> **Cakupan:** Data Wrangling (*Gathering, Assessing, Cleaning*), Skema Relasional 11 Tabel, Analisis Bisnis 3 Domain, Dashboard Analitik Streamlit (4 Halaman), serta Persiapan & Feature Engineering Dataset Forecasting Anti-Leakage.  
+> **Live Dashboard (Streamlit Cloud):** [https://adiskiranibakerydashboard.streamlit.app/](https://adiskiranibakerydashboard.streamlit.app/)
 
 ---
 
@@ -439,6 +440,8 @@ Jalankan tahapan dari hulu ke hilir secara berurutan:
 > **Mode Lokal vs Google Colab:** Notebook menyediakan switch `IS_COLAB` pada sel konfigurasi awal (`False` untuk lokal di VS Code/Jupyter, `True` untuk Google Colab dengan Google Drive; khusus `03_event_sales_analysis.ipynb` mendeteksi environment secara otomatis).
 
 ### 5.3 Dokumentasi Dasbor Interaktif Streamlit (`dashboard/app.py`)
+
+> **Akses Live Dashboard (Streamlit Community Cloud):** [https://adiskiranibakerydashboard.streamlit.app/](https://adiskiranibakerydashboard.streamlit.app/)
 
 ```powershell
 # Pastikan berada di folder data-science dengan .venv aktif
