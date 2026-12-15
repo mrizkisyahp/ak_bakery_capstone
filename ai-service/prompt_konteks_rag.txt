@@ -1177,6 +1177,8 @@ PROGRESS PENGERJAAN RAG:
    - ai-service/.env.example
 
    - ai-service/.gitignore
+   - ai-service/.dockerignore
+   - ai-service/Dockerfile
 
    - ai-service/prompt_konteks_rag.txt
 
@@ -1297,3 +1299,4 @@ PROGRESS PENGERJAAN RAG:
 103. Menambahkan endpoint `GET /health` terpisah dari router `/api/v1` untuk melaporkan status `ok` (HTTP 200) ketika ChatService dan ForecastService telah tersedia, atau `unavailable` (HTTP 503) jika belum; mendaftarkan router pada aplikasi FastAPI dan menambahkan dua unit test untuk kondisi siap serta service yang belum tersedia. Eksekusi test belum berhasil diverifikasi karena environment Python saat ini tidak memiliki FastAPI
 104. Memperbarui metadata `frontend/package-lock.json` tanpa perubahan pada `package.json` atau versi dependensi: menambahkan penanda `peer` pada sejumlah entri dan menghapus metadata platform `libc` dari entri paket opsional; format JSON lockfile valid, namun dampak instalasi lintas platform belum diuji
 105. Memperbarui bundle forecasting dan metadata model versi 1.1.0; bundle kini memuat identifier SKU `P018` selain daftar sebelumnya dan metadata mencatat 41 SKU fallback non-eligible (sebelumnya 40). Metrik test berubah menjadi MAE 2.3052, WAPE 40.0377%, RMSE 3.0105, dan bias 1.5584; coverage split-conformal tercatat 83.0% pada validation dan 81.8% pada test. Stream pickle bundle dapat dibaca untuk inspeksi, tetapi inferensi runtime belum diuji
+106. Menambahkan Dockerfile untuk membangun image AI Service berbasis Python 3.11-slim, memasang requirements, menyalin kode aplikasi dan model, menjalankan proses sebagai user non-root, serta mengekspos Uvicorn pada port 7860; `.dockerignore` mengecualikan `.env`, virtualenv, test, notebook, skrip, dokumentasi, dan file teks lain selain `requirements.txt` dari build context. Menambahkan root route `/` yang mengarahkan pengguna ke `/docs`; build image dan uji runtime container belum dilakukan

@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+from fastapi.responses import RedirectResponse
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
@@ -70,3 +71,7 @@ app.add_exception_handler(
 app.include_router(router)
 
 app.include_router(health_router)
+
+@app.get("/", include_in_schema=False)
+def root():
+  return RedirectResponse(url="/docs")
