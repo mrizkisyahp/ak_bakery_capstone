@@ -180,12 +180,21 @@ export interface ConsignmentBranch {
   isActive: boolean;
 }
 
+export type IncomeClass = "OTHER_REVENUE" | "CAPITAL";
+
+export type ExpenseReportTreatment =
+  | "OPERATING_EXPENSE"
+  | "COGS_PURCHASE"
+  | "OWNER_DRAW_OR_PETTY_CASH"
+  | "UNCLASSIFIED";
+
 export interface SuperadminIncome {
   id: string;
   version: number;
   dateKey: string; // YYYY-MM-DD WIB
   recordedAt: string;
   kind: "SALE" | "NON_SALE";
+  incomeClass?: IncomeClass;
   channel: SalesChannel;
   branchId?: string | null;
   branchName?: string | null;
@@ -209,6 +218,7 @@ export interface SuperadminExpense {
   dateKey: string; // YYYY-MM-DD WIB
   recordedAt: string;
   category: string;
+  reportTreatment?: ExpenseReportTreatment;
   amount: number;
   periodId?: string | null;
   eventName: string | null;

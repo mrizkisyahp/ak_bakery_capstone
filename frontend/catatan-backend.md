@@ -2,8 +2,8 @@
 
 > **Dari:** Reza (`frontend/`)  
 > **Untuk:** Tim Backend (`backend/`)  
-> **Tanggal:** 14 Desember 2026 (Pembaruan #5 — Integrasi Penuh Commit `5b66fe6` & `60069d4`)  
-> **Konteks:** Seluruh poin 1–4 dan 6 kini sudah selesai disiapkan oleh tim backend dan terintegrasi penuh di `frontend/`.
+> **Tanggal:** 15 Desember 2026 (Pembaruan #6 — Penyelarasan Ekspor Laporan Keuangan PDF & Excel dengan OpenAPI Backend)  
+> **Konteks:** Seluruh poin 1–7 kini sudah selaras 100% dengan kontrak backend eksisting tanpa memerlukan endpoint tambahan.
 
 ---
 
@@ -54,3 +54,16 @@
   - `GET /api/v1/reports/dashboard-overview/drilldown/price-history/:productId`
   - `GET /api/v1/reports/dashboard-overview/drilldown/feedback`
   - `POST /api/v1/forecasts/demand` (lengkap dengan `summary`, `category_name`, `recent_weekly_history`, serta *graceful degradation* jika layanan AI tidak tersedia).
+
+---
+
+## 7. Ekspor Laporan Keuangan PDF & Excel (`.xlsx`) & Pilihan Cabang/Event — ✅ Selaras Penuh dengan Kontrak Backend
+
+- **Status:** Tidak memerlukan endpoint baru dari backend. Generator laporan keuangan Mingguan, Bulanan, Tahunan, dan Kustom (`frontend/features/superadmin/lib/finance-export/`) sudah diselaraskan penuh dengan kontrak OpenAPI eksisting:
+  - **Sumber Data:** Memakai `GET /api/v1/sales?include_items=true`, `GET /api/v1/incomes`, `GET /api/v1/expenses` (dengan filter `from_date`, `to_date` WIB & pagination otomatis), serta `GET /api/v1/consignment-branches` untuk pemilih Cabang Transmart pada pencatatan penjualan (`POST /sales` + `branch_id` / `period_id` + `OWNER_EVENT_BACKFILL`) dan pengeluaran (`POST /expenses` + `branch_id` / `period_id`).
+  - **Penyelarasan Field OpenAPI (`superadmin/api.ts` & `report-builder.ts`):**
+    - Membaca `created_by_username` untuk kolom *Dicatat Oleh* pada `/sales`, `/incomes`, dan `/expenses`.
+    - Membaca `channel_kind` (`EVENT`, `CONSIGNMENT`, `ONLINE`, `DIRECT`) + `channel_name` pada `/sales` agar klasifikasi kanal selalu akurat.
+    - Membaca `category_report_treatment` (`OPERATING_EXPENSE`, `COGS_PURCHASE`, `OWNER_DRAW_OR_PETTY_CASH`) pada `/expenses` dan `income_class` (`OTHER_REVENUE`, `CAPITAL`) pada `/incomes` sehingga angka **Estimasi Laba Usaha** di laporan PDF & Excel identik 100% dengan rumus `dashboardReport.service.js` (tidak menghitung ganda pembelian bahan baku `COGS_PURCHASE` di atas HPP produk, dan memisahkan setoran modal `CAPITAL` dari Laba Usaha).
+  - **Validasi Rentang Kustom 366 Hari:** Modal ekspor membatasi rentang periode Kustom maksimal **366 hari inklusif** mengikuti batas validasi `from_date..to_date` pada `GET /api/v1/sales`.
+

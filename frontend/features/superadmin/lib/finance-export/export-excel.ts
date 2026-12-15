@@ -184,17 +184,27 @@ export async function exportFinanceReportExcel(
     {
       label: "Pendapatan Penjualan (Produk & Snack Box)",
       amount: s.salesRevenue,
-      pct: s.totalIncome > 0 ? s.salesRevenue / s.totalIncome : null,
+      pct: s.operatingRevenue > 0 ? s.salesRevenue / s.operatingRevenue : null,
       note: `${s.activeSalesCount} transaksi aktif (${s.totalItemsSold} item terjual)`,
     },
     {
-      label: "Pendapatan Non-Penjualan (DP / Lainnya)",
-      amount: s.nonSaleRevenue,
-      pct: s.totalIncome > 0 ? s.nonSaleRevenue / s.totalIncome : null,
-      note: `${s.activeNonSaleCount} catatan aktif`,
+      label: "Pendapatan Lain-Lain (Non-Penjualan)",
+      amount: s.otherRevenue,
+      pct: s.operatingRevenue > 0 ? s.otherRevenue / s.operatingRevenue : null,
+      note: "Pemasukan operasional non-penjualan (OTHER_REVENUE)",
     },
+    ...(s.capitalInflow > 0
+      ? [
+          {
+            label: "Setoran Modal Owner (Kas Masuk Non-Usaha)",
+            amount: s.capitalInflow,
+            pct: s.totalIncome > 0 ? s.capitalInflow / s.totalIncome : null,
+            note: "Masuk Arus Kas Bersih, tidak dihitung sebagai Laba Usaha (CAPITAL)",
+          },
+        ]
+      : []),
     {
-      label: "Total Pemasukan Bruto",
+      label: "Total Kas Masuk (Pemasukan Bruto)",
       amount: s.totalIncome,
       pct: s.totalIncome > 0 ? 1 : null,
       note: "Akumulasi seluruh kas masuk berstatus Aktif",
@@ -205,7 +215,7 @@ export async function exportFinanceReportExcel(
       label: "(-) Estimasi HPP (Harga Pokok Penjualan)",
       amount: -s.estimatedHpp,
       pct: s.salesRevenue > 0 ? s.estimatedHpp / s.salesRevenue : null,
-      note: "Estimasi biaya produksi atas item terjual",
+      note: "Estimasi biaya pokok atas item terjual",
     },
     {
       label: "Estimasi Laba Kotor (Gross Profit)",
@@ -217,25 +227,52 @@ export async function exportFinanceReportExcel(
       color: s.grossProfit >= 0 ? SUCCESS_ARGB : DANGER_ARGB,
     },
     {
-      label: "(-) Total Pengeluaran Operasional",
-      amount: -s.totalExpense,
-      pct: s.totalIncome > 0 ? s.totalExpense / s.totalIncome : null,
-      note: `${s.activeExpenseCount} nota pengeluaran berstatus Aktif`,
+      label: "(-) Beban Operasional (OPERATING_EXPENSE)",
+      amount: -s.operatingExpense,
+      pct: s.operatingRevenue > 0 ? s.operatingExpense / s.operatingRevenue : null,
+      note: "Biaya operasional (bebas hitung ganda belanja bahan baku/COGS)",
     },
     {
       label: "Estimasi Laba Usaha (Operating Profit)",
       amount: s.operatingProfit,
-      pct: s.totalIncome > 0 ? s.operatingMarginPct / 100 : null,
-      note: "Estimasi Laba Kotor dikurangi Pengeluaran Operasional",
+      pct: s.operatingRevenue > 0 ? s.operatingMarginPct / 100 : null,
+      note: "Laba Kotor + Pendapatan Lain dikurangi Beban Operasional",
       bold: true,
       fill: BUTTER_ARGB,
       color: s.operatingProfit >= 0 ? SUCCESS_ARGB : DANGER_ARGB,
     },
     {
+      label: "Belanja Bahan / Kemasan (COGS_PURCHASE)",
+      amount: -s.cogsPurchaseExpense,
+      pct: s.totalExpense > 0 ? s.cogsPurchaseExpense / s.totalExpense : null,
+      note: "Tercermin di Arus Kas (sudah diwakili HPP pada Laba Usaha)",
+    },
+    ...(s.ownerDrawExpense + s.unclassifiedExpense > 0
+      ? [
+          {
+            label: "Prive / Kas Kecil & Biaya Lain Non-Operasional",
+            amount: -(s.ownerDrawExpense + s.unclassifiedExpense),
+            pct:
+              s.totalExpense > 0
+                ? (s.ownerDrawExpense + s.unclassifiedExpense) / s.totalExpense
+                : null,
+            note: "OWNER_DRAW_OR_PETTY_CASH / UNCLASSIFIED (memengaruhi Arus Kas)",
+          },
+        ]
+      : []),
+    {
+      label: "Total Kas Keluar (Seluruh Pengeluaran Aktif)",
+      amount: -s.totalExpense,
+      pct: s.totalIncome > 0 ? s.totalExpense / s.totalIncome : null,
+      note: `${s.activeExpenseCount} nota pengeluaran berstatus Aktif`,
+      bold: true,
+      fill: SUBTLE_ARGB,
+    },
+    {
       label: "Arus Kas Bersih (Net Cashflow)",
       amount: s.netCashflow,
       pct: s.totalIncome > 0 ? s.netCashflow / s.totalIncome : null,
-      note: "Total Pemasukan Bruto dikurangi Total Pengeluaran",
+      note: "Total Kas Masuk dikurangi Total Kas Keluar",
       bold: true,
       fill: CREAM_ARGB,
       color: s.netCashflow >= 0 ? SUCCESS_ARGB : DANGER_ARGB,

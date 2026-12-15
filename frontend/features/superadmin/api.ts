@@ -73,13 +73,25 @@ function toSlug(label: string): string {
   );
 }
 
-function mapChannelCode(raw?: string | null): SalesChannel {
-  const upper = (raw ?? "").toUpperCase();
-  if (upper.includes("EVENT") || upper.includes("POS")) return "EVENT";
-  if (upper.includes("TRANSMART") || upper.includes("CONSIGN")) return "TRANSMART";
-  if (upper.includes("GOFOOD") || upper.includes("GOJEK")) return "GOFOOD";
-  if (upper.includes("GRAB")) return "GRABFOOD";
-  if (upper.includes("SHOPEE")) return "SHOPEEFOOD";
+function mapChannelCode(
+  channelKind?: string | null,
+  channelName?: string | null,
+): SalesChannel {
+  const kind = (channelKind ?? "").toUpperCase();
+  const name = (channelName ?? "").toUpperCase();
+  if (kind === "EVENT" || name.includes("EVENT") || name.includes("POS")) {
+    return "EVENT";
+  }
+  if (
+    kind === "CONSIGNMENT" ||
+    name.includes("TRANSMART") ||
+    name.includes("CONSIGN")
+  ) {
+    return "TRANSMART";
+  }
+  if (name.includes("GOFOOD") || name.includes("GOJEK")) return "GOFOOD";
+  if (name.includes("GRAB")) return "GRABFOOD";
+  if (name.includes("SHOPEE")) return "SHOPEEFOOD";
   return "WHATSAPP";
 }
 
@@ -321,6 +333,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         transaction_date: string;
         transaction_at?: string | null;
         channel_code?: string | null;
+        channel_kind?: string | null;
         channel_name?: string | null;
         event_name?: string | null;
         period_id?: string | null;
@@ -330,6 +343,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         total_amount: string | number;
         total_hpp?: string | number;
         payment_method: PaymentMethod;
+        created_by_username?: string | null;
         recorded_by_name?: string | null;
         recorded_by_username?: string | null;
         status: "POSTED" | "VOID";
@@ -343,9 +357,11 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         version: number;
         transaction_date: string;
         category_name?: string | null;
+        income_class?: "OTHER_REVENUE" | "CAPITAL" | null;
         description?: string | null;
         amount: string | number;
         payment_method: PaymentMethod;
+        created_by_username?: string | null;
         recorded_by_name?: string | null;
         status: "POSTED" | "VOID";
         void_reason?: string | null;
@@ -358,12 +374,18 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         version: number;
         transaction_date: string;
         category_name?: string | null;
+        category_report_treatment?:
+          | "OPERATING_EXPENSE"
+          | "COGS_PURCHASE"
+          | "OWNER_DRAW_OR_PETTY_CASH"
+          | null;
         amount: string | number;
         period_id?: string | null;
         event_name?: string | null;
         branch_id?: string | null;
         branch_name?: string | null;
         description?: string | null;
+        created_by_username?: string | null;
         recorded_by_name?: string | null;
         status: "POSTED" | "VOID";
         void_reason?: string | null;
@@ -661,7 +683,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       dateKey: s.transaction_date,
       recordedAt: s.transaction_at ?? `${s.transaction_date}T00:00:00+07:00`,
       kind: "SALE",
-      channel: mapChannelCode(s.channel_code ?? s.channel_name),
+      channel: mapChannelCode(s.channel_kind ?? s.channel_code, s.channel_name),
       branchId: s.branch_id ?? null,
       branchName: s.branch_name ?? null,
       periodId: s.period_id ?? null,
@@ -672,7 +694,11 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       totalAmount: Number(s.total_amount ?? 0),
       estimatedHppTotal: Number(s.total_hpp ?? 0),
       paymentMethod: s.payment_method,
-      recordedBy: s.recorded_by_name ?? s.recorded_by_username ?? "Sistem",
+      recordedBy:
+        s.recorded_by_name ??
+        s.created_by_username ??
+        s.recorded_by_username ??
+        "Sistem",
       status: s.status,
       voidReason: s.void_reason ?? null,
     };
@@ -685,6 +711,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       dateKey: inc.transaction_date,
       recordedAt: inc.created_at ?? `${inc.transaction_date}T00:00:00+07:00`,
       kind: "NON_SALE",
+      incomeClass: inc.income_class ?? "OTHER_REVENUE",
       channel: "WHATSAPP",
       referenceLabel: inc.category_name ?? "Pemasukan Non-Penjualan",
       itemsSummary: inc.description ?? "Pemasukan tambahan",
@@ -692,7 +719,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       totalAmount: Number(inc.amount ?? 0),
       estimatedHppTotal: 0,
       paymentMethod: inc.payment_method,
-      recordedBy: inc.recorded_by_name ?? "Owner",
+      recordedBy: inc.recorded_by_name ?? inc.created_by_username ?? "Owner",
       status: inc.status,
       voidReason: inc.void_reason ?? null,
     }),
@@ -709,13 +736,14 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       dateKey: exp.transaction_date,
       recordedAt: exp.created_at ?? `${exp.transaction_date}T00:00:00+07:00`,
       category: exp.category_name ?? "Operasional",
+      reportTreatment: exp.category_report_treatment ?? "UNCLASSIFIED",
       amount: Number(exp.amount ?? 0),
       periodId: exp.period_id ?? null,
       eventName: exp.event_name ?? null,
       branchId: exp.branch_id ?? null,
       branchName: exp.branch_name ?? null,
       notes: exp.description ?? "",
-      recordedBy: exp.recorded_by_name ?? "Owner",
+      recordedBy: exp.recorded_by_name ?? exp.created_by_username ?? "Owner",
       status: exp.status,
       voidReason: exp.void_reason ?? null,
     }),
