@@ -501,6 +501,12 @@ def test_dark_mode_theme_toggle_and_plotly_dark_layout():
     css_dark = get_theme_css(dark_mode=True)
     css_light = get_theme_css(dark_mode=False)
     assert "#0F172A" in css_dark and "#F8FAFC" in css_dark
+    assert '[data-testid="stTab"]' in css_dark
+    assert '[data-testid="stTabsScrollRight"]' in css_dark
+    assert ".react-aria-SelectionIndicator" in css_dark
+    assert '[data-testid="stToolbarActionButtonIcon"]' in css_dark
+    assert "rgba(51, 65, 85, 0.85)" in css_dark
+    assert '[data-testid="stSelectboxVirtualDropdown"]' in css_dark
     assert "#FFFFFF" in css_light
 
     # Live AppTest toggle ON across both Transmart and Event & Category pages

@@ -400,8 +400,13 @@ def get_theme_css(dark_mode: bool = False) -> str:
                 background-color: #0F172A;
                 color: #F8FAFC;
             }}
-            [data-testid="stHeader"] * {{
-                color: #F8FAFC;
+            [data-testid="stHeader"] *,
+            [data-testid="stHeader"] button,
+            [data-testid="stHeader"] svg {{
+                color: #F8FAFC !important;
+            }}
+            [data-testid="stHeader"] [data-testid="stToolbarActionButtonIcon"] {{
+                filter: invert(1) brightness(1.8) !important;
             }}
             [data-testid="stSidebar"] {{
                 background-color: #1E293B;
@@ -448,8 +453,25 @@ def get_theme_css(dark_mode: bool = False) -> str:
                 font-weight: 700 !important;
             }}
             [data-testid="stMetricDelta"] {{
-                color: #CBD5E1 !important;
+                background-color: rgba(51, 65, 85, 0.85) !important;
+                border: 1px solid #475569 !important;
+                color: #E2E8F0 !important;
                 font-size: 0.82rem !important;
+            }}
+            [data-testid="stMetricDelta"] *,
+            [data-testid="stMetricDelta"] svg {{
+                color: inherit !important;
+                fill: currentColor !important;
+            }}
+            [data-testid="stMetricDelta"]:has([data-testid="stMetricDeltaIcon-Up"]) {{
+                background-color: rgba(22, 163, 74, 0.22) !important;
+                border-color: rgba(74, 222, 128, 0.4) !important;
+                color: #86EFAC !important;
+            }}
+            [data-testid="stMetricDelta"]:has([data-testid="stMetricDeltaIcon-Down"]) {{
+                background-color: rgba(220, 38, 38, 0.22) !important;
+                border-color: rgba(248, 113, 113, 0.4) !important;
+                color: #FCA5A5 !important;
             }}
 
             .stMarkdown p, .stMarkdown li, .stMarkdown h1, .stMarkdown h2, .stMarkdown h3, .stMarkdown h4,
@@ -467,18 +489,28 @@ def get_theme_css(dark_mode: bool = False) -> str:
             [data-testid="stCheckbox"] label p,
             [data-testid="stToggle"] label p,
             [data-testid="stSlider"] label p,
-            [data-testid="stExpander"] summary p {{
+            [data-testid="stExpander"] summary,
+            [data-testid="stExpander"] summary *,
+            [data-testid="stExpander"] summary svg {{
                 color: #F8FAFC !important;
             }}
             [data-testid="stSlider"] [data-testid="stTickBarMin"],
             [data-testid="stSlider"] [data-testid="stTickBarMax"],
-            [data-testid="stThumbValue"] {{
+            [data-testid="stThumbValue"],
+            [data-testid="stSlider"] [data-testid="stSliderTickBar"],
+            [data-testid="stSlider"] [data-testid="stSliderTickBar"] *,
+            [data-testid="stSlider"] [data-testid="stSliderThumbValue"],
+            [data-testid="stSlider"] [data-testid="stSliderThumbValue"] * {{
                 color: #E2E8F0 !important;
             }}
 
-            [data-baseweb="tab-list"] {{
-                border-bottom: 1px solid #334155;
+            [data-baseweb="tab-list"],
+            [data-testid="stTabs"] [role="tablist"] {{
+                border-bottom: 1px solid #334155 !important;
                 gap: 4px;
+            }}
+            [data-testid="stTabs"] [role="tablist"]::after {{
+                background-color: #334155 !important;
             }}
             button[data-baseweb="tab"] {{
                 min-height: 42px;
@@ -486,7 +518,7 @@ def get_theme_css(dark_mode: bool = False) -> str:
                 background-color: transparent !important;
             }}
             button[data-baseweb="tab"] p {{
-                color: #94A3B8 !important;
+                color: #CBD5E1 !important;
                 font-size: 0.92rem !important;
                 font-weight: 700 !important;
             }}
@@ -499,6 +531,63 @@ def get_theme_css(dark_mode: bool = False) -> str:
             [data-baseweb="tab-highlight"] {{
                 background-color: #F87171 !important;
                 height: 2.5px !important;
+            }}
+            [data-testid="stTab"],
+            [data-testid="stTabs"] [role="tab"] {{
+                min-height: 42px;
+                padding: 0 12px !important;
+                background-color: transparent !important;
+                color: #CBD5E1 !important;
+            }}
+            [data-testid="stTab"] *,
+            [data-testid="stTabs"] [role="tab"] * {{
+                color: #CBD5E1 !important;
+                font-size: 0.92rem !important;
+                font-weight: 700 !important;
+            }}
+            [data-testid="stTab"]:hover,
+            [data-testid="stTab"][data-hovered],
+            [data-testid="stTabs"] [role="tab"]:hover,
+            [data-testid="stTab"]:hover *,
+            [data-testid="stTab"][data-hovered] *,
+            [data-testid="stTabs"] [role="tab"]:hover * {{
+                color: #F8FAFC !important;
+            }}
+            [data-testid="stTab"][data-selected],
+            [data-testid="stTab"][aria-selected="true"],
+            [data-testid="stTabs"] [role="tab"][aria-selected="true"],
+            [data-testid="stTab"][data-selected] *,
+            [data-testid="stTab"][aria-selected="true"] *,
+            [data-testid="stTabs"] [role="tab"][aria-selected="true"] * {{
+                color: #FCA5A5 !important;
+            }}
+            [data-testid="stTab"] .react-aria-SelectionIndicator {{
+                background-color: transparent !important;
+                height: 2.5px !important;
+            }}
+            [data-testid="stTab"][data-selected] .react-aria-SelectionIndicator,
+            [data-testid="stTab"][aria-selected="true"] .react-aria-SelectionIndicator {{
+                background-color: #F87171 !important;
+                height: 2.5px !important;
+            }}
+            [data-testid="stTabsScrollLeft"] {{
+                color: #CBD5E1 !important;
+                background-color: transparent !important;
+                background-image: linear-gradient(to left, rgba(15, 23, 42, 0), #0F172A 40%) !important;
+            }}
+            [data-testid="stTabsScrollRight"] {{
+                color: #CBD5E1 !important;
+                background-color: transparent !important;
+                background-image: linear-gradient(to right, rgba(15, 23, 42, 0), #0F172A 40%) !important;
+            }}
+            [data-testid="stTabsScrollLeft"]:hover,
+            [data-testid="stTabsScrollRight"]:hover {{
+                color: #F8FAFC !important;
+            }}
+            [data-testid="stTabsScrollLeft"] svg,
+            [data-testid="stTabsScrollRight"] svg {{
+                color: inherit !important;
+                fill: currentColor !important;
             }}
 
             [data-testid="stVerticalBlockBorderWrapper"] {{
@@ -562,6 +651,69 @@ def get_theme_css(dark_mode: bool = False) -> str:
                 background-color: #334155 !important;
             }}
 
+            /* Streamlit 1.65+ React Aria inputs, selects, datepickers, & popovers */
+            [data-testid="stSelectbox"] div:has(> input[role="combobox"]),
+            [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]),
+            [data-testid="stDateInputField"],
+            [data-testid="stNumberInputContainer"],
+            [data-testid="stTextInputRootElement"] {{
+                background-color: #1E293B !important;
+                border-color: #475569 !important;
+                color: #F8FAFC !important;
+                border-radius: 8px !important;
+            }}
+            [data-testid="stSidebar"] [data-testid="stSelectbox"] div:has(> input[role="combobox"]),
+            [data-testid="stSidebar"] [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]),
+            [data-testid="stSidebar"] [data-testid="stDateInputField"],
+            [data-testid="stSidebar"] [data-testid="stNumberInputContainer"],
+            [data-testid="stSidebar"] [data-testid="stTextInputRootElement"] {{
+                background-color: #0F172A !important;
+            }}
+            [data-testid="stSelectbox"] input,
+            [data-testid="stSelectbox"] svg,
+            [data-testid="stMultiSelect"] input,
+            [data-testid="stMultiSelect"] svg,
+            [data-testid="stDateInputField"] *,
+            [data-testid="stNumberInputField"],
+            [data-testid="stNumberInputStepDown"],
+            [data-testid="stNumberInputStepUp"],
+            [data-testid="stNumberInputClearButton"],
+            [data-testid="stTextInputField"],
+            [data-testid="stTextInputClearButton"] {{
+                color: #F8FAFC !important;
+            }}
+            [data-testid="stMultiSelect"] [data-tag] {{
+                background-color: #334155 !important;
+                border: 1px solid #475569 !important;
+                color: #F8FAFC !important;
+            }}
+            [data-testid="stSelectboxVirtualDropdown"],
+            [data-testid="stMultiSelectDropdown"],
+            [data-testid="stDateInputCalendar"],
+            [data-testid="stDateInputQuickSelectPopover"],
+            [data-testid="stMainMenuPopover"],
+            [data-testid="stPopoverBody"] {{
+                background-color: #1E293B !important;
+                border: 1px solid #475569 !important;
+                color: #F8FAFC !important;
+            }}
+            [data-testid="stSelectboxVirtualDropdown"] *,
+            [data-testid="stMultiSelectDropdown"] *,
+            [data-testid="stDateInputCalendar"] *,
+            [data-testid="stDateInputQuickSelectPopover"] *,
+            [data-testid="stMainMenuPopover"] *,
+            [data-testid="stPopoverBody"] * {{
+                color: #F8FAFC !important;
+            }}
+            [data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover,
+            [data-testid="stSelectboxVirtualDropdown"] [role="option"][data-hovered],
+            [data-testid="stSelectboxVirtualDropdown"] [role="option"][data-focused],
+            [data-testid="stMultiSelectDropdown"] [role="option"]:hover,
+            [data-testid="stMultiSelectDropdown"] [role="option"][data-hovered],
+            [data-testid="stMultiSelectDropdown"] [role="option"][data-focused] {{
+                background-color: #334155 !important;
+            }}
+
             [data-testid="stFileUploaderDropzone"] {{
                 background-color: #1E293B !important;
                 border-color: #475569 !important;
@@ -569,14 +721,16 @@ def get_theme_css(dark_mode: bool = False) -> str:
             [data-testid="stFileUploaderDropzone"] * {{
                 color: #F8FAFC !important;
             }}
-            [data-testid="stAlert"] {{
+            [data-testid="stAlert"],
+            [data-testid="stAlertContainer"] {{
                 background-color: #1E293B !important;
                 border: 1px solid #475569 !important;
                 border-radius: 10px !important;
                 color: #F8FAFC !important;
             }}
             [data-testid="stAlert"] p,
-            [data-testid="stAlert"] li {{
+            [data-testid="stAlert"] li,
+            [data-testid="stAlertContainer"] * {{
                 color: #F8FAFC !important;
             }}
             [data-testid="stTooltipContent"] {{
@@ -737,7 +891,8 @@ def get_theme_css(dark_mode: bool = False) -> str:
             color: #1F1F1F !important;
         }}
 
-        [data-baseweb="tab-list"] {{
+        [data-baseweb="tab-list"],
+        [data-testid="stTabs"] [role="tablist"] {{
             border-bottom: 1px solid #EAE7E1;
             gap: 4px;
         }}
@@ -759,6 +914,35 @@ def get_theme_css(dark_mode: bool = False) -> str:
             color: #9A1D22 !important;
         }}
         [data-baseweb="tab-highlight"] {{
+            background-color: #9A1D22 !important;
+            height: 2.5px !important;
+        }}
+        [data-testid="stTab"],
+        [data-testid="stTabs"] [role="tab"] {{
+            min-height: 42px;
+            padding: 0 12px !important;
+            background-color: transparent !important;
+            color: #6B6B6B !important;
+            transition: color 150ms var(--ak-ease);
+        }}
+        [data-testid="stTab"] *,
+        [data-testid="stTabs"] [role="tab"] * {{
+            color: #6B6B6B !important;
+            font-size: 0.92rem !important;
+            font-weight: 700 !important;
+        }}
+        [data-testid="stTab"]:hover *,
+        [data-testid="stTab"][data-hovered] *,
+        [data-testid="stTabs"] [role="tab"]:hover * {{
+            color: #1F1F1F !important;
+        }}
+        [data-testid="stTab"][data-selected] *,
+        [data-testid="stTab"][aria-selected="true"] *,
+        [data-testid="stTabs"] [role="tab"][aria-selected="true"] * {{
+            color: #9A1D22 !important;
+        }}
+        [data-testid="stTab"][data-selected] .react-aria-SelectionIndicator,
+        [data-testid="stTab"][aria-selected="true"] .react-aria-SelectionIndicator {{
             background-color: #9A1D22 !important;
             height: 2.5px !important;
         }}
