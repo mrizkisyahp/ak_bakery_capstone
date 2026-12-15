@@ -86,8 +86,9 @@ function createMediaStorageService({
         }
 
         const timestamp = Math.floor(Date.now() / 1000);
+        const targetFormat = 'webp';
         const signature = buildCloudinarySignature(
-            { folder: targetFolder, timestamp },
+            { folder: targetFolder, format: targetFormat, timestamp },
             apiSecret
         );
 
@@ -96,6 +97,7 @@ function createMediaStorageService({
         formData.append('api_key', apiKey);
         formData.append('timestamp', String(timestamp));
         formData.append('folder', targetFolder);
+        formData.append('format', targetFormat);
         formData.append('signature', signature);
 
         let response;
