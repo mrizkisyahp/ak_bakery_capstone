@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
@@ -62,6 +63,14 @@ function getStatusPresentation(state: DeliveryCardState): {
   }
 }
 
+const DELIVERIES_PAGE_SIZE = 8;
+
+const DELIVERY_STATE_PRIORITY: Record<DeliveryCardState, number> = {
+  IN_TRANSIT: 0,
+  NEEDS_REVIEW: 1,
+  RECEIVED: 2,
+};
+
 export function SpgNotificationsView() {
   const {
     todayKey,
@@ -71,6 +80,7 @@ export function SpgNotificationsView() {
   } = useSpgStore();
   const baseId = useId();
 
+  const [page, setPage] = useState(1);
   const [busyDeliveryId, setBusyDeliveryId] = useState<string | null>(null);
   const [reportingDeliveryId, setReportingDeliveryId] = useState<string | null>(
     null,
@@ -87,10 +97,27 @@ export function SpgNotificationsView() {
 
   const sortedDeliveries = useMemo(
     () =>
-      [...deliveries].sort(
-        (a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime(),
-      ),
+      [...deliveries].sort((a, b) => {
+        const prioDiff =
+          DELIVERY_STATE_PRIORITY[getDeliveryCardState(a)] -
+          DELIVERY_STATE_PRIORITY[getDeliveryCardState(b)];
+        if (prioDiff !== 0) return prioDiff;
+        return new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime();
+      }),
     [deliveries],
+  );
+
+  const safePage = Math.min(
+    page,
+    Math.max(1, Math.ceil(sortedDeliveries.length / DELIVERIES_PAGE_SIZE)),
+  );
+  const paginatedDeliveries = useMemo(
+    () =>
+      sortedDeliveries.slice(
+        (safePage - 1) * DELIVERIES_PAGE_SIZE,
+        safePage * DELIVERIES_PAGE_SIZE,
+      ),
+    [sortedDeliveries, safePage],
   );
 
   function openReportForm(delivery: SpgDelivery) {
@@ -231,9 +258,10 @@ export function SpgNotificationsView() {
           message="Jika Owner mengirimkan tambahan stok ke booth, pemberitahuan akan muncul di sini untuk Anda konfirmasi."
         />
       ) : (
-        <RubberBandContainer axis="y">
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {sortedDeliveries.map((delivery) => {
+        <div className="space-y-4">
+          <RubberBandContainer axis="y">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            {paginatedDeliveries.map((delivery) => {
             const cardState = getDeliveryCardState(delivery);
             const statusStyle = getStatusPresentation(cardState);
             const totalSent = delivery.items.reduce(
@@ -565,8 +593,18 @@ export function SpgNotificationsView() {
               </article>
             );
           })}
+            </div>
+          </RubberBandContainer>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman kiriman stok SPG"
+            currentPage={safePage}
+            totalItems={sortedDeliveries.length}
+            pageSize={DELIVERIES_PAGE_SIZE}
+            itemLabel="kiriman"
+            onPageChange={setPage}
+          />
         </div>
-        </RubberBandContainer>
       )}
 
       {/* Banner bantuan kontak Owner */}

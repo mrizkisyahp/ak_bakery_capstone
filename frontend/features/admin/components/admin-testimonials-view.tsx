@@ -14,6 +14,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   QrPosterModal,
@@ -49,12 +50,15 @@ const STATUS_STYLE: Record<
   },
 };
 
+const TESTIMONIALS_PAGE_SIZE = 8;
+
 export function AdminTestimonialsView() {
   const { feedbacks, setFeedbackPublicationStatus } = useAdminStore();
   const baseId = useId();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilterState>("SEMUA");
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [qrModalTarget, setQrModalTarget] = useState<QrPosterTarget | null>(
     null,
@@ -114,9 +118,24 @@ export function AdminTestimonialsView() {
     });
   }, [feedbacks, searchQuery, statusFilter]);
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredFeedbacks.length / TESTIMONIALS_PAGE_SIZE),
+  );
+  const safePage = Math.min(page, totalPages);
+  const paginatedFeedbacks = useMemo(
+    () =>
+      filteredFeedbacks.slice(
+        (safePage - 1) * TESTIMONIALS_PAGE_SIZE,
+        safePage * TESTIMONIALS_PAGE_SIZE,
+      ),
+    [filteredFeedbacks, safePage],
+  );
+
   function resetFilters() {
     setSearchQuery("");
     setStatusFilter("SEMUA");
+    setPage(1);
   }
 
   async function handleReview(
@@ -270,14 +289,20 @@ export function AdminTestimonialsView() {
               id={`${baseId}-search`}
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Cari nama pelanggan, isi ulasan, atau sumber…"
               className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-10 pr-11 type-body text-ink placeholder:text-muted"
             />
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setPage(1);
+                }}
                 aria-label="Hapus pencarian"
                 className="hit-target absolute right-0 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
               >
@@ -305,7 +330,10 @@ export function AdminTestimonialsView() {
                   key={opt.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setStatusFilter(opt.id)}
+                  onClick={() => {
+                    setStatusFilter(opt.id);
+                    setPage(1);
+                  }}
                   className={cn(
                     "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150 tabular-nums",
                     active
@@ -355,8 +383,9 @@ export function AdminTestimonialsView() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {filteredFeedbacks.map((item) => {
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            {paginatedFeedbacks.map((item) => {
             const style = STATUS_STYLE[item.publicationStatus];
             const isBusy = busyId === item.id;
 
@@ -475,6 +504,16 @@ export function AdminTestimonialsView() {
               </article>
             );
           })}
+          </div>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman ulasan Admin"
+            currentPage={safePage}
+            totalItems={filteredFeedbacks.length}
+            pageSize={TESTIMONIALS_PAGE_SIZE}
+            itemLabel="ulasan"
+            onPageChange={setPage}
+          />
         </div>
       )}
 

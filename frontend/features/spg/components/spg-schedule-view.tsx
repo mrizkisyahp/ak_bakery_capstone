@@ -3,6 +3,7 @@
 import { CalendarDays, Info, MapPin } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
@@ -35,9 +36,12 @@ function assignmentIntersectsMonth(
   return startMonth <= monthKey && monthKey <= endMonth;
 }
 
+const SCHEDULE_PAGE_SIZE = 8;
+
 export function SpgScheduleView() {
   const { todayKey, assignments } = useSpgStore();
   const [selectedMonth, setSelectedMonth] = useState<string>("semua");
+  const [page, setPage] = useState(1);
 
   const monthChips = useMemo<MonthChipOption[]>(() => {
     const [baseYear, baseMonth] = todayKey.split("-").map(Number);
@@ -87,6 +91,19 @@ export function SpgScheduleView() {
     );
   }, [sortedAssignments, selectedMonth]);
 
+  const safePage = Math.min(
+    page,
+    Math.max(1, Math.ceil(visibleAssignments.length / SCHEDULE_PAGE_SIZE)),
+  );
+  const paginatedAssignments = useMemo(
+    () =>
+      visibleAssignments.slice(
+        (safePage - 1) * SCHEDULE_PAGE_SIZE,
+        safePage * SCHEDULE_PAGE_SIZE,
+      ),
+    [visibleAssignments, safePage],
+  );
+
   return (
     <div className="space-y-5">
       {/* Header & pil jumlah event bergaya AK Bakery (butter + bingkai teal) */}
@@ -126,7 +143,10 @@ export function SpgScheduleView() {
         <button
           type="button"
           aria-pressed={selectedMonth === "semua"}
-          onClick={() => setSelectedMonth("semua")}
+          onClick={() => {
+            setSelectedMonth("semua");
+            setPage(1);
+          }}
           className={cn(
             "hit-target inline-flex shrink-0 items-center gap-1.5 rounded-control px-4 type-secondary font-bold transition-colors duration-150",
             selectedMonth === "semua"
@@ -162,9 +182,10 @@ export function SpgScheduleView() {
               <button
                 type="button"
                 aria-pressed={isSelected}
-                onClick={() =>
-                  setSelectedMonth(isSelected ? "semua" : chip.monthKey)
-                }
+                onClick={() => {
+                  setSelectedMonth(isSelected ? "semua" : chip.monthKey);
+                  setPage(1);
+                }}
                 className={cn(
                   "hit-target inline-flex shrink-0 items-center gap-1.5 rounded-control px-4 type-secondary font-bold transition-colors duration-150",
                   isSelected
@@ -207,7 +228,10 @@ export function SpgScheduleView() {
           action={
             <button
               type="button"
-              onClick={() => setSelectedMonth("semua")}
+              onClick={() => {
+                setSelectedMonth("semua");
+                setPage(1);
+              }}
               className="hit-target inline-flex items-center justify-center rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
             >
               Tampilkan semua jadwal
@@ -215,8 +239,9 @@ export function SpgScheduleView() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {visibleAssignments.map((assignment) => (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {paginatedAssignments.map((assignment) => (
             <article
               key={assignment.id}
               className={cn(
@@ -278,7 +303,17 @@ export function SpgScheduleView() {
                 <span>{assignment.location}</span>
               </p>
             </article>
-          ))}
+            ))}
+          </div>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman jadwal event SPG"
+            currentPage={safePage}
+            totalItems={visibleAssignments.length}
+            pageSize={SCHEDULE_PAGE_SIZE}
+            itemLabel="jadwal"
+            onPageChange={setPage}
+          />
         </div>
       )}
 

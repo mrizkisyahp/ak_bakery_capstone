@@ -1,4 +1,5 @@
 import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import { formatCategoryLabel } from "@/lib/format";
 import { resolveStandaloneImageUrl } from "@/features/superadmin/lib/media-upload";
 import type {
   AdminEventItem,
@@ -242,7 +243,7 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
         updatedAt: p.updated_at ?? new Date().toISOString(),
       });
     } else {
-      const catLabel = p.category_name?.trim() || "Produk";
+      const catLabel = formatCategoryLabel(p.category_name ?? "");
       products.push({
         id: p.id,
         version: p.version,

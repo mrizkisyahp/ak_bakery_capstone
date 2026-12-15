@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
@@ -18,6 +19,8 @@ import {
 
 type StatusFilter = "semua" | "tampil" | "sembunyi";
 
+const PRODUCTS_PAGE_SIZE = 12;
+
 export function AdminProductsView() {
   const { products, toggleProductVisibility } = useAdminStore();
   const baseId = useId();
@@ -26,6 +29,7 @@ export function AdminProductsView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("semua");
   const [categoryFilter, setCategoryFilter] = useState<string>("semua");
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     message: string;
@@ -78,10 +82,25 @@ export function AdminProductsView() {
     });
   }, [products, searchQuery, statusFilter, categoryFilter]);
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredProducts.length / PRODUCTS_PAGE_SIZE),
+  );
+  const safePage = Math.min(page, totalPages);
+  const paginatedProducts = useMemo(
+    () =>
+      filteredProducts.slice(
+        (safePage - 1) * PRODUCTS_PAGE_SIZE,
+        safePage * PRODUCTS_PAGE_SIZE,
+      ),
+    [filteredProducts, safePage],
+  );
+
   function resetFilters() {
     setSearchQuery("");
     setStatusFilter("semua");
     setCategoryFilter("semua");
+    setPage(1);
   }
 
   async function executeToggle(productId: string, allowUndo = true) {
@@ -187,14 +206,20 @@ export function AdminProductsView() {
               id={`${baseId}-search`}
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Cari nama produk…"
               className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-10 pr-11 type-body text-ink placeholder:text-muted"
             />
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setPage(1);
+                }}
                 aria-label="Hapus pencarian"
                 className="hit-target absolute right-0 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
               >
@@ -221,7 +246,10 @@ export function AdminProductsView() {
                   key={opt.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setStatusFilter(opt.id)}
+                  onClick={() => {
+                    setStatusFilter(opt.id);
+                    setPage(1);
+                  }}
                   className={cn(
                     "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
                     active
@@ -237,13 +265,16 @@ export function AdminProductsView() {
         </div>
 
         {/* Filter kategori */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/12 pt-3 md:justify-start">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/12 pt-3 md:flex-col md:items-start md:gap-2.5">
           <span className="type-meta font-bold text-muted">Kategori:</span>
 
           <select
             aria-label="Filter kategori produk"
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setPage(1);
+            }}
             className="hit-target rounded-full bg-secondary px-4 type-secondary font-bold text-cream md:hidden"
           >
             <option value="semua">Semua kategori</option>
@@ -261,7 +292,10 @@ export function AdminProductsView() {
               label: cat.label,
             }))}
             value={categoryFilter}
-            onChange={setCategoryFilter}
+            onChange={(nextValue) => {
+              setCategoryFilter(nextValue);
+              setPage(1);
+            }}
             allValue="semua"
             allLabel="Semua"
             maxVisible={7}
@@ -305,12 +339,13 @@ export function AdminProductsView() {
           }
         />
       ) : (
-        <section
-          aria-label="Daftar produk Landing Page"
-          className="overflow-hidden rounded-panel border border-ink/15 bg-surface-card"
-        >
-          <ul className="divide-y divide-ink/12">
-            {filteredProducts.map((product) => (
+        <div className="space-y-4">
+          <section
+            aria-label="Daftar produk Landing Page"
+            className="overflow-hidden rounded-panel border border-ink/15 bg-surface-card"
+          >
+            <ul className="divide-y divide-ink/12">
+              {paginatedProducts.map((product) => (
               <li
                 key={product.id}
                 className={cn(
@@ -369,8 +404,18 @@ export function AdminProductsView() {
                 </div>
               </li>
             ))}
-          </ul>
-        </section>
+            </ul>
+          </section>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman produk Admin"
+            currentPage={safePage}
+            totalItems={filteredProducts.length}
+            pageSize={PRODUCTS_PAGE_SIZE}
+            itemLabel="produk"
+            onPageChange={setPage}
+          />
+        </div>
       )}
 
       <AdminOwnerApprovalNote />

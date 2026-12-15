@@ -7,7 +7,8 @@ import { SafeImage } from "@/components/ui/safe-image";
 import { Tooltip } from "@/components/ui/tooltip";
 import { VisibilitySwitch } from "@/components/ui/visibility-switch";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/format";
+import { env } from "@/lib/env";
+import { formatCategoryLabel, formatRupiah } from "@/lib/format";
 import {
   useSuperadminStore,
   type CreateProductInput,
@@ -63,6 +64,7 @@ const EMPTY_FORM: ProductFormState = {
 export function SuperadminProductsView() {
   const {
     products,
+    productCategories,
     createProduct,
     updateProduct,
     toggleProductVisibility,
@@ -83,16 +85,23 @@ export function SuperadminProductsView() {
 
   const dynamicCategories = useMemo(() => {
     const map = new Map<string, string>();
-    for (const c of PRODUCT_CATEGORY_OPTIONS) {
-      map.set(c.slug, c.label);
+    // Prioritaskan kategori resmi dari backend (API mode) agar tidak tercampur dengan daftar mock
+    for (const c of productCategories) {
+      map.set(c.id, formatCategoryLabel(c.name));
     }
     for (const p of products) {
       if (!map.has(p.categorySlug)) {
-        map.set(p.categorySlug, p.categoryLabel);
+        map.set(p.categorySlug, formatCategoryLabel(p.categoryLabel));
+      }
+    }
+    // Fallback ke opsi mock hanya di mode mock bila belum ada kategori
+    if (map.size === 0 && env.dataSource === "mock") {
+      for (const c of PRODUCT_CATEGORY_OPTIONS) {
+        map.set(c.slug, c.label);
       }
     }
     return [...map.entries()].map(([value, label]) => ({ value, label }));
-  }, [products]);
+  }, [productCategories, products]);
 
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
@@ -113,7 +122,11 @@ export function SuperadminProductsView() {
 
   function openCreateModal() {
     setEditingProduct(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      categorySlug:
+        dynamicCategories[0]?.value ?? PRODUCT_CATEGORY_OPTIONS[0].slug,
+    });
     setErrors({});
     setModalOpen(true);
   }
@@ -175,13 +188,14 @@ export function SuperadminProductsView() {
       return;
     }
 
-    const catOpt =
-      PRODUCT_CATEGORY_OPTIONS.find((c) => c.slug === form.categorySlug) ??
-      PRODUCT_CATEGORY_OPTIONS[0];
+    const catOpt = dynamicCategories.find((c) => c.value === form.categorySlug) ?? {
+      value: form.categorySlug || PRODUCT_CATEGORY_OPTIONS[0].slug,
+      label: PRODUCT_CATEGORY_OPTIONS[0].label,
+    };
 
     const payload: CreateProductInput = {
       name: form.name.trim(),
-      categorySlug: catOpt.slug,
+      categorySlug: catOpt.value,
       categoryLabel: catOpt.label,
       unitPrice: priceRes.value,
       hpp: hppRes.value,
@@ -459,9 +473,9 @@ export function SuperadminProductsView() {
         </div>
       </div>
 
-      {/* Filter Kategori Berbentuk Chip Expandable (7 awal + chevron expand di bawah) */}
+      {/* Filter Kategori Berbentuk Chip Expandable (7 awal + expand mengalir penuh) */}
       <div className="rounded-panel border border-ink/15 bg-surface-card p-3.5 md:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 md:justify-start">
+        <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-start md:gap-2.5">
           <span className="type-meta font-bold text-muted">Kategori:</span>
           <select
             aria-label="Filter kategori produk"
@@ -586,8 +600,8 @@ export function SuperadminProductsView() {
                 }
                 className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
               >
-                {PRODUCT_CATEGORY_OPTIONS.map((c) => (
-                  <option key={c.slug} value={c.slug}>
+                {dynamicCategories.map((c) => (
+                  <option key={c.value} value={c.value}>
                     {c.label}
                   </option>
                 ))}

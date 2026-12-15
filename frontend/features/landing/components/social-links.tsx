@@ -3,6 +3,7 @@ import {
   Camera,
   Globe,
   MessageCircle,
+  PlayCircle,
   ShoppingBag,
   Video,
 } from "lucide-react";
@@ -20,6 +21,7 @@ function getSocialIcon(label: string) {
   if (lower.includes("instagram")) return Camera;
   if (lower.includes("whatsapp")) return MessageCircle;
   if (lower.includes("tiktok")) return Video;
+  if (lower.includes("youtube")) return PlayCircle;
   if (
     lower.includes("gofood") ||
     lower.includes("grab") ||

@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
 import { env } from "@/lib/env";
+import { formatCategoryLabel } from "@/lib/format";
 import { ALL_CATEGORY_SLUG } from "./constants";
 import * as mock from "./data/mock";
 import { getEventStatus, type EventStatus } from "./lib/event-status";
@@ -16,7 +17,7 @@ import type {
   Testimonial,
 } from "./types";
 
-const PRODUCTS_PER_PAGE = 6;
+const PRODUCTS_PER_PAGE = 12;
 const COMPLETED_EVENTS_PER_PAGE = 3;
 
 // --- DTO Backend (/api/v1/public/*) sesuai kontrak backend/openapi.json ---
@@ -248,7 +249,7 @@ export async function getProductCategories(): Promise<ProductCategory[]> {
     return {
       id: cat.id,
       slug: uniqueSlug,
-      label: cat.name,
+      label: formatCategoryLabel(cat.name),
     };
   });
 }
