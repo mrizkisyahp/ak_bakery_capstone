@@ -5,14 +5,18 @@ import {
   CalendarDays,
   Download,
   Info,
+  Pencil,
   Plus,
   Receipt,
+  SlidersHorizontal,
   Store,
   Trash2,
   TrendingUp,
   Wallet,
 } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useRef, useState, type FormEvent } from "react";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
   PAYMENT_LABELS,
   formatEventDateRangeShort,
@@ -21,6 +25,7 @@ import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
 import { useSuperadminStore } from "../context/superadmin-store";
 import {
+  formatPhoneId,
   formatThousandsId,
   parseFormattedNumber,
   stripNonDigits,
@@ -79,14 +84,21 @@ export function SuperadminIncomeView() {
   const {
     todayKey,
     incomes,
+    incomeCategories,
     products,
     snackBoxes,
     snackItems,
     events,
     consignmentBranches,
     createIncome,
+    updateIncome,
     voidIncome,
   } = useSuperadminStore();
+
+  const activeIncomeCategories = useMemo(
+    () => incomeCategories.filter((c) => c.isActive),
+    [incomeCategories],
+  );
 
   const activeBranches = useMemo(
     () => consignmentBranches.filter((b) => b.isActive),
@@ -144,6 +156,7 @@ export function SuperadminIncomeView() {
   const [form, setForm] = useState({
     dateKey: todayKey,
     kind: "SALE" as "SALE" | "NON_SALE",
+    categoryId: "",
     channel: "WHATSAPP" as SalesChannel,
     branchId: "",
     periodId: "",
@@ -153,6 +166,23 @@ export function SuperadminIncomeView() {
     nonSaleSummary: "",
     nonSaleAmount: "",
   });
+
+  // Modal Koreksi (Edit) Pemasukan / Penjualan
+  const [editingIncome, setEditingIncome] = useState<SuperadminIncome | null>(
+    null,
+  );
+  const [editForm, setEditForm] = useState({
+    dateKey: todayKey,
+    paymentMethod: "TRANSFER" as PaymentMethod,
+    categoryId: "",
+    amount: "",
+    description: "",
+    customerName: "",
+    customerWhatsapp: "",
+    branchId: "",
+    reason: "",
+  });
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
 
   const [saleItems, setSaleItems] = useState<SaleItemDraft[]>(() => {
     const firstProd = products[0];
@@ -231,6 +261,7 @@ export function SuperadminIncomeView() {
     setForm({
       dateKey: todayKey,
       kind: "SALE",
+      categoryId: activeIncomeCategories[0]?.id ?? "",
       channel: "WHATSAPP",
       branchId: "",
       periodId: "",
@@ -241,6 +272,161 @@ export function SuperadminIncomeView() {
     });
     setSaleItems([makeInitialItem()]);
     setErrors({});
+  }
+
+  function openEditModal(inc: SuperadminIncome) {
+    setEditingIncome(inc);
+    setEditForm({
+      dateKey: inc.dateKey,
+      paymentMethod: inc.paymentMethod,
+      categoryId: inc.categoryId ?? activeIncomeCategories[0]?.id ?? "",
+      amount: formatThousandsId(String(inc.totalAmount)),
+      description: inc.itemsSummary,
+      customerName: inc.customerName ?? "",
+      customerWhatsapp: inc.customerWhatsapp
+        ? formatPhoneId(inc.customerWhatsapp)
+        : "",
+      branchId: inc.branchId ?? "",
+      reason: "",
+    });
+    setEditErrors({});
+  }
+
+  function handleEditSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editingIncome) return;
+    const errs: Record<string, string> = {};
+    if (!editForm.dateKey) errs.dateKey = "Tanggal transaksi wajib diisi.";
+    const reasonErr = validateRequiredText(
+      editForm.reason,
+      "Alasan koreksi",
+      5,
+      240,
+    );
+    if (reasonErr) errs.reason = reasonErr;
+
+    let parsedAmount: number | undefined;
+    if (editingIncome.kind === "NON_SALE") {
+      const amtRes = validatePositiveInt(
+        stripNonDigits(editForm.amount),
+        "Nominal pemasukan",
+        1_000_000_000,
+      );
+      if (amtRes.error || amtRes.value === null) {
+        errs.amount = amtRes.error ?? "Nominal tidak valid.";
+      } else {
+        parsedAmount = amtRes.value;
+      }
+      const descErr = validateRequiredText(
+        editForm.description,
+        "Keterangan pemasukan",
+        3,
+        240,
+      );
+      if (descErr) errs.description = descErr;
+    } else if (editingIncome.channel === "TRANSMART" && !editForm.branchId) {
+      errs.branchId = "Pilih cabang Transmart terlebih dahulu.";
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setEditErrors(errs);
+      return;
+    }
+
+    const target = editingIncome;
+    const chosenBranch =
+      target.channel === "TRANSMART"
+        ? consignmentBranches.find((b) => b.id === editForm.branchId) ?? null
+        : null;
+    const chosenCategory =
+      target.kind === "NON_SALE"
+        ? incomeCategories.find((c) => c.id === editForm.categoryId) ?? null
+        : null;
+
+    const payload =
+      target.kind === "NON_SALE"
+        ? {
+            dateKey: editForm.dateKey,
+            paymentMethod: editForm.paymentMethod,
+            categoryId: chosenCategory?.id || undefined,
+            amount: parsedAmount,
+            description: editForm.description.trim(),
+            reason: editForm.reason.trim(),
+          }
+        : {
+            dateKey: editForm.dateKey,
+            paymentMethod: editForm.paymentMethod,
+            customerName: editForm.customerName.trim() || null,
+            customerWhatsapp: editForm.customerWhatsapp.trim() || null,
+            branchId:
+              target.channel === "TRANSMART"
+                ? (chosenBranch?.id ?? null)
+                : undefined,
+            branchName:
+              target.channel === "TRANSMART"
+                ? (chosenBranch?.name ?? null)
+                : undefined,
+            reason: editForm.reason.trim(),
+          };
+
+    const changes = [
+      { field: "Tanggal", before: target.dateKey, after: payload.dateKey },
+      {
+        field: "Metode bayar",
+        before: PAYMENT_LABELS[target.paymentMethod],
+        after: PAYMENT_LABELS[payload.paymentMethod],
+      },
+      ...(target.kind === "NON_SALE" && parsedAmount !== undefined
+        ? [
+            {
+              field: "Nominal",
+              before: formatRupiah(target.totalAmount),
+              after: formatRupiah(parsedAmount),
+            },
+            ...(chosenCategory
+              ? [
+                  {
+                    field: "Kategori",
+                    before: target.referenceLabel,
+                    after: chosenCategory.name,
+                  },
+                ]
+              : []),
+          ]
+        : [
+            ...(chosenBranch
+              ? [
+                  {
+                    field: "Cabang Transmart",
+                    before: target.branchName ?? "–",
+                    after: chosenBranch.name,
+                  },
+                ]
+              : []),
+            ...(editForm.customerName.trim()
+              ? [
+                  {
+                    field: "Nama pembeli",
+                    before: target.customerName ?? "–",
+                    after: editForm.customerName.trim(),
+                  },
+                ]
+              : []),
+          ]),
+      { field: "Alasan koreksi", before: null, after: payload.reason },
+    ];
+
+    setEditingIncome(null);
+    setConfirmConfig({
+      title: `Simpan koreksi ${target.kind === "NON_SALE" ? "pemasukan" : "penjualan"}?`,
+      description:
+        "Koreksi akan memperbarui catatan aktif dan tersimpan di jejak audit dengan alasan yang Anda tuliskan.",
+      confirmLabel: "Simpan Koreksi",
+      onBack: () => setEditingIncome(target),
+      changes,
+      onConfirm: async () =>
+        setFeedback(await updateIncome(target.id, payload)),
+    });
   }
 
   function handleAddItem() {
@@ -415,15 +601,25 @@ export function SuperadminIncomeView() {
         return;
       }
 
+      const resolvedCategoryId =
+        form.categoryId || activeIncomeCategories[0]?.id || null;
+      const resolvedCategory = activeIncomeCategories.find(
+        (c) => c.id === resolvedCategoryId,
+      );
+
       const payload = {
         dateKey: form.dateKey,
         kind: "NON_SALE" as const,
+        categoryId: resolvedCategoryId,
         channel: form.channel,
         branchId: selectedBranch?.id ?? null,
         branchName: selectedBranch?.name ?? null,
         periodId: selectedEventPeriod?.periodId ?? null,
         eventName: selectedEventPeriod?.eventName ?? null,
-        referenceLabel: resolvedReferenceLabel,
+        referenceLabel:
+          resolvedCategory && !extraNote
+            ? resolvedCategory.name
+            : resolvedReferenceLabel || resolvedCategory?.name || "Pemasukan Lain",
         itemsSummary: form.nonSaleSummary.trim(),
         quantity: 1,
         totalAmount: amtRes.value,
@@ -780,17 +976,32 @@ export function SuperadminIncomeView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 155,
+      initialWidth: 190,
       cell: (i) =>
         i.status === "POSTED" ? (
-          <button
-            type="button"
-            onClick={() => requestVoid(i)}
-            className="hit-target inline-flex items-center gap-1 rounded-control border border-danger/40 bg-surface-card px-3 type-meta font-bold text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
-          >
-            <Ban aria-hidden="true" className="size-3.5" />
-            Batalkan (Void)
-          </button>
+          <div className="inline-flex items-center justify-end gap-1.5">
+            <Tooltip label="Koreksi metadata / nominal transaksi">
+              <button
+                type="button"
+                onClick={() => openEditModal(i)}
+                aria-label={`Koreksi transaksi ${i.referenceLabel}`}
+                className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+              >
+                <Pencil aria-hidden="true" className="size-3.5" />
+                Koreksi
+              </button>
+            </Tooltip>
+            <Tooltip label="Batalkan (Void) transaksi ini">
+              <button
+                type="button"
+                onClick={() => requestVoid(i)}
+                aria-label={`Batalkan (Void) ${i.referenceLabel}`}
+                className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
+              >
+                <Ban aria-hidden="true" className="size-4" />
+              </button>
+            </Tooltip>
+          </div>
         ) : (
           <span className="type-meta text-muted">–</span>
         ),
@@ -817,6 +1028,13 @@ export function SuperadminIncomeView() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/superadmin/referensi?tab=cabang"
+            className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/25 bg-surface-card px-3.5 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
+            <span>Kategori &amp; Cabang</span>
+          </Link>
           <button
             type="button"
             onClick={() => setExportOpen(true)}
@@ -828,6 +1046,10 @@ export function SuperadminIncomeView() {
           <button
             type="button"
             onClick={() => {
+              setForm((prev) => ({
+                ...prev,
+                categoryId: prev.categoryId || activeIncomeCategories[0]?.id || "",
+              }));
               setErrors({});
               setModalOpen(true);
             }}
@@ -1194,57 +1416,92 @@ export function SuperadminIncomeView() {
           )}
 
           {form.kind === "NON_SALE" ? (
-            <div className="grid grid-cols-1 gap-4 rounded-panel border border-ink/15 bg-surface-subtle p-4 md:grid-cols-3">
-              <div className="md:col-span-2">
-                <label className="block type-secondary font-bold text-ink">
-                  Keterangan pemasukan <span className="text-danger">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.nonSaleSummary}
-                  onChange={(e) => {
-                    setForm((f) => ({ ...f, nonSaleSummary: e.target.value }));
-                    setErrors((err) => ({ ...err, nonSaleSummary: "" }));
-                  }}
-                  placeholder="Contoh: Uang muka 50% pesanan 200 box seminar UI"
-                  className={cn(
-                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
-                    errors.nonSaleSummary ? "border-danger" : "border-ink/50",
-                  )}
-                />
-                {errors.nonSaleSummary && (
-                  <p role="alert" className="mt-1 type-meta text-danger">
-                    {errors.nonSaleSummary}
-                  </p>
-                )}
-              </div>
+            <div className="space-y-4 rounded-panel border border-ink/15 bg-surface-subtle p-4">
+              {activeIncomeCategories.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block type-secondary font-bold text-ink">
+                      Kategori pemasukan
+                    </label>
+                    <Link
+                      href="/superadmin/referensi?tab=pemasukan"
+                      className="type-meta font-bold text-primary hover:underline"
+                    >
+                      Kelola kategori →
+                    </Link>
+                  </div>
+                  <select
+                    value={form.categoryId || activeIncomeCategories[0]?.id || ""}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, categoryId: e.target.value }))
+                    }
+                    className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                  >
+                    {activeIncomeCategories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name} (
+                        {cat.incomeClass === "CAPITAL"
+                          ? "Modal / Investasi"
+                          : "Pendapatan Lain"}
+                        )
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
-              <div>
-                <label className="block type-secondary font-bold text-ink">
-                  Nominal (Rp) <span className="text-danger">*</span>
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={form.nonSaleAmount}
-                  onChange={(e) => {
-                    setForm((f) => ({
-                      ...f,
-                      nonSaleAmount: formatThousandsId(e.target.value),
-                    }));
-                    setErrors((err) => ({ ...err, nonSaleAmount: "" }));
-                  }}
-                  placeholder="1.800.000"
-                  className={cn(
-                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body tabular-nums text-ink",
-                    errors.nonSaleAmount ? "border-danger" : "border-ink/50",
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="md:col-span-2">
+                  <label className="block type-secondary font-bold text-ink">
+                    Keterangan pemasukan <span className="text-danger">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={form.nonSaleSummary}
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, nonSaleSummary: e.target.value }));
+                      setErrors((err) => ({ ...err, nonSaleSummary: "" }));
+                    }}
+                    placeholder="Contoh: Uang muka 50% pesanan 200 box seminar UI"
+                    className={cn(
+                      "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
+                      errors.nonSaleSummary ? "border-danger" : "border-ink/50",
+                    )}
+                  />
+                  {errors.nonSaleSummary && (
+                    <p role="alert" className="mt-1 type-meta text-danger">
+                      {errors.nonSaleSummary}
+                    </p>
                   )}
-                />
-                {errors.nonSaleAmount && (
-                  <p role="alert" className="mt-1 type-meta text-danger">
-                    {errors.nonSaleAmount}
-                  </p>
-                )}
+                </div>
+
+                <div>
+                  <label className="block type-secondary font-bold text-ink">
+                    Nominal (Rp) <span className="text-danger">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={form.nonSaleAmount}
+                    onChange={(e) => {
+                      setForm((f) => ({
+                        ...f,
+                        nonSaleAmount: formatThousandsId(e.target.value),
+                      }));
+                      setErrors((err) => ({ ...err, nonSaleAmount: "" }));
+                    }}
+                    placeholder="1.800.000"
+                    className={cn(
+                      "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body tabular-nums text-ink",
+                      errors.nonSaleAmount ? "border-danger" : "border-ink/50",
+                    )}
+                  />
+                  {errors.nonSaleAmount && (
+                    <p role="alert" className="mt-1 type-meta text-danger">
+                      {errors.nonSaleAmount}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           ) : (
@@ -1635,6 +1892,279 @@ export function SuperadminIncomeView() {
             </button>
           </div>
         </form>
+      </FormModalDialog>
+
+      {/* Modal Koreksi (Edit) Pemasukan / Penjualan */}
+      <FormModalDialog
+        open={Boolean(editingIncome)}
+        title={
+          editingIncome?.kind === "NON_SALE"
+            ? "Koreksi Pemasukan Non-Penjualan"
+            : "Koreksi Metadata Penjualan"
+        }
+        subtitle={
+          editingIncome
+            ? `${editingIncome.referenceLabel} · ${formatRupiah(editingIncome.totalAmount)}`
+            : undefined
+        }
+        onClose={() => setEditingIncome(null)}
+      >
+        {editingIncome && (
+          <form onSubmit={handleEditSubmit} noValidate className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Tanggal transaksi <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={editForm.dateKey}
+                  onChange={(e) => {
+                    setEditForm((f) => ({ ...f, dateKey: e.target.value }));
+                    setEditErrors((err) => ({ ...err, dateKey: "" }));
+                  }}
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                />
+                {editErrors.dateKey && (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {editErrors.dateKey}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Metode pembayaran
+                </label>
+                <select
+                  value={editForm.paymentMethod}
+                  onChange={(e) =>
+                    setEditForm((f) => ({
+                      ...f,
+                      paymentMethod: e.target.value as PaymentMethod,
+                    }))
+                  }
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                >
+                  <option value="TRANSFER">Transfer</option>
+                  <option value="QRIS">QRIS</option>
+                  <option value="TUNAI">Tunai</option>
+                </select>
+              </div>
+            </div>
+
+            {editingIncome.kind === "NON_SALE" ? (
+              <>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div>
+                    <label className="block type-secondary font-bold text-ink">
+                      Kategori pemasukan
+                    </label>
+                    <select
+                      value={editForm.categoryId}
+                      onChange={(e) =>
+                        setEditForm((f) => ({
+                          ...f,
+                          categoryId: e.target.value,
+                        }))
+                      }
+                      className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                    >
+                      {incomeCategories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block type-secondary font-bold text-ink">
+                      Nominal (Rp) <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={editForm.amount}
+                      onChange={(e) => {
+                        setEditForm((f) => ({
+                          ...f,
+                          amount: formatThousandsId(e.target.value),
+                        }));
+                        setEditErrors((err) => ({ ...err, amount: "" }));
+                      }}
+                      className={cn(
+                        "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body tabular-nums text-ink",
+                        editErrors.amount ? "border-danger" : "border-ink/50",
+                      )}
+                    />
+                    {editErrors.amount && (
+                      <p role="alert" className="mt-1 type-meta text-danger">
+                        {editErrors.amount}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block type-secondary font-bold text-ink">
+                    Keterangan <span className="text-danger">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.description}
+                    onChange={(e) => {
+                      setEditForm((f) => ({
+                        ...f,
+                        description: e.target.value,
+                      }));
+                      setEditErrors((err) => ({ ...err, description: "" }));
+                    }}
+                    className={cn(
+                      "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
+                      editErrors.description
+                        ? "border-danger"
+                        : "border-ink/50",
+                    )}
+                  />
+                  {editErrors.description && (
+                    <p role="alert" className="mt-1 type-meta text-danger">
+                      {editErrors.description}
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                {editingIncome.channel === "TRANSMART" && (
+                  <div>
+                    <label className="block type-secondary font-bold text-ink">
+                      Cabang Transmart <span className="text-danger">*</span>
+                    </label>
+                    <select
+                      value={editForm.branchId}
+                      onChange={(e) => {
+                        setEditForm((f) => ({
+                          ...f,
+                          branchId: e.target.value,
+                        }));
+                        setEditErrors((err) => ({ ...err, branchId: "" }));
+                      }}
+                      className={cn(
+                        "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
+                        editErrors.branchId ? "border-danger" : "border-ink/50",
+                      )}
+                    >
+                      <option value="">Pilih cabang Transmart…</option>
+                      {consignmentBranches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                          {b.city ? ` — ${b.city}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                    {editErrors.branchId && (
+                      <p role="alert" className="mt-1 type-meta text-danger">
+                        {editErrors.branchId}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div>
+                    <label className="block type-secondary font-bold text-ink">
+                      Nama pembeli (opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={editForm.customerName}
+                      onChange={(e) =>
+                        setEditForm((f) => ({
+                          ...f,
+                          customerName: e.target.value,
+                        }))
+                      }
+                      placeholder="Contoh: Ibu Rina (Kemenperin)"
+                      className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block type-secondary font-bold text-ink">
+                      WhatsApp pembeli (opsional)
+                    </label>
+                    <input
+                      type="tel"
+                      value={editForm.customerWhatsapp}
+                      onChange={(e) =>
+                        setEditForm((f) => ({
+                          ...f,
+                          customerWhatsapp: formatPhoneId(e.target.value),
+                        }))
+                      }
+                      onPaste={(e) => {
+                        e.preventDefault();
+                        const pasted = e.clipboardData.getData("text");
+                        setEditForm((f) => ({
+                          ...f,
+                          customerWhatsapp: formatPhoneId(pasted),
+                        }));
+                      }}
+                      placeholder="0812-3456-7890"
+                      className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body tabular-nums text-ink"
+                    />
+                  </div>
+                </div>
+                <p className="type-meta text-muted">
+                  Untuk mengubah jumlah pcs atau item terjual, gunakan tombol
+                  Batalkan (Void) lalu catat ulang transaksi agar stok &amp;
+                  audit tetap akurat.
+                </p>
+              </>
+            )}
+
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Alasan koreksi <span className="text-danger">*</span>
+              </label>
+              <textarea
+                rows={2}
+                value={editForm.reason}
+                onChange={(e) => {
+                  setEditForm((f) => ({ ...f, reason: e.target.value }));
+                  setEditErrors((err) => ({ ...err, reason: "" }));
+                }}
+                placeholder="Contoh: Salah pilih metode bayar, seharusnya QRIS…"
+                className={cn(
+                  "mt-1 w-full rounded-control border bg-surface-card p-3 type-body text-ink",
+                  editErrors.reason ? "border-danger" : "border-ink/50",
+                )}
+              />
+              {editErrors.reason && (
+                <p role="alert" className="mt-1 type-meta text-danger">
+                  {editErrors.reason}
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4">
+              <button
+                type="button"
+                onClick={() => setEditingIncome(null)}
+                className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+              >
+                Simpan Koreksi
+              </button>
+            </div>
+          </form>
+        )}
       </FormModalDialog>
 
       <ConfirmActionDialog

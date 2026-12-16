@@ -171,13 +171,89 @@ export interface IncomeSaleLineItem {
   unitHpp: number;
 }
 
+export interface ConsignmentPartner {
+  id: string;
+  version: number;
+  name: string;
+  isActive: boolean;
+}
+
 export interface ConsignmentBranch {
   id: string;
+  version?: number;
+  partnerId?: string;
   partnerName: string;
   name: string;
+  address?: string | null;
   city: string;
   branchCode?: string | null;
   isActive: boolean;
+}
+
+export interface SuperadminProductCategory {
+  id: string;
+  version: number;
+  name: string;
+  isActive: boolean;
+}
+
+export interface SuperadminExpenseCategory {
+  id: string;
+  version: number;
+  name: string;
+  reportTreatment: ExpenseReportTreatment;
+  isActive: boolean;
+}
+
+export interface SuperadminIncomeCategory {
+  id: string;
+  version: number;
+  name: string;
+  incomeClass: IncomeClass;
+  isActive: boolean;
+}
+
+export type SalesChannelKind = "EVENT" | "CONSIGNMENT" | "ONLINE" | "DIRECT";
+
+export interface SuperadminSalesChannel {
+  id: string;
+  version: number;
+  name: string;
+  channelKind: SalesChannelKind;
+  isActive: boolean;
+}
+
+export interface EntityGalleryImage {
+  id: string;
+  url: string;
+  position: number;
+  isPrimary: boolean;
+  createdAt?: string;
+}
+
+export interface ProductPriceHistoryItem {
+  id: string;
+  productId: string;
+  retailPrice: number;
+  hpp: number;
+  effectiveAt: string;
+  changedByUsername: string | null;
+}
+
+export interface SnackBoxVersionItemRecord {
+  productId?: string;
+  productName: string;
+  quantity: number;
+  unitCost?: number;
+}
+
+export interface SnackBoxVersionRecord {
+  id: string;
+  snackboxId: string;
+  packagingCost: number;
+  effectiveAt: string;
+  changedByUsername: string | null;
+  items: SnackBoxVersionItemRecord[];
 }
 
 export type IncomeClass = "OTHER_REVENUE" | "CAPITAL";
@@ -194,12 +270,15 @@ export interface SuperadminIncome {
   dateKey: string; // YYYY-MM-DD WIB
   recordedAt: string;
   kind: "SALE" | "NON_SALE";
+  categoryId?: string | null;
   incomeClass?: IncomeClass;
   channel: SalesChannel;
   branchId?: string | null;
   branchName?: string | null;
   periodId?: string | null;
   eventName?: string | null;
+  customerName?: string | null;
+  customerWhatsapp?: string | null;
   referenceLabel: string; // nama event / cabang Transmart / instansi WA / kategori non-sale
   itemsSummary: string;
   lineItems?: IncomeSaleLineItem[];
@@ -217,8 +296,10 @@ export interface SuperadminExpense {
   version: number;
   dateKey: string; // YYYY-MM-DD WIB
   recordedAt: string;
+  categoryId?: string | null;
   category: string;
   reportTreatment?: ExpenseReportTreatment;
+  paymentMethod?: PaymentMethod;
   amount: number;
   periodId?: string | null;
   eventName: string | null;
@@ -232,8 +313,11 @@ export interface SuperadminExpense {
 
 export interface EventPeriodAssignment {
   id: string;
+  version?: number;
   userId: string;
   spgName: string;
+  startsAt?: string;
+  endsAt?: string;
   salesCount: number;
   itemsSold: number;
   revenue: number;
@@ -264,6 +348,7 @@ export interface SuperadminEvent {
 export interface SuperadminStockDelivery {
   id: string;
   version: number;
+  dailyStockId?: string;
   eventId: string;
   eventName: string;
   periodId: string;
@@ -280,6 +365,54 @@ export interface SuperadminStockDelivery {
   dispatchNote: string;
   reviewNote: string | null;
   cancelReason: string | null;
+}
+
+export interface SuperadminDailyStock {
+  id: string;
+  version: number;
+  eventId: string;
+  eventName: string;
+  periodId: string;
+  periodLocation: string;
+  stockDate: string; // YYYY-MM-DD
+  productId: string;
+  productName: string;
+  categoryName: string;
+  initialStock: number;
+  realTimeStock: number;
+  receivedStock: number;
+  inTransitQty: number;
+  needsReviewQty: number;
+  soldQty: number;
+  manualAdjustment: number;
+  sellThroughPct: number | null;
+}
+
+export type DailyStockHistoryAction =
+  | "DELIVERY_DISPATCH"
+  | "DELIVERY_RECEIVE"
+  | "DELIVERY_RECEIVE_HISTORICAL"
+  | "DELIVERY_REVISE"
+  | "DELIVERY_CANCEL"
+  | "DELIVERY_RESCHEDULE_OUT"
+  | "DELIVERY_RESCHEDULE_IN"
+  | "STOCK_CORRECTION"
+  | "SALE_POS"
+  | "SALE_EVENT_BACKFILL"
+  | "SALE_VOID"
+  | "SALE_CORRECTION";
+
+export interface SuperadminDailyStockHistoryItem {
+  id: string;
+  dailyStockId: string;
+  action: DailyStockHistoryAction | string;
+  initialBefore: number;
+  initialAfter: number;
+  availableBefore: number;
+  availableAfter: number;
+  actorUsername: string | null;
+  reason: string | null;
+  occurredAt: string;
 }
 
 export interface SuperadminUser {

@@ -65,7 +65,11 @@ export function FinanceExportModal({
   onExportSuccess,
 }: FinanceExportModalProps) {
   const { todayKey, profile, incomes, expenses } = useSuperadminStore();
-  const safeToday = todayKey || "2026-12-15";
+  const safeToday =
+    todayKey ||
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(
+      new Date(),
+    );
   const currentYear = Number(safeToday.slice(0, 4)) || 2026;
   const currentMonth = Number(safeToday.slice(5, 7)) || 12;
 
@@ -161,13 +165,18 @@ export function FinanceExportModal({
 
     setIsExporting(true);
     try {
-      const { incomes: periodIncomes, expenses: periodExpenses } =
-        await fetchFinanceRecordsForPeriod(
-          resolvedPeriod.fromDate,
-          resolvedPeriod.toDate,
-          incomes,
-          expenses,
-        );
+      const {
+        incomes: periodIncomes,
+        expenses: periodExpenses,
+        serverFinancialSummary,
+        serverSalesBreakdown,
+        serverProductSales,
+      } = await fetchFinanceRecordsForPeriod(
+        resolvedPeriod.fromDate,
+        resolvedPeriod.toDate,
+        incomes,
+        expenses,
+      );
 
       const report = buildFinanceReportData({
         period: resolvedPeriod,
@@ -175,6 +184,9 @@ export function FinanceExportModal({
         expenses: periodExpenses,
         preparedBy: profile.fullName,
         includeVoided,
+        serverFinancialSummary,
+        serverSalesBreakdown,
+        serverProductSales,
       });
 
       if (format === "PDF") {

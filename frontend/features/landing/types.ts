@@ -19,6 +19,7 @@ export interface Product {
   price: number;
   isAvailable?: boolean;
   imageUrl: string | null;
+  galleryImages?: string[];
 }
 
 export interface BestSeller {

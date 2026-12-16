@@ -98,6 +98,80 @@ export async function fetchCurrentUser(): Promise<AuthUserSession | null> {
   }
 }
 
+export interface UpdateOwnProfileInput {
+  fullName: string;
+  email: string;
+  phoneNumber: string;
+  address: string;
+  version?: number;
+}
+
+/**
+ * Mengambil profil lengkap pengguna yang sedang login (`GET /api/v1/users/me`).
+ */
+export async function fetchOwnProfile(): Promise<AuthUserSession | null> {
+  if (env.dataSource === "mock") {
+    return null;
+  }
+  const { data } = await apiClient.get<BackendAuthUserResponse>("/users/me");
+  const unwrapped = unwrapData<BackendAuthUserResponse>(data);
+  return unwrapped.user ? mapUserSummary(unwrapped.user) : null;
+}
+
+/**
+ * Memperbarui profil akun sendiri (`PATCH /api/v1/users/me`).
+ */
+export async function updateOwnProfile(
+  input: UpdateOwnProfileInput,
+  fallbackUser?: AuthUserSession | null,
+): Promise<AuthActionResult> {
+  if (env.dataSource === "mock") {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const updated: AuthUserSession = {
+      id: fallbackUser?.id ?? "mock-self",
+      username: fallbackUser?.username ?? "user",
+      role: fallbackUser?.role ?? "ADMIN",
+      isActive: true,
+      mustChangePassword: false,
+      version: (fallbackUser?.version ?? 1) + 1,
+      fullName: input.fullName.trim(),
+      email: input.email.trim(),
+      phoneNumber: input.phoneNumber.trim(),
+      address: input.address.trim(),
+    };
+    return {
+      ok: true,
+      message: "Profil akun Anda berhasil diperbarui.",
+      user: updated,
+    };
+  }
+
+  try {
+    const { data } = await apiClient.patch<BackendAuthUserResponse>(
+      "/users/me",
+      {
+        full_name: input.fullName.trim(),
+        email: input.email.trim(),
+        phone_number: input.phoneNumber.trim(),
+        address: input.address.trim(),
+        ...(input.version !== undefined ? { version: input.version } : {}),
+      },
+    );
+    const unwrapped = unwrapData<BackendAuthUserResponse>(data);
+    return {
+      ok: true,
+      message: "Profil akun Anda berhasil diperbarui.",
+      user: unwrapped.user ? mapUserSummary(unwrapped.user) : undefined,
+    };
+  } catch (error) {
+    const message =
+      error instanceof ApiError
+        ? error.message
+        : "Gagal memperbarui profil. Periksa koneksi Anda dan coba lagi.";
+    return { ok: false, message };
+  }
+}
+
 export async function changeAccountPassword(
   currentPassword: string,
   newPassword: string,

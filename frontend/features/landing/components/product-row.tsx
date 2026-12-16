@@ -1,8 +1,8 @@
 import { PriceTag } from "@/components/ui/price-tag";
-import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/lib/cn";
 import { formatPriceShort } from "@/lib/format";
 import type { Product } from "../types";
+import { ProductGalleryThumb } from "./product-gallery-thumb";
 
 interface ProductRowProps {
   product: Product;
@@ -25,14 +25,7 @@ export function ProductRow({
         isUnavailable && "opacity-80",
       )}
     >
-      <SafeImage
-        src={product.imageUrl}
-        alt={product.name}
-        width={256}
-        height={256}
-        sizes="120px"
-        className="aspect-square w-full rounded-control object-cover"
-      />
+      <ProductGalleryThumb product={product} />
 
       <div className="flex min-w-0 flex-col">
         <header className="flex items-start justify-between gap-2 border-b border-ink/10 pb-2">

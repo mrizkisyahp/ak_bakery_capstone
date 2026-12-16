@@ -155,7 +155,9 @@
 }
 
 @layer base {
+  :root,
   html {
+    color-scheme: light only;
     scroll-padding-block: 5.5rem;
     overflow-x: clip;
   }

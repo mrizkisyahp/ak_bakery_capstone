@@ -72,6 +72,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: "#9a1d22",
+  colorScheme: "light",
 };
 
 const fontVariables = [fontDisplay, fontScript, fontBody]
