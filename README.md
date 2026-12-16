@@ -38,14 +38,16 @@ Proyek ini membangun **sistem digital terintegrasi** untuk **Pemilik (`SUPERADMI
 
 ## 2. Status Deployment & Tautan Layanan
 
-| Layanan / Modul | Platform Target | Status Saat Ini | Tautan Akses |
+Seluruh layanan inti sistem telah di-deploy dan dapat diakses secara online:
+
+| Layanan / Modul | Platform | Status | Tautan Akses |
 |---|---|---|---|
+| **Aplikasi Web (Frontend Next.js)** | Vercel | **Live Online** | `https://akbakerycapstone.vercel.app/` |
+| **Backend REST API (Express.js)** | Vercel Serverless (`sin1` Singapore) + Neon PostgreSQL 17 + Upstash Redis | **Live Online** | Base URL: `https://ak-bakery-backend.vercel.app` <br> Health Check: `https://ak-bakery-backend.vercel.app/api/v1/health/live` |
 | **AI Service (FastAPI)** | Hugging Face Spaces (Docker SDK) | **Live Online** | Base URL: `https://rizsd21-ak-bakery-ai-service.hf.space` <br> Swagger UI: `https://rizsd21-ak-bakery-ai-service.hf.space/docs` <br> Health Check: `https://rizsd21-ak-bakery-ai-service.hf.space/health` |
 | **Dashboard Analitik (Streamlit)** | Streamlit Community Cloud | **Live Online** | `https://adiskiranibakerydashboard.streamlit.app/` |
-| **Aplikasi Web (Frontend Next.js)** | Vercel | Terverifikasi lokal *(deployment online dalam persiapan)* | Lokal: `http://localhost:3000` (mendukung mode `mock` & `api`) |
-| **Backend REST API (Express.js)** | Render + Neon PostgreSQL | Terverifikasi lokal *(deployment online dalam persiapan; blueprint [`backend/render.yaml`](backend/render.yaml))* | Lokal: `http://localhost:5000` (Swagger dev: `/api/v1/docs`) |
 
-> **Catatan Akses AI Service:** Endpoint publik `/` (redirect ke `/docs`) dan `/health` dapat diakses langsung dari browser. Seluruh endpoint inferensi `/api/v1/*` (`POST /api/v1/chat`, `POST /api/v1/faq/sync`, `DELETE /api/v1/faq/{faq_id}`, `POST /api/v1/forecast`) membutuhkan metode HTTP sesuai kontrak dan header autentikasi `X-API-Key`.
+> **Catatan Akses:** Landing Page publik di Frontend dapat langsung dicoba tanpa login; akses akun demo portal internal (`SUPERADMIN`, `ADMIN`, `SPG`) dan kunci `X-API-Key` untuk endpoint `/api/v1/*` AI Service diberikan melalui kanal terbatas (tidak dipublikasikan di repositori). Endpoint publik AI Service (`/` redirect ke `/docs` dan `/health`) serta health check Backend (`/api/v1/health/live`) dapat dicek langsung melalui browser.
 
 ---
 
@@ -53,10 +55,10 @@ Proyek ini membangun **sistem digital terintegrasi** untuk **Pemilik (`SUPERADMI
 
 ```mermaid
 flowchart LR
-    U["Pengunjung Publik & Staf (Superadmin, Admin, SPG)"] --> FE["Frontend Web (Next.js 16 + Tailwind v4 + ECharts)"]
-    FE -->|"REST API /api/v1/* (Axios + Cookie HttpOnly)"| BE["Backend API (Express 5 + Joi + Argon2id)"]
+    U["Pengunjung Publik & Staf (Superadmin, Admin, SPG)"] --> FE["Frontend Web Live (Next.js 16 on Vercel)"]
+    FE -->|"REST API /api/v1/* (Axios + Cookie HttpOnly)"| BE["Backend API Live (Express 5 on Vercel sin1)"]
 
-    BE --> PG["PostgreSQL (48 Migrasi SQL)"]
+    BE --> PG["Neon PostgreSQL 17 (49 Migrasi SQL / 41 Tabel)"]
     BE --> EXT["Layanan Pendukung (Upstash Redis, Cloudinary, Brevo)"]
 
     BE -->|"HTTP + X-API-Key"| AI["AI Service Live (FastAPI on Hugging Face Spaces)"]
@@ -87,13 +89,13 @@ flowchart LR
 ### 4.2 Next-Gen AI (`ai-service/` & `model-dev/`)
 - **Model 1 — Klasifikasi Intent & Chatbot RAG (`POST /api/v1/chat`, `/api/v1/faq/sync`, `/api/v1/faq/{faq_id}`):**
   - **Intent Classifier:** `CalibratedClassifierCV(cv=5, LinearSVC)` + TF-IDF `(1, 2)` + preprocessing bahasa Indonesia (**Sastrawi**), dilatih pada 2.000 pesan seimbang 4 kelas (`product_inquiry`, `ordering`, `complaint`, `other`; split 70/15/15). Mencapai **Test Accuracy `95,33%`** dan **Test Macro F1 `0,9532`** (threshold `0,70` pada `IntentRouter` → **Accepted Accuracy `98,19%`**, fallback rate `7,67%`).
-  - **RAG & Domain Guard:** Embedding `BAAI/bge-m3` (1024 dimensi via Gonka Broker) + vector database **Qdrant** (`adiskirani_faq`, filter `is_active = true`, threshold `0,70`), `DomainChecker`, dan LLM kompatibel OpenAI (DeepSeek / Gonka).
+  - **RAG & Domain Guard:** Embedding `BAAI/bge-m3` (1024 dimensi via Gonka Broker) + vector database **Qdrant** (`adiskirani_faq`, filter `is_active = true`, threshold `0,70`), normalisasi alias merek (`Adiskirani`, `Adis Kirani`, `AK Bakery`, `AK Kitchen`) pada `TextPreprocessor`, `FAQRetriever`, `FAQService`, `DomainChecker`, dan `ResponseGenerator`, serta LLM kompatibel OpenAI (DeepSeek / Gonka).
   - **Verifikasi Pembatasan Domain:** Lulus uji *live* **10/10 pertanyaan di luar konteks (`HTTP 200`)** pada endpoint produksi Hugging Face Spaces tanggal 15 Desember 2026 dengan penolakan sopan yang konsisten.
   - *Catatan cakupan:* Fitur Chatbot RAG dikembangkan untuk memenuhi checklist teknis track Next-Gen AI (diperluas sejak Project Plan), bukan permintaan fitur awal owner.
 - **Model 2 — Consignment Sales Forecasting Transmart (`POST /api/v1/forecast`):**
   - Membandingkan **17 kandidat model** (baseline naive/median, linear/tree ML, Keras MLP/Conv1D/GRU, hybrid) menggunakan skema *walk-forward* anti-*data leakage* pada kalender pekan `W-TUE` (horizon target pekan **W4**, `lead_time = 6 hari`).
-  - **Model Terpilih:** `Adaptive50+Ridge(a=50.0) log1p` dengan paket fitur `FS-02` (`product_id`, `lag_2`, `lag_3`, `rolling_mean_4`), mencapai **Test MAE `3,25` unit**, **Test WAPE `39,97%`**, **Test RMSE `4,18`**, dan cakupan interval **Split-Conformal P10–P90 `82,8%`** (target ~80%).
-  - **Cakupan & Fallback:** `12` SKU *eligible* ML (mewakili `75,55%` volume konsinyasi), `40` SKU non-eligible menggunakan `historical_median_fallback`, dan SKU tak dikenal mengembalikan status aman `not_supported_unknown_sku`. Bundel `.joblib` berukuran ~6–7 KB tanpa dependensi TensorFlow/XGBoost saat runtime.
+  - **Model Terpilih:** `Adaptive50+Ridge(a=50.0) log1p` dengan paket fitur `FS-02` (`product_id`, `lag_2`, `lag_3`, `rolling_mean_4`). Pada bundel produksi terbaru berbasis data 47 pekan ([`model_metadata.json`](ai-service/models/sales_forecasting/model_metadata.json)), model mencapai **Test MAE `2,31` unit**, **Test WAPE `40,04%`**, **Test RMSE `3,01`**, dan cakupan interval **Split-Conformal P10–P90 `81,8%`** (Validation `83,0%`; target ~80%).
+  - **Cakupan & Fallback:** `12` SKU *eligible* ML (mewakili `75,55%` volume konsinyasi), `41` SKU non-eligible menggunakan `historical_median_fallback`, dan SKU tak dikenal mengembalikan status aman `not_supported_unknown_sku`. Bundel `.joblib` berukuran ~6–7 KB tanpa dependensi TensorFlow/XGBoost saat runtime.
 
 ### 4.3 Data Science (`data-science/`)
 - **Data Wrangling & Skema Relasional:** Ekstraksi **`258/258` PDF** invoice konsinyasi Transmart (`PyMuPDF`, SHA-256 manifest, `Quality Gate 9/9 PASS`, `2.093` baris bersih), pembersihan data Event (`387` transaksi bersih), dan *Cash Book* pengeluaran (`152` transaksi, `Rp 78.705.947`) menjadi **11 tabel CSV relasional tervalidasi** (`36/36` validasi penjualan + `11/11` validasi pengeluaran) yang siap diimpor ke PostgreSQL melalui `npm run db:import:ds`.
@@ -112,7 +114,7 @@ flowchart LR
 - **Cakupan Data Primer:** Data kanal B2C online (GoFood/GrabFood/ShopeeFood) tidak tersedia dari UMKM sehingga berada di luar cakupan MVP. Data *Cash Book* pengeluaran baru mencakup Q1 (10 Jan – 29 Mar 2026) sehingga tidak langsung dikurangkan dari omzet tahunan.
 - **Interpretasi Sales Forecasting:** Keluaran `predicted_weekly_qty_w4` merupakan **estimasi penjualan tercatat pekan W4**, bukan rekomendasi produksi langsung (karena data pengiriman/stok awal dan retur tidak tersedia). Panjang histori 41–47 pekan juga belum mencakup pola musiman tahunan penuh.
 - **Dataset Intent Chatbot:** Dataset klasifikasi intent (2.000 pesan) adalah dataset internal/sintetis yang diaudit manual oleh tim (terpisah dari data transaksi primer UMKM), sehingga performa pada percakapan pelanggan nyata perlu terus dipantau saat operasional.
-- **Status Uji Pengguna UMKM:** Seluruh fitur telah lulus uji otomatis dan uji internal tim; uji penggunaan langsung bersama owner UMKM serta deployment Frontend & Backend akan dilakukan sebelum tahap demo akhir.
+- **Status Uji Pengguna UMKM:** Seluruh 4 layanan inti telah live online, lulus uji otomatis lintas modul, dan telah diuji secara internal oleh tim; uji penggunaan langsung bersama owner UMKM dilakukan pada sesi demo resmi.
 
 ---
 
@@ -124,7 +126,7 @@ flowchart LR
 | **Backend** | Node.js (`>= 20`, terverifikasi `v24`), Express `5.3.0`, PostgreSQL (`>= 17` / Neon), `pg`, `pgsql-parser`, Joi `18.3.2`, Argon2id, Helmet, Multer, `ioredis` / Upstash Redis REST, Cloudinary, Brevo, OpenAPI `3.0.3` |
 | **AI Service** | Python `3.11`, FastAPI, Uvicorn, Pydantic v2, Scikit-Learn `1.6.1`, Joblib, Sastrawi, Qdrant (`qdrant-client`), OpenAI-compatible SDK (Gonka Embedding `BAAI/bge-m3` + DeepSeek/Gonka LLM), Docker |
 | **Data Science** | Python `3.11`, Pandas, NumPy, PyMuPDF, Plotly, Streamlit, Pytest, Jupyter Notebook |
-| **Hosting & CI** | Hugging Face Spaces (AI Service — Live), Streamlit Community Cloud (Dashboard DS — Live), Render & Neon.tech (Backend & DB), Vercel (Frontend), GitHub Actions ([`.github/workflows/backend-ci.yml`](.github/workflows/backend-ci.yml)) |
+| **Hosting & CI** | Vercel (Frontend & Backend Serverless `sin1` — Live), Neon.tech (PostgreSQL 17), Upstash Redis, Hugging Face Spaces (AI Service — Live), Streamlit Community Cloud (Dashboard DS — Live), GitHub Actions ([`.github/workflows/backend-ci.yml`](.github/workflows/backend-ci.yml)) |
 
 ---
 
@@ -133,7 +135,7 @@ flowchart LR
 ```text
 ak_bakery_capstone/
 ├── frontend/                   # [Full-Stack] Aplikasi web Next.js 16 (Landing Page + Portal SPG, Admin, Superadmin)
-│   ├── app/                    # App Router (39 rute publik & internal)
+│   ├── app/                    # App Router (40 rute publik & internal)
 │   ├── components/             # Komponen UI reusable & SEO JSON-LD
 │   ├── features/               # Modul fitur (landing, snackbox, events, feedback, chatbot, auth, spg, admin, superadmin)
 │   ├── lib/                    # Axios client, formatter, konfigurasi env
@@ -141,12 +143,14 @@ ak_bakery_capstone/
 │   └── README.md
 │
 ├── backend/                    # [Full-Stack] RESTful API Express 5 + PostgreSQL
-│   ├── migrations/             # 48 file migrasi SQL terurut (up/down)
+│   ├── api/                    # Entrypoint serverless Vercel (index.js)
+│   ├── migrations/             # 49 file migrasi SQL terurut (41 tabel, up/down)
 │   ├── scripts/                # Migrasi, seed, generator OpenAPI, backup/restore drill, impor DS (db:import:ds)
 │   ├── src/                    # config/, middlewares/, openapi/, routes/, services/, utils/, validators/
-│   ├── tests/                  # 63 file unit test & 27 file integration/concurrency test
+│   ├── tests/                  # 352 unit test (95 suite) & 161 integration/concurrency test (27 suite)
 │   ├── openapi.json            # Spesifikasi OpenAPI 3.0.3 (124 path / 170 operasi)
-│   ├── render.yaml             # Blueprint konfigurasi deployment Render
+│   ├── vercel.json             # Konfigurasi deployment produksi Vercel Serverless (sin1 Singapore)
+│   ├── render.yaml             # Blueprint alternatif deployment Render
 │   └── README.md
 │
 ├── ai-service/                 # [Next-Gen AI] FastAPI serving Chatbot RAG + Intent Classifier + Sales Forecasting
@@ -187,7 +191,7 @@ Setiap modul memiliki dokumentasi teknis terperinci pada direktori masing-masing
 | Modul | Dokumentasi Utama | Dokumen Pendukung / Kontrak |
 |---|---|---|
 | **Frontend** | [`frontend/README.md`](frontend/README.md) | [`frontend/catatan-backend.md`](frontend/catatan-backend.md) |
-| **Backend** | [`backend/README.md`](backend/README.md) | [`backend/openapi.json`](backend/openapi.json) & [`backend/render.yaml`](backend/render.yaml) |
+| **Backend** | [`backend/README.md`](backend/README.md) | [`backend/openapi.json`](backend/openapi.json), [`backend/vercel.json`](backend/vercel.json), & [`backend/render.yaml`](backend/render.yaml) |
 | **AI Service** | [`ai-service/README.md`](ai-service/README.md) | [`ai-service/docs/expressjs-api-contract.md`](ai-service/docs/expressjs-api-contract.md) & [`ai-service/docs/intent-router-contract.md`](ai-service/docs/intent-router-contract.md) |
 | **Data Science** | [`data-science/README.md`](data-science/README.md) | [`data-science/DATA_SCIENCE_DOCUMENTATION.md`](data-science/DATA_SCIENCE_DOCUMENTATION.md) |
 | **Model Dev** | [`model-dev/02_model_development.ipynb`](model-dev/02_model_development.ipynb) | [`model-dev/model_artifacts/`](model-dev/model_artifacts/) |
@@ -258,9 +262,9 @@ streamlit run dashboard/app.py
 
 | Modul | Perintah Pengujian | Cakupan Verifikasi |
 |---|---|---|
-| **Frontend** | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | Validasi tipe TypeScript (`strict`), ESLint (React 19 / Next.js), & kompilasi produksi **39 rute**. |
-| **Backend** | `cd backend && npm test` <br> `npm run test:integration` <br> `npm run db:audit:perf` | **63 file unit test** + **27 file integration & concurrency test** (auth/RBAC, POS, stok, keuangan, VOID, laporan, chat gateway, DS export, forecast proxy) + audit performa `EXPLAIN (ANALYZE, BUFFERS)`. |
-| **AI Service** | `cd ai-service && python -m unittest discover -s tests/unit -v && python -m unittest discover -s tests/integration -v` | **18 file unit test (120 test case)** + **2 file integration test (15 test case)** untuk intent classifier, router, domain checker, RAG pipeline, FAQ sync, forecast predictor/endpoint, & keamanan `X-API-Key`, plus **10/10 uji live out-of-domain** di produksi. |
+| **Frontend** | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | Validasi tipe TypeScript (`strict`), ESLint (React 19 / Next.js), & kompilasi produksi **40 rute**. |
+| **Backend** | `cd backend && npm test` <br> `npm run test:integration` <br> `npm run db:audit:perf` | **352 unit test (95 suite)** + **161 integration & concurrency test (27 suite)** (auth/RBAC, POS, stok, keuangan, VOID, laporan, chat gateway, DS export, forecast snapshots/proxy) + audit performa `EXPLAIN (ANALYZE, BUFFERS)`. |
+| **AI Service** | `cd ai-service && python -m unittest discover -s tests/unit -v && python -m unittest discover -s tests/integration -v` | **18 file unit test (124 test case)** + **2 file integration test (15 test case)** untuk intent classifier, router, domain checker, RAG pipeline, FAQ sync, forecast predictor/endpoint, & keamanan `X-API-Key`, plus **10/10 uji live out-of-domain** di produksi. |
 | **Data Science** | `cd data-science && pytest tests/ -v` | **4 suite pytest (50 test case)**: 23 uji Transmart, 15 uji Event & Kategori, 6 uji Pengeluaran, & 6 uji Forecasting (rekonsiliasi 100% terhadap notebook, filter, upload CSV, grafik Plotly, & `AppTest`). |
 
 ---

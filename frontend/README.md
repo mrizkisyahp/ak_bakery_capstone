@@ -1,5 +1,8 @@
 # Frontend — Adis Kirani Bakery (AK Bakery)
 
+> **Live Production App (Vercel):** `https://akbakerycapstone.vercel.app/`  
+> **Live Backend API (Vercel `sin1` Singapore):** `https://ak-bakery-backend.vercel.app/api/v1`
+
 Aplikasi web frontend untuk **Adis Kirani Bakery (AK Bakery)**, central kitchen roti, kue, dan snack box berbasis di Depok. Aplikasi ini mencakup **Landing Page publik** (katalog dengan galeri multi-foto, jadwal bazar, pemesanan snack box via WhatsApp, form ulasan, dan asisten AI Chatbot **AKIRA**) serta **tiga portal internal berbasis peran** (**SPG**, **Admin CMS**, dan **Owner / Superadmin**) dalam satu codebase Next.js App Router.
 
 ---
@@ -263,15 +266,20 @@ Navigasi sidebar bersarang (nested dropdown) yang diurutkan berdasarkan priorita
 
 ## Deploy ke Vercel
 
-Frontend dirancang siap dideploy ke **Vercel (Hobby / Free Tier)** secara terpisah dari backend (misalnya backend di Railway/Render):
+Aplikasi frontend telah di-deploy ke **Vercel (Hobby / Free Tier)** secara terpisah dari backend Express di Vercel Serverless (`sin1` Singapore):
+
+- **Live Production URL:** `https://akbakerycapstone.vercel.app/`
+- **Backend API Terhubung:** `https://ak-bakery-backend.vercel.app/api/v1`
+
+Panduan deploy ulang / konfigurasi environment di Vercel:
 
 1. Import repositori di dashboard Vercel dan atur **Root Directory** ke `frontend`.
 2. Tambahkan Environment Variables berikut (Environment: *Production* & *Preview*):
    - `NEXT_PUBLIC_DATA_SOURCE=api`
-   - `NEXT_PUBLIC_API_URL=https://<domain-backend-anda>/api/v1`
-   - `NEXT_PUBLIC_SITE_URL=https://<domain-vercel-anda>`
+   - `NEXT_PUBLIC_API_URL=https://ak-bakery-backend.vercel.app/api/v1`
+   - `NEXT_PUBLIC_SITE_URL=https://akbakerycapstone.vercel.app`
    - `NEXT_PUBLIC_WHATSAPP_NUMBER=628997935662`
-3. Pastikan backend mengizinkan domain Vercel tersebut pada `CORS_ORIGINS` (dengan `credentials: true`) dan menyetel cookie sesi dengan `SameSite=None; Secure` (lintas domain HTTPS).
+3. Pastikan backend mengizinkan domain Vercel tersebut pada `CORS_ORIGIN` (dengan `credentials: true`) dan menyetel cookie sesi dengan `SameSite=None; Secure` (lintas domain HTTPS).
 
 ---
 

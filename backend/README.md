@@ -250,6 +250,8 @@ Backend mendukung deployment pada **Vercel Serverless (Express)** maupun server 
   - Entrypoint: [`api/index.js`](api/index.js) + konfigurasi [`vercel.json`](vercel.json) (`regions: ["sin1"]`, `maxDuration: 60`, rewrite `/(.*) → /api/index.js`).
   - **Base URL:** `https://ak-bakery-backend.vercel.app`
   - **Health Check:** `https://ak-bakery-backend.vercel.app/api/v1/health/live` (DB-free & Redis-free)
+  - **Frontend Terhubung (Vercel):** `https://akbakerycapstone.vercel.app/`
+  - **AI/DS Service Terhubung (Hugging Face Spaces):** `https://rizsd21-ak-bakery-ai-service.hf.space`
   - **Swagger Docs:** Dinonaktifkan otomatis (`404`) pada `NODE_ENV=production`.
 - **Blueprint Alternatif (Persistent Server):**
   - [`render.yaml`](render.yaml) (Region `singapore`, `healthCheckPath: /api/v1/health/live`, `npm start` melalui `src/server.js`).

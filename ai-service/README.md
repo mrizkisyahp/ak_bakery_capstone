@@ -104,6 +104,7 @@ Simulasi *threshold* dilakukan pada **Validation Set (N = 300)** untuk menentuka
 - Catatan: *accepted accuracy* adalah akurasi selektif pada prediksi yang diterima, bukan akurasi keseluruhan model.
 
 ### 6. Alur RAG & Pembatasan Konteks Chatbot
+- **Normalisasi Alias Merek:** Variasi penulisan merek yang digunakan di antarmuka publik (`Adiskirani`, `Adis Kirani`, `AK Bakery`, `AK Kitchen`, `AK`, `AKIRA`) dinormalisasi secara konsisten pada `TextPreprocessor`, `FAQRetriever`, dan `FAQService`, serta dijelaskan secara eksplisit di *system prompt* `DomainChecker` dan `ResponseGenerator`.
 - **Retrieval:** Pencarian kemiripan pada Qdrant hanya mengambil FAQ dengan `is_active = true`, `TOP_K = 5`, dan `SCORE_THRESHOLD = 0.70`.
 - **Prompt Engineering:** Setiap intent (`product_inquiry`, `ordering`, `complaint`, `other`) menggunakan *system prompt* terstruktur yang membatasi jawaban hanya pada konteks FAQ, melarang halusinasi, serta mengarahkan intent `ordering` dan `complaint` ke WhatsApp resmi Adiskirani Bakery.
 - **Fallback Aman:** Jika retrieval tidak menemukan FAQ relevan, generation tidak dipanggil dan sistem mengembalikan pesan fallback khusus per intent.
@@ -180,6 +181,7 @@ Seluruh model dievaluasi dengan metrik yang sama (`MAE`, `WAPE (%)`, `RMSE`, `Bi
   - Panjang histori primer baru 41 pekan sehingga pola musiman tahunan belum dapat dipelajari penuh.
   - Angka `predicted_weekly_qty_w4` adalah **estimasi penjualan tercatat**, bukan rekomendasi produksi langsung.
   - Model tidak memerlukan *retraining* mingguan (karena *Adaptive Anchor* `w = 0.5` otomatis mengikuti `rolling_mean_4` terbaru); pemeliharaan pasca-MVP cukup berupa *periodic retraining* offline setiap 1–3 bulan.
+  - **Pembaruan bundel produksi (47 pekan):** Bundel produksi yang terpasang saat ini (`models/sales_forecasting/adiskirani_forecast_bundle.joblib`, rincian pada [`model_metadata.json`](models/sales_forecasting/model_metadata.json)) telah diperbarui dari pipeline 47 pekan dengan `41` SKU *historical median fallback* serta metrik evaluasi terbaru **Test MAE `2,31`**, **Test WAPE `40,04%`**, **Test RMSE `3,01`**, dan cakupan interval P10–P90 **`81,8%`** (Validation `83,0%`).
 
 ---
 
@@ -311,9 +313,9 @@ Endpoint publik (`/` dan `/health`) dapat diakses tanpa autentikasi, sedangkan s
       "product_id": "P015",
       "eligible": true,
       "prediction_mode": "ml_adaptive_ridge_fs02",
-      "predicted_weekly_qty_w4": 12.91,
-      "lower_bound_p10": 5.4,
-      "upper_bound_p90": 19.35,
+      "predicted_weekly_qty_w4": 12.17,
+      "lower_bound_p10": 5.48,
+      "upper_bound_p90": 18.27,
       "note": "Estimasi penjualan tercatat pekan W4 (lead time 6 hari), bukan rekomendasi produksi langsung."
     }
   ]
@@ -371,7 +373,7 @@ curl -X POST "https://rizsd21-ak-bakery-ai-service.hf.space/api/v1/forecast" \
 ```
 
 ### 3. Konfigurasi Integrasi Backend Express.js
-Pada environment backend (`backend/.env` atau environment Render), atur base URL layanan AI (tanpa path `/api/v1/...`) beserta API key yang sama dengan Hugging Face Space Secrets:
+Pada environment backend (`backend/.env` atau environment produksi Vercel `https://ak-bakery-backend.vercel.app` / Render), atur base URL layanan AI (tanpa path `/api/v1/...`) beserta API key yang sama dengan Hugging Face Space Secrets:
 
 ```env
 AI_SERVICE_BASE_URL=https://rizsd21-ak-bakery-ai-service.hf.space
@@ -392,7 +394,7 @@ Seluruh pengujian otomatis ditulis menggunakan modul bawaan Python (`unittest`) 
 python -m unittest discover -s tests/unit -v && python -m unittest discover -s tests/integration -v
 ```
 
-- **`tests/unit/` (120 test):** Menguji intent classifier, intent router, domain checker, embedding service, LLM client error mapping, Qdrant error handler, FAQ vector store & service, RAG pipeline, chat service & endpoint, forecast predictor/service/endpoint, serta autentikasi `X-API-Key`.
+- **`tests/unit/` (124 test):** Menguji intent classifier, normalisasi alias merek, intent router, domain checker, embedding service, LLM client error mapping, Qdrant error handler, FAQ vector store & service, RAG pipeline, chat service & endpoint, forecast predictor/service/endpoint, health check, serta autentikasi `X-API-Key`.
 - **`tests/integration/` (15 test):** Menguji alur integrasi ML Intent Classifier + Router dan exception handler FastAPI.
 - **`tests/manual/`:** Skrip pengujian *live* yang mengakses layanan Gonka, LLM, dan Qdrant secara langsung (memerlukan `.env` valid dan koneksi jaringan; dijalankan secara terpisah agar tidak memakan kuota saat test otomatis).
 
