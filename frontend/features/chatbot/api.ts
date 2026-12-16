@@ -21,7 +21,15 @@ interface BackendChatHistoryResponse {
     id: string;
     role: "USER" | "ASSISTANT";
     content: string;
+    created_at?: string | null;
   }>;
+}
+
+export interface PublicChatHistoryMessage {
+  id: string;
+  role: "USER" | "ASSISTANT";
+  content: string;
+  createdAt: string | null;
 }
 
 interface BackendFaqListResponse {
@@ -37,7 +45,13 @@ export async function askChatbot(
     const { data } = await apiClient.post<BackendChatMessageResponse>(
       "/public/chat/messages",
       { message, request_key: requestKey },
-      { withCredentials: true, timeout: CHAT_TIMEOUT_MS },
+      {
+        withCredentials: true,
+        timeout: CHAT_TIMEOUT_MS,
+        headers: {
+          "Idempotency-Key": requestKey,
+        },
+      },
     );
     const unwrapped = unwrapData<BackendChatMessageResponse>(data);
     const reply = unwrapped.assistant_message?.content?.trim();
@@ -50,9 +64,7 @@ export async function askChatbot(
   }
 }
 
-export async function getChatHistory(): Promise<
-  Array<{ id: string; role: "USER" | "ASSISTANT"; content: string }>
-> {
+export async function getChatHistory(): Promise<PublicChatHistoryMessage[]> {
   if (env.dataSource === "mock") return [];
   const { data } = await apiClient.get<BackendChatHistoryResponse>(
     "/public/chat/messages",
@@ -62,7 +74,12 @@ export async function getChatHistory(): Promise<
     },
   );
   const unwrapped = unwrapData<BackendChatHistoryResponse>(data);
-  return unwrapped.messages ?? [];
+  return (unwrapped.messages ?? []).map((item) => ({
+    id: item.id,
+    role: item.role,
+    content: item.content,
+    createdAt: item.created_at ?? null,
+  }));
 }
 
 export async function getFaqItems(): Promise<FaqItem[]> {

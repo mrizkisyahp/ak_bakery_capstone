@@ -193,12 +193,7 @@ export function formatDateIdShort(dateKey: string): string {
   return `${d} ${SHORT_MONTH_NAMES_ID[m - 1] ?? ""} ${y}`;
 }
 
-export function formatDateIdLong(dateKey: string): string {
-  const [y, m, d] = parseDateParts(dateKey);
-  return `${d} ${MONTH_NAMES_ID[m - 1] ?? ""} ${y}`;
-}
-
-export function getLastDayOfMonth(year: number, month1To12: number): string {
+function getLastDayOfMonth(year: number, month1To12: number): string {
   const last = new Date(Date.UTC(year, month1To12, 0));
   return fromUtcDate(last);
 }
@@ -206,7 +201,7 @@ export function getLastDayOfMonth(year: number, month1To12: number): string {
 /**
  * Menghitung rentang pekan Senin–Minggu yang mencakup `anchorDateKey` (YYYY-MM-DD).
  */
-export function getIsoWeekBounds(anchorDateKey: string): {
+function getIsoWeekBounds(anchorDateKey: string): {
   fromDate: string;
   toDate: string;
 } {

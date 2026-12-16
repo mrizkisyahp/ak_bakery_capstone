@@ -10,32 +10,23 @@ import {
   convertImageFileToWebp,
   formatFileSize,
 } from "../lib/image-webp";
-import {
-  uploadStandaloneCmsMedia,
-  type StandaloneMediaFolder,
-} from "../lib/media-upload";
 
 interface ImageUploadFieldProps {
   label: string;
   value: string | null;
   onChange: (nextUrl: string | null) => void;
   helperText?: string;
-  /** Bila diisi ("events" | "hero") dan mode data adalah "api", langsung unggah ke Cloudinary via POST /media/upload. */
-  uploadFolder?: StandaloneMediaFolder;
 }
 
 export function ImageUploadField({
   label,
   value,
   onChange,
-  helperText = "Format PNG, JPG, atau WebP (maks. 5 MB) — otomatis dikonversi ke WebP.",
-  uploadFolder,
+  helperText = "Format PNG, JPG, atau WebP (maks. 5 MB) — dikonversi ke WebP dan baru diunggah saat formulir disimpan.",
 }: ImageUploadFieldProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [phase, setPhase] = useState<"idle" | "converting" | "uploading">(
-    "idle",
-  );
+  const [phase, setPhase] = useState<"idle" | "converting">("idle");
   const [optimizationNote, setOptimizationNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isBusy = phase !== "idle";
@@ -71,23 +62,18 @@ export function ImageUploadField({
         ? `WebP · ${formatFileSize(result.originalBytes)} → ${formatFileSize(result.outputBytes)} · ${result.width}×${result.height}px`
         : `${formatFileSize(result.outputBytes)} · ${result.width}×${result.height}px`;
 
-      if (env.dataSource === "api" && uploadFolder) {
-        setPhase("uploading");
-        const remoteUrl = await uploadStandaloneCmsMedia(
-          result.blob,
-          uploadFolder,
-        );
-        onChange(remoteUrl);
-        setOptimizationNote(`Terunggah ke Cloudinary (${sizeLabel})`);
-      } else {
-        onChange(result.dataUrl);
-        setOptimizationNote(`Siap (${sizeLabel})`);
-      }
+      // Simpan pratinjau WebP lokal terlebih dahulu — upload ke Cloudinary baru berjalan saat formulir benar-benar disubmit
+      onChange(result.dataUrl);
+      setOptimizationNote(
+        env.dataSource === "api"
+          ? `Siap diunggah saat disimpan (${sizeLabel})`
+          : `Siap (${sizeLabel})`,
+      );
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Gagal memproses atau mengunggah gambar. Coba pilih file lain.",
+          : "Gagal memproses gambar. Coba pilih file lain.",
       );
       event.target.value = "";
     } finally {
@@ -144,13 +130,11 @@ export function ImageUploadField({
               ) : (
                 <ImagePlus aria-hidden="true" className="size-4 text-primary" />
               )}
-              {phase === "uploading"
-                ? "Mengunggah ke Cloudinary…"
-                : phase === "converting"
-                  ? "Mengonversi ke WebP…"
-                  : value
-                    ? "Ganti Foto"
-                    : "Unggah Foto"}
+              {phase === "converting"
+                ? "Mengonversi ke WebP…"
+                : value
+                  ? "Ganti Foto"
+                  : "Pilih Foto"}
             </label>
 
             {value && !isBusy && (

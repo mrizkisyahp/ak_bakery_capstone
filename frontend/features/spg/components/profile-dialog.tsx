@@ -23,6 +23,7 @@ import { IconCrossfade } from "@/components/ui/icon-crossfade";
 import { SmoothExpand } from "@/components/ui/smooth-expand";
 import {
   changeAccountPassword,
+  fetchOwnProfile,
   logoutSession,
   updateOwnProfile,
 } from "@/features/auth/api";
@@ -284,6 +285,21 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
                     phoneNumber: formatPhoneId(profile.phoneNumber),
                     address: profile.address,
                   });
+                  // Sinkronkan versi & data profil terbaru dari GET /users/me agar PATCH selalu mutakhir
+                  void fetchOwnProfile()
+                    .then((latest) => {
+                      if (!latest) return;
+                      updateAuthSession(latest);
+                      setProfileForm({
+                        fullName: latest.fullName,
+                        email: latest.email,
+                        phoneNumber: formatPhoneId(latest.phoneNumber ?? ""),
+                        address: latest.address ?? "",
+                      });
+                    })
+                    .catch(() => {
+                      // Tetap gunakan data sesi saat ini jika gagal
+                    });
                 }
                 setShowProfileForm((prev) => !prev);
                 setProfileFeedback(null);

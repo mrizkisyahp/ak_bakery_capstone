@@ -212,12 +212,12 @@ export function AdminStoreProvider({
       return { ok: true, message: successMsg };
     }
     try {
-      const nextVersion = await saveHeroSlidesSetting(
+      const saved = await saveHeroSlidesSetting(
         nextSlides,
         heroSettingVersion,
       );
-      setHeroSettingVersion(nextVersion);
-      setHeroSlides(nextSlides);
+      setHeroSettingVersion(saved.version);
+      setHeroSlides(saved.slides);
       return { ok: true, message: successMsg };
     } catch (error) {
       if (isApiErrorCode(error, "STALE_VERSION")) {

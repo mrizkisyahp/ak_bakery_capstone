@@ -15,7 +15,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { siteConfig } from "@/config/site";
 import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
-import { askChatbot, getFaqItems } from "../api";
+import { env } from "@/lib/env";
+import { askChatbot, getChatHistory, getFaqItems } from "../api";
 import {
   canRetry,
   toChatError,
@@ -26,7 +27,7 @@ import type { FaqItem } from "../types";
 import { ChatMessageContent } from "./chat-message-content";
 
 interface ChatMessage {
-  id: number;
+  id: string;
   role: "user" | "bot";
   text: string;
   timeLabel: string;
@@ -43,37 +44,144 @@ interface FailedRequest {
 
 type FaqStatus = "loading" | "ready" | "error";
 
-function getCurrentTimeLabel(): string {
+const CHAT_STORAGE_KEY = "ak_bakery_chat_history_v1";
+
+function formatWibTimeLabel(dateInput?: string | Date | null): string {
+  const date =
+    dateInput instanceof Date
+      ? dateInput
+      : typeof dateInput === "string" && dateInput.trim().length > 0
+        ? new Date(dateInput)
+        : new Date();
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
   return new Intl.DateTimeFormat("id-ID", {
     timeZone: "Asia/Jakarta",
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-  }).format(new Date());
+  }).format(safeDate);
 }
 
 function createGreetingMessage(): ChatMessage {
   return {
-    id: 0,
+    id: "greeting",
     role: "bot",
     text: "Halo! Saya AKIRA, asisten virtual AK Bakery. Silakan pilih topik di bawah atau tanyakan langsung seputar roti, paket snack box, maupun jadwal bazar kami.",
-    timeLabel: getCurrentTimeLabel(),
+    timeLabel: formatWibTimeLabel(),
   };
 }
 
-export function ChatPanel() {
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    createGreetingMessage(),
-  ]);
+function readStoredMessages(): ChatMessage[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ChatMessage =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as ChatMessage).id === "string" &&
+        ((item as ChatMessage).role === "user" ||
+          (item as ChatMessage).role === "bot") &&
+        typeof (item as ChatMessage).text === "string" &&
+        typeof (item as ChatMessage).timeLabel === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredMessages(messages: ChatMessage[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    const conversation = messages.filter((item) => item.id !== "greeting");
+    if (conversation.length === 0) {
+      window.sessionStorage.removeItem(CHAT_STORAGE_KEY);
+      return;
+    }
+    window.sessionStorage.setItem(
+      CHAT_STORAGE_KEY,
+      JSON.stringify(conversation.slice(-50)),
+    );
+  } catch {
+    // Abaikan jika sessionStorage dibatasi browser
+  }
+}
+
+interface ChatPanelProps {
+  /** True ketika pengguna sengaja menekan tombol "Mulai percakapan baru". */
+  skipHistoryRestore?: boolean;
+}
+
+export function ChatPanel({ skipHistoryRestore = false }: ChatPanelProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    const greeting = createGreetingMessage();
+    if (skipHistoryRestore) {
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage.removeItem(CHAT_STORAGE_KEY);
+        } catch {
+          // Abaikan
+        }
+      }
+      return [greeting];
+    }
+    const stored = readStoredMessages();
+    return stored.length > 0 ? [greeting, ...stored] : [greeting];
+  });
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [failed, setFailed] = useState<FailedRequest | null>(null);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [faqStatus, setFaqStatus] = useState<FaqStatus>("loading");
+  const [isLoadingHistory, setIsLoadingHistory] = useState(
+    () => env.dataSource === "api" && !skipHistoryRestore,
+  );
   const [isFaqDrawerOpen, setIsFaqDrawerOpen] = useState(false);
 
+  const nextIdRef = useRef(1);
   const endOfLogRef = useRef<HTMLDivElement>(null);
   const hasConversationStarted = messages.length > 1;
+
+  // Muat riwayat percakapan dari server (cookie ak_chat_session) saat mode API
+  useEffect(() => {
+    if (env.dataSource !== "api" || skipHistoryRestore) return;
+    let isCancelled = false;
+
+    getChatHistory()
+      .then((history) => {
+        if (isCancelled) return;
+        if (history.length > 0) {
+          const restored: ChatMessage[] = history.map((item) => ({
+            id: `srv-${item.id}`,
+            role: item.role === "USER" ? "user" : "bot",
+            text: item.content,
+            timeLabel: formatWibTimeLabel(item.createdAt),
+          }));
+          setMessages((current) => [
+            current[0] ?? createGreetingMessage(),
+            ...restored,
+          ]);
+        }
+      })
+      .catch(() => {
+        // Jika belum ada sesi / jaringan lambat, pertahankan pratinjau lokal
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoadingHistory(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [skipHistoryRestore]);
+
+  // Simpan percakapan ke sessionStorage agar tetap terjaga saat halaman di-refresh
+  useEffect(() => {
+    writeStoredMessages(messages);
+  }, [messages]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -103,15 +211,17 @@ export function ChatPanel() {
   }, [messages.length, status]);
 
   function appendMessages(...next: Array<Omit<ChatMessage, "id" | "timeLabel">>) {
-    const timeLabel = getCurrentTimeLabel();
-    setMessages((current) => [
-      ...current,
-      ...next.map((message, index) => ({
+    const timeLabel = formatWibTimeLabel();
+    const mapped: ChatMessage[] = next.map((message) => {
+      const id = `local-${nextIdRef.current}`;
+      nextIdRef.current += 1;
+      return {
         ...message,
-        id: current.length + index,
+        id,
         timeLabel,
-      })),
-    ]);
+      };
+    });
+    setMessages((current) => [...current, ...mapped]);
   }
 
   function handleFaqClick(faq: FaqItem) {
@@ -212,8 +322,22 @@ export function ChatPanel() {
           );
         })}
 
+        {isLoadingHistory && !hasConversationStarted && (
+          <div
+            aria-busy="true"
+            className="space-y-2 pl-9 pt-1"
+            aria-label="Memuat riwayat percakapan sebelumnya"
+          >
+            <div className="skeleton-shimmer h-8 w-2/3 rounded-xl" />
+            <div className="skeleton-shimmer h-10 w-4/5 rounded-xl" />
+          </div>
+        )}
+
         {/* Saran pertanyaan awal: tampil inline di dalam aliran chat saat percakapan masih baru */}
-        {!hasConversationStarted && faqStatus === "ready" && faqs.length > 0 && (
+        {!isLoadingHistory &&
+          !hasConversationStarted &&
+          faqStatus === "ready" &&
+          faqs.length > 0 && (
           <div className="chat-msg-enter pl-9 pt-1">
             <p className="mb-2 flex items-center gap-1.5 type-meta font-bold text-muted">
               <HelpCircle aria-hidden="true" className="size-3.5 text-primary" />

@@ -10,6 +10,7 @@ import type {
   AuditActionType,
   AuditDiffItem,
   AuditModule,
+  ChatRetentionCleanupResult,
   ConsignmentBranch,
   ConsignmentPartner,
   DeliveryItemStatus,
@@ -24,6 +25,9 @@ import type {
   SalesChannelKind,
   SnackBoxVersionRecord,
   SuperadminAuditLog,
+  SuperadminChatMessage,
+  SuperadminChatRequest,
+  SuperadminChatSession,
   SuperadminDailyStock,
   SuperadminDailyStockHistoryItem,
   SuperadminEvent,
@@ -2174,4 +2178,161 @@ export async function fetchServerProductSales(
     to_date: toDate,
     limit,
   });
+}
+
+// =====================================================================
+// MONITORING RIWAYAT CHAT AI (GET /chat-sessions, /messages, /chat-requests)
+// =====================================================================
+
+interface BackendChatSessionRecord {
+  id: string;
+  last_activity_at: string;
+  expires_at: string;
+  created_at: string;
+  message_count: number;
+  user_message_count: number;
+  assistant_message_count: number;
+  failed_request_count: number;
+  pending_request_count: number;
+}
+
+interface BackendChatRequestRecord {
+  id: string;
+  session_id: string;
+  user_message_id: string;
+  request_key: string;
+  status: "PENDING" | "SUCCEEDED" | "FAILED";
+  error_code?: string | null;
+  finished_at?: string | null;
+  created_at: string;
+}
+
+interface BackendChatMessageRecord {
+  id: string;
+  session_id: string;
+  role: "USER" | "ASSISTANT";
+  content: string;
+  reply_to_id?: string | null;
+  model_name?: string | null;
+  intent?: string | null;
+  created_at: string;
+  request?: BackendChatRequestRecord | null;
+}
+
+interface BackendChatRetentionCleanupResponse {
+  retention_days: number;
+  cutoff_at: string;
+  deleted_messages_count: number;
+  deleted_sessions_count: number;
+}
+
+export async function fetchSuperadminChatSessions(options?: {
+  includeExpired?: boolean;
+  hasFailedRequest?: boolean;
+  limit?: number;
+}): Promise<SuperadminChatSession[]> {
+  const { data } = await apiClient.get<{
+    sessions?: BackendChatSessionRecord[];
+  }>("/chat-sessions", {
+    params: {
+      page: 1,
+      limit: options?.limit ?? 100,
+      sort_by: "last_activity_at",
+      sort_order: "desc",
+      ...(options?.includeExpired !== undefined
+        ? { include_expired: options.includeExpired }
+        : {}),
+      ...(options?.hasFailedRequest !== undefined
+        ? { has_failed_request: options.hasFailedRequest }
+        : {}),
+    },
+  });
+  const unwrapped = unwrapData<{ sessions?: BackendChatSessionRecord[] }>(data);
+  return (unwrapped.sessions ?? []).map((item) => ({
+    id: item.id,
+    createdAt: item.created_at,
+    lastActivityAt: item.last_activity_at,
+    expiresAt: item.expires_at,
+    messageCount: Number(item.message_count ?? 0),
+    userMessageCount: Number(item.user_message_count ?? 0),
+    assistantMessageCount: Number(item.assistant_message_count ?? 0),
+    failedRequestCount: Number(item.failed_request_count ?? 0),
+    pendingRequestCount: Number(item.pending_request_count ?? 0),
+  }));
+}
+
+export async function fetchSuperadminChatSessionMessages(
+  sessionId: string,
+): Promise<SuperadminChatMessage[]> {
+  const { data } = await apiClient.get<{
+    messages?: BackendChatMessageRecord[];
+  }>(`/chat-sessions/${encodeURIComponent(sessionId)}/messages`, {
+    params: {
+      page: 1,
+      limit: 100,
+      sort_order: "asc",
+    },
+  });
+  const unwrapped = unwrapData<{ messages?: BackendChatMessageRecord[] }>(data);
+  return (unwrapped.messages ?? []).map((item) => ({
+    id: item.id,
+    sessionId: item.session_id,
+    role: item.role,
+    content: item.content,
+    replyToId: item.reply_to_id ?? null,
+    modelName: item.model_name ?? null,
+    intent: item.intent ?? null,
+    createdAt: item.created_at,
+    request: item.request
+      ? {
+          id: item.request.id,
+          requestKey: item.request.request_key,
+          status: item.request.status,
+          errorCode: item.request.error_code ?? null,
+          finishedAt: item.request.finished_at ?? null,
+          createdAt: item.request.created_at,
+        }
+      : null,
+  }));
+}
+
+export async function fetchSuperadminChatRequests(options?: {
+  status?: "PENDING" | "SUCCEEDED" | "FAILED";
+  limit?: number;
+}): Promise<SuperadminChatRequest[]> {
+  const { data } = await apiClient.get<{
+    requests?: BackendChatRequestRecord[];
+  }>("/chat-requests", {
+    params: {
+      page: 1,
+      limit: options?.limit ?? 100,
+      sort_by: "created_at",
+      sort_order: "desc",
+      ...(options?.status ? { status: options.status } : {}),
+    },
+  });
+  const unwrapped = unwrapData<{ requests?: BackendChatRequestRecord[] }>(data);
+  return (unwrapped.requests ?? []).map((item) => ({
+    id: item.id,
+    sessionId: item.session_id,
+    userMessageId: item.user_message_id,
+    requestKey: item.request_key,
+    status: item.status,
+    errorCode: item.error_code ?? null,
+    finishedAt: item.finished_at ?? null,
+    createdAt: item.created_at,
+  }));
+}
+
+export async function postSuperadminChatRetentionCleanup(): Promise<ChatRetentionCleanupResult> {
+  const { data } = await apiClient.post<BackendChatRetentionCleanupResponse>(
+    "/chat-sessions/retention/cleanup",
+  );
+  const unwrapped = unwrapData<BackendChatRetentionCleanupResponse>(data);
+  return {
+    retentionDays: Number(unwrapped.retention_days ?? 30),
+    cutoffAt: unwrapped.cutoff_at ?? new Date().toISOString(),
+    deletedMessagesCount: Number(unwrapped.deleted_messages_count ?? 0),
+    deletedSessionsCount: Number(unwrapped.deleted_sessions_count ?? 0),
+  };
 }

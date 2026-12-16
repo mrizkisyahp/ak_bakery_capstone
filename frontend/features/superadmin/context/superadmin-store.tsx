@@ -250,16 +250,6 @@ export interface UpdateEventAssignmentInput {
   endsAt: string;
 }
 
-export interface DispatchStockInput {
-  eventId: string;
-  periodId: string;
-  targetDate: string;
-  productId: string;
-  dispatchedQty: number;
-  spgName: string;
-  dispatchNote: string;
-}
-
 export interface DispatchStockBatchInput {
   eventId: string;
   periodId: string;
@@ -411,7 +401,6 @@ interface SuperadminStoreValue {
     assignmentId: string,
   ) => Promise<ActionFeedback>;
   // Stock & Daily Stocks
-  dispatchStock: (input: DispatchStockInput) => Promise<ActionFeedback>;
   dispatchStockBatch: (
     input: DispatchStockBatchInput,
   ) => Promise<ActionFeedback>;
@@ -3418,19 +3407,6 @@ export function SuperadminStoreProvider({
     [events, products, isApiMode, runApiMutation, appendAudit],
   );
 
-  const dispatchStock = useCallback(
-    async (input: DispatchStockInput): Promise<ActionFeedback> =>
-      dispatchStockBatch({
-        eventId: input.eventId,
-        periodId: input.periodId,
-        targetDate: input.targetDate,
-        spgName: input.spgName,
-        dispatchNote: input.dispatchNote,
-        items: [{ productId: input.productId, quantity: input.dispatchedQty }],
-      }),
-    [dispatchStockBatch],
-  );
-
   const confirmDeliveryByOwner = useCallback(
     async (deliveryId: string, reason: string): Promise<ActionFeedback> => {
       const target = stockDeliveries.find((d) => d.id === deliveryId);
@@ -4877,7 +4853,6 @@ export function SuperadminStoreProvider({
       assignSpgToPeriod,
       updateSpgAssignment,
       removeSpgAssignment,
-      dispatchStock,
       dispatchStockBatch,
       confirmDeliveryByOwner,
       rescheduleDeliveryItem,
@@ -4977,7 +4952,6 @@ export function SuperadminStoreProvider({
       assignSpgToPeriod,
       updateSpgAssignment,
       removeSpgAssignment,
-      dispatchStock,
       dispatchStockBatch,
       confirmDeliveryByOwner,
       rescheduleDeliveryItem,
