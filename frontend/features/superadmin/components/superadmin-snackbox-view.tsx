@@ -3,6 +3,8 @@
 import {
   Cookie,
   Eye,
+  History,
+  Images,
   PackageCheck,
   Pencil,
   Plus,
@@ -13,6 +15,7 @@ import { SafeImage } from "@/components/ui/safe-image";
 import { Tabs } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import { VisibilitySwitch } from "@/components/ui/visibility-switch";
+import { formatWibDateTimeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/format";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -25,6 +28,7 @@ import {
 } from "../lib/validators";
 import type {
   ActionFeedback,
+  SnackBoxVersionRecord,
   SuperadminSnackBox,
   SuperadminSnackItem,
 } from "../types";
@@ -35,6 +39,7 @@ import {
   type ConfirmActionConfig,
 } from "./confirm-dialog";
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
+import { EntityGalleryModal } from "./entity-gallery-modal";
 import { ImageUploadField } from "./image-upload-field";
 
 export function SuperadminSnackboxView() {
@@ -48,7 +53,27 @@ export function SuperadminSnackboxView() {
     createSnackItem,
     updateSnackItem,
     toggleSnackItemVisibility,
+    loadSnackBoxVersions,
   } = useSuperadminStore();
+
+  const [galleryTarget, setGalleryTarget] =
+    useState<SuperadminSnackBox | null>(null);
+  const [versionTarget, setVersionTarget] =
+    useState<SuperadminSnackBox | null>(null);
+  const [versions, setVersions] = useState<SnackBoxVersionRecord[]>([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+
+  async function openVersionHistory(box: SuperadminSnackBox) {
+    setVersionTarget(box);
+    setVersions([]);
+    setVersionsLoading(true);
+    try {
+      const list = await loadSnackBoxVersions(box.id);
+      setVersions(list);
+    } finally {
+      setVersionsLoading(false);
+    }
+  }
 
   const [activeTab, setActiveTab] = useState("paket");
   const [busyToggleId, setBusyToggleId] = useState<string | null>(null);
@@ -346,9 +371,29 @@ export function SuperadminSnackboxView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 120,
+      initialWidth: 195,
       cell: (b) => (
         <div className="inline-flex items-center justify-end gap-1.5">
+          <Tooltip label="Galeri multi-foto paket">
+            <button
+              type="button"
+              onClick={() => setGalleryTarget(b)}
+              aria-label={`Kelola galeri foto ${b.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <Images aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Riwayat versi resep & kemasan">
+            <button
+              type="button"
+              onClick={() => void openVersionHistory(b)}
+              aria-label={`Riwayat versi ${b.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+            >
+              <History aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
           <Tooltip label="Ubah paket">
             <button
               type="button"
@@ -837,6 +882,94 @@ export function SuperadminSnackboxView() {
             </button>
           </div>
         </form>
+      </FormModalDialog>
+
+      <EntityGalleryModal
+        open={Boolean(galleryTarget)}
+        entity="snackboxes"
+        entityId={galleryTarget?.id ?? null}
+        entityName={galleryTarget?.name ?? ""}
+        onClose={() => setGalleryTarget(null)}
+        onFeedback={setFeedback}
+      />
+
+      {/* Modal Riwayat Versi Resep & Kemasan Snack Box */}
+      <FormModalDialog
+        open={Boolean(versionTarget)}
+        title="Riwayat Versi Paket Snack Box"
+        subtitle={
+          versionTarget
+            ? `${versionTarget.name} · Biaya kemasan saat ini ${formatRupiah(versionTarget.packagingCost)}`
+            : undefined
+        }
+        maxWidthClass="w-[min(42rem,calc(100vw-2rem))]"
+        onClose={() => setVersionTarget(null)}
+      >
+        <div className="space-y-3">
+          {versionsLoading ? (
+            <div className="space-y-2">
+              <div className="h-16 animate-pulse rounded-control bg-surface-subtle" />
+              <div className="h-16 animate-pulse rounded-control bg-surface-subtle" />
+            </div>
+          ) : versions.length === 0 ? (
+            <p className="rounded-control bg-surface-subtle p-4 text-center type-secondary text-muted">
+              Belum ada catatan versi paket untuk Snack Box ini.
+            </p>
+          ) : (
+            <div className="max-h-96 space-y-2.5 overflow-y-auto pr-1">
+              {versions.map((v, idx) => (
+                <div
+                  key={v.id}
+                  className={cn(
+                    "rounded-control border p-3.5",
+                    idx === 0
+                      ? "border-primary/30 bg-surface-warm/60"
+                      : "border-ink/12 bg-surface-subtle",
+                  )}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="type-meta font-bold text-primary">
+                      {idx === 0
+                        ? "Versi Aktif Saat Ini"
+                        : `Versi #${versions.length - idx}`}
+                    </span>
+                    <span className="type-meta tabular-nums text-muted">
+                      Berlaku {formatWibDateTimeShort(v.effectiveAt)}
+                      {v.changedByUsername ? ` · @${v.changedByUsername}` : ""}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 type-secondary tabular-nums text-ink">
+                    Biaya kemasan:{" "}
+                    <strong>{formatRupiah(v.packagingCost)}</strong> / box
+                  </p>
+                  {v.items.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {v.items.map((it, itemIdx) => (
+                        <span
+                          key={`${v.id}-${itemIdx}`}
+                          className="rounded-full border border-ink/15 bg-surface-card px-2.5 py-0.5 type-meta text-ink"
+                        >
+                          {it.productName}
+                          {it.quantity > 1 ? ` ×${it.quantity}` : ""}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex justify-end border-t border-ink/12 pt-3">
+            <button
+              type="button"
+              onClick={() => setVersionTarget(null)}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
       </FormModalDialog>
 
       <ConfirmActionDialog

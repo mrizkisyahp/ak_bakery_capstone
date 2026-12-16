@@ -1,11 +1,23 @@
 "use client";
 
-import { Eye, Package, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import {
+  Eye,
+  History,
+  Images,
+  Package,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Star,
+  Trash2,
+} from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Tooltip } from "@/components/ui/tooltip";
 import { VisibilitySwitch } from "@/components/ui/visibility-switch";
+import { formatWibDateTimeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import { env } from "@/lib/env";
 import { formatCategoryLabel, formatRupiah } from "@/lib/format";
@@ -25,7 +37,12 @@ import {
   validatePositiveInt,
   validateRequiredText,
 } from "../lib/validators";
-import type { ActionFeedback, AuditDiffItem, SuperadminProduct } from "../types";
+import type {
+  ActionFeedback,
+  AuditDiffItem,
+  ProductPriceHistoryItem,
+  SuperadminProduct,
+} from "../types";
 import {
   ConfirmActionDialog,
   FormModalDialog,
@@ -33,6 +50,7 @@ import {
   type ConfirmActionConfig,
 } from "./confirm-dialog";
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
+import { EntityGalleryModal } from "./entity-gallery-modal";
 import { ImageUploadField } from "./image-upload-field";
 
 interface ProductFormState {
@@ -50,7 +68,7 @@ interface ProductFormState {
 
 const EMPTY_FORM: ProductFormState = {
   name: "",
-  categorySlug: PRODUCT_CATEGORY_OPTIONS[0].slug,
+  categorySlug: "",
   unitPrice: "",
   hpp: "",
   composition: "",
@@ -69,7 +87,30 @@ export function SuperadminProductsView() {
     updateProduct,
     toggleProductVisibility,
     deleteProduct,
+    loadProductPriceHistories,
   } = useSuperadminStore();
+
+  const [galleryTarget, setGalleryTarget] = useState<SuperadminProduct | null>(
+    null,
+  );
+  const [priceHistoryTarget, setPriceHistoryTarget] =
+    useState<SuperadminProduct | null>(null);
+  const [priceHistories, setPriceHistories] = useState<
+    ProductPriceHistoryItem[]
+  >([]);
+  const [priceHistoryLoading, setPriceHistoryLoading] = useState(false);
+
+  async function openPriceHistory(product: SuperadminProduct) {
+    setPriceHistoryTarget(product);
+    setPriceHistories([]);
+    setPriceHistoryLoading(true);
+    try {
+      const list = await loadProductPriceHistories(product.id);
+      setPriceHistories(list);
+    } finally {
+      setPriceHistoryLoading(false);
+    }
+  }
 
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [visibilityFilter, setVisibilityFilter] = useState("all");
@@ -124,8 +165,7 @@ export function SuperadminProductsView() {
     setEditingProduct(null);
     setForm({
       ...EMPTY_FORM,
-      categorySlug:
-        dynamicCategories[0]?.value ?? PRODUCT_CATEGORY_OPTIONS[0].slug,
+      categorySlug: dynamicCategories[0]?.value ?? "",
     });
     setErrors({});
     setModalOpen(true);
@@ -183,15 +223,23 @@ export function SuperadminProductsView() {
     const descErr = validateRequiredText(form.description, "Deskripsi singkat", 5, 320);
     if (descErr) nextErrors.description = descErr;
 
-    if (Object.keys(nextErrors).length > 0 || priceRes.value === null || hppRes.value === null) {
+    const catOpt = dynamicCategories.find(
+      (c) => c.value === form.categorySlug,
+    ) ?? dynamicCategories[0];
+    if (!catOpt) {
+      nextErrors.categorySlug =
+        "Tambahkan kategori produk terlebih dahulu di Master Referensi.";
+    }
+
+    if (
+      Object.keys(nextErrors).length > 0 ||
+      priceRes.value === null ||
+      hppRes.value === null ||
+      !catOpt
+    ) {
       setErrors(nextErrors);
       return;
     }
-
-    const catOpt = dynamicCategories.find((c) => c.value === form.categorySlug) ?? {
-      value: form.categorySlug || PRODUCT_CATEGORY_OPTIONS[0].slug,
-      label: PRODUCT_CATEGORY_OPTIONS[0].label,
-    };
 
     const payload: CreateProductInput = {
       name: form.name.trim(),
@@ -379,10 +427,30 @@ export function SuperadminProductsView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 120,
-      minWidth: 110,
+      initialWidth: 195,
+      minWidth: 180,
       cell: (p) => (
         <div className="inline-flex items-center justify-end gap-1.5">
+          <Tooltip label="Galeri multi-foto produk">
+            <button
+              type="button"
+              onClick={() => setGalleryTarget(p)}
+              aria-label={`Kelola galeri foto ${p.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
+            >
+              <Images aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Riwayat perubahan harga & HPP">
+            <button
+              type="button"
+              onClick={() => void openPriceHistory(p)}
+              aria-label={`Riwayat harga ${p.name}`}
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
+            >
+              <History aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
           <Tooltip label="Ubah produk">
             <button
               type="button"
@@ -476,7 +544,16 @@ export function SuperadminProductsView() {
       {/* Filter Kategori Berbentuk Chip Expandable (7 awal + expand mengalir penuh) */}
       <div className="rounded-panel border border-ink/15 bg-surface-card p-3.5 md:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-start md:gap-2.5">
-          <span className="type-meta font-bold text-muted">Kategori:</span>
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="type-meta font-bold text-muted">Kategori:</span>
+            <Link
+              href="/superadmin/referensi?tab=produk"
+              className="inline-flex items-center gap-1 type-meta font-bold text-primary hover:underline"
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+              Kelola Kategori
+            </Link>
+          </div>
           <select
             aria-label="Filter kategori produk"
             value={categoryFilter}
@@ -783,6 +860,93 @@ export function SuperadminProductsView() {
             </button>
           </div>
         </form>
+      </FormModalDialog>
+
+      <EntityGalleryModal
+        open={Boolean(galleryTarget)}
+        entity="products"
+        entityId={galleryTarget?.id ?? null}
+        entityName={galleryTarget?.name ?? ""}
+        onClose={() => setGalleryTarget(null)}
+        onFeedback={setFeedback}
+      />
+
+      {/* Modal Riwayat Perubahan Harga & HPP */}
+      <FormModalDialog
+        open={Boolean(priceHistoryTarget)}
+        title="Riwayat Harga & HPP Produk"
+        subtitle={
+          priceHistoryTarget
+            ? `${priceHistoryTarget.name} · Saat ini ${formatRupiah(priceHistoryTarget.unitPrice)} (HPP ${formatRupiah(priceHistoryTarget.hpp)})`
+            : undefined
+        }
+        maxWidthClass="w-[min(42rem,calc(100vw-2rem))]"
+        onClose={() => setPriceHistoryTarget(null)}
+      >
+        <div className="space-y-3">
+          {priceHistoryLoading ? (
+            <div className="space-y-2">
+              <div className="h-14 animate-pulse rounded-control bg-surface-subtle" />
+              <div className="h-14 animate-pulse rounded-control bg-surface-subtle" />
+            </div>
+          ) : priceHistories.length === 0 ? (
+            <p className="rounded-control bg-surface-subtle p-4 text-center type-secondary text-muted">
+              Belum ada riwayat perubahan harga untuk produk ini.
+            </p>
+          ) : (
+            <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+              {priceHistories.map((h, idx) => {
+                const margin = h.retailPrice - h.hpp;
+                const marginPct =
+                  h.retailPrice > 0
+                    ? Math.round((margin / h.retailPrice) * 100)
+                    : 0;
+                return (
+                  <div
+                    key={h.id}
+                    className={cn(
+                      "rounded-control border p-3",
+                      idx === 0
+                        ? "border-primary/30 bg-surface-warm/60"
+                        : "border-ink/12 bg-surface-subtle",
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="type-meta font-bold text-primary">
+                        {idx === 0 ? "Harga Aktif Saat Ini" : `Riwayat #${priceHistories.length - idx}`}
+                      </span>
+                      <span className="type-meta tabular-nums text-muted">
+                        Berlaku {formatWibDateTimeShort(h.effectiveAt)}
+                        {h.changedByUsername ? ` · @${h.changedByUsername}` : ""}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-4 type-secondary tabular-nums">
+                      <span>
+                        Harga Jual: <strong>{formatRupiah(h.retailPrice)}</strong>
+                      </span>
+                      <span>
+                        HPP: <strong>{formatRupiah(h.hpp)}</strong>
+                      </span>
+                      <span className="text-success">
+                        Margin: <strong>{formatRupiah(margin)}</strong> ({marginPct}%)
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex justify-end border-t border-ink/12 pt-3">
+            <button
+              type="button"
+              onClick={() => setPriceHistoryTarget(null)}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
       </FormModalDialog>
 
       <ConfirmActionDialog

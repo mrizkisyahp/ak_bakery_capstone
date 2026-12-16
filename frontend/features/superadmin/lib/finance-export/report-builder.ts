@@ -1,6 +1,14 @@
 import { PAYMENT_LABELS } from "@/features/spg/lib/format-spg";
 import { apiClient, unwrapData } from "@/lib/api-client";
 import { env } from "@/lib/env";
+import {
+  fetchServerFinancialSummary,
+  fetchServerProductSales,
+  fetchServerSalesBreakdown,
+  type ServerFinancialSummaryResponse,
+  type ServerProductSalesResponse,
+  type ServerSalesBreakdownResponse,
+} from "../../api";
 import type {
   ExpenseReportTreatment,
   IncomeClass,
@@ -144,6 +152,8 @@ export interface FinanceReportData {
   generatedAtWib: string;
   includeVoided: boolean;
   periodicGranularity: "DAILY" | "MONTHLY";
+  aggregationSource: "SERVER" | "CLIENT";
+  serverWarnings?: string[];
   summary: FinanceReportSummary;
   byChannel: ChannelBreakdownRow[];
   byPaymentMethod: PaymentBreakdownRow[];
@@ -369,7 +379,13 @@ export async function fetchFinanceRecordsForPeriod(
   toDate: string,
   fallbackIncomes: SuperadminIncome[],
   fallbackExpenses: SuperadminExpense[],
-): Promise<{ incomes: SuperadminIncome[]; expenses: SuperadminExpense[] }> {
+): Promise<{
+  incomes: SuperadminIncome[];
+  expenses: SuperadminExpense[];
+  serverFinancialSummary?: ServerFinancialSummaryResponse | null;
+  serverSalesBreakdown?: ServerSalesBreakdownResponse | null;
+  serverProductSales?: ServerProductSalesResponse | null;
+}> {
   if (env.dataSource !== "api") {
     return {
       incomes: fallbackIncomes.filter(
@@ -378,6 +394,9 @@ export async function fetchFinanceRecordsForPeriod(
       expenses: fallbackExpenses.filter(
         (e) => e.dateKey >= fromDate && e.dateKey <= toDate,
       ),
+      serverFinancialSummary: null,
+      serverSalesBreakdown: null,
+      serverProductSales: null,
     };
   }
 
@@ -410,7 +429,14 @@ export async function fetchFinanceRecordsForPeriod(
       return collected;
     }
 
-    const [rawSales, rawNonSaleIncomes, rawExpenses] = await Promise.all([
+    const [
+      rawSales,
+      rawNonSaleIncomes,
+      rawExpenses,
+      serverFinancialSummary,
+      serverSalesBreakdown,
+      serverProductSales,
+    ] = await Promise.all([
       fetchAllPages<{
         id: string;
         version: number;
@@ -471,6 +497,9 @@ export async function fetchFinanceRecordsForPeriod(
         void_reason?: string | null;
         created_at?: string;
       }>("/expenses", "expenses", {}),
+      fetchServerFinancialSummary(fromDate, toDate).catch(() => null),
+      fetchServerSalesBreakdown(fromDate, toDate).catch(() => null),
+      fetchServerProductSales(fromDate, toDate, 100).catch(() => null),
     ]);
 
     const mappedSales: SuperadminIncome[] = rawSales.map((s) => {
@@ -552,6 +581,9 @@ export async function fetchFinanceRecordsForPeriod(
     return {
       incomes: [...mappedSales, ...mappedNonSales],
       expenses: mappedExpenses,
+      serverFinancialSummary,
+      serverSalesBreakdown,
+      serverProductSales,
     };
   } catch {
     return {
@@ -561,6 +593,9 @@ export async function fetchFinanceRecordsForPeriod(
       expenses: fallbackExpenses.filter(
         (e) => e.dateKey >= fromDate && e.dateKey <= toDate,
       ),
+      serverFinancialSummary: null,
+      serverSalesBreakdown: null,
+      serverProductSales: null,
     };
   }
 }
@@ -571,6 +606,9 @@ export function buildFinanceReportData(options: {
   expenses: SuperadminExpense[];
   preparedBy: string;
   includeVoided: boolean;
+  serverFinancialSummary?: ServerFinancialSummaryResponse | null;
+  serverSalesBreakdown?: ServerSalesBreakdownResponse | null;
+  serverProductSales?: ServerProductSalesResponse | null;
 }): FinanceReportData {
   const { period, preparedBy, includeVoided } = options;
 
@@ -879,16 +917,145 @@ export function buildFinanceReportData(options: {
       txCount: b.txCount,
     }));
 
+  // Rekonsiliasi angka utama dari agregasi server-side (/reports/financial-summary, /sales-breakdown, /product-sales) bila tersedia
+  const srvFin = options.serverFinancialSummary ?? null;
+  const srvBrk = options.serverSalesBreakdown ?? null;
+  const srvProd = options.serverProductSales ?? null;
+  const aggregationSource: "SERVER" | "CLIENT" = srvFin ? "SERVER" : "CLIENT";
+
+  if (srvFin) {
+    const sSalesRev = Number(
+      srvFin.cash_flow.cash_in.sales_revenue ?? salesRevenue,
+    );
+    const sOtherRev = Number(
+      srvFin.cash_flow.cash_in.other_revenue ?? otherRevenue,
+    );
+    const sCapIn = Number(
+      srvFin.cash_flow.cash_in.capital_inflow ?? capitalInflow,
+    );
+    const sTotalIn = Number(
+      srvFin.cash_flow.cash_in.total_cash_in ?? sSalesRev + sOtherRev + sCapIn,
+    );
+    const sHpp = Number(srvFin.sales_gross_profit.total_hpp ?? estimatedHpp);
+    const sGross = Number(
+      srvFin.sales_gross_profit.gross_profit ?? sSalesRev - sHpp,
+    );
+    const sOpExp = Number(
+      srvFin.cash_flow.cash_out.operating_expense ?? operatingExpense,
+    );
+    const sCogsExp = Number(
+      srvFin.cash_flow.cash_out.cogs_purchase ?? cogsPurchaseExpense,
+    );
+    const sDrawExp = Number(
+      srvFin.cash_flow.cash_out.owner_draw_or_petty_cash ?? ownerDrawExpense,
+    );
+    const sUnclassExp = Number(
+      srvFin.cash_flow.cash_out.unclassified_expense ?? unclassifiedExpense,
+    );
+    const sTotalOut = Number(
+      srvFin.cash_flow.cash_out.total_cash_out ??
+        sOpExp + sCogsExp + sDrawExp + sUnclassExp,
+    );
+    const sOpProfit = Number(
+      srvFin.operating_profit_estimate.estimated_operating_profit ??
+        sGross + sOtherRev - sOpExp,
+    );
+    const sNetCash = Number(
+      srvFin.cash_flow.net_cash_flow ?? sTotalIn - sTotalOut,
+    );
+    const sOpRev = sSalesRev + sOtherRev;
+
+    summary.salesRevenue = sSalesRev;
+    summary.otherRevenue = sOtherRev;
+    summary.capitalInflow = sCapIn;
+    summary.nonSaleRevenue = sOtherRev + sCapIn;
+    summary.operatingRevenue = sOpRev;
+    summary.totalIncome = sTotalIn;
+    summary.estimatedHpp = sHpp;
+    summary.grossProfit = sGross;
+    summary.grossMarginPct =
+      srvFin.sales_gross_profit.gross_margin_pct ??
+      (sSalesRev > 0 ? (sGross / sSalesRev) * 100 : 0);
+    summary.operatingExpense = sOpExp;
+    summary.cogsPurchaseExpense = sCogsExp;
+    summary.ownerDrawExpense = sDrawExp;
+    summary.unclassifiedExpense = sUnclassExp;
+    summary.totalExpense = sTotalOut;
+    summary.operatingProfit = sOpProfit;
+    summary.operatingMarginPct = sOpRev > 0 ? (sOpProfit / sOpRev) * 100 : 0;
+    summary.netCashflow = sNetCash;
+    summary.activeSalesCount = srvFin.sales_gross_profit.posted_transactions;
+    if (srvProd?.reconciliation) {
+      summary.totalItemsSold =
+        (srvProd.reconciliation.standalone_units_total ?? 0) +
+        (srvProd.snackboxes ?? []).reduce(
+          (s, b) => s + (b.packages_sold ?? 0),
+          0,
+        );
+    }
+  }
+
+  const resolvedByChannel: ChannelBreakdownRow[] =
+    srvBrk && srvBrk.by_channel.length > 0
+      ? (() => {
+          const totalRev = srvBrk.by_channel.reduce(
+            (s, c) => s + Number(c.total_revenue ?? 0),
+            0,
+          );
+          return srvBrk.by_channel
+            .map((c) => {
+              const rev = Number(c.total_revenue ?? 0);
+              const hpp = Number(c.total_hpp ?? 0);
+              const gp = Number(c.gross_profit ?? rev - hpp);
+              const code = mapChannelCode(c.channel_kind, c.channel_name);
+              const clientMatch = byChannel.find((x) => x.channel === code);
+              return {
+                channel: code,
+                label: c.channel_name || REPORT_CHANNEL_LABELS[code],
+                txCount: c.posted_transactions,
+                totalQty: clientMatch?.totalQty ?? c.posted_transactions,
+                revenue: rev,
+                hpp,
+                grossProfit: gp,
+                marginPct:
+                  c.gross_margin_pct ?? (rev > 0 ? (gp / rev) * 100 : 0),
+                sharePct: totalRev > 0 ? (rev / totalRev) * 100 : 0,
+              };
+            })
+            .sort((a, b) => b.revenue - a.revenue);
+        })()
+      : byChannel;
+
+  const resolvedByExpenseCategory: ExpenseCategoryRow[] =
+    srvFin && srvFin.operating_profit_estimate.expenses_by_category.length > 0
+      ? (() => {
+          const totalOut = summary.totalExpense;
+          return srvFin.operating_profit_estimate.expenses_by_category
+            .map((ec) => {
+              const amt = Number(ec.total_amount ?? 0);
+              return {
+                category: ec.category_name,
+                txCount: ec.posted_transactions,
+                amount: amt,
+                sharePct: totalOut > 0 ? (amt / totalOut) * 100 : 0,
+              };
+            })
+            .sort((a, b) => b.amount - a.amount);
+        })()
+      : byExpenseCategory;
+
   return {
     period,
     preparedBy,
     generatedAtWib: nowWibDisplay(),
     includeVoided,
     periodicGranularity,
+    aggregationSource,
+    serverWarnings: srvFin?.warnings ?? [],
     summary,
-    byChannel,
+    byChannel: resolvedByChannel,
     byPaymentMethod,
-    byExpenseCategory,
+    byExpenseCategory: resolvedByExpenseCategory,
     byExpenseScope,
     periodicSeries,
     incomeRows: includeVoided ? periodIncomes : postedIncomes,

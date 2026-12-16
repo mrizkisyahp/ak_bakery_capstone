@@ -5,12 +5,19 @@ import {
   CalendarDays,
   Download,
   FileText,
+  Pencil,
   Plus,
   Receipt,
+  SlidersHorizontal,
   Store,
 } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
-import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
+import { Tooltip } from "@/components/ui/tooltip";
+import {
+  PAYMENT_LABELS,
+  formatEventDateRangeShort,
+} from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import { env } from "@/lib/env";
 import { formatCategoryLabel, formatRupiah } from "@/lib/format";
@@ -18,7 +25,11 @@ import { useSuperadminStore } from "../context/superadmin-store";
 import { EXPENSE_CATEGORIES } from "../data/mock";
 import { formatThousandsId, stripNonDigits } from "../lib/input-formatters";
 import { validatePositiveInt, validateRequiredText } from "../lib/validators";
-import type { ActionFeedback, SuperadminExpense } from "../types";
+import type {
+  ActionFeedback,
+  PaymentMethod,
+  SuperadminExpense,
+} from "../types";
 import {
   ConfirmActionDialog,
   FormModalDialog,
@@ -36,6 +47,7 @@ export function SuperadminExpenseView() {
     events,
     consignmentBranches,
     createExpense,
+    updateExpense,
     voidExpense,
   } = useSuperadminStore();
 
@@ -98,12 +110,29 @@ export function SuperadminExpenseView() {
     dateKey: todayKey,
     category: "",
     amount: "",
+    paymentMethod: "TRANSFER" as PaymentMethod,
     scope: "GENERAL" as "GENERAL" | "EVENT" | "CONSIGNMENT",
     periodId: "",
     branchId: "",
     notes: "",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Modal Koreksi (Edit) Pengeluaran
+  const [editingExpense, setEditingExpense] =
+    useState<SuperadminExpense | null>(null);
+  const [editForm, setEditForm] = useState({
+    dateKey: todayKey,
+    category: "",
+    amount: "",
+    paymentMethod: "TRANSFER" as PaymentMethod,
+    scope: "GENERAL" as "GENERAL" | "EVENT" | "CONSIGNMENT",
+    periodId: "",
+    branchId: "",
+    notes: "",
+    reason: "",
+  });
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
   const [confirmConfig, setConfirmConfig] =
     useState<ConfirmActionConfig | null>(null);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
@@ -179,6 +208,7 @@ export function SuperadminExpenseView() {
       dateKey: form.dateKey,
       category: resolvedCategory,
       amount: amtRes.value,
+      paymentMethod: form.paymentMethod,
       periodId: selectedPeriod?.periodId ?? null,
       eventName: selectedPeriod?.eventName ?? null,
       branchId: selectedBranch?.id ?? null,
@@ -204,6 +234,11 @@ export function SuperadminExpenseView() {
         { field: "Kategori", before: null, after: payload.category },
         { field: "Nominal", before: null, after: formatRupiah(payload.amount) },
         {
+          field: "Metode bayar",
+          before: null,
+          after: PAYMENT_LABELS[payload.paymentMethod],
+        },
+        {
           field: "Cakupan terkait",
           before: null,
           after: scopeSummary,
@@ -215,8 +250,9 @@ export function SuperadminExpenseView() {
         if (res.ok) {
           setForm({
             dateKey: todayKey,
-            category: EXPENSE_CATEGORIES[0],
+            category: dynamicExpenseCategories[0] || "",
             amount: "",
+            paymentMethod: "TRANSFER",
             scope: "GENERAL",
             periodId: "",
             branchId: "",
@@ -224,6 +260,114 @@ export function SuperadminExpenseView() {
           });
         }
       },
+    });
+  }
+
+  function openEditModal(exp: SuperadminExpense) {
+    const scope = exp.periodId
+      ? "EVENT"
+      : exp.branchId
+        ? "CONSIGNMENT"
+        : "GENERAL";
+    setEditingExpense(exp);
+    setEditForm({
+      dateKey: exp.dateKey,
+      category: formatCategoryLabel(exp.category),
+      amount: formatThousandsId(String(exp.amount)),
+      paymentMethod: exp.paymentMethod ?? "TRANSFER",
+      scope,
+      periodId: exp.periodId ?? "",
+      branchId: exp.branchId ?? "",
+      notes: exp.notes,
+      reason: "",
+    });
+    setEditErrors({});
+  }
+
+  function handleEditSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editingExpense) return;
+    const errs: Record<string, string> = {};
+    if (!editForm.dateKey) errs.dateKey = "Tanggal pengeluaran wajib diisi.";
+    const amtRes = validatePositiveInt(
+      stripNonDigits(editForm.amount),
+      "Nominal pengeluaran",
+      1_000_000_000,
+    );
+    if (amtRes.error) errs.amount = amtRes.error;
+    if (!editForm.category) errs.category = "Kategori pengeluaran wajib dipilih.";
+    const notesErr = validateRequiredText(editForm.notes, "Keterangan", 5, 280);
+    if (notesErr) errs.notes = notesErr;
+    const reasonErr = validateRequiredText(
+      editForm.reason,
+      "Alasan koreksi",
+      5,
+      240,
+    );
+    if (reasonErr) errs.reason = reasonErr;
+
+    const selectedPeriod =
+      editForm.scope === "EVENT"
+        ? eventPeriodOptions.find((ep) => ep.periodId === editForm.periodId) ??
+          null
+        : null;
+    const selectedBranch =
+      editForm.scope === "CONSIGNMENT"
+        ? consignmentBranches.find((b) => b.id === editForm.branchId) ?? null
+        : null;
+
+    if (editForm.scope === "EVENT" && !selectedPeriod) {
+      errs.periodId = "Pilih event dan periode terlebih dahulu.";
+    }
+    if (editForm.scope === "CONSIGNMENT" && !selectedBranch) {
+      errs.branchId = "Pilih cabang Transmart terlebih dahulu.";
+    }
+
+    if (Object.keys(errs).length > 0 || amtRes.value === null) {
+      setEditErrors(errs);
+      return;
+    }
+
+    const target = editingExpense;
+    const payload = {
+      dateKey: editForm.dateKey,
+      category: editForm.category,
+      amount: amtRes.value,
+      paymentMethod: editForm.paymentMethod,
+      periodId: selectedPeriod?.periodId ?? null,
+      eventName: selectedPeriod?.eventName ?? null,
+      branchId: selectedBranch?.id ?? null,
+      branchName: selectedBranch?.name ?? null,
+      notes: editForm.notes.trim(),
+      reason: editForm.reason.trim(),
+    };
+
+    setEditingExpense(null);
+    setConfirmConfig({
+      title: `Simpan koreksi pengeluaran ${formatRupiah(payload.amount)}?`,
+      description:
+        "Catatan pengeluaran akan diperbarui dan tercatat permanen di Log Audit.",
+      confirmLabel: "Simpan Koreksi",
+      onBack: () => setEditingExpense(target),
+      changes: [
+        { field: "Tanggal", before: target.dateKey, after: payload.dateKey },
+        { field: "Kategori", before: target.category, after: payload.category },
+        {
+          field: "Nominal",
+          before: formatRupiah(target.amount),
+          after: formatRupiah(payload.amount),
+        },
+        {
+          field: "Metode bayar",
+          before: target.paymentMethod
+            ? PAYMENT_LABELS[target.paymentMethod]
+            : "–",
+          after: PAYMENT_LABELS[payload.paymentMethod],
+        },
+        { field: "Alasan koreksi", before: null, after: payload.reason },
+      ],
+      onConfirm: async () =>
+        setFeedback(await updateExpense(target.id, payload)),
     });
   }
 
@@ -306,7 +450,10 @@ export function SuperadminExpenseView() {
           >
             {formatRupiah(e.amount)}
           </p>
-          <p className="type-meta text-muted">{e.recordedBy}</p>
+          <p className="type-meta text-muted">
+            {e.paymentMethod ? `${PAYMENT_LABELS[e.paymentMethod]} · ` : ""}
+            {e.recordedBy}
+          </p>
         </div>
       ),
     },
@@ -332,17 +479,32 @@ export function SuperadminExpenseView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 150,
+      initialWidth: 185,
       cell: (e) =>
         e.status === "POSTED" ? (
-          <button
-            type="button"
-            onClick={() => requestVoid(e)}
-            className="hit-target inline-flex items-center gap-1 rounded-control border border-danger/40 bg-surface-card px-3 type-meta font-bold text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
-          >
-            <Ban aria-hidden="true" className="size-3.5" />
-            Batalkan (Void)
-          </button>
+          <div className="inline-flex items-center justify-end gap-1.5">
+            <Tooltip label="Koreksi catatan pengeluaran">
+              <button
+                type="button"
+                onClick={() => openEditModal(e)}
+                aria-label={`Koreksi pengeluaran ${e.category}`}
+                className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+              >
+                <Pencil aria-hidden="true" className="size-3.5" />
+                Koreksi
+              </button>
+            </Tooltip>
+            <Tooltip label="Batalkan (Void) pengeluaran ini">
+              <button
+                type="button"
+                onClick={() => requestVoid(e)}
+                aria-label={`Batalkan (Void) ${e.category}`}
+                className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
+              >
+                <Ban aria-hidden="true" className="size-4" />
+              </button>
+            </Tooltip>
+          </div>
         ) : (
           <span className="type-meta text-muted">–</span>
         ),
@@ -360,6 +522,13 @@ export function SuperadminExpenseView() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/superadmin/referensi?tab=pengeluaran"
+            className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/25 bg-surface-card px-3.5 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
+            <span>Kelola Kategori</span>
+          </Link>
           <button
             type="button"
             onClick={() => setExportOpen(true)}
@@ -537,7 +706,7 @@ export function SuperadminExpenseView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
               <label className="block type-secondary font-bold text-ink">
                 Nominal (Rp) <span className="text-danger">*</span>
@@ -564,6 +733,26 @@ export function SuperadminExpenseView() {
                   {errors.amount}
                 </p>
               )}
+            </div>
+
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Metode bayar
+              </label>
+              <select
+                value={form.paymentMethod}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    paymentMethod: e.target.value as PaymentMethod,
+                  }))
+                }
+                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+              >
+                <option value="TRANSFER">Transfer</option>
+                <option value="TUNAI">Tunai</option>
+                <option value="QRIS">QRIS</option>
+              </select>
             </div>
 
             <div>
@@ -706,6 +895,259 @@ export function SuperadminExpenseView() {
             </button>
           </div>
         </form>
+      </FormModalDialog>
+
+      {/* Modal Koreksi (Edit) Pengeluaran */}
+      <FormModalDialog
+        open={Boolean(editingExpense)}
+        title="Koreksi Catatan Pengeluaran"
+        subtitle={
+          editingExpense
+            ? `${editingExpense.category} · ${formatRupiah(editingExpense.amount)}`
+            : undefined
+        }
+        onClose={() => setEditingExpense(null)}
+      >
+        {editingExpense && (
+          <form onSubmit={handleEditSubmit} noValidate className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Tanggal <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={editForm.dateKey}
+                  onChange={(e) => {
+                    setEditForm((f) => ({ ...f, dateKey: e.target.value }));
+                    setEditErrors((err) => ({ ...err, dateKey: "" }));
+                  }}
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                />
+              </div>
+
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Kategori <span className="text-danger">*</span>
+                </label>
+                <select
+                  value={editForm.category}
+                  onChange={(e) => {
+                    setEditForm((f) => ({ ...f, category: e.target.value }));
+                    setEditErrors((err) => ({ ...err, category: "" }));
+                  }}
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                >
+                  {dynamicExpenseCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Nominal (Rp) <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={editForm.amount}
+                  onChange={(e) => {
+                    setEditForm((f) => ({
+                      ...f,
+                      amount: formatThousandsId(e.target.value),
+                    }));
+                    setEditErrors((err) => ({ ...err, amount: "" }));
+                  }}
+                  className={cn(
+                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body tabular-nums text-ink",
+                    editErrors.amount ? "border-danger" : "border-ink/50",
+                  )}
+                />
+                {editErrors.amount && (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {editErrors.amount}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Metode bayar
+                </label>
+                <select
+                  value={editForm.paymentMethod}
+                  onChange={(e) =>
+                    setEditForm((f) => ({
+                      ...f,
+                      paymentMethod: e.target.value as PaymentMethod,
+                    }))
+                  }
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                >
+                  <option value="TRANSFER">Transfer</option>
+                  <option value="TUNAI">Tunai</option>
+                  <option value="QRIS">QRIS</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Cakupan biaya
+                </label>
+                <select
+                  value={editForm.scope}
+                  onChange={(e) => {
+                    const nextScope = e.target.value as
+                      | "GENERAL"
+                      | "EVENT"
+                      | "CONSIGNMENT";
+                    setEditForm((f) => ({
+                      ...f,
+                      scope: nextScope,
+                      periodId: nextScope === "EVENT" ? f.periodId : "",
+                      branchId: nextScope === "CONSIGNMENT" ? f.branchId : "",
+                    }));
+                    setEditErrors((err) => ({
+                      ...err,
+                      periodId: "",
+                      branchId: "",
+                    }));
+                  }}
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                >
+                  <option value="GENERAL">Umum (Central Kitchen)</option>
+                  <option value="EVENT">Event Booth</option>
+                  <option value="CONSIGNMENT">Cabang Transmart</option>
+                </select>
+              </div>
+            </div>
+
+            {editForm.scope === "EVENT" && (
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Event &amp; Periode <span className="text-danger">*</span>
+                </label>
+                <select
+                  value={editForm.periodId}
+                  onChange={(e) => {
+                    setEditForm((f) => ({ ...f, periodId: e.target.value }));
+                    setEditErrors((err) => ({ ...err, periodId: "" }));
+                  }}
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                >
+                  <option value="">Pilih event &amp; periode…</option>
+                  {eventPeriodOptions.map((ep) => (
+                    <option key={ep.periodId} value={ep.periodId}>
+                      {ep.eventName} · {ep.dateRange}
+                    </option>
+                  ))}
+                </select>
+                {editErrors.periodId && (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {editErrors.periodId}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {editForm.scope === "CONSIGNMENT" && (
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Cabang Transmart <span className="text-danger">*</span>
+                </label>
+                <select
+                  value={editForm.branchId}
+                  onChange={(e) => {
+                    setEditForm((f) => ({ ...f, branchId: e.target.value }));
+                    setEditErrors((err) => ({ ...err, branchId: "" }));
+                  }}
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                >
+                  <option value="">Pilih cabang Transmart…</option>
+                  {consignmentBranches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                      {b.city ? ` — ${b.city}` : ""}
+                    </option>
+                  ))}
+                </select>
+                {editErrors.branchId && (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {editErrors.branchId}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Keterangan <span className="text-danger">*</span>
+              </label>
+              <textarea
+                rows={2}
+                value={editForm.notes}
+                onChange={(e) => {
+                  setEditForm((f) => ({ ...f, notes: e.target.value }));
+                  setEditErrors((err) => ({ ...err, notes: "" }));
+                }}
+                className={cn(
+                  "mt-1 w-full rounded-control border bg-surface-card p-3 type-body text-ink",
+                  editErrors.notes ? "border-danger" : "border-ink/50",
+                )}
+              />
+              {editErrors.notes && (
+                <p role="alert" className="mt-1 type-meta text-danger">
+                  {editErrors.notes}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block type-secondary font-bold text-ink">
+                Alasan koreksi <span className="text-danger">*</span>
+              </label>
+              <textarea
+                rows={2}
+                value={editForm.reason}
+                onChange={(e) => {
+                  setEditForm((f) => ({ ...f, reason: e.target.value }));
+                  setEditErrors((err) => ({ ...err, reason: "" }));
+                }}
+                placeholder="Contoh: Revisi nominal sesuai struk belanja asli…"
+                className={cn(
+                  "mt-1 w-full rounded-control border bg-surface-card p-3 type-body text-ink",
+                  editErrors.reason ? "border-danger" : "border-ink/50",
+                )}
+              />
+              {editErrors.reason && (
+                <p role="alert" className="mt-1 type-meta text-danger">
+                  {editErrors.reason}
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4">
+              <button
+                type="button"
+                onClick={() => setEditingExpense(null)}
+                className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+              >
+                Simpan Koreksi
+              </button>
+            </div>
+          </form>
+        )}
       </FormModalDialog>
 
       <ConfirmActionDialog

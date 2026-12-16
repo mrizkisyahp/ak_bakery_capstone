@@ -26,9 +26,17 @@ const ROLE_LABELS: Record<AuthRole, string> = {
 };
 
 const AuthSessionContext = createContext<AuthUserSession | null>(null);
+const AuthSessionUpdateContext = createContext<
+  ((user: AuthUserSession) => void) | null
+>(null);
 
 export function useAuthSession(): AuthUserSession | null {
   return useContext(AuthSessionContext);
+}
+
+export function useAuthSessionUpdater(): (user: AuthUserSession) => void {
+  const updater = useContext(AuthSessionUpdateContext);
+  return updater ?? (() => {});
 }
 
 interface InternalAuthGuardProps {
@@ -197,9 +205,15 @@ export function InternalAuthGuard({
     );
   }
 
+  const handleUpdateSessionUser = (updatedUser: AuthUserSession) => {
+    setState({ status: "authorized", user: updatedUser });
+  };
+
   return (
     <AuthSessionContext.Provider value={state.user}>
-      {children}
+      <AuthSessionUpdateContext.Provider value={handleUpdateSessionUser}>
+        {children}
+      </AuthSessionUpdateContext.Provider>
     </AuthSessionContext.Provider>
   );
 }

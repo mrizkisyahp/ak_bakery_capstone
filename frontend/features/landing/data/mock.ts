@@ -33,6 +33,10 @@ export const PRODUCTS: Product[] = [
     price: 9000,
     isAvailable: true,
     imageUrl: "/images/products/choco-banana.webp",
+    galleryImages: [
+      "/images/products/choco-banana.webp",
+      "/images/best/choco-banana.webp",
+    ],
   },
   {
     id: "double-choco",
@@ -44,6 +48,11 @@ export const PRODUCTS: Product[] = [
     price: 16000,
     isAvailable: true,
     imageUrl: "/images/products/double-choco.webp",
+    galleryImages: [
+      "/images/products/double-choco.webp",
+      "/images/best/double-choco.webp",
+      "/images/hero/double-choco.webp",
+    ],
   },
   {
     id: "roti-coklat",

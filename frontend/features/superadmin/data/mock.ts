@@ -206,7 +206,12 @@ export function buildSuperadminMockData(
       packagingCost,
       contents,
       description,
-      imageUrl: null,
+      imageUrl:
+        idx === 0
+          ? "/images/products/roti-coklat.webp"
+          : idx === 1
+            ? "/images/products/smoke-beef-personal.webp"
+            : null,
       isPublished,
       updatedAt: wibIso(addDays(todayKey, -((idx % 6) + 1)), "10:15:00"),
     }),
