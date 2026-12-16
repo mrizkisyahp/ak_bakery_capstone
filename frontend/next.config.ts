@@ -38,6 +38,7 @@ function buildContentSecurityPolicy(): string {
     "base-uri 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",
+    "frame-src 'self' https://www.google.com https://maps.google.com",
     "form-action 'self'",
     "img-src 'self' data: blob: https://res.cloudinary.com",
     "font-src 'self' data:",

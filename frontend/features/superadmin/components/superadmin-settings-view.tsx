@@ -19,6 +19,7 @@ import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { IconCrossfade } from "@/components/ui/icon-crossfade";
 import {
   changeAccountPassword,
+  fetchOwnProfile,
   logoutSession,
   updateOwnProfile,
 } from "@/features/auth/api";
@@ -82,6 +83,22 @@ export function SuperadminSettingsView() {
     });
     setProfileErrors({});
     setEditingProfile(true);
+
+    // Sinkronkan versi & data profil terbaru dari GET /users/me agar PATCH tidak terkena STALE_VERSION
+    void fetchOwnProfile()
+      .then((latest) => {
+        if (!latest) return;
+        updateAuthSession(latest);
+        setProfileForm({
+          fullName: latest.fullName,
+          email: latest.email,
+          phoneNumber: formatPhoneId(latest.phoneNumber ?? ""),
+          address: latest.address ?? "",
+        });
+      })
+      .catch(() => {
+        // Tetap gunakan data sesi saat ini jika sinkronisasi latar gagal
+      });
   }
 
   function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {

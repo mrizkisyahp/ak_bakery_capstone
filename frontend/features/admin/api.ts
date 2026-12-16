@@ -108,7 +108,7 @@ export interface AdminRemoteBundle {
   feedbacks: AdminFeedbackItem[];
 }
 
-export async function fetchAdminHeroSlides(): Promise<{
+async function fetchAdminHeroSlides(): Promise<{
   slides: AdminHeroSlideItem[];
   settingVersion?: number;
 }> {
@@ -145,18 +145,22 @@ export async function fetchAdminHeroSlides(): Promise<{
 export async function saveHeroSlidesSetting(
   slides: AdminHeroSlideItem[],
   settingVersion?: number,
-): Promise<number | undefined> {
+): Promise<{
+  version: number | undefined;
+  slides: AdminHeroSlideItem[];
+}> {
   const sorted = [...slides].sort((a, b) => a.sortOrder - b.sortOrder);
-  const ordered = await Promise.all(
-    sorted.map(async (s, idx) => ({
-      id: s.id,
-      title: s.title,
-      image_url: (await resolveStandaloneImageUrl(s.imageUrl, "hero")) ?? "",
-      alt: s.altText,
-      sort_order: idx + 1,
-      is_published: s.isPublished,
-    })),
+  const resolvedUrls = await Promise.all(
+    sorted.map((s) => resolveStandaloneImageUrl(s.imageUrl, "hero")),
   );
+  const ordered = sorted.map((s, idx) => ({
+    id: s.id,
+    title: s.title,
+    image_url: resolvedUrls[idx] ?? "",
+    alt: s.altText,
+    sort_order: idx + 1,
+    is_published: s.isPublished,
+  }));
 
   const payload: {
     version?: number;
@@ -173,7 +177,14 @@ export async function saveHeroSlidesSetting(
     payload,
   );
   const unwrapped = unwrapData<BackendHeroSettingResponse>(data);
-  return unwrapped.setting?.version;
+  const nextVersion = unwrapped.setting?.version;
+  const resolvedSlides: AdminHeroSlideItem[] = sorted.map((s, idx) => ({
+    ...s,
+    version: nextVersion ?? s.version,
+    imageUrl: resolvedUrls[idx] ?? s.imageUrl,
+    sortOrder: idx + 1,
+  }));
+  return { version: nextVersion, slides: resolvedSlides };
 }
 
 interface BackendFeedbackLink {

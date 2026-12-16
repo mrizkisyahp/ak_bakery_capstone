@@ -27,8 +27,9 @@ function toMultipartFile(
 /**
  * Mengunggah gambar standalone (Poster Hero atau Foto Event) ke Cloudinary
  * melalui POST /api/v1/media/upload (multipart/form-data: image + folder).
+ * Privat: hanya dipanggil lewat `resolveStandaloneImageUrl` saat form benar-benar disubmit.
  */
-export async function uploadStandaloneCmsMedia(
+async function uploadStandaloneCmsMedia(
   input: File | Blob | string,
   folder: StandaloneMediaFolder,
 ): Promise<string> {

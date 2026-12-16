@@ -453,3 +453,54 @@ export interface ActionFeedback {
   ok: boolean;
   message: string;
 }
+
+export type ChatRequestStatus = "PENDING" | "SUCCEEDED" | "FAILED";
+
+export interface SuperadminChatSession {
+  id: string;
+  createdAt: string;
+  lastActivityAt: string;
+  expiresAt: string;
+  messageCount: number;
+  userMessageCount: number;
+  assistantMessageCount: number;
+  failedRequestCount: number;
+  pendingRequestCount: number;
+}
+
+export interface SuperadminChatMessage {
+  id: string;
+  sessionId: string;
+  role: "USER" | "ASSISTANT";
+  content: string;
+  replyToId: string | null;
+  modelName: string | null;
+  intent: string | null;
+  createdAt: string;
+  request: {
+    id: string;
+    requestKey: string;
+    status: ChatRequestStatus;
+    errorCode: string | null;
+    finishedAt: string | null;
+    createdAt: string;
+  } | null;
+}
+
+export interface SuperadminChatRequest {
+  id: string;
+  sessionId: string;
+  userMessageId: string;
+  requestKey: string;
+  status: ChatRequestStatus;
+  errorCode: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+}
+
+export interface ChatRetentionCleanupResult {
+  retentionDays: number;
+  cutoffAt: string;
+  deletedMessagesCount: number;
+  deletedSessionsCount: number;
+}
