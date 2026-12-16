@@ -54,6 +54,17 @@ class TestFAQRetriever(unittest.TestCase):
       "Apa produk Adiskirani Bakery?"
     )
     self.qdrant_client.query_points.assert_called_once()
+
+  def test_retrieve_normalizes_brand_alias_before_embedding(self):
+    self.qdrant_client.query_points.return_value = (
+      SimpleNamespace(points=[])
+    )
+
+    self.retriever.retrieve("Apa produk AK Bakery?")
+
+    self.embedding_service.embed.assert_called_once_with(
+      "Apa produk Adiskirani Bakery?"
+    )
     
   def test_retrieve_ignores_low_score(self):
     self.qdrant_client.query_points.return_value = (

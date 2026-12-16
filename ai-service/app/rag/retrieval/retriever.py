@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 
 from qdrant_client.models import FieldCondition, Filter, MatchValue
@@ -11,6 +12,11 @@ class FAQRetriever:
   
   TOP_K = 5
   SCORE_THRESHOLD = 0.70
+  BRAND_ALIAS_PATTERNS = (
+    (re.compile(r"\badis\s+kirani\b", flags=re.IGNORECASE), "Adiskirani"),
+    (re.compile(r"\bak\s+bakery\b", flags=re.IGNORECASE), "Adiskirani Bakery"),
+    (re.compile(r"\bak\s+kitchen\b", flags=re.IGNORECASE), "Adiskirani Kitchen"),
+  )
   
   def __init__(
     self,
@@ -42,8 +48,11 @@ class FAQRetriever:
     if not query or not query.strip():
       raise ValueError("Query cannot be empty")
     
+    # normalize brand aliases before generating query embedding
+    normalized_query = self._normalize_query(query)
+
     # convert user question into an embedding vector
-    query_vector = self.embedding_service.embed(query)
+    query_vector = self.embedding_service.embed(normalized_query)
     
     # search only active FAQ records
     search_result = self.client.query_points(
@@ -90,3 +99,10 @@ class FAQRetriever:
       )
       
     return relevant_results
+
+  @classmethod
+  def _normalize_query(cls, query: str) -> str:
+    normalized = query.strip()
+    for pattern, replacement in cls.BRAND_ALIAS_PATTERNS:
+      normalized = pattern.sub(replacement, normalized)
+    return normalized
