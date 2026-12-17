@@ -1,10 +1,9 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { ArrowDown, Check, Package, SlidersHorizontal } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionError } from "@/components/shared/section-error";
-import { LabeledDivider } from "@/components/ui/labeled-divider";
 import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { PriceTag } from "@/components/ui/price-tag";
 import { SafeImage } from "@/components/ui/safe-image";
@@ -52,6 +51,7 @@ export function SnackBoxOrderer({
   todayDateKey,
 }: SnackBoxOrdererProps) {
   const formId = useId();
+  const [activeTab, setActiveTab] = useState<"package" | "custom">("package");
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const [packagePage, setPackagePage] = useState(1);
   const [customSelection, setCustomSelection] = useState<BoxSelection>({});
@@ -63,6 +63,7 @@ export function SnackBoxOrderer({
 
   const [errors, setErrors] = useState<FormErrors>({});
 
+  const orderFormRef = useRef<HTMLFormElement>(null);
   const selectionSummaryRef = useRef<HTMLDivElement>(null);
   const customerNameRef = useRef<HTMLInputElement>(null);
   const boxCountRef = useRef<HTMLInputElement>(null);
@@ -215,148 +216,227 @@ export function SnackBoxOrderer({
     safePackagePage * PACKAGES_PAGE_SIZE,
   );
 
-  return (
-    <div>
-      {/* Bagian 1: Pilihan Paket */}
-      <LabeledDivider>Paket</LabeledDivider>
+  function scrollToOrderForm() {
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    orderFormRef.current?.scrollIntoView({
+      behavior: prefersReduced ? "auto" : "smooth",
+      block: "start",
+    });
+  }
 
-      {mode === "custom" && (
+  return (
+    <div className="space-y-5 md:space-y-7">
+      {/* Langkah 1: Segmented Mode Switcher (Paket Siap Pesan vs Custom Box) — memangkas scroll mobile 50% */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div
-          role="status"
-          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-ink/12 bg-surface-subtle px-4 py-3"
+          role="tablist"
+          aria-label="Jenis pemesanan snack box"
+          className="grid grid-cols-2 gap-1 rounded-panel border border-ink/15 bg-surface-subtle p-1 sm:inline-grid sm:w-auto"
         >
-          <p className="type-secondary text-ink">
-            Anda sedang menyusun snack box custom. Kosongkan pilihan custom jika
-            ingin memilih paket.
-          </p>
           <button
             type="button"
-            onClick={() => setCustomSelection({})}
-            className="hit-target rounded-control border border-primary px-3 type-secondary font-bold text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
-          >
-            Reset custom
-          </button>
-        </div>
-      )}
-
-      {!packages ? (
-        <div className="mt-6">
-          <SectionError message="Daftar paket belum bisa dimuat. Coba muat ulang halaman ini." />
-        </div>
-      ) : packages.length === 0 ? (
-        <div className="mt-6">
-          <EmptyState message="Belum ada paket snack box yang tersedia." />
-        </div>
-      ) : (
-        <>
-          <ul
+            role="tab"
+            aria-selected={activeTab === "package"}
+            onClick={() => setActiveTab("package")}
             className={cn(
-              "mt-6 grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6",
-              mode === "custom" && "opacity-60",
+              "hit-target inline-flex items-center justify-center gap-1.5 rounded-control px-3 type-secondary font-bold transition-colors duration-150 sm:px-4",
+              activeTab === "package"
+                ? "bg-primary text-cream shadow-xs"
+                : "text-ink hover:bg-surface-card",
             )}
           >
-            {visiblePackages.map((pkg) => {
-            const isSelected = selectedPackageId === pkg.id;
-            const isDisabled = mode === "custom";
-            return (
-              <li key={pkg.id}>
-                <button
-                  type="button"
-                  aria-pressed={isSelected}
-                  disabled={isDisabled}
-                  onClick={() => handlePackageToggle(pkg.id)}
-                  className={cn(
-                    "group flex h-full w-full flex-col rounded-2xl border-2 p-2.5 text-left transition-colors duration-150 disabled:cursor-not-allowed md:p-3",
-                    isSelected
-                      ? "border-secondary bg-surface-warm/60"
-                      : "border-ink/12 bg-surface-card hover:border-primary/60",
-                  )}
-                >
-                  <div className="relative w-full">
-                    <SafeImage
-                      src={pkg.imageUrl}
-                      alt={`${pkg.name}: ${pkg.contents.join(", ")}`}
-                      width={400}
-                      height={400}
-                      sizes="(min-width: 48rem) 22vw, 45vw"
-                      className="aspect-square w-full rounded-xl object-cover"
-                    />
-                    {isSelected && (
-                      <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 type-meta font-bold text-cream">
-                        <Check aria-hidden="true" className="size-3.5" />
-                        Dipilih
-                      </span>
-                    )}
-                  </div>
+            <Package aria-hidden="true" className="size-4 shrink-0" />
+            <span className="truncate">Paket Siap Pesan</span>
+            {mode === "package" && (
+              <Check aria-hidden="true" className="size-3.5 shrink-0" />
+            )}
+          </button>
 
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <h4 className="type-heading">{pkg.name}</h4>
-                    <PriceTag
-                      label={`${formatPriceShort(pkg.pricePerPiece)}/pcs`}
-                    />
-                  </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "custom"}
+            onClick={() => setActiveTab("custom")}
+            className={cn(
+              "hit-target inline-flex items-center justify-center gap-1.5 rounded-control px-3 type-secondary font-bold transition-colors duration-150 sm:px-4",
+              activeTab === "custom"
+                ? "bg-primary text-cream shadow-xs"
+                : "text-ink hover:bg-surface-card",
+            )}
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
+            <span className="truncate">Custom Box</span>
+            {customTotal > 0 && (
+              <span
+                className={cn(
+                  "rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums",
+                  activeTab === "custom"
+                    ? "bg-cream text-primary"
+                    : "bg-secondary text-cream",
+                )}
+              >
+                {customTotal}/{MAX_ITEMS_PER_BOX}
+              </span>
+            )}
+          </button>
+        </div>
 
-                  <p className="mt-2 flex-1 type-secondary text-muted">
-                    {pkg.contents.join(", ")}
-                  </p>
+        {mode !== "none" && (
+          <button
+            type="button"
+            onClick={scrollToOrderForm}
+            className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control border border-secondary bg-surface-warm/70 px-3.5 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-warm"
+          >
+            <span>Lanjut Isi Detail Pesanan</span>
+            <ArrowDown aria-hidden="true" className="size-4 shrink-0 text-secondary" />
+          </button>
+        )}
+      </div>
 
-                  <span
-                    className={cn(
-                      "mt-3 inline-flex items-center justify-center rounded-control px-3 py-2 type-secondary font-bold transition-colors duration-150",
-                      isSelected
-                        ? "bg-secondary text-cream"
-                        : "bg-surface-subtle text-ink group-hover:bg-primary group-hover:text-cream",
-                    )}
-                  >
-                    {isSelected ? "Batalkan pilihan" : "Pilih paket ini"}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-          </ul>
+      {/* Tab Panel 1: Pilihan Paket */}
+      {activeTab === "package" && (
+        <div role="tabpanel" aria-label="Paket siap pesan">
+          {mode === "custom" && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-panel border border-ink/12 bg-surface-subtle px-3.5 py-2.5 md:px-4 md:py-3"
+            >
+              <p className="type-meta text-ink sm:type-secondary">
+                Anda sedang menyusun snack box custom ({customTotal} item).
+                Kosongkan custom jika ingin memilih paket siap pesan.
+              </p>
+              <button
+                type="button"
+                onClick={() => setCustomSelection({})}
+                className="hit-target rounded-control border border-primary px-3 type-meta font-bold text-primary transition-colors duration-150 hover:bg-primary hover:text-cream sm:type-secondary"
+              >
+                Reset custom
+              </button>
+            </div>
+          )}
 
-          <ClientPaginationBar
-            ariaLabel="Navigasi halaman paket snack box"
-            currentPage={safePackagePage}
-            totalItems={packages.length}
-            pageSize={PACKAGES_PAGE_SIZE}
-            itemLabel="paket"
-            onPageChange={setPackagePage}
-            className="mt-5"
-          />
-        </>
+          {!packages ? (
+            <SectionError message="Daftar paket belum bisa dimuat. Coba muat ulang halaman ini." />
+          ) : packages.length === 0 ? (
+            <EmptyState message="Belum ada paket snack box yang tersedia." />
+          ) : (
+            <>
+              <ul
+                className={cn(
+                  "grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-5",
+                  mode === "custom" && "opacity-60",
+                )}
+              >
+                {visiblePackages.map((pkg) => {
+                  const isSelected = selectedPackageId === pkg.id;
+                  const isDisabled = mode === "custom";
+                  return (
+                    <li key={pkg.id}>
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        disabled={isDisabled}
+                        onClick={() => handlePackageToggle(pkg.id)}
+                        className={cn(
+                          "group flex h-full w-full flex-col rounded-panel border-2 p-2.5 text-left transition-colors duration-150 disabled:cursor-not-allowed md:rounded-2xl md:p-3",
+                          isSelected
+                            ? "border-secondary bg-surface-warm/60"
+                            : "border-ink/12 bg-surface-card hover:border-primary/60",
+                        )}
+                      >
+                        <div className="relative w-full">
+                          <SafeImage
+                            src={pkg.imageUrl}
+                            alt={`${pkg.name}: ${pkg.contents.join(", ")}`}
+                            width={400}
+                            height={300}
+                            sizes="(min-width: 48rem) 22vw, 46vw"
+                            className="aspect-4/3 w-full rounded-control object-cover md:aspect-square md:rounded-xl"
+                          />
+                          {isSelected && (
+                            <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-cream shadow-xs md:right-2 md:top-2 md:px-2.5 md:py-1 md:type-meta">
+                              <Check aria-hidden="true" className="size-3" />
+                              Dipilih
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="mt-2.5 flex flex-col gap-1.5 md:mt-3 md:flex-row md:items-start md:justify-between md:gap-2">
+                          <h4
+                            title={pkg.name}
+                            className="line-clamp-2 type-label leading-snug text-ink md:type-heading"
+                          >
+                            {pkg.name}
+                          </h4>
+                          <PriceTag
+                            size="sm"
+                            label={`${formatPriceShort(pkg.pricePerPiece)}/pcs`}
+                            className="self-start"
+                          />
+                        </div>
+
+                        <p
+                          title={pkg.contents.join(", ")}
+                          className="mt-1.5 flex-1 line-clamp-2 type-meta text-muted md:mt-2 md:line-clamp-3 md:type-secondary"
+                        >
+                          {pkg.contents.join(", ")}
+                        </p>
+
+                        <span
+                          className={cn(
+                            "mt-2.5 inline-flex items-center justify-center rounded-control px-2.5 py-1.5 type-meta font-bold transition-colors duration-150 md:mt-3 md:px-3 md:py-2 md:type-secondary",
+                            isSelected
+                              ? "bg-secondary text-cream"
+                              : "bg-surface-subtle text-ink group-hover:bg-primary group-hover:text-cream",
+                          )}
+                        >
+                          {isSelected ? "Batalkan" : "Pilih paket"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <ClientPaginationBar
+                ariaLabel="Navigasi halaman paket snack box"
+                currentPage={safePackagePage}
+                totalItems={packages.length}
+                pageSize={PACKAGES_PAGE_SIZE}
+                itemLabel="paket"
+                onPageChange={setPackagePage}
+                className="mt-4 md:mt-5"
+              />
+            </>
+          )}
+        </div>
       )}
 
-      {/* Bagian 2: Pilihan Custom */}
-      <div className="mt-12">
-        <LabeledDivider>Custom</LabeledDivider>
-
-        <p className="mt-4">
-          Pilih item sesuai kebutuhan acara untuk snack box Anda.
-        </p>
-
-        {mode === "package" && selectedPackage && (
-          <div
-            role="status"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-ink/12 bg-surface-subtle px-4 py-3"
-          >
-            <p className="type-secondary text-ink">
-              Anda sedang memilih{" "}
-              <strong className="font-bold">{selectedPackage.name}</strong>.
-              Batalkan pilihan paket jika ingin menyusun snack box custom.
-            </p>
-            <button
-              type="button"
-              onClick={() => setSelectedPackageId(null)}
-              className="hit-target rounded-control border border-primary px-3 type-secondary font-bold text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
+      {/* Tab Panel 2: Pilihan Custom */}
+      {activeTab === "custom" && (
+        <div role="tabpanel" aria-label="Susun custom snack box">
+          {mode === "package" && selectedPackage && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-panel border border-ink/12 bg-surface-subtle px-3.5 py-2.5 md:px-4 md:py-3"
             >
-              Ganti ke custom
-            </button>
-          </div>
-        )}
+              <p className="type-meta text-ink sm:type-secondary">
+                Anda sedang memilih{" "}
+                <strong className="font-bold">{selectedPackage.name}</strong>.
+                Lepas pilihan paket untuk menyusun custom box.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSelectedPackageId(null)}
+                className="hit-target rounded-control border border-primary px-3 type-meta font-bold text-primary transition-colors duration-150 hover:bg-primary hover:text-cream sm:type-secondary"
+              >
+                Ganti ke custom
+              </button>
+            </div>
+          )}
 
-        <div className="mt-6">
           {!items ? (
             <SectionError message="Pilihan item belum bisa dimuat. Coba muat ulang halaman ini." />
           ) : items.length === 0 ? (
@@ -370,14 +450,15 @@ export function SnackBoxOrderer({
             />
           )}
         </div>
-      </div>
+      )}
 
-      {/* Bagian 3: Form Detail Pesanan sebelum ke WhatsApp */}
+      {/* Langkah 2: Form Detail Pesanan sebelum ke WhatsApp */}
       <form
+        ref={orderFormRef}
         noValidate
         aria-labelledby={`${formId}-heading`}
         onSubmit={handleSubmit}
-        className="mt-10 rounded-panel border border-ink/15 bg-surface-card p-5 md:p-6"
+        className="scroll-mt-20 rounded-panel border border-ink/15 bg-surface-card p-4 md:p-6"
       >
         <h3 id={`${formId}-heading`} className="type-heading">
           Detail pesanan snack box

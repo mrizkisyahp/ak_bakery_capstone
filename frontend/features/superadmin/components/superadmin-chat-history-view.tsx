@@ -859,7 +859,7 @@ export function SuperadminChatHistoryView() {
               <MessagesSquare aria-hidden="true" className="size-4" />
             </span>
           </div>
-          <p className="mt-2 type-title font-bold text-ink tabular-nums">
+          <p className="mt-2 type-heading font-bold text-ink tabular-nums">
             <AnimatedNumber
               value={kpi.totalSessions}
               format={(n) => `${Math.round(n).toLocaleString("id-ID")} Sesi`}
@@ -879,7 +879,7 @@ export function SuperadminChatHistoryView() {
               <MessageSquareText aria-hidden="true" className="size-4" />
             </span>
           </div>
-          <p className="mt-2 type-title font-bold text-ink tabular-nums">
+          <p className="mt-2 type-heading font-bold text-ink tabular-nums">
             <AnimatedNumber
               value={kpi.totalMessages}
               format={(n) => `${Math.round(n).toLocaleString("id-ID")} Pesan`}
@@ -899,7 +899,7 @@ export function SuperadminChatHistoryView() {
               <Activity aria-hidden="true" className="size-4" />
             </span>
           </div>
-          <p className="mt-2 type-title font-bold text-ink tabular-nums">
+          <p className="mt-2 type-heading font-bold text-ink tabular-nums">
             <AnimatedNumber
               value={kpi.succeededRequests}
               format={(n) => `${Math.round(n).toLocaleString("id-ID")} Sukses`}
@@ -926,7 +926,7 @@ export function SuperadminChatHistoryView() {
               <AlertTriangle aria-hidden="true" className="size-4" />
             </span>
           </div>
-          <p className="mt-2 type-title font-bold text-ink tabular-nums">
+          <p className="mt-2 type-heading font-bold text-ink tabular-nums">
             <AnimatedNumber
               value={kpi.failedRequests}
               format={(n) => `${Math.round(n).toLocaleString("id-ID")} Gagal`}

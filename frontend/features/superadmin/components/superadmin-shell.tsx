@@ -400,7 +400,7 @@ export function SuperadminShell({ children }: { children: ReactNode }) {
         onClick={(event) => {
           if (event.target === drawerRef.current) setDrawerOpen(false);
         }}
-        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-ink/12 bg-surface-card p-0 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.16)] backdrop:bg-ink/50"
+        className="drawer-right h-dvh max-h-none w-72 max-w-[85vw] border-l border-ink/12 bg-surface-card p-0 text-ink shadow-[-8px_0_24px_rgb(0_0_0/0.16)]"
       >
         <div className="flex h-full flex-col">
           <div className="flex items-center justify-between gap-2 border-b border-ink/12 px-4 py-3.5 pt-[max(0.875rem,env(safe-area-inset-top))]">

@@ -174,8 +174,9 @@ export function SpgShell({ children }: { children: ReactNode }) {
 
       {/* Kolom konten utama */}
       <div className="flex min-w-0 flex-col">
-        {/* Top Bar Mobile (< 768px) */}
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-ink/12 bg-surface-card px-4 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:hidden">
+        {/* Top Bar Mobile (< 768px) — disembunyikan di /spg/penjualan karena POS memiliki sticky top header sendiri */}
+        {!isPosPage && (
+          <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-ink/12 bg-surface-card px-4 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:hidden">
           <Link
             href="/spg"
             className="hit-target inline-flex items-center gap-2 font-display text-base font-semibold text-ink"
@@ -218,13 +219,14 @@ export function SpgShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </header>
+        )}
 
         <main
           id="konten-utama"
           tabIndex={-1}
           className={cn(
-            "mx-auto w-full max-w-6xl flex-1 px-4 py-5 md:px-8 md:py-8",
-            !isPosPage && "pb-24 md:pb-8",
+            "mx-auto w-full max-w-6xl flex-1 md:px-8 md:py-8",
+            isPosPage ? "px-3 pt-0 pb-6" : "px-4 py-5 pb-24 md:pb-8",
           )}
         >
           {loadError && (

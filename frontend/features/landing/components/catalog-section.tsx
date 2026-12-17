@@ -108,7 +108,7 @@ export async function CatalogSection({ category, page }: CatalogSectionProps) {
       subtitle="Seluruh varian roti manis, gurih, dan roti gulung produksi dapur AK Bakery."
     >
       {categories && (
-        <div className="mb-8">
+        <div className="mb-5 md:mb-8">
           <CategorySelect current={activeCategory} options={categories} />
         </div>
       )}
@@ -120,11 +120,11 @@ export async function CatalogSection({ category, page }: CatalogSectionProps) {
       ) : (
         <>
           {isAllMode && !isFragmentedAllPage ? (
-            <div className="space-y-10">
+            <div className="space-y-6 md:space-y-10">
               {groupedItems.map((group) => (
                 <div key={group.slug}>
                   <LabeledDivider>{group.label}</LabeledDivider>
-                  <ul className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+                  <ul className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-4 md:mt-6 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
                     {group.items.map((product) => (
                       <li key={product.id}>
                         <ProductRow product={product} headingLevel="h4" />
@@ -135,7 +135,7 @@ export async function CatalogSection({ category, page }: CatalogSectionProps) {
               ))}
             </div>
           ) : (
-            <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
               {result.items.map((product) => (
                 <li key={product.id}>
                   <ProductRow
