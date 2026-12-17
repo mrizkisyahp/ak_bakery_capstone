@@ -11,13 +11,17 @@ import type { Product } from "../types";
 
 interface ProductGalleryThumbProps {
   product: Product;
+  aspectClassName?: string;
 }
 
 /**
  * Thumbnail produk interaktif pada katalog publik.
  * Saat diklik, membuka pratinjau galeri multi-foto produk (mendukung perpindahan foto & fetch lazy dari backend di mode API).
  */
-export function ProductGalleryThumb({ product }: ProductGalleryThumbProps) {
+export function ProductGalleryThumb({
+  product,
+  aspectClassName = "aspect-square",
+}: ProductGalleryThumbProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const initialImages =
     product.galleryImages && product.galleryImages.length > 0
@@ -80,7 +84,10 @@ export function ProductGalleryThumb({ product }: ProductGalleryThumbProps) {
         type="button"
         onClick={() => void handleOpen()}
         aria-label={`Lihat foto ${product.name}${hasMultiple ? ` (${images.length} foto)` : ""}`}
-        className="group relative aspect-square w-full overflow-hidden rounded-control bg-surface-subtle text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className={cn(
+          "group relative w-full overflow-hidden rounded-control bg-surface-subtle text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+          aspectClassName,
+        )}
       >
         <SafeImage
           src={product.imageUrl}

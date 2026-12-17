@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Section } from "@/components/shared/section";
 import { SectionError } from "@/components/shared/section-error";
+import { SnapCarousel } from "@/components/shared/snap-carousel";
 import { cn } from "@/lib/cn";
 import { getTestimonials, safely } from "../api";
 
@@ -55,42 +56,87 @@ export async function Testimonials() {
       ) : featured.length === 0 ? (
         <EmptyState message="Belum ada testimoni pelanggan yang ditampilkan." />
       ) : (
-        <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {featured.map((item, index) => (
-            <li key={item.id}>
-              <figure
-                className={cn(
-                  "flex h-full flex-col justify-between rounded-panel border p-5 transition-colors duration-150",
-                  index % 3 === 1
-                    ? "border-warning/40 bg-surface-warm/45"
-                    : "border-ink/10 bg-surface-card",
-                )}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    {typeof item.rating === "number" ? (
-                      <RatingStars rating={item.rating} />
-                    ) : (
-                      <span />
-                    )}
-                    <Quote
-                      aria-hidden="true"
-                      className="size-5 shrink-0 text-primary/20"
-                    />
+        <>
+          {/* Mobile (< md): Carousel geser horizontal agar halaman tidak penuh dan tetap nyaman dibaca */}
+          <div className="md:hidden">
+            <SnapCarousel
+              label="Testimoni pelanggan AK Bakery"
+              slideClassName="w-[82%] sm:w-[62%]"
+            >
+              {featured.map((item, index) => (
+                <figure
+                  key={item.id}
+                  className={cn(
+                    "flex h-full flex-col justify-between rounded-panel border p-4",
+                    index % 3 === 1
+                      ? "border-warning/40 bg-surface-warm/45"
+                      : "border-ink/10 bg-surface-card",
+                  )}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      {typeof item.rating === "number" ? (
+                        <RatingStars rating={item.rating} />
+                      ) : (
+                        <span />
+                      )}
+                      <Quote
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-primary/20"
+                      />
+                    </div>
+
+                    <blockquote className="mt-2.5 line-clamp-4 type-secondary leading-relaxed text-ink">
+                      &ldquo;{item.quote}&rdquo;
+                    </blockquote>
                   </div>
 
-                  <blockquote className="mt-3 type-body leading-relaxed text-ink">
-                    &ldquo;{item.quote}&rdquo;
-                  </blockquote>
-                </div>
+                  <figcaption className="mt-3 border-t border-ink/10 pt-2.5 type-meta font-bold text-muted">
+                    {item.author}
+                  </figcaption>
+                </figure>
+              ))}
+            </SnapCarousel>
+          </div>
 
-                <figcaption className="mt-4 border-t border-ink/10 pt-3 type-secondary font-bold text-muted">
-                  {item.author}
-                </figcaption>
-              </figure>
-            </li>
-          ))}
-        </ul>
+          {/* Tablet & Desktop (>= md): Grid 2-3 kolom */}
+          <ul className="hidden gap-5 md:grid md:grid-cols-2 lg:grid-cols-3">
+            {featured.map((item, index) => (
+              <li key={item.id}>
+                <figure
+                  className={cn(
+                    "flex h-full flex-col justify-between rounded-panel border p-5 transition-colors duration-150",
+                    index % 3 === 1
+                      ? "border-warning/40 bg-surface-warm/45"
+                      : "border-ink/10 bg-surface-card",
+                  )}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      {typeof item.rating === "number" ? (
+                        <RatingStars rating={item.rating} />
+                      ) : (
+                        <span />
+                      )}
+                      <Quote
+                        aria-hidden="true"
+                        className="size-5 shrink-0 text-primary/20"
+                      />
+                    </div>
+
+                    <blockquote className="mt-3 type-body leading-relaxed text-ink">
+                      &ldquo;{item.quote}&rdquo;
+                    </blockquote>
+                  </div>
+
+                  <figcaption className="mt-4 border-t border-ink/10 pt-3 type-secondary font-bold text-muted">
+                    {item.author}
+                  </figcaption>
+                </figure>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </Section>
   );

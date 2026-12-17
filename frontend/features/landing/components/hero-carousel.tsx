@@ -37,8 +37,8 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
         aria-label="AK Bakery — belum ada poster promo yang ditampilkan"
         className="mx-auto max-w-md"
       >
-        <div className="overflow-hidden rounded-t-[999px] rounded-b-panel border-4 border-surface-card bg-surface-card shadow-md ring-1 ring-ink/10">
-          <div className="relative grid aspect-[4/4.25] w-full place-items-center overflow-hidden rounded-t-[999px] rounded-b-[calc(var(--radius-panel)-4px)] bg-surface-subtle p-8">
+        <div className="mx-auto max-w-xs overflow-hidden rounded-t-[999px] rounded-b-panel border-4 border-surface-card bg-surface-card shadow-md ring-1 ring-ink/10 sm:max-w-md">
+          <div className="relative grid aspect-[4/3.1] w-full place-items-center overflow-hidden rounded-t-[999px] rounded-b-[calc(var(--radius-panel)-4px)] bg-surface-subtle p-6 sm:aspect-[4/4.25] sm:p-8">
             <Image
               src={BRAND_LOGO_FULL_SRC}
               alt=""
@@ -97,9 +97,9 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
         )}
       >
         {/* Arch Utama */}
-        <div className="relative">
+        <div className="relative mx-auto w-full max-w-sm sm:max-w-none">
           <div className="overflow-hidden rounded-t-[999px] rounded-b-panel border-4 border-surface-card bg-surface-card shadow-md ring-1 ring-ink/10">
-            <div className="relative aspect-[4/4.25] w-full overflow-hidden rounded-t-[999px] rounded-b-[calc(var(--radius-panel)-4px)] bg-surface-subtle">
+            <div className="relative aspect-[4/3.1] w-full overflow-hidden rounded-t-[999px] rounded-b-[calc(var(--radius-panel)-4px)] bg-surface-subtle sm:aspect-[4/4.25]">
               <SafeImage
                 key={current.id}
                 src={current.imageUrl}
@@ -162,7 +162,7 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
 
       {/* Bar Navigasi Bawah (Tombol Bulat + Indikator Pil + Nomor Slide) */}
       {count > 1 && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mx-auto mt-3 flex max-w-sm flex-wrap items-center justify-between gap-2.5 sm:mt-4 sm:max-w-none sm:gap-3">
           <div className="flex items-center gap-2">
             <button
               type="button"

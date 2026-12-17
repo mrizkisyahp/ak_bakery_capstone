@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  ArrowUp,
   CalendarDays,
   CheckCircle2,
   Minus,
@@ -440,8 +441,17 @@ export function SpgPosView() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<LastReceipt | null>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   const mobileDialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    function handleScroll() {
+      setShowScrollTop(window.scrollY > 240);
+    }
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   useEffect(() => {
     const dialog = mobileDialogRef.current;
@@ -627,21 +637,38 @@ export function SpgPosView() {
     );
   }
 
+  function scrollBackToTop() {
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReduced ? "auto" : "smooth",
+    });
+  }
+
   return (
-    <div className="space-y-5 pb-32 xl:pb-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+    <div className="space-y-4 pb-32 md:space-y-5 xl:pb-6">
+      {/* Sticky Compact POS Header di Mobile: tombol Kembali selalu terlihat tanpa harus scroll ke atas */}
+      <div className="sticky top-0 z-20 -mx-3 flex items-center justify-between gap-2.5 border-b border-ink/12 bg-surface-card/95 px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-sm md:static md:mx-0 md:flex-wrap md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+        <div className="flex min-w-0 items-center gap-2 md:block">
           <Link
             href="/spg"
-            className="inline-flex items-center gap-1.5 type-secondary font-bold text-primary hover:underline"
+            aria-label="Kembali ke Dashboard SPG"
+            className="hit-target inline-flex shrink-0 items-center gap-1 rounded-control border border-ink/15 bg-surface-app px-2.5 type-secondary font-bold text-primary transition-colors duration-150 hover:bg-surface-subtle md:min-h-0 md:min-w-0 md:border-0 md:bg-transparent md:px-0 md:hover:bg-transparent md:hover:underline"
           >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            Dashboard
+            <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+            <span className="hidden sm:inline">Dashboard</span>
+            <span className="sm:hidden">Kembali</span>
           </Link>
-          <h1 className="mt-1 type-heading text-ink">Catat Transaksi</h1>
+          <div className="min-w-0 md:mt-1">
+            <h1 className="truncate type-heading text-ink">Catat Transaksi</h1>
+            <p className="truncate type-meta text-muted md:hidden">
+              {activeAssignment.eventName}
+            </p>
+          </div>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-full bg-primary px-3.5 py-1.5 type-secondary font-bold text-cream">
+        <div className="hidden items-center gap-2 rounded-full bg-primary px-3.5 py-1.5 type-secondary font-bold text-cream md:inline-flex">
           <span
             aria-hidden="true"
             className="size-2 rounded-full bg-warning"
@@ -790,7 +817,7 @@ export function SpgPosView() {
             />
           ) : (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-3">
                 {paginatedStocks.map((stock) => {
                 const qty = quantities[stock.productId] ?? 0;
                 const isOutOfStock = stock.realTimeStock === 0;
@@ -801,14 +828,14 @@ export function SpgPosView() {
                   <article
                     key={stock.id}
                     className={cn(
-                      "flex flex-col rounded-panel border bg-surface-card p-3 transition-colors duration-150",
+                      "flex flex-col rounded-panel border bg-surface-card p-2.5 transition-colors duration-150 md:p-3",
                       qty > 0
                         ? "border-2 border-secondary"
                         : "border-ink/12",
                       isOutOfStock && "opacity-65",
                     )}
                   >
-                    <div className="relative aspect-square overflow-hidden rounded-control bg-surface-subtle">
+                    <div className="relative aspect-4/3 overflow-hidden rounded-control bg-surface-subtle md:aspect-square">
                       <SafeImage
                         src={stock.imageUrl}
                         alt={stock.productName}
@@ -820,7 +847,7 @@ export function SpgPosView() {
                       {/* Badge sisa stok */}
                       <span
                         className={cn(
-                          "absolute left-2 top-2 rounded-full px-2.5 py-0.5 type-meta font-bold tabular-nums",
+                          "absolute left-1.5 top-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums md:left-2 md:top-2 md:px-2.5 md:type-meta",
                           isOutOfStock
                             ? "bg-danger text-cream"
                             : isLowStock
@@ -833,20 +860,20 @@ export function SpgPosView() {
 
                       {/* Badge jumlah di keranjang */}
                       {qty > 0 && (
-                        <span className="absolute right-2 top-2 rounded-full bg-secondary px-2.5 py-0.5 type-meta font-bold text-cream tabular-nums">
+                        <span className="absolute right-1.5 top-1.5 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-cream tabular-nums md:right-2 md:top-2 md:px-2.5 md:type-meta">
                           {qty}x
                         </span>
                       )}
                     </div>
 
-                    <h2 className="mt-2.5 line-clamp-2 min-h-[2.5rem] type-label leading-snug text-ink">
+                    <h2 className="mt-2 line-clamp-2 min-h-[2.25rem] type-label leading-snug text-ink md:mt-2.5 md:min-h-[2.5rem]">
                       {stock.productName}
                     </h2>
                     <p className="mt-0.5 type-label text-primary tabular-nums">
                       {formatRupiah(stock.unitPrice)}
                     </p>
 
-                    <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                    <div className="mt-auto flex items-center justify-between gap-1.5 pt-2.5 md:gap-2 md:pt-3">
                       <button
                         type="button"
                         onClick={() => updateQuantity(stock.productId, -1)}
@@ -915,9 +942,22 @@ export function SpgPosView() {
         </aside>
       </div>
 
-      {/* Mobile & Tablet (< xl): Sticky Bottom Checkout Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-primary bg-surface-card px-4 py-3 shadow-[0_-6px_20px_rgba(0,0,0,0.08)] md:left-64 xl:hidden">
-        <div className="mx-auto max-w-2xl space-y-2.5">
+      {/* Tombol Kembali ke Atas mengambang di atas bottom bar saat daftar produk di-scroll jauh */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={scrollBackToTop}
+          aria-label="Kembali ke atas daftar produk"
+          className="hit-target fixed bottom-[calc(6.75rem+env(safe-area-inset-bottom))] right-3 z-25 inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-surface-card/95 px-3.5 type-meta font-bold text-ink shadow-md backdrop-blur-sm transition-colors duration-150 hover:border-primary hover:bg-surface-warm hover:text-primary xl:hidden"
+        >
+          <ArrowUp aria-hidden="true" className="size-4 text-primary" />
+          <span>Ke Atas</span>
+        </button>
+      )}
+
+      {/* Mobile & Tablet (< xl): Sticky Bottom Checkout Bar dengan tombol Kembali / Batal cerdas */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-primary bg-surface-card px-3.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(0,0,0,0.08)] md:left-64 md:px-4 xl:hidden">
+        <div className="mx-auto max-w-2xl space-y-2">
           <div className="flex items-baseline justify-between">
             <span className="type-label text-ink tabular-nums">
               {totalQuantity} Item
@@ -927,21 +967,30 @@ export function SpgPosView() {
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={resetCartAndForm}
-              disabled={totalQuantity === 0}
-              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-ink/12 disabled:bg-surface-subtle disabled:text-muted"
-            >
-              Batalkan Transaksi
-            </button>
+            {totalQuantity === 0 ? (
+              <Link
+                href="/spg"
+                className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control border border-ink/40 bg-surface-card px-3 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+              >
+                <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+                <span>Keluar POS</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={resetCartAndForm}
+                className="hit-target rounded-control border border-danger/50 bg-surface-card px-3 type-secondary font-bold text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
+              >
+                Kosongkan
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsMobileDialogOpen(true)}
               disabled={totalQuantity === 0}
               className="hit-target rounded-control bg-primary px-3 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
             >
-              Lanjutkan Transaksi
+              Lanjut Bayar
             </button>
           </div>
         </div>

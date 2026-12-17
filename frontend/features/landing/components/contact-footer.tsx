@@ -24,38 +24,42 @@ export function ContactFooter() {
       aria-labelledby="kontak-title"
       className="bg-maroon-deep text-cream"
     >
-      <div className="mx-auto max-w-7xl px-4 py-14 md:px-8 md:py-16">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-12 md:gap-8">
+      <div className="mx-auto max-w-7xl px-4 py-9 md:px-8 md:py-16">
+        <div className="grid grid-cols-1 gap-7 md:grid-cols-12 md:gap-8">
           {/* Kolom 1: Identitas & Kontak Langsung */}
-          <div className="space-y-4 md:col-span-5">
+          <div className="space-y-3 md:col-span-5 md:space-y-4">
             <div className="flex items-center gap-3">
-              <BrandMark size="md" surface="dark" />
+              <BrandMark size="sm" surface="dark" className="md:hidden" />
+              <BrandMark size="md" surface="dark" className="hidden md:inline-flex" />
               <div>
                 <h2 id="kontak-title" className="type-display text-cream">
                   AK BAKERY
                 </h2>
-                <p className="type-script text-base leading-none text-warning">
+                <p className="type-script text-sm leading-none text-warning md:text-base">
                   Spesial Roti Gulung
                 </p>
               </div>
             </div>
 
-            <p className="max-w-prose type-secondary text-cream/85">
+            <p className="hidden max-w-prose type-secondary text-cream/85 md:block">
               {siteConfig.description}
             </p>
 
-            <div className="space-y-2 pt-1 type-secondary text-cream/90">
-              <p className="flex items-start gap-2.5">
+            <div className="space-y-1.5 pt-0.5 type-meta text-cream/90 md:space-y-2 md:pt-1 md:type-secondary">
+              <p className="flex items-start gap-2">
                 <MapPin
                   aria-hidden="true"
                   className="mt-0.5 size-4 shrink-0 text-warning"
                 />
                 <span>
                   {kitchen.name} · {kitchen.street}, {kitchen.district},{" "}
-                  {kitchen.city}, {kitchen.province} {kitchen.postalCode}
+                  {kitchen.city}
+                  <span className="hidden md:inline">
+                    , {kitchen.province} {kitchen.postalCode}
+                  </span>
                 </span>
               </p>
-              <p className="flex items-center gap-2.5">
+              <p className="flex items-center gap-2">
                 <Phone
                   aria-hidden="true"
                   className="size-4 shrink-0 text-warning"
@@ -69,11 +73,12 @@ export function ContactFooter() {
               </p>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-1 md:pt-2">
               <ButtonLink
                 href={`https://wa.me/${siteConfig.whatsappNumber}`}
                 variant="inverse"
                 external
+                className="w-full sm:w-auto"
               >
                 <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
                 <span>Chat lewat WhatsApp</span>
@@ -84,15 +89,15 @@ export function ContactFooter() {
           {/* Kolom 2: Navigasi Seluruh Section Landing Page */}
           <nav
             aria-label="Navigasi footer halaman publik"
-            className="md:col-span-4"
+            className="border-t border-cream/15 pt-5 md:col-span-4 md:border-t-0 md:pt-0"
           >
             <h3 className="type-label text-cream">Jelajahi AK Bakery</h3>
-            <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5 md:grid-cols-1">
+            <ul className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-0.5 md:mt-4 md:grid-cols-1 md:gap-y-1.5">
               {EXPLORE_LINKS.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="inline-flex min-h-9 items-center type-secondary text-cream/85 underline-offset-4 transition-colors duration-150 hover:text-cream hover:underline focus-visible:outline-cream"
+                    className="inline-flex min-h-8 items-center type-meta text-cream/85 underline-offset-4 transition-colors duration-150 hover:text-cream hover:underline focus-visible:outline-cream md:min-h-9 md:type-secondary"
                   >
                     {item.label}
                   </Link>
@@ -101,9 +106,9 @@ export function ContactFooter() {
             </ul>
           </nav>
 
-          {/* Kolom 3: Info Layanan Snack Box & Portal Internal */}
-          <div className="flex flex-col justify-between gap-6 md:col-span-3">
-            <div>
+          {/* Kolom 3: Info Layanan Snack Box (Desktop) & Portal Internal */}
+          <div className="flex flex-col justify-between gap-4 border-t border-cream/15 pt-5 md:col-span-3 md:gap-6 md:border-t-0 md:pt-0">
+            <div className="hidden md:block">
               <h3 className="type-label text-cream">Pemesanan Snack Box</h3>
               <ul className="mt-4 space-y-2 type-meta text-cream/80">
                 <li>• Pengantaran tersedia mulai 100 box (maks. 500 box).</li>
@@ -112,25 +117,28 @@ export function ContactFooter() {
               </ul>
             </div>
 
-            <div className="rounded-control border border-cream/20 bg-cream/5 p-3.5">
-              <p className="type-meta font-bold text-cream/90">
-                Tim Operasional AK Bakery
-              </p>
-              <p className="mt-0.5 type-meta text-cream/70">
-                Akses khusus Owner, Admin Konten, dan SPG Event.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-cream/20 bg-cream/5 p-3 md:block md:p-3.5">
+              <div className="min-w-0">
+                <p className="type-meta font-bold text-cream/90">
+                  Portal Internal
+                </p>
+                <p className="mt-0.5 hidden type-meta text-cream/70 md:block">
+                  Akses khusus Owner, Admin Konten, dan SPG Event.
+                </p>
+              </div>
               <Link
                 href="/login"
-                className="hit-target mt-2.5 inline-flex items-center gap-2 rounded-control border border-cream/35 px-3.5 type-meta font-bold text-cream transition-colors duration-150 hover:bg-cream hover:text-maroon-deep focus-visible:outline-cream"
+                className="hit-target inline-flex items-center gap-1.5 rounded-control border border-cream/35 px-3 type-meta font-bold text-cream transition-colors duration-150 hover:bg-cream hover:text-maroon-deep focus-visible:outline-cream md:mt-2.5 md:px-3.5"
               >
                 <Lock aria-hidden="true" className="size-3.5 shrink-0" />
-                Masuk Portal Internal
+                <span>Masuk</span>
+                <span className="hidden md:inline">Portal Internal</span>
               </Link>
             </div>
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-center justify-between gap-2 border-t border-cream/25 pt-5 text-center type-meta text-cream/75 md:flex-row md:text-left">
+        <div className="mt-7 flex flex-col items-center justify-between gap-1.5 border-t border-cream/25 pt-4 text-center type-meta text-cream/75 md:mt-10 md:flex-row md:pt-5 md:text-left">
           <p>
             &copy; {siteConfig.copyrightYear} AK Bakery (Adis Kirani Bakery).
             Seluruh hak cipta dilindungi.

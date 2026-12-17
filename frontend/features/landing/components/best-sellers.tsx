@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Section } from "@/components/shared/section";
 import { SectionError } from "@/components/shared/section-error";
+import { SnapCarousel } from "@/components/shared/snap-carousel";
 import { ButtonLink } from "@/components/ui/button-link";
 import { SafeImage } from "@/components/ui/safe-image";
 import { getBestSellers, safely } from "../api";
@@ -92,7 +93,110 @@ export async function BestSellers() {
       ) : items.length === 0 ? (
         <EmptyState message="Daftar produk terlaris belum tersedia." />
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4 lg:space-y-5">
+          {/* Mobile & Tablet (< lg): Slot #1 ringkas + carousel geser horizontal agar halaman tidak memanjang */}
+          <div className="space-y-3.5 lg:hidden">
+            {primaryItem && (
+              <article className="relative grid grid-cols-[6.75rem_minmax(0,1fr)] items-center gap-3.5 overflow-hidden rounded-panel border border-warning/60 bg-surface-card p-3.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:p-4">
+                <div className="overflow-hidden rounded-control bg-surface-warm/50 p-1.5">
+                  <SafeImage
+                    src={primaryItem.imageUrl}
+                    alt={primaryItem.name}
+                    width={320}
+                    height={320}
+                    sizes="140px"
+                    className="aspect-square w-full rounded-[calc(var(--radius-control)-2px)] object-cover"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-warning bg-surface-warm px-2.5 py-0.5 text-[11px] font-bold text-ink">
+                    <Award
+                      aria-hidden="true"
+                      className="size-3 shrink-0 text-primary"
+                    />
+                    <span>Terlaris #1</span>
+                  </span>
+                  <h3 className="mt-1.5 line-clamp-2 type-heading text-ink">
+                    {primaryItem.name}
+                  </h3>
+                  {primaryItem.description && (
+                    <p className="mt-1 line-clamp-2 type-meta text-muted">
+                      {primaryItem.description}
+                    </p>
+                  )}
+                </div>
+              </article>
+            )}
+
+            {items.length > 1 && (
+              <SnapCarousel
+                label="Daftar produk terlaris lainnya"
+                slideClassName="w-[68%] sm:w-[44%]"
+              >
+                {items.slice(1).map((item, idx) => {
+                  const rank = idx + 2;
+                  const isHighlight = rank === 4;
+                  return (
+                    <article
+                      key={item.id}
+                      className={
+                        isHighlight
+                          ? "flex h-full flex-col rounded-panel bg-primary p-3 text-cream"
+                          : "flex h-full flex-col rounded-panel border border-ink/12 bg-surface-card p-3 text-ink"
+                      }
+                    >
+                      <div
+                        className={
+                          isHighlight
+                            ? "relative overflow-hidden rounded-control bg-cream/10"
+                            : "relative overflow-hidden rounded-control bg-surface-app"
+                        }
+                      >
+                        <SafeImage
+                          src={item.imageUrl}
+                          alt={item.name}
+                          width={320}
+                          height={240}
+                          sizes="68vw"
+                          className="aspect-4/3 w-full object-cover"
+                        />
+                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-surface-warm/95 px-2 py-0.5 text-[11px] font-bold text-ink shadow-xs">
+                          <Award
+                            aria-hidden="true"
+                            className="size-3 shrink-0 text-primary"
+                          />
+                          #{rank}
+                        </span>
+                      </div>
+                      <h3
+                        className={
+                          isHighlight
+                            ? "mt-2.5 line-clamp-2 type-label text-cream"
+                            : "mt-2.5 line-clamp-2 type-label text-ink"
+                        }
+                      >
+                        {item.name}
+                      </h3>
+                      {item.description && (
+                        <p
+                          className={
+                            isHighlight
+                              ? "mt-1 line-clamp-2 type-meta text-cream/85"
+                              : "mt-1 line-clamp-2 type-meta text-muted"
+                          }
+                        >
+                          {item.description}
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
+              </SnapCarousel>
+            )}
+          </div>
+
+          {/* Desktop (>= lg): Asymmetric Bento Grid penuh sesuai desain editorial AK Bakery */}
+          <div className="hidden space-y-5 lg:block">
           {/* Asymmetric Bento Grid sesuai referensi, memakai palet asli AK Bakery */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* SLOT #1: Kartu Utama Besar (Kiri, 6 kolom) */}
@@ -379,6 +483,7 @@ export async function BestSellers() {
               ))}
             </ul>
           ) : null}
+          </div>
         </div>
       )}
     </Section>
