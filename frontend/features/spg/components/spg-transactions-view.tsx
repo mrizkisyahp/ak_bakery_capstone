@@ -3,6 +3,7 @@
 import { CalendarClock, ChevronDown, ReceiptText } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
@@ -14,6 +15,8 @@ import {
   formatWibDateTimeShort,
 } from "../lib/format-spg";
 import type { SpgSale } from "../types";
+
+const TRANSACTIONS_PAGE_SIZE = 10;
 
 export function SpgTransactionsView() {
   const { todayKey, activeAssignment, sales } = useSpgStore();
@@ -30,6 +33,7 @@ export function SpgTransactionsView() {
   }, [eventDays, todayKey]);
 
   const [selectedDateKey, setSelectedDateKey] = useState(defaultDateKey);
+  const [page, setPage] = useState(1);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   if (!activeAssignment) {
@@ -62,6 +66,15 @@ export function SpgTransactionsView() {
 
   const totalRevenue = daySales.reduce((sum, s) => sum + s.totalAmount, 0);
   const totalItems = daySales.reduce((sum, s) => sum + s.totalQuantity, 0);
+
+  const safePage = Math.min(
+    page,
+    Math.max(1, Math.ceil(daySales.length / TRANSACTIONS_PAGE_SIZE)),
+  );
+  const paginatedSales = daySales.slice(
+    (safePage - 1) * TRANSACTIONS_PAGE_SIZE,
+    safePage * TRANSACTIONS_PAGE_SIZE,
+  );
 
   const dayStatusMeta =
     activeDay.status === "past"
@@ -119,7 +132,10 @@ export function SpgTransactionsView() {
               type="button"
               aria-pressed={isSelected}
               aria-label={`${day.fullLabel}, ${count} transaksi`}
-              onClick={() => setSelectedDateKey(day.dateKey)}
+              onClick={() => {
+                setSelectedDateKey(day.dateKey);
+                setPage(1);
+              }}
               className={cn(
                 "hit-target flex min-w-20 shrink-0 flex-col items-center justify-center rounded-control border px-3 py-2 text-center transition-colors duration-150 md:min-w-0",
                 isSelected
@@ -196,18 +212,29 @@ export function SpgTransactionsView() {
           message="Belum ada transaksi yang tercatat pada tanggal ini."
         />
       ) : (
-        <RubberBandContainer axis="y">
-          <ul className="space-y-4 xl:grid xl:grid-cols-2 xl:items-start xl:gap-5 xl:space-y-0">
-            {daySales.map((sale) => (
-              <TransactionDetailCard
-                key={sale.id}
-                sale={sale}
-                isExpanded={Boolean(expandedIds[sale.id])}
-                onToggle={() => toggleCard(sale.id)}
-              />
-            ))}
-          </ul>
-        </RubberBandContainer>
+        <div className="space-y-4">
+          <RubberBandContainer axis="y">
+            <ul className="space-y-4 xl:grid xl:grid-cols-2 xl:items-start xl:gap-5 xl:space-y-0">
+              {paginatedSales.map((sale) => (
+                <TransactionDetailCard
+                  key={sale.id}
+                  sale={sale}
+                  isExpanded={Boolean(expandedIds[sale.id])}
+                  onToggle={() => toggleCard(sale.id)}
+                />
+              ))}
+            </ul>
+          </RubberBandContainer>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman riwayat transaksi SPG"
+            currentPage={safePage}
+            totalItems={daySales.length}
+            pageSize={TRANSACTIONS_PAGE_SIZE}
+            itemLabel="transaksi"
+            onPageChange={setPage}
+          />
+        </div>
       )}
     </div>
   );

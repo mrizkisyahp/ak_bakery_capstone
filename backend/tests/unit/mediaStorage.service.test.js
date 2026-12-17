@@ -51,6 +51,18 @@ describe('mediaStorage.service', () => {
         });
         assert.equal(uploaded.public_id, 'ak-bakery/products/img1');
         assert.match(calls[0].url, /\/v1_1\/demo-cloud\/image\/upload$/);
+        assert.equal(calls[0].init.body.get('format'), 'webp');
+        assert.equal(
+            calls[0].init.body.get('signature'),
+            buildCloudinarySignature(
+                {
+                    folder: 'ak-bakery/products',
+                    format: 'webp',
+                    timestamp: calls[0].init.body.get('timestamp'),
+                },
+                'super-secret-xyz'
+            )
+        );
 
         const deleted = await storage.deleteImage(uploaded.public_id);
         assert.equal(deleted.deleted, true);

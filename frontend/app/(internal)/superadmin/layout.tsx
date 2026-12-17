@@ -4,7 +4,11 @@ import type { ReactNode } from "react";
 import { InternalAuthGuard } from "@/features/auth/components/internal-auth-guard";
 import { SuperadminShell } from "@/features/superadmin/components/superadmin-shell";
 import { SuperadminStoreProvider } from "@/features/superadmin/context/superadmin-store";
-import { buildSuperadminMockData } from "@/features/superadmin/data/mock";
+import {
+  buildSuperadminMockData,
+  type SuperadminInitialMockData,
+} from "@/features/superadmin/data/mock";
+import { env } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: {
@@ -14,10 +18,48 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-async function getCachedSuperadminSeed() {
+function getTodayWibKey(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+async function getCachedSuperadminSeed(): Promise<SuperadminInitialMockData> {
   "use cache";
   cacheLife("minutes");
-  return buildSuperadminMockData(new Date());
+  const now = new Date();
+  if (env.dataSource === "api") {
+    return {
+      todayKey: getTodayWibKey(now),
+      profile: {
+        id: "",
+        fullName: "",
+        username: "",
+        email: "",
+        phoneNumber: "",
+        address: "",
+        role: "SUPERADMIN",
+      },
+      heroSlides: [],
+      products: [],
+      snackBoxes: [],
+      snackItems: [],
+      testimonials: [],
+      feedbackLinks: [],
+      faqs: [],
+      incomes: [],
+      expenses: [],
+      events: [],
+      consignmentBranches: [],
+      stockDeliveries: [],
+      users: [],
+      auditLogs: [],
+    };
+  }
+  return buildSuperadminMockData(now);
 }
 
 export default async function SuperadminLayout({

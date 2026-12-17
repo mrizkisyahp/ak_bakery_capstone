@@ -1,4 +1,5 @@
 import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import { formatCategoryLabel } from "@/lib/format";
 import type { AuthRole } from "@/features/auth/types";
 import {
   resolveStandaloneImageUrl,
@@ -9,20 +10,37 @@ import type {
   AuditActionType,
   AuditDiffItem,
   AuditModule,
+  ChatRetentionCleanupResult,
   ConsignmentBranch,
+  ConsignmentPartner,
   DeliveryItemStatus,
+  EntityGalleryImage,
+  ExpenseReportTreatment,
   FeedbackLinkStatus,
   FeedbackStatus,
+  IncomeClass,
   PaymentMethod,
+  ProductPriceHistoryItem,
   SalesChannel,
+  SalesChannelKind,
+  SnackBoxVersionRecord,
   SuperadminAuditLog,
+  SuperadminChatMessage,
+  SuperadminChatRequest,
+  SuperadminChatSession,
+  SuperadminDailyStock,
+  SuperadminDailyStockHistoryItem,
   SuperadminEvent,
   SuperadminExpense,
+  SuperadminExpenseCategory,
   SuperadminFaq,
   SuperadminFeedbackLink,
   SuperadminHeroSlide,
   SuperadminIncome,
+  SuperadminIncomeCategory,
   SuperadminProduct,
+  SuperadminProductCategory,
+  SuperadminSalesChannel,
   SuperadminSnackBox,
   SuperadminSnackItem,
   SuperadminStockDelivery,
@@ -41,11 +59,13 @@ export interface NamedRef {
 export interface SuperadminRemoteBundle {
   heroSlides: SuperadminHeroSlide[];
   heroSettingVersion?: number;
-  productCategories: NamedRef[];
+  productCategories: SuperadminProductCategory[];
   salesChannels: NamedRef[];
+  salesChannelRecords: SuperadminSalesChannel[];
+  consignmentPartners: ConsignmentPartner[];
   consignmentBranches: ConsignmentBranch[];
-  incomeCategories: NamedRef[];
-  expenseCategories: NamedRef[];
+  incomeCategories: SuperadminIncomeCategory[];
+  expenseCategories: SuperadminExpenseCategory[];
   products: SuperadminProduct[];
   snackBoxes: SuperadminSnackBox[];
   snackItems: SuperadminSnackItem[];
@@ -56,9 +76,18 @@ export interface SuperadminRemoteBundle {
   incomes: SuperadminIncome[];
   expenses: SuperadminExpense[];
   events: SuperadminEvent[];
+  dailyStocks: SuperadminDailyStock[];
   stockDeliveries: SuperadminStockDelivery[];
   users: SuperadminUser[];
   auditLogs: SuperadminAuditLog[];
+}
+
+function makeIdempotencyKey(prefix: string): string {
+  const randomPart =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  return `${prefix}-${randomPart}`.slice(0, 120);
 }
 
 // --- Helper mappers ---
@@ -170,6 +199,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     heroSetting,
     prodCatsRes,
     channelsRes,
+    partnersRes,
     branchesRes,
     incCatsRes,
     expCatsRes,
@@ -185,6 +215,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     eventsRes,
     periodsRes,
     assignmentsRes,
+    dailyStocksRes,
+    stockUtilRes,
     deliveriesRes,
     usersRes,
     auditRes,
@@ -206,32 +238,85 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         };
       };
     }>("/website-settings/hero_slides"),
-    safeGet<{ categories?: Array<{ id: string; name: string }> }>(
-      "/product-categories",
-      { limit: 100 },
-    ),
-    safeGet<{ channels?: Array<{ id: string; name: string; code?: string }> }>(
-      "/sales-channels",
-      { limit: 100 },
-    ),
+    safeGet<{
+      categories?: Array<{
+        id: string;
+        version?: number;
+        name: string;
+        is_active?: boolean;
+      }>;
+    }>("/product-categories", { limit: 100 }),
+    safeGet<{
+      sales_channels?: Array<{
+        id: string;
+        version?: number;
+        name: string;
+        channel_kind?: SalesChannelKind;
+        is_active?: boolean;
+        code?: string;
+      }>;
+      channels?: Array<{
+        id: string;
+        version?: number;
+        name: string;
+        channel_kind?: SalesChannelKind;
+        is_active?: boolean;
+        code?: string;
+      }>;
+    }>("/sales-channels", { limit: 100 }),
+    safeGet<{
+      partners?: Array<{
+        id: string;
+        version?: number;
+        name: string;
+        is_active?: boolean;
+      }>;
+    }>("/consignment-partners", { limit: 100 }),
     safeGet<{
       branches?: Array<{
         id: string;
+        version?: number;
+        partner_id?: string;
         partner_name?: string | null;
         name: string;
+        address?: string | null;
         city?: string | null;
         branch_code?: string | null;
         is_active?: boolean;
       }>;
     }>("/consignment-branches", { limit: 100 }),
-    safeGet<{ categories?: Array<{ id: string; name: string }> }>(
-      "/income-categories",
-      { limit: 100 },
-    ),
-    safeGet<{ categories?: Array<{ id: string; name: string }> }>(
-      "/expense-categories",
-      { limit: 100 },
-    ),
+    safeGet<{
+      income_categories?: Array<{
+        id: string;
+        version?: number;
+        name: string;
+        income_class?: IncomeClass;
+        is_active?: boolean;
+      }>;
+      categories?: Array<{
+        id: string;
+        version?: number;
+        name: string;
+        income_class?: IncomeClass;
+        is_active?: boolean;
+      }>;
+    }>("/income-categories", { limit: 100 }),
+    safeGet<{
+      expense_categories?: Array<{
+        id: string;
+        version?: number;
+        name: string;
+        report_treatment?: ExpenseReportTreatment | null;
+        is_active?: boolean;
+      }>;
+      categories?: Array<{
+        id: string;
+        version?: number;
+        name: string;
+        report_treatment?: ExpenseReportTreatment | null;
+        is_active?: boolean;
+      }>;
+    }>("/expense-categories", { limit: 100 }),
     safeGet<{
       products?: Array<{
         id: string;
@@ -340,6 +425,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         branch_id?: string | null;
         branch_name?: string | null;
         customer_name?: string | null;
+        customer_whatsapp?: string | null;
         total_amount: string | number;
         total_hpp?: string | number;
         payment_method: PaymentMethod;
@@ -356,6 +442,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         id: string;
         version: number;
         transaction_date: string;
+        category_id?: string | null;
         category_name?: string | null;
         income_class?: "OTHER_REVENUE" | "CAPITAL" | null;
         description?: string | null;
@@ -373,12 +460,14 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         id: string;
         version: number;
         transaction_date: string;
+        category_id?: string | null;
         category_name?: string | null;
         category_report_treatment?:
           | "OPERATING_EXPENSE"
           | "COGS_PURCHASE"
           | "OWNER_DRAW_OR_PETTY_CASH"
           | null;
+        payment_method?: PaymentMethod;
         amount: string | number;
         period_id?: string | null;
         event_name?: string | null;
@@ -419,6 +508,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         version?: number;
         period_id: string;
         user_id: string;
+        starts_at?: string;
+        ends_at?: string;
         revoked_at?: string | null;
         is_revoked?: boolean;
         user_full_name?: string;
@@ -440,6 +531,39 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       }>;
     }>("/event-assignments", { limit: 100, include_summary: true }),
     safeGet<{
+      daily_stocks?: Array<{
+        id: string;
+        version: number;
+        period_id: string;
+        event_id?: string;
+        event_name?: string;
+        period_location?: string;
+        stock_date: string;
+        product_id: string;
+        product_name?: string;
+        category_name?: string | null;
+        initial_stock: number;
+        real_time_stock: number;
+      }>;
+    }>("/event-daily-stocks", {
+      limit: 100,
+      sort_by: "stock_date",
+      sort_order: "desc",
+    }),
+    safeGet<{
+      items?: Array<{
+        daily_stock_id: string;
+        allocated_stock: number;
+        received_stock: number;
+        in_transit_quantity?: number;
+        needs_review_quantity?: number;
+        sold_quantity: number;
+        manual_adjustment_available?: number;
+        remaining_stock: number;
+        sell_through_pct?: number | null;
+      }>;
+    }>("/reports/event-stock-utilization", { limit: 100 }),
+    safeGet<{
       deliveries?: Array<{
         id: string;
         period_id: string;
@@ -451,6 +575,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         items?: Array<{
           id: string;
           version: number;
+          daily_stock_id?: string;
           stock_date?: string;
           product_id: string;
           product_name: string;
@@ -458,6 +583,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
           reported_quantity?: number | null;
           status: DeliveryItemStatus;
           confirmed_by_name?: string | null;
+          confirmed_by_username?: string | null;
           confirmed_at?: string | null;
           review_note?: string | null;
           cancel_reason?: string | null;
@@ -529,10 +655,59 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     updatedAt: s.updated_at ?? heroSetting?.setting?.updated_at ?? nowIso,
   }));
 
-  const productCategories: NamedRef[] = prodCatsRes?.categories ?? [];
-  const salesChannels: NamedRef[] = channelsRes?.channels ?? [];
-  const incomeCategories: NamedRef[] = incCatsRes?.categories ?? [];
-  const expenseCategories: NamedRef[] = expCatsRes?.categories ?? [];
+  const productCategories: SuperadminProductCategory[] = (
+    prodCatsRes?.categories ?? []
+  ).map((c) => ({
+    id: c.id,
+    version: c.version ?? 1,
+    name: c.name,
+    isActive: c.is_active ?? true,
+  }));
+  const rawChannels = channelsRes?.sales_channels ?? channelsRes?.channels ?? [];
+  const salesChannels: NamedRef[] = rawChannels.map((c) => ({
+    id: c.id,
+    name: c.name,
+    code: c.code ?? c.channel_kind,
+  }));
+  const salesChannelRecords: SuperadminSalesChannel[] = rawChannels.map(
+    (c) => ({
+      id: c.id,
+      version: c.version ?? 1,
+      name: c.name,
+      channelKind: c.channel_kind ?? "DIRECT",
+      isActive: c.is_active ?? true,
+    }),
+  );
+  const consignmentPartners: ConsignmentPartner[] = (
+    partnersRes?.partners ?? []
+  ).map((p) => ({
+    id: p.id,
+    version: p.version ?? 1,
+    name: p.name,
+    isActive: p.is_active ?? true,
+  }));
+  const incomeCategories: SuperadminIncomeCategory[] = (
+    incCatsRes?.income_categories ??
+    incCatsRes?.categories ??
+    []
+  ).map((c) => ({
+    id: c.id,
+    version: c.version ?? 1,
+    name: c.name,
+    incomeClass: c.income_class ?? "OTHER_REVENUE",
+    isActive: c.is_active ?? true,
+  }));
+  const expenseCategories: SuperadminExpenseCategory[] = (
+    expCatsRes?.expense_categories ??
+    expCatsRes?.categories ??
+    []
+  ).map((c) => ({
+    id: c.id,
+    version: c.version ?? 1,
+    name: c.name,
+    reportTreatment: c.report_treatment ?? "UNCLASSIFIED",
+    isActive: c.is_active ?? true,
+  }));
 
   const products: SuperadminProduct[] = [];
   const snackItems: SuperadminSnackItem[] = [];
@@ -548,7 +723,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         updatedAt: p.updated_at ?? nowIso,
       });
     } else {
-      const catLabel = p.category_name?.trim() || "Produk";
+      const catLabel = formatCategoryLabel(p.category_name ?? "");
       products.push({
         id: p.id,
         version: p.version,
@@ -688,6 +863,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       branchName: s.branch_name ?? null,
       periodId: s.period_id ?? null,
       eventName: s.event_name ?? null,
+      customerName: s.customer_name ?? null,
+      customerWhatsapp: s.customer_whatsapp ?? null,
       referenceLabel: ref,
       itemsSummary: summary,
       quantity: qty,
@@ -711,6 +888,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       dateKey: inc.transaction_date,
       recordedAt: inc.created_at ?? `${inc.transaction_date}T00:00:00+07:00`,
       kind: "NON_SALE",
+      categoryId: inc.category_id ?? null,
       incomeClass: inc.income_class ?? "OTHER_REVENUE",
       channel: "WHATSAPP",
       referenceLabel: inc.category_name ?? "Pemasukan Non-Penjualan",
@@ -735,8 +913,10 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
       version: exp.version,
       dateKey: exp.transaction_date,
       recordedAt: exp.created_at ?? `${exp.transaction_date}T00:00:00+07:00`,
+      categoryId: exp.category_id ?? null,
       category: exp.category_name ?? "Operasional",
       reportTreatment: exp.category_report_treatment ?? "UNCLASSIFIED",
+      paymentMethod: exp.payment_method ?? "TRANSFER",
       amount: Number(exp.amount ?? 0),
       periodId: exp.period_id ?? null,
       eventName: exp.event_name ?? null,
@@ -772,7 +952,10 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     const list = assignmentsByPeriodId.get(asg.period_id) ?? [];
     list.push({
       id: asg.id,
+      version: asg.version ?? 1,
       userId: asg.user_id,
+      startsAt: asg.starts_at,
+      endsAt: asg.ends_at,
       spgName:
         asg.spg?.full_name ??
         asg.user_full_name ??
@@ -816,12 +999,50 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     updatedAt: ev.updated_at ?? nowIso,
   }));
 
+  const stockUtilById = new Map(
+    (stockUtilRes?.items ?? []).map((u) => [u.daily_stock_id, u]),
+  );
+
+  const dailyStocks: SuperadminDailyStock[] = (
+    dailyStocksRes?.daily_stocks ?? []
+  ).map((ds) => {
+    const util = stockUtilById.get(ds.id);
+    const received = util?.received_stock ?? ds.real_time_stock;
+    const sold = util?.sold_quantity ?? Math.max(0, received - ds.real_time_stock);
+    return {
+      id: ds.id,
+      version: ds.version,
+      eventId: ds.event_id ?? "",
+      eventName: ds.event_name ?? "Event AK Bakery",
+      periodId: ds.period_id,
+      periodLocation: ds.period_location ?? "",
+      stockDate: ds.stock_date,
+      productId: ds.product_id,
+      productName: ds.product_name ?? "Produk",
+      categoryName: formatCategoryLabel(ds.category_name ?? ""),
+      initialStock: ds.initial_stock,
+      realTimeStock: ds.real_time_stock,
+      receivedStock: received,
+      inTransitQty: util?.in_transit_quantity ?? 0,
+      needsReviewQty: util?.needs_review_quantity ?? 0,
+      soldQty: sold,
+      manualAdjustment: util?.manual_adjustment_available ?? 0,
+      sellThroughPct: util?.sell_through_pct ?? null,
+    };
+  });
+
   const stockDeliveries: SuperadminStockDelivery[] = [];
   for (const del of deliveriesRes?.deliveries ?? []) {
+    const periodSpgNames = (assignmentsByPeriodId.get(del.period_id) ?? [])
+      .map((a) => a.spgName)
+      .filter(Boolean);
+    const fallbackSpgLabel =
+      periodSpgNames.length > 0 ? periodSpgNames.join(", ") : "SPG Bertugas";
     for (const item of del.items ?? []) {
       stockDeliveries.push({
         id: item.id,
         version: item.version,
+        dailyStockId: item.daily_stock_id,
         eventId: del.event_id ?? "",
         eventName: del.event_name ?? "Event AK Bakery",
         periodId: del.period_id,
@@ -832,7 +1053,10 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         dispatchedQty: item.quantity,
         reportedQty: item.reported_quantity ?? null,
         status: item.status,
-        spgName: item.confirmed_by_name ?? "SPG Bertugas",
+        spgName:
+          item.confirmed_by_name ??
+          item.confirmed_by_username ??
+          fallbackSpgLabel,
         sentAt: del.sent_at,
         confirmedAt: item.confirmed_at ?? null,
         dispatchNote: del.dispatch_note ?? "",
@@ -892,8 +1116,11 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     branchesRes?.branches ?? []
   ).map((b) => ({
     id: b.id,
+    version: b.version ?? 1,
+    partnerId: b.partner_id ?? "",
     partnerName: b.partner_name ?? "Transmart",
     name: b.name,
+    address: b.address ?? null,
     city: b.city ?? "",
     branchCode: b.branch_code ?? null,
     isActive: b.is_active ?? true,
@@ -904,6 +1131,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     heroSettingVersion: heroSetting?.setting?.version,
     productCategories,
     salesChannels,
+    salesChannelRecords,
+    consignmentPartners,
     consignmentBranches,
     incomeCategories,
     expenseCategories,
@@ -917,6 +1146,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     incomes,
     expenses,
     events,
+    dailyStocks,
     stockDeliveries,
     users,
     auditLogs,
@@ -1091,7 +1321,24 @@ export async function postSuperadminNonSaleIncome(payload: {
   payment_method: PaymentMethod;
   description?: string;
 }): Promise<void> {
-  await apiClient.post("/incomes", payload);
+  await apiClient.post("/incomes", payload, {
+    headers: { "Idempotency-Key": makeIdempotencyKey("inc") },
+  });
+}
+
+export async function patchSuperadminIncome(
+  id: string,
+  payload: {
+    version: number;
+    reason: string;
+    category_id?: string;
+    transaction_date?: string;
+    amount?: string;
+    payment_method?: PaymentMethod;
+    description?: string | null;
+  },
+): Promise<void> {
+  await apiClient.patch(`/incomes/${encodeURIComponent(id)}`, payload);
 }
 
 export async function postSuperadminManualSale(payload: {
@@ -1112,13 +1359,32 @@ export async function postSuperadminManualSale(payload: {
   }>;
 }): Promise<void> {
   const { entry_mode, branch_id, period_id, ...rest } = payload;
-  await apiClient.post("/sales", {
-    entry_mode: entry_mode ?? "OWNER_MANUAL",
-    timing_basis: "DATE_ONLY",
-    ...(branch_id ? { branch_id } : {}),
-    ...(period_id ? { period_id } : {}),
-    ...rest,
-  });
+  await apiClient.post(
+    "/sales",
+    {
+      entry_mode: entry_mode ?? "OWNER_MANUAL",
+      timing_basis: "DATE_ONLY",
+      ...(branch_id ? { branch_id } : {}),
+      ...(period_id ? { period_id } : {}),
+      ...rest,
+    },
+    { headers: { "Idempotency-Key": makeIdempotencyKey("sale") } },
+  );
+}
+
+export async function patchSuperadminSale(
+  id: string,
+  payload: {
+    version: number;
+    reason: string;
+    payment_method?: PaymentMethod;
+    customer_name?: string | null;
+    customer_whatsapp?: string | null;
+    branch_id?: string | null;
+    transaction_date?: string;
+  },
+): Promise<void> {
+  await apiClient.patch(`/sales/${encodeURIComponent(id)}`, payload);
 }
 
 export async function postVoidSaleOrIncome(
@@ -1141,11 +1407,32 @@ export async function postSuperadminExpense(payload: {
   branch_id?: string | null;
 }): Promise<void> {
   const { period_id, branch_id, ...rest } = payload;
-  await apiClient.post("/expenses", {
-    ...rest,
-    ...(period_id ? { period_id } : {}),
-    ...(branch_id ? { branch_id } : {}),
-  });
+  await apiClient.post(
+    "/expenses",
+    {
+      ...rest,
+      ...(period_id ? { period_id } : {}),
+      ...(branch_id ? { branch_id } : {}),
+    },
+    { headers: { "Idempotency-Key": makeIdempotencyKey("exp") } },
+  );
+}
+
+export async function patchSuperadminExpense(
+  id: string,
+  payload: {
+    version: number;
+    reason: string;
+    category_id?: string;
+    transaction_date?: string;
+    amount?: string;
+    payment_method?: PaymentMethod;
+    description?: string | null;
+    period_id?: string | null;
+    branch_id?: string | null;
+  },
+): Promise<void> {
+  await apiClient.patch(`/expenses/${encodeURIComponent(id)}`, payload);
 }
 
 export async function postVoidExpense(
@@ -1200,11 +1487,39 @@ export async function postSuperadminEventPeriod(payload: {
   await apiClient.post("/event-periods", payload);
 }
 
+export async function patchSuperadminEventPeriod(
+  periodId: string,
+  payload: {
+    version: number;
+    starts_at?: string;
+    ends_at?: string;
+    location?: string;
+  },
+): Promise<void> {
+  await apiClient.patch(`/event-periods/${encodeURIComponent(periodId)}`, payload);
+}
+
 export async function postSuperadminEventAssignment(payload: {
   period_id: string;
   user_id: string;
+  starts_at?: string;
+  ends_at?: string;
 }): Promise<void> {
   await apiClient.post("/event-assignments", payload);
+}
+
+export async function patchSuperadminEventAssignment(
+  assignmentId: string,
+  payload: {
+    version: number;
+    starts_at?: string;
+    ends_at?: string;
+  },
+): Promise<void> {
+  await apiClient.patch(
+    `/event-assignments/${encodeURIComponent(assignmentId)}`,
+    payload,
+  );
 }
 
 export async function postRevokeEventAssignment(
@@ -1222,7 +1537,198 @@ export async function postSuperadminStockDelivery(payload: {
   dispatch_note?: string;
   items: Array<{ product_id: string; quantity: number }>;
 }): Promise<void> {
-  await apiClient.post("/stock-deliveries", payload);
+  await apiClient.post("/stock-deliveries", payload, {
+    headers: { "Idempotency-Key": makeIdempotencyKey("dlv") },
+  });
+}
+
+export async function postConfirmDeliveryItemByOwner(
+  itemId: string,
+  version: number,
+  confirmationReason: string,
+): Promise<void> {
+  await apiClient.post(`/stock-delivery-items/${encodeURIComponent(itemId)}/confirm`, {
+    version,
+    confirmation_reason: confirmationReason,
+  });
+}
+
+export async function postRescheduleDeliveryItem(
+  itemId: string,
+  version: number,
+  targetDate: string,
+  reason: string,
+): Promise<void> {
+  await apiClient.post(
+    `/stock-delivery-items/${encodeURIComponent(itemId)}/reschedule`,
+    {
+      version,
+      target_date: targetDate,
+      reason,
+    },
+  );
+}
+
+export async function fetchSuperadminDailyStockHistory(
+  dailyStockId: string,
+): Promise<SuperadminDailyStockHistoryItem[]> {
+  const { data } = await apiClient.get<{
+    history?: Array<{
+      id: string;
+      daily_stock_id: string;
+      action: string;
+      initial_before: number;
+      initial_after: number;
+      available_before: number;
+      available_after: number;
+      actor_username?: string | null;
+      reason?: string | null;
+      occurred_at: string;
+    }>;
+  }>(`/event-daily-stocks/${encodeURIComponent(dailyStockId)}/history`, {
+    params: { limit: 50, sort_order: "desc" },
+  });
+  const unwrapped = unwrapData<{
+    history?: Array<{
+      id: string;
+      daily_stock_id: string;
+      action: string;
+      initial_before: number;
+      initial_after: number;
+      available_before: number;
+      available_after: number;
+      actor_username?: string | null;
+      reason?: string | null;
+      occurred_at: string;
+    }>;
+  }>(data);
+  return (unwrapped.history ?? []).map((h) => ({
+    id: h.id,
+    dailyStockId: h.daily_stock_id,
+    action: h.action,
+    initialBefore: h.initial_before,
+    initialAfter: h.initial_after,
+    availableBefore: h.available_before,
+    availableAfter: h.available_after,
+    actorUsername: h.actor_username ?? null,
+    reason: h.reason ?? null,
+    occurredAt: h.occurred_at,
+  }));
+}
+
+export async function postSuperadminCorrectDailyStock(
+  dailyStockId: string,
+  payload: {
+    version: number;
+    initial_stock?: number;
+    real_time_stock?: number;
+    reason: string;
+  },
+): Promise<void> {
+  await apiClient.post(
+    `/event-daily-stocks/${encodeURIComponent(dailyStockId)}/correct`,
+    payload,
+  );
+}
+
+// --- Master Referensi (Kategori Produk/Keuangan & Mitra/Cabang Konsinyasi) ---
+
+export async function postSuperadminProductCategory(payload: {
+  name: string;
+  is_active?: boolean;
+}): Promise<void> {
+  await apiClient.post("/product-categories", payload);
+}
+
+export async function patchSuperadminProductCategory(
+  id: string,
+  payload: { version: number; name?: string; is_active?: boolean },
+): Promise<void> {
+  await apiClient.patch(`/product-categories/${encodeURIComponent(id)}`, payload);
+}
+
+export async function deleteSuperadminProductCategory(id: string): Promise<void> {
+  await apiClient.delete(`/product-categories/${encodeURIComponent(id)}`);
+}
+
+export async function postSuperadminExpenseCategory(payload: {
+  name: string;
+  report_treatment?: "OPERATING_EXPENSE" | "COGS_PURCHASE" | "OWNER_DRAW_OR_PETTY_CASH" | null;
+  is_active?: boolean;
+}): Promise<void> {
+  await apiClient.post("/expense-categories", payload);
+}
+
+export async function patchSuperadminExpenseCategory(
+  id: string,
+  payload: {
+    version: number;
+    name?: string;
+    report_treatment?: "OPERATING_EXPENSE" | "COGS_PURCHASE" | "OWNER_DRAW_OR_PETTY_CASH" | null;
+    is_active?: boolean;
+  },
+): Promise<void> {
+  await apiClient.patch(`/expense-categories/${encodeURIComponent(id)}`, payload);
+}
+
+export async function postSuperadminIncomeCategory(payload: {
+  name: string;
+  income_class: IncomeClass;
+  is_active?: boolean;
+}): Promise<void> {
+  await apiClient.post("/income-categories", payload);
+}
+
+export async function patchSuperadminIncomeCategory(
+  id: string,
+  payload: {
+    version: number;
+    name?: string;
+    income_class?: IncomeClass;
+    is_active?: boolean;
+  },
+): Promise<void> {
+  await apiClient.patch(`/income-categories/${encodeURIComponent(id)}`, payload);
+}
+
+export async function postSuperadminConsignmentPartner(payload: {
+  name: string;
+  is_active?: boolean;
+}): Promise<void> {
+  await apiClient.post("/consignment-partners", payload);
+}
+
+export async function patchSuperadminConsignmentPartner(
+  id: string,
+  payload: { version: number; name?: string; is_active?: boolean },
+): Promise<void> {
+  await apiClient.patch(`/consignment-partners/${encodeURIComponent(id)}`, payload);
+}
+
+export async function postSuperadminConsignmentBranch(payload: {
+  partner_id: string;
+  name: string;
+  address?: string | null;
+  city?: string | null;
+  branch_code?: string | null;
+  is_active?: boolean;
+}): Promise<void> {
+  await apiClient.post("/consignment-branches", payload);
+}
+
+export async function patchSuperadminConsignmentBranch(
+  id: string,
+  payload: {
+    version: number;
+    partner_id?: string;
+    name?: string;
+    address?: string | null;
+    city?: string | null;
+    branch_code?: string | null;
+    is_active?: boolean;
+  },
+): Promise<void> {
+  await apiClient.patch(`/consignment-branches/${encodeURIComponent(id)}`, payload);
 }
 
 export async function postReviseDeliveryItem(
@@ -1282,5 +1788,551 @@ export async function postSuperadminResetUserPassword(
   return {
     user_id: unwrapped.user_id ?? id,
     expires_at: unwrapped.expires_at ?? null,
+  };
+}
+
+// --- MULTI-FOTO GALERI PRODUK & SNACK BOX ---
+
+export async function fetchEntityGalleryImages(
+  entity: "products" | "snackboxes",
+  entityId: string,
+): Promise<EntityGalleryImage[]> {
+  const { data } = await apiClient.get<{
+    images?: Array<{
+      id: string;
+      url: string;
+      position: number;
+      is_primary: boolean;
+      created_at?: string;
+    }>;
+  }>(`/${entity}/${encodeURIComponent(entityId)}/images`);
+  const unwrapped = unwrapData<{
+    images?: Array<{
+      id: string;
+      url: string;
+      position: number;
+      is_primary: boolean;
+      created_at?: string;
+    }>;
+  }>(data);
+  return (unwrapped.images ?? [])
+    .map((img) => ({
+      id: img.id,
+      url: img.url,
+      position: img.position,
+      isPrimary: img.is_primary,
+      createdAt: img.created_at,
+    }))
+    .sort((a, b) => a.position - b.position);
+}
+
+export async function postEntityGalleryImage(
+  entity: "products" | "snackboxes",
+  entityId: string,
+  file: File | Blob,
+  options?: { isPrimary?: boolean; position?: number },
+): Promise<EntityGalleryImage | null> {
+  const formData = new FormData();
+  const uploadFile =
+    file instanceof File
+      ? file
+      : new File([file], `${entity}-${entityId}.webp`, {
+          type: file.type || "image/webp",
+        });
+  formData.append("image", uploadFile);
+  if (options?.isPrimary !== undefined) {
+    formData.append("is_primary", String(options.isPrimary));
+  }
+  if (options?.position !== undefined) {
+    formData.append("position", String(options.position));
+  }
+
+  const { data } = await apiClient.post<{
+    image?: {
+      id: string;
+      url: string;
+      position: number;
+      is_primary: boolean;
+      created_at?: string;
+    };
+  }>(`/${entity}/${encodeURIComponent(entityId)}/images`, formData, {
+    timeout: 30_000,
+  });
+  const unwrapped = unwrapData<{
+    image?: {
+      id: string;
+      url: string;
+      position: number;
+      is_primary: boolean;
+      created_at?: string;
+    };
+  }>(data);
+  if (!unwrapped.image) return null;
+  return {
+    id: unwrapped.image.id,
+    url: unwrapped.image.url,
+    position: unwrapped.image.position,
+    isPrimary: unwrapped.image.is_primary,
+    createdAt: unwrapped.image.created_at,
+  };
+}
+
+export async function patchEntityGalleryImage(
+  entity: "products" | "snackboxes",
+  entityId: string,
+  imageId: string,
+  payload: { is_primary?: boolean; position?: number },
+): Promise<void> {
+  await apiClient.patch(
+    `/${entity}/${encodeURIComponent(entityId)}/images/${encodeURIComponent(imageId)}`,
+    payload,
+  );
+}
+
+export async function deleteEntityGalleryImage(
+  entity: "products" | "snackboxes",
+  entityId: string,
+  imageId: string,
+): Promise<void> {
+  await apiClient.delete(
+    `/${entity}/${encodeURIComponent(entityId)}/images/${encodeURIComponent(imageId)}`,
+  );
+}
+
+// --- RIWAYAT HARGA PRODUK & VERSI SNACK BOX ---
+
+export async function fetchProductPriceHistories(
+  productId: string,
+): Promise<ProductPriceHistoryItem[]> {
+  const { data } = await apiClient.get<{
+    price_histories?: Array<{
+      id: string;
+      product_id: string;
+      retail_price: string | number;
+      hpp: string | number;
+      effective_at: string;
+      changed_by_username?: string | null;
+    }>;
+  }>(`/products/${encodeURIComponent(productId)}/price-histories`, {
+    params: { limit: 50, sort_order: "desc" },
+  });
+  const unwrapped = unwrapData<{
+    price_histories?: Array<{
+      id: string;
+      product_id: string;
+      retail_price: string | number;
+      hpp: string | number;
+      effective_at: string;
+      changed_by_username?: string | null;
+    }>;
+  }>(data);
+  return (unwrapped.price_histories ?? []).map((h) => ({
+    id: h.id,
+    productId: h.product_id,
+    retailPrice: Number(h.retail_price ?? 0),
+    hpp: Number(h.hpp ?? 0),
+    effectiveAt: h.effective_at,
+    changedByUsername: h.changed_by_username ?? null,
+  }));
+}
+
+export async function fetchSnackBoxVersions(
+  snackBoxId: string,
+): Promise<SnackBoxVersionRecord[]> {
+  const { data } = await apiClient.get<{
+    versions?: Array<{
+      id: string;
+      snackbox_id: string;
+      packaging_cost: string | number;
+      effective_at: string;
+      changed_by_username?: string | null;
+      items?: Array<{
+        product_id?: string;
+        product_name?: string;
+        name?: string;
+        quantity?: number;
+        unit_cost?: string | number;
+      }>;
+    }>;
+  }>(`/snackboxes/${encodeURIComponent(snackBoxId)}/versions`, {
+    params: { limit: 50, sort_order: "desc" },
+  });
+  const unwrapped = unwrapData<{
+    versions?: Array<{
+      id: string;
+      snackbox_id: string;
+      packaging_cost: string | number;
+      effective_at: string;
+      changed_by_username?: string | null;
+      items?: Array<{
+        product_id?: string;
+        product_name?: string;
+        name?: string;
+        quantity?: number;
+        unit_cost?: string | number;
+      }>;
+    }>;
+  }>(data);
+  return (unwrapped.versions ?? []).map((v) => ({
+    id: v.id,
+    snackboxId: v.snackbox_id,
+    packagingCost: Number(v.packaging_cost ?? 0),
+    effectiveAt: v.effective_at,
+    changedByUsername: v.changed_by_username ?? null,
+    items: (v.items ?? []).map((it) => ({
+      productId: it.product_id,
+      productName: it.product_name ?? it.name ?? "Item",
+      quantity: it.quantity ?? 1,
+      unitCost: it.unit_cost !== undefined ? Number(it.unit_cost) : undefined,
+    })),
+  }));
+}
+
+// --- KANAL PENJUALAN (SALES CHANNELS) ---
+
+export async function postSuperadminSalesChannel(payload: {
+  name: string;
+  channel_kind: SalesChannelKind;
+  is_active?: boolean;
+}): Promise<void> {
+  await apiClient.post("/sales-channels", payload);
+}
+
+export async function patchSuperadminSalesChannel(
+  id: string,
+  payload: {
+    version: number;
+    name?: string;
+    channel_kind?: SalesChannelKind;
+    is_active?: boolean;
+  },
+): Promise<void> {
+  await apiClient.patch(`/sales-channels/${encodeURIComponent(id)}`, payload);
+}
+
+// --- AGREGASI LAPORAN SERVER-SIDE ---
+
+export interface ServerFinancialSummaryResponse {
+  warnings: string[];
+  sales_gross_profit: {
+    posted_transactions: number;
+    void_transactions: number;
+    total_revenue: string;
+    total_hpp: string;
+    gross_profit: string;
+    gross_margin_pct: number | null;
+    by_channel: Array<{
+      channel_id: string;
+      channel_name: string;
+      channel_kind: SalesChannelKind;
+      posted_transactions: number;
+      void_transactions: number;
+      total_revenue: string;
+      total_hpp: string;
+      gross_profit: string;
+      gross_margin_pct: number | null;
+    }>;
+    by_payment_method: Array<{
+      payment_method: PaymentMethod;
+      posted_transactions: number;
+      total_revenue: string;
+    }>;
+  };
+  operating_profit_estimate: {
+    sales_gross_profit: string;
+    other_revenue: string;
+    operating_expense: string;
+    estimated_operating_profit: string;
+    excluded_capital_inflow: string;
+    excluded_cogs_purchase: string;
+    excluded_owner_draw_or_petty_cash: string;
+    unclassified_expense_amount: string;
+    unclassified_expense_transactions: number;
+    has_unclassified_expenses: boolean;
+    incomes_by_category: Array<{
+      category_id: string;
+      category_name: string;
+      income_class: IncomeClass;
+      posted_transactions: number;
+      total_amount: string;
+    }>;
+    expenses_by_category: Array<{
+      category_id: string;
+      category_name: string;
+      report_treatment: ExpenseReportTreatment | null;
+      posted_transactions: number;
+      total_amount: string;
+    }>;
+  };
+  cash_flow: {
+    cash_in: {
+      sales_revenue: string;
+      other_revenue: string;
+      capital_inflow: string;
+      total_cash_in: string;
+    };
+    cash_out: {
+      operating_expense: string;
+      cogs_purchase: string;
+      owner_draw_or_petty_cash: string;
+      unclassified_expense: string;
+      total_cash_out: string;
+    };
+    net_cash_flow: string;
+  };
+}
+
+export interface ServerSalesBreakdownResponse {
+  summary: {
+    posted_transactions: number;
+    void_transactions: number;
+    total_revenue: string;
+    total_hpp: string;
+    gross_profit: string;
+    gross_margin_pct: number | null;
+  };
+  by_channel: Array<{
+    channel_id: string;
+    channel_name: string;
+    channel_kind: SalesChannelKind;
+    posted_transactions: number;
+    total_revenue: string;
+    total_hpp: string;
+    gross_profit: string;
+    gross_margin_pct: number | null;
+  }>;
+  by_payment_method: Array<{
+    payment_method: PaymentMethod;
+    posted_transactions: number;
+    total_revenue: string;
+  }>;
+  by_date: Array<{
+    transaction_date: string;
+    posted_transactions: number;
+    total_revenue: string;
+    total_hpp: string;
+    gross_profit: string;
+  }>;
+}
+
+export interface ServerProductSalesResponse {
+  reconciliation: {
+    total_standalone_revenue: string;
+    total_standalone_hpp: string;
+    total_snackbox_revenue: string;
+    total_snackbox_hpp: string;
+    combined_sales_revenue: string;
+    combined_sales_hpp: string;
+    standalone_units_total: number;
+    component_units_total: number;
+  };
+  products: Array<{
+    product_id: string;
+    product_name: string;
+    category_name: string | null;
+    standalone_units_sold: number;
+    package_component_units_sold: number;
+    total_units_sold: number;
+    standalone_revenue: string;
+    standalone_hpp: string;
+    standalone_gross_profit: string;
+  }>;
+  snackboxes: Array<{
+    snackbox_id: string;
+    snackbox_name: string;
+    packages_sold: number;
+    total_revenue: string;
+    total_hpp: string;
+    total_packaging_cost: string;
+    gross_profit: string;
+  }>;
+}
+
+export async function fetchServerFinancialSummary(
+  fromDate: string,
+  toDate: string,
+): Promise<ServerFinancialSummaryResponse | null> {
+  return safeGet<ServerFinancialSummaryResponse>("/reports/financial-summary", {
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export async function fetchServerSalesBreakdown(
+  fromDate: string,
+  toDate: string,
+): Promise<ServerSalesBreakdownResponse | null> {
+  return safeGet<ServerSalesBreakdownResponse>("/reports/sales-breakdown", {
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export async function fetchServerProductSales(
+  fromDate: string,
+  toDate: string,
+  limit = 100,
+): Promise<ServerProductSalesResponse | null> {
+  return safeGet<ServerProductSalesResponse>("/reports/product-sales", {
+    from_date: fromDate,
+    to_date: toDate,
+    limit,
+  });
+}
+
+// =====================================================================
+// MONITORING RIWAYAT CHAT AI (GET /chat-sessions, /messages, /chat-requests)
+// =====================================================================
+
+interface BackendChatSessionRecord {
+  id: string;
+  last_activity_at: string;
+  expires_at: string;
+  created_at: string;
+  message_count: number;
+  user_message_count: number;
+  assistant_message_count: number;
+  failed_request_count: number;
+  pending_request_count: number;
+}
+
+interface BackendChatRequestRecord {
+  id: string;
+  session_id: string;
+  user_message_id: string;
+  request_key: string;
+  status: "PENDING" | "SUCCEEDED" | "FAILED";
+  error_code?: string | null;
+  finished_at?: string | null;
+  created_at: string;
+}
+
+interface BackendChatMessageRecord {
+  id: string;
+  session_id: string;
+  role: "USER" | "ASSISTANT";
+  content: string;
+  reply_to_id?: string | null;
+  model_name?: string | null;
+  intent?: string | null;
+  created_at: string;
+  request?: BackendChatRequestRecord | null;
+}
+
+interface BackendChatRetentionCleanupResponse {
+  retention_days: number;
+  cutoff_at: string;
+  deleted_messages_count: number;
+  deleted_sessions_count: number;
+}
+
+export async function fetchSuperadminChatSessions(options?: {
+  includeExpired?: boolean;
+  hasFailedRequest?: boolean;
+  limit?: number;
+}): Promise<SuperadminChatSession[]> {
+  const { data } = await apiClient.get<{
+    sessions?: BackendChatSessionRecord[];
+  }>("/chat-sessions", {
+    params: {
+      page: 1,
+      limit: options?.limit ?? 100,
+      sort_by: "last_activity_at",
+      sort_order: "desc",
+      ...(options?.includeExpired !== undefined
+        ? { include_expired: options.includeExpired }
+        : {}),
+      ...(options?.hasFailedRequest !== undefined
+        ? { has_failed_request: options.hasFailedRequest }
+        : {}),
+    },
+  });
+  const unwrapped = unwrapData<{ sessions?: BackendChatSessionRecord[] }>(data);
+  return (unwrapped.sessions ?? []).map((item) => ({
+    id: item.id,
+    createdAt: item.created_at,
+    lastActivityAt: item.last_activity_at,
+    expiresAt: item.expires_at,
+    messageCount: Number(item.message_count ?? 0),
+    userMessageCount: Number(item.user_message_count ?? 0),
+    assistantMessageCount: Number(item.assistant_message_count ?? 0),
+    failedRequestCount: Number(item.failed_request_count ?? 0),
+    pendingRequestCount: Number(item.pending_request_count ?? 0),
+  }));
+}
+
+export async function fetchSuperadminChatSessionMessages(
+  sessionId: string,
+): Promise<SuperadminChatMessage[]> {
+  const { data } = await apiClient.get<{
+    messages?: BackendChatMessageRecord[];
+  }>(`/chat-sessions/${encodeURIComponent(sessionId)}/messages`, {
+    params: {
+      page: 1,
+      limit: 100,
+      sort_order: "asc",
+    },
+  });
+  const unwrapped = unwrapData<{ messages?: BackendChatMessageRecord[] }>(data);
+  return (unwrapped.messages ?? []).map((item) => ({
+    id: item.id,
+    sessionId: item.session_id,
+    role: item.role,
+    content: item.content,
+    replyToId: item.reply_to_id ?? null,
+    modelName: item.model_name ?? null,
+    intent: item.intent ?? null,
+    createdAt: item.created_at,
+    request: item.request
+      ? {
+          id: item.request.id,
+          requestKey: item.request.request_key,
+          status: item.request.status,
+          errorCode: item.request.error_code ?? null,
+          finishedAt: item.request.finished_at ?? null,
+          createdAt: item.request.created_at,
+        }
+      : null,
+  }));
+}
+
+export async function fetchSuperadminChatRequests(options?: {
+  status?: "PENDING" | "SUCCEEDED" | "FAILED";
+  limit?: number;
+}): Promise<SuperadminChatRequest[]> {
+  const { data } = await apiClient.get<{
+    requests?: BackendChatRequestRecord[];
+  }>("/chat-requests", {
+    params: {
+      page: 1,
+      limit: options?.limit ?? 100,
+      sort_by: "created_at",
+      sort_order: "desc",
+      ...(options?.status ? { status: options.status } : {}),
+    },
+  });
+  const unwrapped = unwrapData<{ requests?: BackendChatRequestRecord[] }>(data);
+  return (unwrapped.requests ?? []).map((item) => ({
+    id: item.id,
+    sessionId: item.session_id,
+    userMessageId: item.user_message_id,
+    requestKey: item.request_key,
+    status: item.status,
+    errorCode: item.error_code ?? null,
+    finishedAt: item.finished_at ?? null,
+    createdAt: item.created_at,
+  }));
+}
+
+export async function postSuperadminChatRetentionCleanup(): Promise<ChatRetentionCleanupResult> {
+  const { data } = await apiClient.post<BackendChatRetentionCleanupResponse>(
+    "/chat-sessions/retention/cleanup",
+  );
+  const unwrapped = unwrapData<BackendChatRetentionCleanupResponse>(data);
+  return {
+    retentionDays: Number(unwrapped.retention_days ?? 30),
+    cutoffAt: unwrapped.cutoff_at ?? new Date().toISOString(),
+    deletedMessagesCount: Number(unwrapped.deleted_messages_count ?? 0),
+    deletedSessionsCount: Number(unwrapped.deleted_sessions_count ?? 0),
   };
 }

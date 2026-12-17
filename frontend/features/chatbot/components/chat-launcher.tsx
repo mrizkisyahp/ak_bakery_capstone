@@ -277,7 +277,10 @@ export function ChatLauncher() {
 
         {hasOpened && (
           <ChatbotErrorBoundary>
-            <ChatPanel key={sessionResetKey} />
+            <ChatPanel
+              key={sessionResetKey}
+              skipHistoryRestore={sessionResetKey > 0}
+            />
           </ChatbotErrorBoundary>
         )}
       </dialog>

@@ -51,6 +51,27 @@ class TestFAQService(unittest.TestCase):
         is_active=faq.is_active
     )
 
+  def test_sync_faq_normalizes_brand_alias_for_embedding(self):
+    faq = FAQSyncRequest(
+        faq_id=self.faq_id,
+        question="Apa produk AK Bakery?",
+        answer="Adiskirani menjual berbagai produk bakery.",
+        is_active=True
+    )
+
+    self.service.sync_faq(faq)
+
+    self.mock_embedding_service.embed.assert_called_once_with(
+        "Apa produk Adiskirani Bakery?"
+    )
+    self.mock_vector_store.upsert_faq.assert_called_once_with(
+        faq_id=self.faq_id,
+        question=faq.question,
+        answer=faq.answer,
+        embedding=self.embedding,
+        is_active=faq.is_active
+    )
+
   def test_delete_faq_success(self):
     self.service.delete_faq(self.faq_id)
 

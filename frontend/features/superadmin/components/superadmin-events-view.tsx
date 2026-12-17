@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   ChevronDown,
   Layers,
+  Package,
   Pencil,
   Plus,
   QrCode,
@@ -12,6 +13,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -30,7 +32,12 @@ import {
   validateDuplicate,
   validateRequiredText,
 } from "../lib/validators";
-import type { ActionFeedback, SuperadminEvent } from "../types";
+import type {
+  ActionFeedback,
+  EventPeriodAssignment,
+  SuperadminEvent,
+  SuperadminEventPeriod,
+} from "../types";
 import {
   ConfirmActionDialog,
   FormModalDialog,
@@ -39,6 +46,15 @@ import {
 } from "./confirm-dialog";
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
 import { ImageUploadField } from "./image-upload-field";
+
+function toWibDateKey(iso: string, exclusiveEnd = false): string {
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return iso.slice(0, 10);
+  const adjusted = exclusiveEnd ? new Date(ts - 1) : new Date(ts);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(
+    adjusted,
+  );
+}
 
 export function SuperadminEventsView() {
   const {
@@ -50,7 +66,9 @@ export function SuperadminEventsView() {
     updateEvent,
     toggleEventVisibility,
     addEventPeriod,
+    updateEventPeriod,
     assignSpgToPeriod,
+    updateSpgAssignment,
     removeSpgAssignment,
     createFeedbackLink,
   } = useSuperadminStore();
@@ -89,9 +107,11 @@ export function SuperadminEventsView() {
   });
   const [eventErrors, setEventErrors] = useState<Record<string, string>>({});
 
-  // Modal Tambah Periode
+  // Modal Tambah / Ubah Periode
   const [periodModalEvent, setPeriodModalEvent] =
     useState<SuperadminEvent | null>(null);
+  const [editingPeriod, setEditingPeriod] =
+    useState<SuperadminEventPeriod | null>(null);
   const [periodForm, setPeriodForm] = useState({
     startsAt: todayKey,
     endsAt: todayKey,
@@ -104,9 +124,31 @@ export function SuperadminEventsView() {
     eventId: string;
     eventName: string;
     periodId: string;
+    periodStartKey: string;
+    periodEndKey: string;
     assignedUserIds: string[];
   } | null>(null);
   const [selectedSpgId, setSelectedSpgId] = useState("");
+  const [assignRange, setAssignRange] = useState({
+    startsAt: todayKey,
+    endsAt: todayKey,
+  });
+  const [assignError, setAssignError] = useState<string | null>(null);
+
+  // Modal Ubah Rentang Shift SPG
+  const [editingAssignment, setEditingAssignment] = useState<{
+    eventId: string;
+    eventName: string;
+    periodId: string;
+    periodStartKey: string;
+    periodEndKey: string;
+    assignment: EventPeriodAssignment;
+  } | null>(null);
+  const [shiftForm, setShiftForm] = useState({
+    startsAt: todayKey,
+    endsAt: todayKey,
+  });
+  const [shiftError, setShiftError] = useState<string | null>(null);
 
   const activeSpgUsers = useMemo(
     () => users.filter((u) => u.role === "SPG" && u.isActive),
@@ -250,7 +292,7 @@ export function SuperadminEventsView() {
     }
   }
 
-  function handleAddPeriodSubmit(e: FormEvent<HTMLFormElement>) {
+  function handlePeriodSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!periodModalEvent) return;
     const errs: Record<string, string> = {};
@@ -265,36 +307,93 @@ export function SuperadminEventsView() {
     }
 
     const evt = periodModalEvent;
+    const existingPeriod = editingPeriod;
     const payload = {
       startsAt: periodForm.startsAt,
       endsAt: periodForm.endsAt,
       location: periodForm.location.trim(),
     };
     setPeriodModalEvent(null);
-    setConfirmConfig({
-      title: `Tambahkan periode baru ke "${evt.name}"?`,
-      description:
-        "Periode ini akan tampil pada timeline riwayat event dan dapat diisi penugasan SPG.",
-      confirmLabel: "Tambah Periode",
-      onBack: () => setPeriodModalEvent(evt),
-      changes: [
-        {
-          field: "Tanggal",
-          before: null,
-          after: `${payload.startsAt} s.d. ${payload.endsAt}`,
+    setEditingPeriod(null);
+
+    if (existingPeriod) {
+      setConfirmConfig({
+        title: `Simpan perubahan periode "${evt.name}"?`,
+        description:
+          "Perubahan jadwal tidak dapat mempersempit tanggal yang sudah memiliki transaksi, stok, atau shift SPG.",
+        confirmLabel: "Simpan Perubahan",
+        onBack: () => {
+          setPeriodModalEvent(evt);
+          setEditingPeriod(existingPeriod);
         },
-        { field: "Lokasi", before: null, after: payload.location },
-      ],
-      onConfirm: async () => setFeedback(await addEventPeriod(evt.id, payload)),
-    });
+        changes: [
+          {
+            field: "Tanggal",
+            before: formatEventDateRangeShort(
+              existingPeriod.startsAt,
+              existingPeriod.endsAt,
+            ),
+            after: `${payload.startsAt} s.d. ${payload.endsAt}`,
+          },
+          {
+            field: "Lokasi",
+            before: existingPeriod.location,
+            after: payload.location,
+          },
+        ],
+        onConfirm: async () =>
+          setFeedback(
+            await updateEventPeriod(evt.id, existingPeriod.id, payload),
+          ),
+      });
+    } else {
+      setConfirmConfig({
+        title: `Tambahkan periode baru ke "${evt.name}"?`,
+        description:
+          "Periode ini akan tampil pada timeline riwayat event dan dapat diisi penugasan SPG serta stok harian.",
+        confirmLabel: "Tambah Periode",
+        onBack: () => {
+          setPeriodModalEvent(evt);
+          setEditingPeriod(null);
+        },
+        changes: [
+          {
+            field: "Tanggal",
+            before: null,
+            after: `${payload.startsAt} s.d. ${payload.endsAt}`,
+          },
+          { field: "Lokasi", before: null, after: payload.location },
+        ],
+        onConfirm: async () =>
+          setFeedback(await addEventPeriod(evt.id, payload)),
+      });
+    }
   }
 
   function handleAssignSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!assignTarget || !selectedSpgId) return;
+    const rangeErr = validateDateRange(assignRange.startsAt, assignRange.endsAt);
+    if (rangeErr) {
+      setAssignError(rangeErr);
+      return;
+    }
+    if (
+      assignRange.startsAt < assignTarget.periodStartKey ||
+      assignRange.endsAt > assignTarget.periodEndKey
+    ) {
+      setAssignError(
+        `Rentang tugas harus berada dalam periode event (${assignTarget.periodStartKey} s.d. ${assignTarget.periodEndKey}).`,
+      );
+      return;
+    }
     const spg = activeSpgUsers.find((u) => u.id === selectedSpgId);
     if (!spg) return;
     const target = assignTarget;
+    const rangePayload = {
+      startsAt: assignRange.startsAt,
+      endsAt: assignRange.endsAt,
+    };
     setAssignTarget(null);
     setConfirmConfig({
       title: `Tugaskan ${spg.fullName} ke "${target.eventName}"?`,
@@ -305,10 +404,73 @@ export function SuperadminEventsView() {
       changes: [
         { field: "Event", before: null, after: target.eventName },
         { field: "SPG", before: null, after: spg.fullName },
+        {
+          field: "Rentang shift",
+          before: null,
+          after: `${rangePayload.startsAt} s.d. ${rangePayload.endsAt}`,
+        },
       ],
       onConfirm: async () =>
         setFeedback(
-          await assignSpgToPeriod(target.eventId, target.periodId, spg.id),
+          await assignSpgToPeriod(
+            target.eventId,
+            target.periodId,
+            spg.id,
+            rangePayload,
+          ),
+        ),
+    });
+  }
+
+  function handleEditShiftSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editingAssignment) return;
+    const rangeErr = validateDateRange(shiftForm.startsAt, shiftForm.endsAt);
+    if (rangeErr) {
+      setShiftError(rangeErr);
+      return;
+    }
+    if (
+      shiftForm.startsAt < editingAssignment.periodStartKey ||
+      shiftForm.endsAt > editingAssignment.periodEndKey
+    ) {
+      setShiftError(
+        `Rentang shift harus berada dalam periode event (${editingAssignment.periodStartKey} s.d. ${editingAssignment.periodEndKey}).`,
+      );
+      return;
+    }
+    const target = editingAssignment;
+    const payload = {
+      startsAt: shiftForm.startsAt,
+      endsAt: shiftForm.endsAt,
+    };
+    setEditingAssignment(null);
+    setConfirmConfig({
+      title: `Ubah rentang shift ${target.assignment.spgName}?`,
+      description: `Rentang hari bertugas pada event "${target.eventName}" akan diperbarui sesuai jadwal baru.`,
+      confirmLabel: "Simpan Perubahan",
+      onBack: () => setEditingAssignment(target),
+      changes: [
+        {
+          field: "Rentang shift",
+          before:
+            target.assignment.startsAt && target.assignment.endsAt
+              ? formatEventDateRangeShort(
+                  target.assignment.startsAt,
+                  target.assignment.endsAt,
+                )
+              : `${target.periodStartKey} s.d. ${target.periodEndKey}`,
+          after: `${payload.startsAt} s.d. ${payload.endsAt}`,
+        },
+      ],
+      onConfirm: async () =>
+        setFeedback(
+          await updateSpgAssignment(
+            target.eventId,
+            target.periodId,
+            target.assignment.id,
+            payload,
+          ),
         ),
     });
   }
@@ -437,11 +599,12 @@ export function SuperadminEventsView() {
             <button
               type="button"
               onClick={() => {
+                setEditingPeriod(null);
                 setPeriodModalEvent(e);
                 setPeriodForm({
                   startsAt: todayKey,
                   endsAt: todayKey,
-                  location: "",
+                  location: e.periods[0]?.location ?? "",
                 });
                 setPeriodErrors({});
               }}
@@ -631,6 +794,7 @@ export function SuperadminEventsView() {
                   <button
                     type="button"
                     onClick={() => {
+                      setEditingPeriod(null);
                       setPeriodModalEvent(evt);
                       setPeriodForm({
                         startsAt: todayKey,
@@ -755,6 +919,17 @@ export function SuperadminEventsView() {
                               </Tooltip>
                             )}
 
+                            <Link
+                              href={`/superadmin/stok?period=${encodeURIComponent(period.id)}`}
+                              className="hit-target inline-flex items-center gap-1.5 rounded-control border border-primary/40 bg-surface-card px-3 type-meta font-bold text-primary hover:bg-primary hover:text-cream"
+                            >
+                              <Package
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                              Stok Harian
+                            </Link>
+
                             <button
                               type="button"
                               onClick={() =>
@@ -768,6 +943,32 @@ export function SuperadminEventsView() {
                               <Users aria-hidden="true" className="size-3.5" />
                               Kelola SPG
                             </button>
+
+                            <Tooltip label="Ubah tanggal atau lokasi periode ini">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingPeriod(period);
+                                  setPeriodModalEvent(evt);
+                                  setPeriodForm({
+                                    startsAt: toWibDateKey(
+                                      period.startsAt,
+                                      false,
+                                    ),
+                                    endsAt: toWibDateKey(period.endsAt, true),
+                                    location: period.location,
+                                  });
+                                  setPeriodErrors({});
+                                }}
+                                aria-label={`Ubah periode ${evt.name}`}
+                                className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-warm"
+                              >
+                                <Pencil
+                                  aria-hidden="true"
+                                  className="size-3.5"
+                                />
+                              </button>
+                            </Tooltip>
                           </div>
                         </div>
                       );
@@ -792,31 +993,55 @@ export function SuperadminEventsView() {
                               {period.location}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const assignedIds = period.assignments.map(
-                                (a) => a.userId,
-                              );
-                              const available = activeSpgUsers.filter(
-                                (u) => !assignedIds.includes(u.id),
-                              );
-                              setSelectedSpgId(available[0]?.id ?? "");
-                              setAssignTarget({
-                                eventId: evt.id,
-                                eventName: evt.name,
-                                periodId: period.id,
-                                assignedUserIds: assignedIds,
-                              });
-                            }}
-                            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
-                          >
-                            <UserPlus
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
-                            Tugaskan SPG
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              href={`/superadmin/stok?period=${encodeURIComponent(period.id)}`}
+                              className="hit-target inline-flex items-center gap-1.5 rounded-control border border-primary/40 bg-surface-card px-3 type-meta font-bold text-primary hover:bg-primary hover:text-cream"
+                            >
+                              <Package
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                              Atur Stok Harian
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const assignedIds = period.assignments.map(
+                                  (a) => a.userId,
+                                );
+                                const available = activeSpgUsers.filter(
+                                  (u) => !assignedIds.includes(u.id),
+                                );
+                                const pStart = toWibDateKey(
+                                  period.startsAt,
+                                  false,
+                                );
+                                const pEnd = toWibDateKey(period.endsAt, true);
+                                setSelectedSpgId(available[0]?.id ?? "");
+                                setAssignRange({
+                                  startsAt: pStart,
+                                  endsAt: pEnd,
+                                });
+                                setAssignError(null);
+                                setAssignTarget({
+                                  eventId: evt.id,
+                                  eventName: evt.name,
+                                  periodId: period.id,
+                                  periodStartKey: pStart,
+                                  periodEndKey: pEnd,
+                                  assignedUserIds: assignedIds,
+                                });
+                              }}
+                              className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
+                            >
+                              <UserPlus
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                              Tugaskan SPG
+                            </button>
+                          </div>
                         </div>
 
                         {period.assignments.length === 0 ? (
@@ -834,6 +1059,15 @@ export function SuperadminEventsView() {
                                   <p className="truncate type-secondary font-bold text-ink">
                                     {asg.spgName}
                                   </p>
+                                  {asg.startsAt && asg.endsAt && (
+                                    <p className="type-meta text-primary">
+                                      Shift:{" "}
+                                      {formatEventDateRangeShort(
+                                        asg.startsAt,
+                                        asg.endsAt,
+                                      )}
+                                    </p>
+                                  )}
                                   <p className="type-meta tabular-nums text-muted">
                                     {formatRupiah(asg.revenue)} ·{" "}
                                     {asg.itemsSold} pcs ({asg.salesCount}{" "}
@@ -841,41 +1075,82 @@ export function SuperadminEventsView() {
                                     pcs
                                   </p>
                                 </div>
-                                <Tooltip label="Cabut penugasan SPG">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setConfirmConfig({
-                                        title: `Cabut penugasan ${asg.spgName}?`,
-                                        description: `SPG tidak lagi terhubung pada periode event "${evt.name}".`,
-                                        confirmLabel: "Hapus",
-                                        tone: "danger",
-                                        changes: [
-                                          {
-                                            field: "Penugasan SPG",
-                                            before: asg.spgName,
-                                            after: "Dicabut",
-                                          },
-                                        ],
-                                        onConfirm: async () =>
-                                          setFeedback(
-                                            await removeSpgAssignment(
-                                              evt.id,
-                                              period.id,
-                                              asg.id,
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <Tooltip label="Ubah rentang tanggal shift SPG">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const pStart = toWibDateKey(
+                                          period.startsAt,
+                                          false,
+                                        );
+                                        const pEnd = toWibDateKey(
+                                          period.endsAt,
+                                          true,
+                                        );
+                                        setShiftForm({
+                                          startsAt: asg.startsAt
+                                            ? toWibDateKey(asg.startsAt, false)
+                                            : pStart,
+                                          endsAt: asg.endsAt
+                                            ? toWibDateKey(asg.endsAt, true)
+                                            : pEnd,
+                                        });
+                                        setShiftError(null);
+                                        setEditingAssignment({
+                                          eventId: evt.id,
+                                          eventName: evt.name,
+                                          periodId: period.id,
+                                          periodStartKey: pStart,
+                                          periodEndKey: pEnd,
+                                          assignment: asg,
+                                        });
+                                      }}
+                                      aria-label={`Ubah shift ${asg.spgName}`}
+                                      className="hit-target grid shrink-0 place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+                                    >
+                                      <Pencil
+                                        aria-hidden="true"
+                                        className="size-3.5"
+                                      />
+                                    </button>
+                                  </Tooltip>
+                                  <Tooltip label="Cabut penugasan SPG">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setConfirmConfig({
+                                          title: `Cabut penugasan ${asg.spgName}?`,
+                                          description: `SPG tidak lagi terhubung pada periode event "${evt.name}".`,
+                                          confirmLabel: "Hapus",
+                                          tone: "danger",
+                                          changes: [
+                                            {
+                                              field: "Penugasan SPG",
+                                              before: asg.spgName,
+                                              after: "Dicabut",
+                                            },
+                                          ],
+                                          onConfirm: async () =>
+                                            setFeedback(
+                                              await removeSpgAssignment(
+                                                evt.id,
+                                                period.id,
+                                                asg.id,
+                                              ),
                                             ),
-                                          ),
-                                      })
-                                    }
-                                    aria-label={`Cabut penugasan ${asg.spgName}`}
-                                    className="hit-target grid shrink-0 place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream"
-                                  >
-                                    <UserMinus
-                                      aria-hidden="true"
-                                      className="size-4"
-                                    />
-                                  </button>
-                                </Tooltip>
+                                        })
+                                      }
+                                      aria-label={`Cabut penugasan ${asg.spgName}`}
+                                      className="hit-target grid shrink-0 place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+                                    >
+                                      <UserMinus
+                                        aria-hidden="true"
+                                        className="size-4"
+                                      />
+                                    </button>
+                                  </Tooltip>
+                                </div>
                               </div>
                             ))}
                           </div>
@@ -899,7 +1174,6 @@ export function SuperadminEventsView() {
         <form onSubmit={handleEventSubmit} noValidate className="space-y-4">
           <ImageUploadField
             label="Foto dokumentasi / poster event"
-            uploadFolder="events"
             value={eventForm.imageUrl}
             onChange={(url) => setEventForm((f) => ({ ...f, imageUrl: url }))}
             helperText="Ditampilkan pada kartu Event di Landing Page dan halaman Event (maks. 5 MB, otomatis dikonversi ke WebP)."
@@ -1058,14 +1332,17 @@ export function SuperadminEventsView() {
         </form>
       </FormModalDialog>
 
-      {/* Modal Tambah Periode */}
+      {/* Modal Tambah / Ubah Periode */}
       <FormModalDialog
         open={Boolean(periodModalEvent)}
-        title="Tambah Periode Event"
+        title={editingPeriod ? "Ubah Periode Event" : "Tambah Periode Event"}
         subtitle={periodModalEvent?.name}
-        onClose={() => setPeriodModalEvent(null)}
+        onClose={() => {
+          setPeriodModalEvent(null);
+          setEditingPeriod(null);
+        }}
       >
-        <form onSubmit={handleAddPeriodSubmit} noValidate className="space-y-4">
+        <form onSubmit={handlePeriodSubmit} noValidate className="space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <label className="block type-secondary font-bold text-ink">
@@ -1074,9 +1351,10 @@ export function SuperadminEventsView() {
               <input
                 type="date"
                 value={periodForm.startsAt}
-                onChange={(e) =>
-                  setPeriodForm((f) => ({ ...f, startsAt: e.target.value }))
-                }
+                onChange={(e) => {
+                  setPeriodForm((f) => ({ ...f, startsAt: e.target.value }));
+                  setPeriodErrors((err) => ({ ...err, dates: "" }));
+                }}
                 className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
               />
             </div>
@@ -1087,9 +1365,10 @@ export function SuperadminEventsView() {
               <input
                 type="date"
                 value={periodForm.endsAt}
-                onChange={(e) =>
-                  setPeriodForm((f) => ({ ...f, endsAt: e.target.value }))
-                }
+                onChange={(e) => {
+                  setPeriodForm((f) => ({ ...f, endsAt: e.target.value }));
+                  setPeriodErrors((err) => ({ ...err, dates: "" }));
+                }}
                 className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
               />
             </div>
@@ -1124,7 +1403,10 @@ export function SuperadminEventsView() {
           <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4">
             <button
               type="button"
-              onClick={() => setPeriodModalEvent(null)}
+              onClick={() => {
+                setPeriodModalEvent(null);
+                setEditingPeriod(null);
+              }}
               className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
             >
               Batal
@@ -1133,7 +1415,7 @@ export function SuperadminEventsView() {
               type="submit"
               className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
             >
-              Tambah Periode
+              {editingPeriod ? "Simpan Perubahan" : "Tambah Periode"}
             </button>
           </div>
         </form>
@@ -1156,26 +1438,78 @@ export function SuperadminEventsView() {
               SPG baru di menu Pengguna bila diperlukan.
             </p>
           ) : (
-            <div>
-              <label className="block type-secondary font-bold text-ink">
-                Pilih SPG aktif
-              </label>
-              <select
-                value={selectedSpgId}
-                onChange={(e) => setSelectedSpgId(e.target.value)}
-                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
-              >
-                {activeSpgUsers
-                  .filter(
-                    (u) => !assignTarget?.assignedUserIds.includes(u.id),
-                  )
-                  .map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.fullName} ({u.username})
-                    </option>
-                  ))}
-              </select>
-            </div>
+            <>
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Pilih SPG aktif
+                </label>
+                <select
+                  value={selectedSpgId}
+                  onChange={(e) => setSelectedSpgId(e.target.value)}
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                >
+                  {activeSpgUsers
+                    .filter(
+                      (u) => !assignTarget?.assignedUserIds.includes(u.id),
+                    )
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.fullName} ({u.username})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label className="block type-secondary font-bold text-ink">
+                    Mulai bertugas
+                  </label>
+                  <input
+                    type="date"
+                    value={assignRange.startsAt}
+                    min={assignTarget?.periodStartKey}
+                    max={assignTarget?.periodEndKey}
+                    onChange={(e) => {
+                      setAssignRange((r) => ({
+                        ...r,
+                        startsAt: e.target.value,
+                      }));
+                      setAssignError(null);
+                    }}
+                    className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                  />
+                </div>
+                <div>
+                  <label className="block type-secondary font-bold text-ink">
+                    Selesai bertugas
+                  </label>
+                  <input
+                    type="date"
+                    value={assignRange.endsAt}
+                    min={assignTarget?.periodStartKey}
+                    max={assignTarget?.periodEndKey}
+                    onChange={(e) => {
+                      setAssignRange((r) => ({ ...r, endsAt: e.target.value }));
+                      setAssignError(null);
+                    }}
+                    className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                  />
+                </div>
+              </div>
+              {assignTarget && (
+                <p className="type-meta text-muted">
+                  Bawaan mengikuti penuh periode event (
+                  {assignTarget.periodStartKey} s.d. {assignTarget.periodEndKey}
+                  ). Ubah bila SPG hanya bertugas di sebagian hari.
+                </p>
+              )}
+              {assignError && (
+                <p role="alert" className="type-meta text-danger">
+                  {assignError}
+                </p>
+              )}
+            </>
           )}
 
           <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4">
@@ -1196,6 +1530,81 @@ export function SuperadminEventsView() {
             )}
           </div>
         </form>
+      </FormModalDialog>
+
+      {/* Modal Ubah Rentang Shift SPG */}
+      <FormModalDialog
+        open={Boolean(editingAssignment)}
+        title="Ubah Rentang Shift SPG"
+        subtitle={
+          editingAssignment
+            ? `${editingAssignment.assignment.spgName} · ${editingAssignment.eventName}`
+            : undefined
+        }
+        onClose={() => setEditingAssignment(null)}
+      >
+        {editingAssignment && (
+          <form onSubmit={handleEditShiftSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Mulai bertugas <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={shiftForm.startsAt}
+                  min={editingAssignment.periodStartKey}
+                  max={editingAssignment.periodEndKey}
+                  onChange={(e) => {
+                    setShiftForm((s) => ({ ...s, startsAt: e.target.value }));
+                    setShiftError(null);
+                  }}
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                />
+              </div>
+              <div>
+                <label className="block type-secondary font-bold text-ink">
+                  Selesai bertugas <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={shiftForm.endsAt}
+                  min={editingAssignment.periodStartKey}
+                  max={editingAssignment.periodEndKey}
+                  onChange={(e) => {
+                    setShiftForm((s) => ({ ...s, endsAt: e.target.value }));
+                    setShiftError(null);
+                  }}
+                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
+                />
+              </div>
+            </div>
+            <p className="type-meta text-muted">
+              Rentang periode event: {editingAssignment.periodStartKey} s.d.{" "}
+              {editingAssignment.periodEndKey}.
+            </p>
+            {shiftError && (
+              <p role="alert" className="type-meta text-danger">
+                {shiftError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4">
+              <button
+                type="button"
+                onClick={() => setEditingAssignment(null)}
+                className="hit-target rounded-control border border-ink/50 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
+              >
+                Simpan Perubahan
+              </button>
+            </div>
+          </form>
+        )}
       </FormModalDialog>
 
       <QrPosterModal

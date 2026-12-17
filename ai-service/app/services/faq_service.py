@@ -2,6 +2,7 @@ from uuid import UUID
 
 from app.rag.embeddings.embedding_service import EmbeddingService
 from app.rag.storage.faq_vector_store import FAQVectorStore
+from app.rag.retrieval.retriever import FAQRetriever
 from app.schemas.faq import FAQSyncRequest
 
 class FAQService:
@@ -24,7 +25,8 @@ class FAQService:
     )
     
   def sync_faq(self, faq: FAQSyncRequest) -> None:
-    vector = self.embedding_service.embed(faq.question)
+    normalized_question = FAQRetriever._normalize_query(faq.question)
+    vector = self.embedding_service.embed(normalized_question)
 
     self.vector_store.upsert_faq(
       faq_id=faq.faq_id,

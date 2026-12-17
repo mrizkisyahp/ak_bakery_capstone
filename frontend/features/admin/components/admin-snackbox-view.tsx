@@ -3,6 +3,7 @@
 import { Eye, EyeOff, Package, PackageCheck, Search, X } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
@@ -16,12 +17,16 @@ import {
 
 type StatusFilter = "semua" | "tampil" | "sembunyi";
 
+const PACKAGES_PAGE_SIZE = 8;
+const SNACK_ITEMS_PAGE_SIZE = 12;
+
 function SnackBoxPackagesPanel() {
   const { snackBoxes, toggleSnackBoxVisibility } = useAdminStore();
   const baseId = useId();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("semua");
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     message: string;
@@ -52,9 +57,24 @@ function SnackBoxPackagesPanel() {
     });
   }, [snackBoxes, searchQuery, statusFilter]);
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredBoxes.length / PACKAGES_PAGE_SIZE),
+  );
+  const safePage = Math.min(page, totalPages);
+  const paginatedBoxes = useMemo(
+    () =>
+      filteredBoxes.slice(
+        (safePage - 1) * PACKAGES_PAGE_SIZE,
+        safePage * PACKAGES_PAGE_SIZE,
+      ),
+    [filteredBoxes, safePage],
+  );
+
   function resetFilters() {
     setSearchQuery("");
     setStatusFilter("semua");
+    setPage(1);
   }
 
   async function handleToggle(snackBoxId: string, allowUndo = true) {
@@ -142,14 +162,20 @@ function SnackBoxPackagesPanel() {
               id={`${baseId}-search`}
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Cari paket atau isi box…"
               className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-10 pr-11 type-body text-ink placeholder:text-muted"
             />
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setPage(1);
+                }}
                 aria-label="Hapus pencarian"
                 className="hit-target absolute right-0 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
               >
@@ -176,7 +202,10 @@ function SnackBoxPackagesPanel() {
                   key={opt.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setStatusFilter(opt.id)}
+                  onClick={() => {
+                    setStatusFilter(opt.id);
+                    setPage(1);
+                  }}
                   className={cn(
                     "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
                     active
@@ -224,8 +253,9 @@ function SnackBoxPackagesPanel() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {filteredBoxes.map((box) => (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {paginatedBoxes.map((box) => (
             <article
               key={box.id}
               className={cn(
@@ -293,7 +323,17 @@ function SnackBoxPackagesPanel() {
                 />
               </div>
             </article>
-          ))}
+            ))}
+          </div>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman paket snack box"
+            currentPage={safePage}
+            totalItems={filteredBoxes.length}
+            pageSize={PACKAGES_PAGE_SIZE}
+            itemLabel="paket"
+            onPageChange={setPage}
+          />
         </div>
       )}
     </div>
@@ -306,6 +346,7 @@ function SnackItemsPanel() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("semua");
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     message: string;
@@ -330,9 +371,24 @@ function SnackItemsPanel() {
     });
   }, [snackItems, searchQuery, statusFilter]);
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredItems.length / SNACK_ITEMS_PAGE_SIZE),
+  );
+  const safePage = Math.min(page, totalPages);
+  const paginatedItems = useMemo(
+    () =>
+      filteredItems.slice(
+        (safePage - 1) * SNACK_ITEMS_PAGE_SIZE,
+        safePage * SNACK_ITEMS_PAGE_SIZE,
+      ),
+    [filteredItems, safePage],
+  );
+
   function resetFilters() {
     setSearchQuery("");
     setStatusFilter("semua");
+    setPage(1);
   }
 
   async function handleToggle(itemId: string, allowUndo = true) {
@@ -417,14 +473,20 @@ function SnackItemsPanel() {
               id={`${baseId}-item-search`}
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Cari nama item isian…"
               className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-10 pr-11 type-body text-ink placeholder:text-muted"
             />
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setPage(1);
+                }}
                 aria-label="Hapus pencarian"
                 className="hit-target absolute right-0 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
               >
@@ -451,7 +513,10 @@ function SnackItemsPanel() {
                   key={opt.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setStatusFilter(opt.id)}
+                  onClick={() => {
+                    setStatusFilter(opt.id);
+                    setPage(1);
+                  }}
                   className={cn(
                     "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
                     active
@@ -499,12 +564,13 @@ function SnackItemsPanel() {
           }
         />
       ) : (
-        <section
-          aria-label="Daftar item isian custom Snack Box"
-          className="overflow-hidden rounded-panel border border-ink/15 bg-surface-card"
-        >
-          <ul className="divide-y divide-ink/12">
-            {filteredItems.map((item) => (
+        <div className="space-y-4">
+          <section
+            aria-label="Daftar item isian custom Snack Box"
+            className="overflow-hidden rounded-panel border border-ink/15 bg-surface-card"
+          >
+            <ul className="divide-y divide-ink/12">
+              {paginatedItems.map((item) => (
               <li
                 key={item.id}
                 className={cn(
@@ -549,8 +615,18 @@ function SnackItemsPanel() {
                 />
               </li>
             ))}
-          </ul>
-        </section>
+            </ul>
+          </section>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman item isian custom"
+            currentPage={safePage}
+            totalItems={filteredItems.length}
+            pageSize={SNACK_ITEMS_PAGE_SIZE}
+            itemLabel="item"
+            onPageChange={setPage}
+          />
+        </div>
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionError } from "@/components/shared/section-error";
 import { LabeledDivider } from "@/components/ui/labeled-divider";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { PriceTag } from "@/components/ui/price-tag";
 import { SafeImage } from "@/components/ui/safe-image";
 import { siteConfig } from "@/config/site";
@@ -36,6 +37,7 @@ type FieldName = "selection" | "customerName" | "boxCount" | "eventDate" | "paym
 type FormErrors = Partial<Record<FieldName, string>>;
 
 const MAX_BOX_COUNT = 500;
+const PACKAGES_PAGE_SIZE = 8;
 
 function parsePositiveInt(value: string): number | null {
   const trimmed = value.trim();
@@ -51,6 +53,7 @@ export function SnackBoxOrderer({
 }: SnackBoxOrdererProps) {
   const formId = useId();
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
+  const [packagePage, setPackagePage] = useState(1);
   const [customSelection, setCustomSelection] = useState<BoxSelection>({});
 
   const [customerName, setCustomerName] = useState("");
@@ -203,6 +206,14 @@ export function SnackBoxOrderer({
   const chosenCustomItems = (items ?? []).filter(
     (item) => (customSelection[item.id] ?? 0) > 0,
   );
+  const safePackagePage = Math.min(
+    packagePage,
+    Math.max(1, Math.ceil((packages?.length ?? 0) / PACKAGES_PAGE_SIZE)),
+  );
+  const visiblePackages = (packages ?? []).slice(
+    (safePackagePage - 1) * PACKAGES_PAGE_SIZE,
+    safePackagePage * PACKAGES_PAGE_SIZE,
+  );
 
   return (
     <div>
@@ -237,13 +248,14 @@ export function SnackBoxOrderer({
           <EmptyState message="Belum ada paket snack box yang tersedia." />
         </div>
       ) : (
-        <ul
-          className={cn(
-            "mt-6 grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6",
-            mode === "custom" && "opacity-60",
-          )}
-        >
-          {packages.map((pkg) => {
+        <>
+          <ul
+            className={cn(
+              "mt-6 grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6",
+              mode === "custom" && "opacity-60",
+            )}
+          >
+            {visiblePackages.map((pkg) => {
             const isSelected = selectedPackageId === pkg.id;
             const isDisabled = mode === "custom";
             return (
@@ -302,7 +314,18 @@ export function SnackBoxOrderer({
               </li>
             );
           })}
-        </ul>
+          </ul>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman paket snack box"
+            currentPage={safePackagePage}
+            totalItems={packages.length}
+            pageSize={PACKAGES_PAGE_SIZE}
+            itemLabel="paket"
+            onPageChange={setPackagePage}
+            className="mt-5"
+          />
+        </>
       )}
 
       {/* Bagian 2: Pilihan Custom */}

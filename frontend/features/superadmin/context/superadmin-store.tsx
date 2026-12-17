@@ -15,31 +15,59 @@ import { ApiError, isApiErrorCode } from "@/lib/api-client";
 import { env } from "@/lib/env";
 import { formatRupiah } from "@/lib/format";
 import {
+  deleteEntityGalleryImage,
   deleteSuperadminFaq,
+  deleteSuperadminProductCategory,
   deleteSuperadminTestimonial,
+  fetchEntityGalleryImages,
+  fetchProductPriceHistories,
+  fetchSnackBoxVersions,
+  fetchSuperadminDailyStockHistory,
   fetchSuperadminRemoteBundle,
+  patchEntityGalleryImage,
+  patchSuperadminConsignmentBranch,
+  patchSuperadminConsignmentPartner,
   patchSuperadminEvent,
+  patchSuperadminEventAssignment,
+  patchSuperadminEventPeriod,
+  patchSuperadminExpense,
+  patchSuperadminExpenseCategory,
   patchSuperadminFaq,
+  patchSuperadminIncome,
+  patchSuperadminIncomeCategory,
   patchSuperadminProduct,
+  patchSuperadminProductCategory,
+  patchSuperadminSale,
+  patchSuperadminSalesChannel,
   patchSuperadminSnackBox,
   patchSuperadminTestimonialStatus,
   patchSuperadminUser,
   postCancelDeliveryItem,
+  postConfirmDeliveryItemByOwner,
+  postEntityGalleryImage,
   postProcessSyncJobs,
+  postRescheduleDeliveryItem,
   postRetrySyncJob,
   postReviseDeliveryItem,
   postRevokeEventAssignment,
   postRevokeSuperadminFeedbackLink,
+  postSuperadminConsignmentBranch,
+  postSuperadminConsignmentPartner,
+  postSuperadminCorrectDailyStock,
   postSuperadminEvent,
   postSuperadminEventAssignment,
   postSuperadminEventPeriod,
   postSuperadminExpense,
+  postSuperadminExpenseCategory,
   postSuperadminFaq,
   postSuperadminFeedbackLink,
+  postSuperadminIncomeCategory,
   postSuperadminManualSale,
   postSuperadminNonSaleIncome,
   postSuperadminProduct,
+  postSuperadminProductCategory,
   postSuperadminResetUserPassword,
+  postSuperadminSalesChannel,
   postSuperadminSnackBox,
   postSuperadminStockDelivery,
   postSuperadminUser,
@@ -48,26 +76,43 @@ import {
   putSuperadminHeroSlides,
   type NamedRef,
 } from "../api";
-import type { SuperadminInitialMockData } from "../data/mock";
+import {
+  EXPENSE_CATEGORIES,
+  PRODUCT_CATEGORY_OPTIONS,
+  type SuperadminInitialMockData,
+} from "../data/mock";
 import type {
   ActionFeedback,
   AuditActionType,
   AuditDiffItem,
   AuditModule,
   ConsignmentBranch,
+  ConsignmentPartner,
+  EntityGalleryImage,
+  ExpenseReportTreatment,
   FeedbackStatus,
+  IncomeClass,
   IncomeSaleLineItem,
   OwnerProfile,
   PaymentMethod,
+  ProductPriceHistoryItem,
   SalesChannel,
+  SalesChannelKind,
+  SnackBoxVersionRecord,
   SuperadminAuditLog,
+  SuperadminDailyStock,
+  SuperadminDailyStockHistoryItem,
   SuperadminEvent,
   SuperadminExpense,
+  SuperadminExpenseCategory,
   SuperadminFaq,
   SuperadminFeedbackLink,
   SuperadminHeroSlide,
   SuperadminIncome,
+  SuperadminIncomeCategory,
   SuperadminProduct,
+  SuperadminProductCategory,
+  SuperadminSalesChannel,
   SuperadminSnackBox,
   SuperadminSnackItem,
   SuperadminStockDelivery,
@@ -122,6 +167,7 @@ export interface CreateFaqInput {
 export interface CreateIncomeInput {
   dateKey: string;
   kind: "SALE" | "NON_SALE";
+  categoryId?: string | null;
   channel: SalesChannel;
   branchId?: string | null;
   branchName?: string | null;
@@ -136,15 +182,44 @@ export interface CreateIncomeInput {
   paymentMethod: PaymentMethod;
 }
 
+export interface UpdateIncomeInput {
+  dateKey: string;
+  paymentMethod: PaymentMethod;
+  reason: string;
+  // Khusus NON_SALE
+  categoryId?: string;
+  amount?: number;
+  description?: string;
+  // Khusus SALE
+  customerName?: string | null;
+  customerWhatsapp?: string | null;
+  branchId?: string | null;
+  branchName?: string | null;
+}
+
 export interface CreateExpenseInput {
   dateKey: string;
   category: string;
   amount: number;
+  paymentMethod?: PaymentMethod;
   periodId?: string | null;
   eventName: string | null;
   branchId?: string | null;
   branchName?: string | null;
   notes: string;
+}
+
+export interface UpdateExpenseInput {
+  dateKey: string;
+  category: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  periodId?: string | null;
+  eventName: string | null;
+  branchId?: string | null;
+  branchName?: string | null;
+  notes: string;
+  reason: string;
 }
 
 export interface CreateEventInput {
@@ -170,14 +245,24 @@ export interface AddEventPeriodInput {
   location: string;
 }
 
-export interface DispatchStockInput {
+export interface UpdateEventAssignmentInput {
+  startsAt: string;
+  endsAt: string;
+}
+
+export interface DispatchStockBatchInput {
   eventId: string;
   periodId: string;
   targetDate: string;
-  productId: string;
-  dispatchedQty: number;
   spgName: string;
   dispatchNote: string;
+  items: Array<{ productId: string; quantity: number }>;
+}
+
+export interface CorrectDailyStockInput {
+  initialStock?: number;
+  realTimeStock?: number;
+  reason: string;
 }
 
 export interface CreateUserInput {
@@ -202,6 +287,11 @@ interface SuperadminStoreValue {
   todayKey: string;
   profile: OwnerProfile;
   heroSlides: SuperadminHeroSlide[];
+  productCategories: SuperadminProductCategory[];
+  expenseCategories: SuperadminExpenseCategory[];
+  incomeCategories: SuperadminIncomeCategory[];
+  salesChannelRecords: SuperadminSalesChannel[];
+  consignmentPartners: ConsignmentPartner[];
   products: SuperadminProduct[];
   snackBoxes: SuperadminSnackBox[];
   snackItems: SuperadminSnackItem[];
@@ -212,6 +302,7 @@ interface SuperadminStoreValue {
   expenses: SuperadminExpense[];
   events: SuperadminEvent[];
   consignmentBranches: ConsignmentBranch[];
+  dailyStocks: SuperadminDailyStock[];
   stockDeliveries: SuperadminStockDelivery[];
   users: SuperadminUser[];
   auditLogs: SuperadminAuditLog[];
@@ -274,8 +365,10 @@ interface SuperadminStoreValue {
   processPendingSyncJobs: () => Promise<ActionFeedback>;
   // Finance
   createIncome: (input: CreateIncomeInput) => Promise<ActionFeedback>;
+  updateIncome: (id: string, input: UpdateIncomeInput) => Promise<ActionFeedback>;
   voidIncome: (id: string, reason: string) => Promise<ActionFeedback>;
   createExpense: (input: CreateExpenseInput) => Promise<ActionFeedback>;
+  updateExpense: (id: string, input: UpdateExpenseInput) => Promise<ActionFeedback>;
   voidExpense: (id: string, reason: string) => Promise<ActionFeedback>;
   // Events & SPG
   createEvent: (input: CreateEventInput) => Promise<ActionFeedback>;
@@ -285,18 +378,41 @@ interface SuperadminStoreValue {
     eventId: string,
     input: AddEventPeriodInput,
   ) => Promise<ActionFeedback>;
+  updateEventPeriod: (
+    eventId: string,
+    periodId: string,
+    input: AddEventPeriodInput,
+  ) => Promise<ActionFeedback>;
   assignSpgToPeriod: (
     eventId: string,
     periodId: string,
     userId: string,
+    range?: UpdateEventAssignmentInput,
+  ) => Promise<ActionFeedback>;
+  updateSpgAssignment: (
+    eventId: string,
+    periodId: string,
+    assignmentId: string,
+    input: UpdateEventAssignmentInput,
   ) => Promise<ActionFeedback>;
   removeSpgAssignment: (
     eventId: string,
     periodId: string,
     assignmentId: string,
   ) => Promise<ActionFeedback>;
-  // Stock
-  dispatchStock: (input: DispatchStockInput) => Promise<ActionFeedback>;
+  // Stock & Daily Stocks
+  dispatchStockBatch: (
+    input: DispatchStockBatchInput,
+  ) => Promise<ActionFeedback>;
+  confirmDeliveryByOwner: (
+    deliveryId: string,
+    reason: string,
+  ) => Promise<ActionFeedback>;
+  rescheduleDeliveryItem: (
+    deliveryId: string,
+    targetDate: string,
+    reason: string,
+  ) => Promise<ActionFeedback>;
   reviseDiscrepancyDelivery: (
     deliveryId: string,
     revisedQty: number,
@@ -306,6 +422,102 @@ interface SuperadminStoreValue {
     deliveryId: string,
     reason: string,
   ) => Promise<ActionFeedback>;
+  correctDailyStock: (
+    dailyStockId: string,
+    input: CorrectDailyStockInput,
+  ) => Promise<ActionFeedback>;
+  loadDailyStockHistory: (
+    dailyStockId: string,
+  ) => Promise<SuperadminDailyStockHistoryItem[]>;
+  // Master Referensi
+  createProductCategory: (name: string) => Promise<ActionFeedback>;
+  updateProductCategory: (
+    id: string,
+    input: { name?: string; isActive?: boolean },
+  ) => Promise<ActionFeedback>;
+  deleteProductCategory: (id: string) => Promise<ActionFeedback>;
+  createExpenseCategory: (input: {
+    name: string;
+    reportTreatment: ExpenseReportTreatment;
+  }) => Promise<ActionFeedback>;
+  updateExpenseCategory: (
+    id: string,
+    input: {
+      name?: string;
+      reportTreatment?: ExpenseReportTreatment;
+      isActive?: boolean;
+    },
+  ) => Promise<ActionFeedback>;
+  createIncomeCategory: (input: {
+    name: string;
+    incomeClass: IncomeClass;
+  }) => Promise<ActionFeedback>;
+  updateIncomeCategory: (
+    id: string,
+    input: { name?: string; incomeClass?: IncomeClass; isActive?: boolean },
+  ) => Promise<ActionFeedback>;
+  createConsignmentPartner: (name: string) => Promise<ActionFeedback>;
+  updateConsignmentPartner: (
+    id: string,
+    input: { name?: string; isActive?: boolean },
+  ) => Promise<ActionFeedback>;
+  createConsignmentBranch: (input: {
+    partnerId: string;
+    name: string;
+    city?: string;
+    address?: string;
+    branchCode?: string;
+  }) => Promise<ActionFeedback>;
+  updateConsignmentBranch: (
+    id: string,
+    input: {
+      partnerId?: string;
+      name?: string;
+      city?: string;
+      address?: string;
+      branchCode?: string;
+      isActive?: boolean;
+    },
+  ) => Promise<ActionFeedback>;
+  createSalesChannel: (input: {
+    name: string;
+    channelKind: SalesChannelKind;
+  }) => Promise<ActionFeedback>;
+  updateSalesChannel: (
+    id: string,
+    input: {
+      name?: string;
+      channelKind?: SalesChannelKind;
+      isActive?: boolean;
+    },
+  ) => Promise<ActionFeedback>;
+  // Multi-Foto Galeri & Riwayat Harga / Versi
+  loadEntityGallery: (
+    entity: "products" | "snackboxes",
+    entityId: string,
+  ) => Promise<EntityGalleryImage[]>;
+  uploadEntityGalleryPhoto: (
+    entity: "products" | "snackboxes",
+    entityId: string,
+    file: File | Blob,
+    dataUrlPreview: string,
+    isPrimary: boolean,
+  ) => Promise<ActionFeedback>;
+  updateEntityGalleryPhoto: (
+    entity: "products" | "snackboxes",
+    entityId: string,
+    imageId: string,
+    patch: { isPrimary?: boolean; position?: number },
+  ) => Promise<ActionFeedback>;
+  removeEntityGalleryPhoto: (
+    entity: "products" | "snackboxes",
+    entityId: string,
+    imageId: string,
+  ) => Promise<ActionFeedback>;
+  loadProductPriceHistories: (
+    productId: string,
+  ) => Promise<ProductPriceHistoryItem[]>;
+  loadSnackBoxVersions: (snackBoxId: string) => Promise<SnackBoxVersionRecord[]>;
   // Users
   createUser: (input: CreateUserInput) => Promise<ActionFeedback>;
   updateUser: (id: string, input: UpdateUserInput) => Promise<ActionFeedback>;
@@ -340,6 +552,17 @@ function nowWibIso(): string {
   return `${datePart}T${timePart}+07:00`;
 }
 
+/**
+ * Menggeser tanggal YYYY-MM-DD maju 1 hari untuk batas atas eksklusif [starts_at, ends_at)
+ * sesuai konvensi half-open WIB backend pada event_periods & event_assignments.
+ */
+function nextDayIso(dateKey: string): string {
+  const [y, m, d] = dateKey.split("-").map((v) => Number.parseInt(v, 10));
+  if (!y || !m || !d) return dateKey;
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return next.toISOString().slice(0, 10);
+}
+
 const FEEDBACK_STATUS_LABEL: Record<FeedbackStatus, string> = {
   PENDING: "Perlu Ditinjau",
   PUBLISHED: "Ditampilkan",
@@ -371,10 +594,65 @@ export function SuperadminStoreProvider({
   const [heroSettingVersion, setHeroSettingVersion] = useState<
     number | undefined
   >(undefined);
-  const [productCategories, setProductCategories] = useState<NamedRef[]>([]);
+  const [productCategories, setProductCategories] = useState<
+    SuperadminProductCategory[]
+  >(() =>
+    isApiMode
+      ? []
+      : PRODUCT_CATEGORY_OPTIONS.map((c) => ({
+          id: c.slug,
+          version: 1,
+          name: c.label,
+          isActive: true,
+        })),
+  );
   const [salesChannels, setSalesChannels] = useState<NamedRef[]>([]);
-  const [incomeCategories, setIncomeCategories] = useState<NamedRef[]>([]);
-  const [expenseCategories, setExpenseCategories] = useState<NamedRef[]>([]);
+  const [consignmentPartners, setConsignmentPartners] = useState<
+    ConsignmentPartner[]
+  >(() =>
+    isApiMode
+      ? []
+      : [{ id: "partner-transmart", version: 1, name: "Transmart", isActive: true }],
+  );
+  const [incomeCategories, setIncomeCategories] = useState<
+    SuperadminIncomeCategory[]
+  >(() =>
+    isApiMode
+      ? []
+      : [
+          {
+            id: "inc-cat-other",
+            version: 1,
+            name: "Pendapatan Lain-Lain",
+            incomeClass: "OTHER_REVENUE",
+            isActive: true,
+          },
+          {
+            id: "inc-cat-capital",
+            version: 1,
+            name: "Setoran Modal Owner",
+            incomeClass: "CAPITAL",
+            isActive: true,
+          },
+        ],
+  );
+  const [expenseCategories, setExpenseCategories] = useState<
+    SuperadminExpenseCategory[]
+  >(() =>
+    isApiMode
+      ? []
+      : EXPENSE_CATEGORIES.map((name, idx) => ({
+          id: `exp-cat-${idx + 1}`,
+          version: 1,
+          name,
+          reportTreatment:
+            name.toLowerCase().includes("bahan") ||
+            name.toLowerCase().includes("kemasan")
+              ? "COGS_PURCHASE"
+              : "OPERATING_EXPENSE",
+          isActive: true,
+        })),
+  );
   const [products, setProducts] = useState<SuperadminProduct[]>(() =>
     isApiMode ? [] : initialData.products,
   );
@@ -402,9 +680,210 @@ export function SuperadminStoreProvider({
   const [events, setEvents] = useState<SuperadminEvent[]>(() =>
     isApiMode ? [] : initialData.events,
   );
+  const [salesChannelRecords, setSalesChannelRecords] = useState<
+    SuperadminSalesChannel[]
+  >(() =>
+    isApiMode
+      ? []
+      : [
+          {
+            id: "ch-event",
+            version: 1,
+            name: "Event Booth",
+            channelKind: "EVENT",
+            isActive: true,
+          },
+          {
+            id: "ch-transmart",
+            version: 1,
+            name: "Transmart",
+            channelKind: "CONSIGNMENT",
+            isActive: true,
+          },
+          {
+            id: "ch-whatsapp",
+            version: 1,
+            name: "WhatsApp / B2B",
+            channelKind: "DIRECT",
+            isActive: true,
+          },
+          {
+            id: "ch-gofood",
+            version: 1,
+            name: "GoFood",
+            channelKind: "ONLINE",
+            isActive: true,
+          },
+          {
+            id: "ch-grabfood",
+            version: 1,
+            name: "GrabFood",
+            channelKind: "ONLINE",
+            isActive: true,
+          },
+          {
+            id: "ch-shopeefood",
+            version: 1,
+            name: "ShopeeFood",
+            channelKind: "ONLINE",
+            isActive: true,
+          },
+        ],
+  );
+  const [mockGalleries, setMockGalleries] = useState<
+    Record<string, EntityGalleryImage[]>
+  >((): Record<string, EntityGalleryImage[]> =>
+    isApiMode
+      ? {}
+      : {
+          "products:10000000-0000-4000-8000-000000000001": [
+            {
+              id: "img-p1-1",
+              url: "/images/products/double-choco.webp",
+              position: 0,
+              isPrimary: true,
+            },
+            {
+              id: "img-p1-2",
+              url: "/images/best/double-choco.webp",
+              position: 1,
+              isPrimary: false,
+            },
+            {
+              id: "img-p1-3",
+              url: "/images/hero/double-choco.webp",
+              position: 2,
+              isPrimary: false,
+            },
+          ],
+          "products:10000000-0000-4000-8000-000000000002": [
+            {
+              id: "img-p2-1",
+              url: "/images/products/original-salt-bread.webp",
+              position: 0,
+              isPrimary: true,
+            },
+            {
+              id: "img-p2-2",
+              url: "/images/products/garlic-bread.webp",
+              position: 1,
+              isPrimary: false,
+            },
+            {
+              id: "img-p2-3",
+              url: "/images/hero/garlic-cheese.webp",
+              position: 2,
+              isPrimary: false,
+            },
+          ],
+          "products:10000000-0000-4000-8000-000000000005": [
+            {
+              id: "img-p5-1",
+              url: "/images/products/choco-banana.webp",
+              position: 0,
+              isPrimary: true,
+            },
+            {
+              id: "img-p5-2",
+              url: "/images/best/choco-banana.webp",
+              position: 1,
+              isPrimary: false,
+            },
+          ],
+          "snackboxes:20000000-0000-4000-8000-000000000001": [
+            {
+              id: "img-sb1-1",
+              url: "/images/products/roti-coklat.webp",
+              position: 0,
+              isPrimary: true,
+            },
+            {
+              id: "img-sb1-2",
+              url: "/images/products/whole-chocochips.webp",
+              position: 1,
+              isPrimary: false,
+            },
+            {
+              id: "img-sb1-3",
+              url: "/images/products/roti-abon.webp",
+              position: 2,
+              isPrimary: false,
+            },
+          ],
+          "snackboxes:20000000-0000-4000-8000-000000000002": [
+            {
+              id: "img-sb2-1",
+              url: "/images/products/smoke-beef-personal.webp",
+              position: 0,
+              isPrimary: true,
+            },
+            {
+              id: "img-sb2-2",
+              url: "/images/products/roti-sosis.webp",
+              position: 1,
+              isPrimary: false,
+            },
+          ],
+        },
+  );
   const [consignmentBranches, setConsignmentBranches] = useState<
     ConsignmentBranch[]
   >(() => (isApiMode ? [] : initialData.consignmentBranches));
+  const [dailyStocks, setDailyStocks] = useState<SuperadminDailyStock[]>(() => {
+    if (isApiMode) return [];
+    const byKey = new Map<string, SuperadminDailyStock>();
+    for (const del of initialData.stockDeliveries) {
+      if (del.status === "CANCELLED") continue;
+      const key = `${del.periodId}|${del.targetDate}|${del.productId}`;
+      const existing = byKey.get(key);
+      const addInitial = del.dispatchedQty;
+      const addReceived = del.status === "RECEIVED" ? del.dispatchedQty : 0;
+      const addInTransit = del.status === "IN_TRANSIT" ? del.dispatchedQty : 0;
+      const addNeedsReview = del.status === "NEEDS_REVIEW" ? del.dispatchedQty : 0;
+      const mockSold = del.status === "RECEIVED" ? Math.floor(del.dispatchedQty * 0.65) : 0;
+      if (existing) {
+        existing.initialStock += addInitial;
+        existing.receivedStock += addReceived;
+        existing.inTransitQty += addInTransit;
+        existing.needsReviewQty += addNeedsReview;
+        existing.soldQty += mockSold;
+        existing.realTimeStock = Math.max(0, existing.receivedStock - existing.soldQty);
+        existing.sellThroughPct =
+          existing.receivedStock > 0
+            ? Math.round((existing.soldQty / existing.receivedStock) * 1000) / 10
+            : null;
+      } else {
+        const prod = initialData.products.find((p) => p.id === del.productId);
+        const realTime = Math.max(0, addReceived - mockSold);
+        byKey.set(key, {
+          id: `ds-${del.id}`,
+          version: 1,
+          eventId: del.eventId,
+          eventName: del.eventName,
+          periodId: del.periodId,
+          periodLocation: del.periodLabel,
+          stockDate: del.targetDate,
+          productId: del.productId,
+          productName: del.productName,
+          categoryName: prod?.categoryLabel ?? "Produk",
+          initialStock: addInitial,
+          realTimeStock: realTime,
+          receivedStock: addReceived,
+          inTransitQty: addInTransit,
+          needsReviewQty: addNeedsReview,
+          soldQty: mockSold,
+          manualAdjustment: 0,
+          sellThroughPct:
+            addReceived > 0
+              ? Math.round((mockSold / addReceived) * 1000) / 10
+              : null,
+        });
+      }
+    }
+    return [...byKey.values()].sort((a, b) =>
+      b.stockDate.localeCompare(a.stockDate),
+    );
+  });
   const [stockDeliveries, setStockDeliveries] = useState<
     SuperadminStockDelivery[]
   >(() => (isApiMode ? [] : initialData.stockDeliveries));
@@ -425,12 +904,15 @@ export function SuperadminStoreProvider({
             fullName: authUser.fullName,
             username: authUser.username,
             email: authUser.email,
-            phoneNumber: authUser.phoneNumber ?? initialData.profile.phoneNumber,
-            address: authUser.address ?? initialData.profile.address,
+            phoneNumber:
+              authUser.phoneNumber ??
+              (isApiMode ? "" : initialData.profile.phoneNumber),
+            address:
+              authUser.address ?? (isApiMode ? "" : initialData.profile.address),
             role: "SUPERADMIN",
           }
         : initialData.profile,
-    [authUser, initialData.profile],
+    [authUser, isApiMode, initialData.profile],
   );
 
   const applyRemoteBundle = useCallback(
@@ -440,6 +922,8 @@ export function SuperadminStoreProvider({
       setHeroSettingVersion(bundle.heroSettingVersion);
       setProductCategories(bundle.productCategories);
       setSalesChannels(bundle.salesChannels);
+      setSalesChannelRecords(bundle.salesChannelRecords);
+      setConsignmentPartners(bundle.consignmentPartners);
       setIncomeCategories(bundle.incomeCategories);
       setExpenseCategories(bundle.expenseCategories);
       setProducts(bundle.products);
@@ -452,6 +936,7 @@ export function SuperadminStoreProvider({
       setExpenses(bundle.expenses);
       setEvents(bundle.events);
       setConsignmentBranches(bundle.consignmentBranches);
+      setDailyStocks(bundle.dailyStocks);
       setStockDeliveries(bundle.stockDeliveries);
       setUsers(bundle.users);
       setAuditLogs(bundle.auditLogs);
@@ -1823,14 +2308,23 @@ export function SuperadminStoreProvider({
 
       if (isApiMode) {
         if (input.kind === "NON_SALE") {
+          const matchedIncCat = incomeCategories.find(
+            (c) =>
+              c.id === input.categoryId ||
+              c.name.toLowerCase() === input.referenceLabel.toLowerCase(),
+          );
           return runApiMutation(
             () =>
               postSuperadminNonSaleIncome({
-                category_id: incomeCategories[0]?.id ?? "",
+                category_id:
+                  matchedIncCat?.id ??
+                  input.categoryId ??
+                  incomeCategories[0]?.id ??
+                  "",
                 transaction_date: input.dateKey,
                 amount: input.totalAmount,
                 payment_method: input.paymentMethod,
-                description: `${input.referenceLabel} — ${input.itemsSummary}`,
+                description: input.itemsSummary || input.referenceLabel,
               }),
             msg,
           );
@@ -1922,6 +2416,120 @@ export function SuperadminStoreProvider({
     ],
   );
 
+  const updateIncome = useCallback(
+    async (id: string, input: UpdateIncomeInput): Promise<ActionFeedback> => {
+      const target = incomes.find((i) => i.id === id);
+      if (!target) {
+        return { ok: false, message: "Catatan pemasukan tidak ditemukan." };
+      }
+      if (target.status === "VOID") {
+        return {
+          ok: false,
+          message: "Catatan yang sudah dibatalkan (Void) tidak dapat diubah.",
+        };
+      }
+      const trimmedReason = input.reason.trim();
+      if (trimmedReason.length < 5) {
+        return {
+          ok: false,
+          message: "Alasan koreksi wajib diisi minimal 5 karakter.",
+        };
+      }
+      const msg = "Koreksi catatan pemasukan berhasil disimpan.";
+
+      if (isApiMode) {
+        if (target.kind === "NON_SALE") {
+          return runApiMutation(
+            () =>
+              patchSuperadminIncome(id, {
+                version: target.version,
+                reason: trimmedReason,
+                category_id: input.categoryId ?? target.categoryId ?? undefined,
+                transaction_date: input.dateKey,
+                amount:
+                  input.amount !== undefined
+                    ? input.amount.toFixed(2)
+                    : undefined,
+                payment_method: input.paymentMethod,
+                description: input.description ?? null,
+              }),
+            msg,
+          );
+        }
+        return runApiMutation(
+          () =>
+            patchSuperadminSale(id, {
+              version: target.version,
+              reason: trimmedReason,
+              transaction_date: input.dateKey,
+              payment_method: input.paymentMethod,
+              customer_name: input.customerName ?? null,
+              customer_whatsapp: input.customerWhatsapp ?? null,
+              ...(target.channel === "TRANSMART"
+                ? { branch_id: input.branchId ?? null }
+                : {}),
+            }),
+          msg,
+        );
+      }
+
+      const matchedCat = incomeCategories.find((c) => c.id === input.categoryId);
+      setIncomes((prev) =>
+        prev.map((i) =>
+          i.id === id
+            ? {
+                ...i,
+                dateKey: input.dateKey,
+                paymentMethod: input.paymentMethod,
+                ...(i.kind === "NON_SALE"
+                  ? {
+                      categoryId: input.categoryId ?? i.categoryId,
+                      referenceLabel: matchedCat?.name ?? i.referenceLabel,
+                      totalAmount: input.amount ?? i.totalAmount,
+                      itemsSummary: input.description ?? i.itemsSummary,
+                    }
+                  : {
+                      customerName: input.customerName ?? i.customerName,
+                      customerWhatsapp:
+                        input.customerWhatsapp ?? i.customerWhatsapp,
+                      branchId:
+                        i.channel === "TRANSMART"
+                          ? (input.branchId ?? i.branchId)
+                          : i.branchId,
+                      branchName:
+                        i.channel === "TRANSMART"
+                          ? (input.branchName ?? i.branchName)
+                          : i.branchName,
+                      referenceLabel:
+                        i.channel === "TRANSMART"
+                          ? (input.branchName ?? i.referenceLabel)
+                          : (input.customerName?.trim() || i.referenceLabel),
+                    }),
+                version: i.version + 1,
+              }
+            : i,
+        ),
+      );
+      appendAudit({
+        action: "UPDATE",
+        module: "Keuangan",
+        entityName: `${CHANNEL_LABEL[target.channel]} · ${target.referenceLabel}`,
+        summary: `Mengoreksi catatan pemasukan (${target.kind === "SALE" ? "Penjualan" : "Non-Penjualan"}).`,
+        changes: [
+          { field: "Tanggal", before: target.dateKey, after: input.dateKey },
+          {
+            field: "Metode bayar",
+            before: target.paymentMethod,
+            after: input.paymentMethod,
+          },
+        ],
+        reason: trimmedReason,
+      });
+      return { ok: true, message: msg };
+    },
+    [incomes, incomeCategories, isApiMode, runApiMutation, appendAudit],
+  );
+
   const voidIncome = useCallback(
     async (id: string, reason: string): Promise<ActionFeedback> => {
       const target = incomes.find((i) => i.id === id);
@@ -1990,7 +2598,9 @@ export function SuperadminStoreProvider({
 
       if (isApiMode) {
         const matchedCat = expenseCategories.find(
-          (c) => c.name.toLowerCase() === input.category.toLowerCase(),
+          (c) =>
+            c.id === input.category ||
+            c.name.toLowerCase() === input.category.toLowerCase(),
         );
         return runApiMutation(
           () =>
@@ -1998,7 +2608,7 @@ export function SuperadminStoreProvider({
               category_id: matchedCat?.id ?? expenseCategories[0]?.id ?? "",
               transaction_date: input.dateKey,
               amount: input.amount,
-              payment_method: "TRANSFER",
+              payment_method: input.paymentMethod ?? "TRANSFER",
               period_id: input.periodId ?? null,
               branch_id: input.branchId ?? null,
               description: input.notes,
@@ -2036,6 +2646,90 @@ export function SuperadminStoreProvider({
       return { ok: true, message: msg };
     },
     [isApiMode, expenseCategories, runApiMutation, appendAudit, profile.fullName],
+  );
+
+  const updateExpense = useCallback(
+    async (id: string, input: UpdateExpenseInput): Promise<ActionFeedback> => {
+      const target = expenses.find((e) => e.id === id);
+      if (!target) {
+        return { ok: false, message: "Catatan pengeluaran tidak ditemukan." };
+      }
+      if (target.status === "VOID") {
+        return {
+          ok: false,
+          message: "Catatan yang sudah dibatalkan (Void) tidak dapat diubah.",
+        };
+      }
+      const trimmedReason = input.reason.trim();
+      if (trimmedReason.length < 5) {
+        return {
+          ok: false,
+          message: "Alasan koreksi wajib diisi minimal 5 karakter.",
+        };
+      }
+      const matchedCat = expenseCategories.find(
+        (c) =>
+          c.id === input.category ||
+          c.name.toLowerCase() === input.category.toLowerCase(),
+      );
+      const msg = `Koreksi pengeluaran ${formatRupiah(input.amount)} berhasil disimpan.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminExpense(id, {
+              version: target.version,
+              reason: trimmedReason,
+              category_id: matchedCat?.id ?? target.categoryId ?? undefined,
+              transaction_date: input.dateKey,
+              amount: input.amount.toFixed(2),
+              payment_method: input.paymentMethod,
+              description: input.notes,
+              period_id: input.periodId ?? null,
+              branch_id: input.branchId ?? null,
+            }),
+          msg,
+        );
+      }
+
+      setExpenses((prev) =>
+        prev.map((e) =>
+          e.id === id
+            ? {
+                ...e,
+                dateKey: input.dateKey,
+                categoryId: matchedCat?.id ?? e.categoryId,
+                category: matchedCat?.name ?? input.category,
+                amount: input.amount,
+                paymentMethod: input.paymentMethod,
+                periodId: input.periodId ?? null,
+                eventName: input.eventName,
+                branchId: input.branchId ?? null,
+                branchName: input.branchName ?? null,
+                notes: input.notes,
+                version: e.version + 1,
+              }
+            : e,
+        ),
+      );
+      appendAudit({
+        action: "UPDATE",
+        module: "Keuangan",
+        entityName: `Pengeluaran · ${matchedCat?.name ?? input.category}`,
+        summary: `Mengoreksi pengeluaran dari ${formatRupiah(target.amount)} menjadi ${formatRupiah(input.amount)}.`,
+        changes: [
+          {
+            field: "Nominal",
+            before: formatRupiah(target.amount),
+            after: formatRupiah(input.amount),
+          },
+          { field: "Kategori", before: target.category, after: input.category },
+        ],
+        reason: trimmedReason,
+      });
+      return { ok: true, message: msg };
+    },
+    [expenses, expenseCategories, isApiMode, runApiMutation, appendAudit],
   );
 
   const voidExpense = useCallback(
@@ -2111,7 +2805,7 @@ export function SuperadminStoreProvider({
             await postSuperadminEventPeriod({
               event_id: eventId,
               starts_at: `${input.firstPeriodStartsAt}T00:00:00+07:00`,
-              ends_at: `${input.firstPeriodEndsAt}T23:59:59+07:00`,
+              ends_at: `${nextDayIso(input.firstPeriodEndsAt)}T00:00:00+07:00`,
               location: input.firstPeriodLocation,
             });
           }
@@ -2132,7 +2826,7 @@ export function SuperadminStoreProvider({
             id: makeId("per"),
             version: 1,
             startsAt: `${input.firstPeriodStartsAt}T00:00:00+07:00`,
-            endsAt: `${input.firstPeriodEndsAt}T00:00:00+07:00`,
+            endsAt: `${nextDayIso(input.firstPeriodEndsAt)}T00:00:00+07:00`,
             location: input.firstPeriodLocation,
             assignments: [],
           },
@@ -2261,7 +2955,7 @@ export function SuperadminStoreProvider({
             postSuperadminEventPeriod({
               event_id: eventId,
               starts_at: `${input.startsAt}T00:00:00+07:00`,
-              ends_at: `${input.endsAt}T23:59:59+07:00`,
+              ends_at: `${nextDayIso(input.endsAt)}T00:00:00+07:00`,
               location: input.location,
             }),
           msg,
@@ -2272,7 +2966,7 @@ export function SuperadminStoreProvider({
         id: makeId("per"),
         version: 1,
         startsAt: `${input.startsAt}T00:00:00+07:00`,
-        endsAt: `${input.endsAt}T00:00:00+07:00`,
+        endsAt: `${nextDayIso(input.endsAt)}T00:00:00+07:00`,
         location: input.location,
         assignments: [],
       };
@@ -2300,11 +2994,82 @@ export function SuperadminStoreProvider({
     [events, isApiMode, runApiMutation, appendAudit],
   );
 
+  const updateEventPeriod = useCallback(
+    async (
+      eventId: string,
+      periodId: string,
+      input: AddEventPeriodInput,
+    ): Promise<ActionFeedback> => {
+      const targetEvent = events.find((e) => e.id === eventId);
+      const targetPeriod = targetEvent?.periods.find((p) => p.id === periodId);
+      if (!targetEvent || !targetPeriod) {
+        return { ok: false, message: "Periode event tidak ditemukan." };
+      }
+      const msg = `Periode event "${targetEvent.name}" berhasil diperbarui.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminEventPeriod(periodId, {
+              version: targetPeriod.version,
+              starts_at: `${input.startsAt}T00:00:00+07:00`,
+              ends_at: `${nextDayIso(input.endsAt)}T00:00:00+07:00`,
+              location: input.location,
+            }),
+          msg,
+        );
+      }
+
+      setEvents((prev) =>
+        prev.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                periods: e.periods.map((p) =>
+                  p.id === periodId
+                    ? {
+                        ...p,
+                        startsAt: `${input.startsAt}T00:00:00+07:00`,
+                        endsAt: `${nextDayIso(input.endsAt)}T00:00:00+07:00`,
+                        location: input.location,
+                        version: p.version + 1,
+                      }
+                    : p,
+                ),
+                updatedAt: nowWibIso(),
+              }
+            : e,
+        ),
+      );
+      appendAudit({
+        action: "UPDATE",
+        module: "Event & SPG",
+        entityName: `${targetEvent.name} · Periode`,
+        summary: `Memperbarui jadwal/lokasi periode event "${targetEvent.name}".`,
+        changes: [
+          {
+            field: "Lokasi",
+            before: targetPeriod.location,
+            after: input.location,
+          },
+          {
+            field: "Jadwal",
+            before: `${targetPeriod.startsAt.slice(0, 10)} s.d. ${targetPeriod.endsAt.slice(0, 10)}`,
+            after: `${input.startsAt} s.d. ${input.endsAt}`,
+          },
+        ],
+      });
+      return { ok: true, message: msg };
+    },
+    [events, isApiMode, runApiMutation, appendAudit],
+  );
+
   const assignSpgToPeriod = useCallback(
     async (
       eventId: string,
       periodId: string,
       userId: string,
+      range?: UpdateEventAssignmentInput,
     ): Promise<ActionFeedback> => {
       const evt = events.find((e) => e.id === eventId);
       const period = evt?.periods.find((p) => p.id === periodId);
@@ -2335,6 +3100,12 @@ export function SuperadminStoreProvider({
             postSuperadminEventAssignment({
               period_id: periodId,
               user_id: userId,
+              ...(range?.startsAt
+                ? { starts_at: `${range.startsAt}T00:00:00+07:00` }
+                : {}),
+              ...(range?.endsAt
+                ? { ends_at: `${nextDayIso(range.endsAt)}T00:00:00+07:00` }
+                : {}),
             }),
           msg,
         );
@@ -2342,8 +3113,15 @@ export function SuperadminStoreProvider({
 
       const newAssignment = {
         id: makeId("asg"),
+        version: 1,
         userId: spg.id,
         spgName: spg.fullName,
+        startsAt: range?.startsAt
+          ? `${range.startsAt}T00:00:00+07:00`
+          : period.startsAt,
+        endsAt: range?.endsAt
+          ? `${nextDayIso(range.endsAt)}T00:00:00+07:00`
+          : period.endsAt,
         salesCount: 0,
         itemsSold: 0,
         revenue: 0,
@@ -2383,6 +3161,80 @@ export function SuperadminStoreProvider({
     [events, users, isApiMode, runApiMutation, appendAudit],
   );
 
+  const updateSpgAssignment = useCallback(
+    async (
+      eventId: string,
+      periodId: string,
+      assignmentId: string,
+      input: UpdateEventAssignmentInput,
+    ): Promise<ActionFeedback> => {
+      const evt = events.find((e) => e.id === eventId);
+      const period = evt?.periods.find((p) => p.id === periodId);
+      const target = period?.assignments.find((a) => a.id === assignmentId);
+      if (!evt || !period || !target) {
+        return { ok: false, message: "Penugasan SPG tidak ditemukan." };
+      }
+      const msg = `Rentang tugas ${target.spgName} berhasil diperbarui.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminEventAssignment(assignmentId, {
+              version: target.version ?? 1,
+              starts_at: `${input.startsAt}T00:00:00+07:00`,
+              ends_at: `${nextDayIso(input.endsAt)}T00:00:00+07:00`,
+            }),
+          msg,
+        );
+      }
+
+      setEvents((prev) =>
+        prev.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                periods: e.periods.map((p) =>
+                  p.id === periodId
+                    ? {
+                        ...p,
+                        assignments: p.assignments.map((a) =>
+                          a.id === assignmentId
+                            ? {
+                                ...a,
+                                startsAt: `${input.startsAt}T00:00:00+07:00`,
+                                endsAt: `${nextDayIso(input.endsAt)}T00:00:00+07:00`,
+                                version: (a.version ?? 1) + 1,
+                              }
+                            : a,
+                        ),
+                      }
+                    : p,
+                ),
+                updatedAt: nowWibIso(),
+              }
+            : e,
+        ),
+      );
+      appendAudit({
+        action: "UPDATE",
+        module: "Event & SPG",
+        entityName: `${evt.name} · ${target.spgName}`,
+        summary: `Memperbarui rentang shift SPG ${target.spgName} (${input.startsAt} s.d. ${input.endsAt}).`,
+        changes: [
+          {
+            field: "Rentang shift",
+            before: target.startsAt
+              ? `${target.startsAt.slice(0, 10)} s.d. ${(target.endsAt ?? "").slice(0, 10)}`
+              : "Penuh periode",
+            after: `${input.startsAt} s.d. ${input.endsAt}`,
+          },
+        ],
+      });
+      return { ok: true, message: msg };
+    },
+    [events, isApiMode, runApiMutation, appendAudit],
+  );
+
   const removeSpgAssignment = useCallback(
     async (
       eventId: string,
@@ -2399,7 +3251,7 @@ export function SuperadminStoreProvider({
 
       if (isApiMode) {
         return runApiMutation(
-          () => postRevokeEventAssignment(assignmentId, 1),
+          () => postRevokeEventAssignment(assignmentId, target.version ?? 1),
           msg,
         );
       }
@@ -2438,19 +3290,22 @@ export function SuperadminStoreProvider({
     [events, isApiMode, runApiMutation, appendAudit],
   );
 
-  // --- STOCK ---
-  const dispatchStock = useCallback(
-    async (input: DispatchStockInput): Promise<ActionFeedback> => {
+  // --- STOCK & DAILY STOCKS ---
+  const dispatchStockBatch = useCallback(
+    async (input: DispatchStockBatchInput): Promise<ActionFeedback> => {
       const evt = events.find((e) => e.id === input.eventId);
       const period = evt?.periods.find((p) => p.id === input.periodId);
-      const prod = products.find((p) => p.id === input.productId);
-      if (!evt || !period || !prod) {
+      if (!evt || !period) {
+        return { ok: false, message: "Event atau periode tidak ditemukan." };
+      }
+      if (input.items.length === 0) {
         return {
           ok: false,
-          message: "Event, periode, atau produk tidak ditemukan.",
+          message: "Tambahkan minimal 1 produk untuk dikirim.",
         };
       }
-      const msg = `Kiriman ${input.dispatchedQty} pcs ${prod.name} dicatat (menunggu konfirmasi SPG).`;
+      const totalPcs = input.items.reduce((s, item) => s + item.quantity, 0);
+      const msg = `Kiriman ${input.items.length} varian (${totalPcs} pcs) untuk ${input.targetDate} berhasil dicatat.`;
 
       if (isApiMode) {
         return runApiMutation(
@@ -2459,52 +3314,742 @@ export function SuperadminStoreProvider({
               period_id: input.periodId,
               target_date: input.targetDate,
               dispatch_note: input.dispatchNote,
-              items: [
-                { product_id: input.productId, quantity: input.dispatchedQty },
-              ],
+              items: input.items.map((i) => ({
+                product_id: i.productId,
+                quantity: i.quantity,
+              })),
             }),
           msg,
         );
       }
 
-      const created: SuperadminStockDelivery = {
-        id: makeId("stk"),
-        version: 1,
-        eventId: evt.id,
-        eventName: evt.name,
-        periodId: period.id,
-        periodLabel: period.location.split(",")[0] ?? period.location,
-        targetDate: input.targetDate,
-        productId: prod.id,
-        productName: prod.name,
-        dispatchedQty: input.dispatchedQty,
-        reportedQty: null,
-        status: "IN_TRANSIT",
-        spgName: input.spgName,
-        sentAt: nowWibIso(),
-        confirmedAt: null,
-        dispatchNote: input.dispatchNote,
-        reviewNote: null,
-        cancelReason: null,
-      };
-      setStockDeliveries((prev) => [created, ...prev]);
+      const createdItems: SuperadminStockDelivery[] = [];
+      for (const line of input.items) {
+        const prod = products.find((p) => p.id === line.productId);
+        if (!prod) continue;
+        createdItems.push({
+          id: makeId("stk"),
+          version: 1,
+          eventId: evt.id,
+          eventName: evt.name,
+          periodId: period.id,
+          periodLabel: period.location.split(",")[0] ?? period.location,
+          targetDate: input.targetDate,
+          productId: prod.id,
+          productName: prod.name,
+          dispatchedQty: line.quantity,
+          reportedQty: null,
+          status: "IN_TRANSIT",
+          spgName: input.spgName || "SPG Bertugas",
+          sentAt: nowWibIso(),
+          confirmedAt: null,
+          dispatchNote: input.dispatchNote,
+          reviewNote: null,
+          cancelReason: null,
+        });
+      }
+      setStockDeliveries((prev) => [...createdItems, ...prev]);
+      setDailyStocks((prev) => {
+        const next = [...prev];
+        for (const created of createdItems) {
+          const idx = next.findIndex(
+            (ds) =>
+              ds.periodId === created.periodId &&
+              ds.stockDate === created.targetDate &&
+              ds.productId === created.productId,
+          );
+          if (idx >= 0) {
+            next[idx] = {
+              ...next[idx],
+              initialStock: next[idx].initialStock + created.dispatchedQty,
+              inTransitQty: next[idx].inTransitQty + created.dispatchedQty,
+              version: next[idx].version + 1,
+            };
+          } else {
+            const prod = products.find((p) => p.id === created.productId);
+            next.unshift({
+              id: makeId("ds"),
+              version: 1,
+              eventId: evt.id,
+              eventName: evt.name,
+              periodId: period.id,
+              periodLocation: created.periodLabel,
+              stockDate: created.targetDate,
+              productId: created.productId,
+              productName: created.productName,
+              categoryName: prod?.categoryLabel ?? "Produk",
+              initialStock: created.dispatchedQty,
+              realTimeStock: 0,
+              receivedStock: 0,
+              inTransitQty: created.dispatchedQty,
+              needsReviewQty: 0,
+              soldQty: 0,
+              manualAdjustment: 0,
+              sellThroughPct: null,
+            });
+          }
+        }
+        return next;
+      });
       appendAudit({
         action: "DISPATCH",
         module: "Stok",
-        entityName: `${prod.name} · ${evt.name}`,
-        summary: `Mengirim ${input.dispatchedQty} pcs ${prod.name} ke ${input.spgName} (${evt.name}).`,
-        changes: [
-          {
-            field: "Jumlah dikirim",
-            before: null,
-            after: `${input.dispatchedQty} pcs`,
-          },
-          { field: "SPG penerima", before: null, after: input.spgName },
-        ],
+        entityName: `${evt.name} · ${input.targetDate}`,
+        summary: `Mengirim ${createdItems.length} produk (${totalPcs} pcs) ke booth ${evt.name} untuk tanggal ${input.targetDate}.`,
+        changes: createdItems.slice(0, 5).map((item) => ({
+          field: item.productName,
+          before: null,
+          after: `${item.dispatchedQty} pcs`,
+        })),
       });
       return { ok: true, message: msg };
     },
     [events, products, isApiMode, runApiMutation, appendAudit],
+  );
+
+  const confirmDeliveryByOwner = useCallback(
+    async (deliveryId: string, reason: string): Promise<ActionFeedback> => {
+      const target = stockDeliveries.find((d) => d.id === deliveryId);
+      if (!target) {
+        return { ok: false, message: "Data kiriman stok tidak ditemukan." };
+      }
+      if (target.status !== "IN_TRANSIT") {
+        return {
+          ok: false,
+          message:
+            "Hanya kiriman berstatus Menunggu SPG (IN_TRANSIT) yang dapat dikonfirmasi.",
+        };
+      }
+      const trimmedReason = reason.trim();
+      if (trimmedReason.length < 5) {
+        return {
+          ok: false,
+          message: "Alasan konfirmasi Owner wajib diisi minimal 5 karakter.",
+        };
+      }
+      const msg = `Kiriman ${target.dispatchedQty} pcs ${target.productName} dikonfirmasi diterima oleh Owner.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postConfirmDeliveryItemByOwner(
+              deliveryId,
+              target.version,
+              trimmedReason,
+            ),
+          msg,
+        );
+      }
+
+      setStockDeliveries((prev) =>
+        prev.map((d) =>
+          d.id === deliveryId
+            ? {
+                ...d,
+                status: "RECEIVED",
+                confirmedAt: nowWibIso(),
+                version: d.version + 1,
+              }
+            : d,
+        ),
+      );
+      setDailyStocks((prev) =>
+        prev.map((ds) =>
+          ds.periodId === target.periodId &&
+          ds.stockDate === target.targetDate &&
+          ds.productId === target.productId
+            ? {
+                ...ds,
+                realTimeStock: ds.realTimeStock + target.dispatchedQty,
+                receivedStock: ds.receivedStock + target.dispatchedQty,
+                inTransitQty: Math.max(0, ds.inTransitQty - target.dispatchedQty),
+                version: ds.version + 1,
+              }
+            : ds,
+        ),
+      );
+      appendAudit({
+        action: "STATUS",
+        module: "Stok",
+        entityName: `${target.productName} · ${target.eventName}`,
+        summary: `Owner mengonfirmasi penerimaan ${target.dispatchedQty} pcs ${target.productName} (${target.targetDate}).`,
+        changes: [
+          {
+            field: "Status kiriman",
+            before: "Menunggu SPG",
+            after: "Diterima (Konfirmasi Owner)",
+          },
+        ],
+        reason: trimmedReason,
+      });
+      return { ok: true, message: msg };
+    },
+    [stockDeliveries, isApiMode, runApiMutation, appendAudit],
+  );
+
+  const rescheduleDeliveryItem = useCallback(
+    async (
+      deliveryId: string,
+      targetDate: string,
+      reason: string,
+    ): Promise<ActionFeedback> => {
+      const target = stockDeliveries.find((d) => d.id === deliveryId);
+      if (!target) {
+        return { ok: false, message: "Data kiriman stok tidak ditemukan." };
+      }
+      if (target.status !== "IN_TRANSIT" && target.status !== "NEEDS_REVIEW") {
+        return {
+          ok: false,
+          message: "Hanya kiriman pending yang dapat dipindahkan tanggalnya.",
+        };
+      }
+      const trimmedReason = reason.trim();
+      if (trimmedReason.length < 5) {
+        return {
+          ok: false,
+          message: "Alasan pindah tanggal wajib diisi minimal 5 karakter.",
+        };
+      }
+      const msg = `Tanggal target ${target.productName} dipindahkan ke ${targetDate}.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postRescheduleDeliveryItem(
+              deliveryId,
+              target.version,
+              targetDate,
+              trimmedReason,
+            ),
+          msg,
+        );
+      }
+
+      setStockDeliveries((prev) =>
+        prev.map((d) =>
+          d.id === deliveryId
+            ? { ...d, targetDate, version: d.version + 1 }
+            : d,
+        ),
+      );
+      appendAudit({
+        action: "UPDATE",
+        module: "Stok",
+        entityName: `${target.productName} · ${target.eventName}`,
+        summary: `Memindahkan target tanggal kiriman ${target.productName} dari ${target.targetDate} ke ${targetDate}.`,
+        changes: [
+          { field: "Tanggal target", before: target.targetDate, after: targetDate },
+        ],
+        reason: trimmedReason,
+      });
+      return { ok: true, message: msg };
+    },
+    [stockDeliveries, isApiMode, runApiMutation, appendAudit],
+  );
+
+  const correctDailyStock = useCallback(
+    async (
+      dailyStockId: string,
+      input: CorrectDailyStockInput,
+    ): Promise<ActionFeedback> => {
+      const target = dailyStocks.find((ds) => ds.id === dailyStockId);
+      if (!target) {
+        return { ok: false, message: "Data stok harian tidak ditemukan." };
+      }
+      const trimmedReason = input.reason.trim();
+      if (trimmedReason.length < 5) {
+        return {
+          ok: false,
+          message: "Alasan koreksi stok wajib diisi minimal 5 karakter.",
+        };
+      }
+      const msg = `Koreksi stok harian ${target.productName} (${target.stockDate}) berhasil disimpan.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminCorrectDailyStock(dailyStockId, {
+              version: target.version,
+              initial_stock: input.initialStock,
+              real_time_stock: input.realTimeStock,
+              reason: trimmedReason,
+            }),
+          msg,
+        );
+      }
+
+      const nextInitial = input.initialStock ?? target.initialStock;
+      const nextAvailable = input.realTimeStock ?? target.realTimeStock;
+      const deltaAvail = nextAvailable - target.realTimeStock;
+      setDailyStocks((prev) =>
+        prev.map((ds) =>
+          ds.id === dailyStockId
+            ? {
+                ...ds,
+                initialStock: nextInitial,
+                realTimeStock: nextAvailable,
+                manualAdjustment: ds.manualAdjustment + deltaAvail,
+                version: ds.version + 1,
+              }
+            : ds,
+        ),
+      );
+      appendAudit({
+        action: "UPDATE",
+        module: "Stok",
+        entityName: `${target.productName} · ${target.stockDate}`,
+        summary: `Koreksi saldo stok harian ${target.productName} di ${target.eventName}.`,
+        changes: [
+          {
+            field: "Alokasi awal",
+            before: `${target.initialStock} pcs`,
+            after: `${nextInitial} pcs`,
+          },
+          {
+            field: "Stok tersedia (sisa)",
+            before: `${target.realTimeStock} pcs`,
+            after: `${nextAvailable} pcs`,
+          },
+        ],
+        reason: trimmedReason,
+      });
+      return { ok: true, message: msg };
+    },
+    [dailyStocks, isApiMode, runApiMutation, appendAudit],
+  );
+
+  const loadDailyStockHistory = useCallback(
+    async (dailyStockId: string): Promise<SuperadminDailyStockHistoryItem[]> => {
+      if (isApiMode) {
+        return fetchSuperadminDailyStockHistory(dailyStockId);
+      }
+      const target = dailyStocks.find((ds) => ds.id === dailyStockId);
+      if (!target) return [];
+      return [
+        {
+          id: `${dailyStockId}-h1`,
+          dailyStockId,
+          action: "DELIVERY_DISPATCH",
+          initialBefore: 0,
+          initialAfter: target.initialStock,
+          availableBefore: 0,
+          availableAfter: 0,
+          actorUsername: profile.username,
+          reason: "Pengiriman stok pagi ke booth event (mode mock)",
+          occurredAt: `${target.stockDate}T08:00:00+07:00`,
+        },
+        {
+          id: `${dailyStockId}-h2`,
+          dailyStockId,
+          action: "DELIVERY_RECEIVE",
+          initialBefore: target.initialStock,
+          initialAfter: target.initialStock,
+          availableBefore: 0,
+          availableAfter: target.receivedStock,
+          actorUsername: "spg",
+          reason: "Konfirmasi penerimaan barang di booth",
+          occurredAt: `${target.stockDate}T08:30:00+07:00`,
+        },
+      ];
+    },
+    [isApiMode, dailyStocks, profile.username],
+  );
+
+  // --- MASTER REFERENSI (KATEGORI & MITRA/CABANG KONSINYASI) ---
+  const createProductCategory = useCallback(
+    async (name: string): Promise<ActionFeedback> => {
+      const trimmed = name.trim();
+      const msg = `Kategori produk "${trimmed}" berhasil ditambahkan.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () => postSuperadminProductCategory({ name: trimmed, is_active: true }),
+          msg,
+        );
+      }
+      setProductCategories((prev) => [
+        ...prev,
+        { id: makeId("pcat"), version: 1, name: trimmed, isActive: true },
+      ]);
+      return { ok: true, message: msg };
+    },
+    [isApiMode, runApiMutation],
+  );
+
+  const updateProductCategory = useCallback(
+    async (
+      id: string,
+      input: { name?: string; isActive?: boolean },
+    ): Promise<ActionFeedback> => {
+      const target = productCategories.find((c) => c.id === id);
+      if (!target) {
+        return { ok: false, message: "Kategori produk tidak ditemukan." };
+      }
+      const msg = `Kategori produk "${input.name?.trim() || target.name}" berhasil diperbarui.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminProductCategory(id, {
+              version: target.version,
+              name: input.name?.trim(),
+              is_active: input.isActive,
+            }),
+          msg,
+        );
+      }
+      setProductCategories((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                name: input.name?.trim() ?? c.name,
+                isActive: input.isActive ?? c.isActive,
+                version: c.version + 1,
+              }
+            : c,
+        ),
+      );
+      return { ok: true, message: msg };
+    },
+    [productCategories, isApiMode, runApiMutation],
+  );
+
+  const deleteProductCategory = useCallback(
+    async (id: string): Promise<ActionFeedback> => {
+      const target = productCategories.find((c) => c.id === id);
+      if (!target) {
+        return { ok: false, message: "Kategori produk tidak ditemukan." };
+      }
+      const msg = `Kategori produk "${target.name}" berhasil dihapus.`;
+      if (isApiMode) {
+        return runApiMutation(() => deleteSuperadminProductCategory(id), msg);
+      }
+      setProductCategories((prev) => prev.filter((c) => c.id !== id));
+      return { ok: true, message: msg };
+    },
+    [productCategories, isApiMode, runApiMutation],
+  );
+
+  const createExpenseCategory = useCallback(
+    async (input: {
+      name: string;
+      reportTreatment: ExpenseReportTreatment;
+    }): Promise<ActionFeedback> => {
+      const trimmed = input.name.trim();
+      const msg = `Kategori pengeluaran "${trimmed}" berhasil ditambahkan.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminExpenseCategory({
+              name: trimmed,
+              report_treatment:
+                input.reportTreatment === "UNCLASSIFIED"
+                  ? null
+                  : input.reportTreatment,
+              is_active: true,
+            }),
+          msg,
+        );
+      }
+      setExpenseCategories((prev) => [
+        ...prev,
+        {
+          id: makeId("ecat"),
+          version: 1,
+          name: trimmed,
+          reportTreatment: input.reportTreatment,
+          isActive: true,
+        },
+      ]);
+      return { ok: true, message: msg };
+    },
+    [isApiMode, runApiMutation],
+  );
+
+  const updateExpenseCategory = useCallback(
+    async (
+      id: string,
+      input: {
+        name?: string;
+        reportTreatment?: ExpenseReportTreatment;
+        isActive?: boolean;
+      },
+    ): Promise<ActionFeedback> => {
+      const target = expenseCategories.find((c) => c.id === id);
+      if (!target) {
+        return { ok: false, message: "Kategori pengeluaran tidak ditemukan." };
+      }
+      const msg = `Kategori pengeluaran "${input.name?.trim() || target.name}" berhasil diperbarui.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminExpenseCategory(id, {
+              version: target.version,
+              name: input.name?.trim(),
+              report_treatment:
+                input.reportTreatment === undefined
+                  ? undefined
+                  : input.reportTreatment === "UNCLASSIFIED"
+                    ? null
+                    : input.reportTreatment,
+              is_active: input.isActive,
+            }),
+          msg,
+        );
+      }
+      setExpenseCategories((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                name: input.name?.trim() ?? c.name,
+                reportTreatment: input.reportTreatment ?? c.reportTreatment,
+                isActive: input.isActive ?? c.isActive,
+                version: c.version + 1,
+              }
+            : c,
+        ),
+      );
+      return { ok: true, message: msg };
+    },
+    [expenseCategories, isApiMode, runApiMutation],
+  );
+
+  const createIncomeCategory = useCallback(
+    async (input: {
+      name: string;
+      incomeClass: IncomeClass;
+    }): Promise<ActionFeedback> => {
+      const trimmed = input.name.trim();
+      const msg = `Kategori pemasukan "${trimmed}" berhasil ditambahkan.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminIncomeCategory({
+              name: trimmed,
+              income_class: input.incomeClass,
+              is_active: true,
+            }),
+          msg,
+        );
+      }
+      setIncomeCategories((prev) => [
+        ...prev,
+        {
+          id: makeId("icat"),
+          version: 1,
+          name: trimmed,
+          incomeClass: input.incomeClass,
+          isActive: true,
+        },
+      ]);
+      return { ok: true, message: msg };
+    },
+    [isApiMode, runApiMutation],
+  );
+
+  const updateIncomeCategory = useCallback(
+    async (
+      id: string,
+      input: { name?: string; incomeClass?: IncomeClass; isActive?: boolean },
+    ): Promise<ActionFeedback> => {
+      const target = incomeCategories.find((c) => c.id === id);
+      if (!target) {
+        return { ok: false, message: "Kategori pemasukan tidak ditemukan." };
+      }
+      const msg = `Kategori pemasukan "${input.name?.trim() || target.name}" berhasil diperbarui.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminIncomeCategory(id, {
+              version: target.version,
+              name: input.name?.trim(),
+              income_class: input.incomeClass,
+              is_active: input.isActive,
+            }),
+          msg,
+        );
+      }
+      setIncomeCategories((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                name: input.name?.trim() ?? c.name,
+                incomeClass: input.incomeClass ?? c.incomeClass,
+                isActive: input.isActive ?? c.isActive,
+                version: c.version + 1,
+              }
+            : c,
+        ),
+      );
+      return { ok: true, message: msg };
+    },
+    [incomeCategories, isApiMode, runApiMutation],
+  );
+
+  const createConsignmentPartner = useCallback(
+    async (name: string): Promise<ActionFeedback> => {
+      const trimmed = name.trim();
+      const msg = `Mitra konsinyasi "${trimmed}" berhasil ditambahkan.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminConsignmentPartner({ name: trimmed, is_active: true }),
+          msg,
+        );
+      }
+      setConsignmentPartners((prev) => [
+        ...prev,
+        { id: makeId("partner"), version: 1, name: trimmed, isActive: true },
+      ]);
+      return { ok: true, message: msg };
+    },
+    [isApiMode, runApiMutation],
+  );
+
+  const updateConsignmentPartner = useCallback(
+    async (
+      id: string,
+      input: { name?: string; isActive?: boolean },
+    ): Promise<ActionFeedback> => {
+      const target = consignmentPartners.find((p) => p.id === id);
+      if (!target) {
+        return { ok: false, message: "Mitra konsinyasi tidak ditemukan." };
+      }
+      const msg = `Mitra konsinyasi "${input.name?.trim() || target.name}" berhasil diperbarui.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminConsignmentPartner(id, {
+              version: target.version,
+              name: input.name?.trim(),
+              is_active: input.isActive,
+            }),
+          msg,
+        );
+      }
+      setConsignmentPartners((prev) =>
+        prev.map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                name: input.name?.trim() ?? p.name,
+                isActive: input.isActive ?? p.isActive,
+                version: p.version + 1,
+              }
+            : p,
+        ),
+      );
+      return { ok: true, message: msg };
+    },
+    [consignmentPartners, isApiMode, runApiMutation],
+  );
+
+  const createConsignmentBranch = useCallback(
+    async (input: {
+      partnerId: string;
+      name: string;
+      city?: string;
+      address?: string;
+      branchCode?: string;
+    }): Promise<ActionFeedback> => {
+      const trimmed = input.name.trim();
+      const partner = consignmentPartners.find((p) => p.id === input.partnerId);
+      const msg = `Cabang "${trimmed}" berhasil ditambahkan.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminConsignmentBranch({
+              partner_id: input.partnerId,
+              name: trimmed,
+              city: input.city?.trim() || null,
+              address: input.address?.trim() || null,
+              branch_code: input.branchCode?.trim() || null,
+              is_active: true,
+            }),
+          msg,
+        );
+      }
+      setConsignmentBranches((prev) => [
+        ...prev,
+        {
+          id: makeId("branch"),
+          version: 1,
+          partnerId: input.partnerId,
+          partnerName: partner?.name ?? "Transmart",
+          name: trimmed,
+          city: input.city?.trim() ?? "",
+          address: input.address?.trim() || null,
+          branchCode: input.branchCode?.trim() || null,
+          isActive: true,
+        },
+      ]);
+      return { ok: true, message: msg };
+    },
+    [consignmentPartners, isApiMode, runApiMutation],
+  );
+
+  const updateConsignmentBranch = useCallback(
+    async (
+      id: string,
+      input: {
+        partnerId?: string;
+        name?: string;
+        city?: string;
+        address?: string;
+        branchCode?: string;
+        isActive?: boolean;
+      },
+    ): Promise<ActionFeedback> => {
+      const target = consignmentBranches.find((b) => b.id === id);
+      if (!target) {
+        return { ok: false, message: "Cabang konsinyasi tidak ditemukan." };
+      }
+      const partner = consignmentPartners.find(
+        (p) => p.id === (input.partnerId ?? target.partnerId),
+      );
+      const msg = `Cabang "${input.name?.trim() || target.name}" berhasil diperbarui.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminConsignmentBranch(id, {
+              version: target.version ?? 1,
+              partner_id: input.partnerId,
+              name: input.name?.trim(),
+              city: input.city?.trim() || null,
+              address: input.address?.trim() || null,
+              branch_code: input.branchCode?.trim() || null,
+              is_active: input.isActive,
+            }),
+          msg,
+        );
+      }
+      setConsignmentBranches((prev) =>
+        prev.map((b) =>
+          b.id === id
+            ? {
+                ...b,
+                partnerId: input.partnerId ?? b.partnerId,
+                partnerName: partner?.name ?? b.partnerName,
+                name: input.name?.trim() ?? b.name,
+                city: input.city?.trim() ?? b.city,
+                address:
+                  input.address !== undefined
+                    ? input.address.trim() || null
+                    : b.address,
+                branchCode:
+                  input.branchCode !== undefined
+                    ? input.branchCode.trim() || null
+                    : b.branchCode,
+                isActive: input.isActive ?? b.isActive,
+                version: (b.version ?? 1) + 1,
+              }
+            : b,
+        ),
+      );
+      return { ok: true, message: msg };
+    },
+    [consignmentBranches, consignmentPartners, isApiMode, runApiMutation],
   );
 
   const reviseDiscrepancyDelivery = useCallback(
@@ -2628,6 +4173,393 @@ export function SuperadminStoreProvider({
       return { ok: true, message: msg };
     },
     [stockDeliveries, isApiMode, runApiMutation, appendAudit],
+  );
+
+  // --- KANAL PENJUALAN (SALES CHANNELS) ---
+  const createSalesChannel = useCallback(
+    async (input: {
+      name: string;
+      channelKind: SalesChannelKind;
+    }): Promise<ActionFeedback> => {
+      const trimmed = input.name.trim();
+      const msg = `Kanal penjualan "${trimmed}" berhasil ditambahkan.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            postSuperadminSalesChannel({
+              name: trimmed,
+              channel_kind: input.channelKind,
+              is_active: true,
+            }),
+          msg,
+        );
+      }
+      setSalesChannelRecords((prev) => [
+        ...prev,
+        {
+          id: makeId("ch"),
+          version: 1,
+          name: trimmed,
+          channelKind: input.channelKind,
+          isActive: true,
+        },
+      ]);
+      appendAudit({
+        action: "CREATE",
+        module: "Keuangan",
+        entityName: trimmed,
+        summary: `Menambahkan kanal penjualan "${trimmed}" (${input.channelKind}).`,
+        changes: [{ field: "Kanal penjualan", before: null, after: trimmed }],
+      });
+      return { ok: true, message: msg };
+    },
+    [isApiMode, runApiMutation, appendAudit],
+  );
+
+  const updateSalesChannel = useCallback(
+    async (
+      id: string,
+      input: {
+        name?: string;
+        channelKind?: SalesChannelKind;
+        isActive?: boolean;
+      },
+    ): Promise<ActionFeedback> => {
+      const target = salesChannelRecords.find((c) => c.id === id);
+      if (!target) {
+        return { ok: false, message: "Kanal penjualan tidak ditemukan." };
+      }
+      const nextName = input.name?.trim() || target.name;
+      const msg = `Kanal penjualan "${nextName}" berhasil diperbarui.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () =>
+            patchSuperadminSalesChannel(id, {
+              version: target.version,
+              ...(input.name ? { name: nextName } : {}),
+              ...(input.channelKind ? { channel_kind: input.channelKind } : {}),
+              ...(input.isActive !== undefined
+                ? { is_active: input.isActive }
+                : {}),
+            }),
+          msg,
+        );
+      }
+      setSalesChannelRecords((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                name: nextName,
+                channelKind: input.channelKind ?? c.channelKind,
+                isActive: input.isActive ?? c.isActive,
+                version: c.version + 1,
+              }
+            : c,
+        ),
+      );
+      appendAudit({
+        action: "UPDATE",
+        module: "Keuangan",
+        entityName: nextName,
+        summary: `Memperbarui kanal penjualan "${nextName}".`,
+        changes: [
+          {
+            field: "Status",
+            before: target.isActive ? "Aktif" : "Nonaktif",
+            after: (input.isActive ?? target.isActive) ? "Aktif" : "Nonaktif",
+          },
+        ],
+      });
+      return { ok: true, message: msg };
+    },
+    [salesChannelRecords, isApiMode, runApiMutation, appendAudit],
+  );
+
+  // --- MULTI-FOTO GALERI & RIWAYAT HARGA / VERSI ---
+  const loadEntityGallery = useCallback(
+    async (
+      entity: "products" | "snackboxes",
+      entityId: string,
+    ): Promise<EntityGalleryImage[]> => {
+      if (isApiMode) {
+        try {
+          return await fetchEntityGalleryImages(entity, entityId);
+        } catch {
+          return [];
+        }
+      }
+      const key = `${entity}:${entityId}`;
+      if (mockGalleries[key]) return mockGalleries[key];
+      const existingUrl =
+        entity === "products"
+          ? products.find((p) => p.id === entityId)?.imageUrl
+          : snackBoxes.find((b) => b.id === entityId)?.imageUrl;
+      if (!existingUrl) return [];
+      return [
+        {
+          id: `img-${entityId}-primary`,
+          url: existingUrl,
+          position: 0,
+          isPrimary: true,
+        },
+      ];
+    },
+    [isApiMode, mockGalleries, products, snackBoxes],
+  );
+
+  const uploadEntityGalleryPhoto = useCallback(
+    async (
+      entity: "products" | "snackboxes",
+      entityId: string,
+      file: File | Blob,
+      dataUrlPreview: string,
+      isPrimary: boolean,
+    ): Promise<ActionFeedback> => {
+      const msg = "Foto baru berhasil ditambahkan ke galeri.";
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          await postEntityGalleryImage(entity, entityId, file, { isPrimary });
+        }, msg);
+      }
+      const key = `${entity}:${entityId}`;
+      const existingUrl =
+        entity === "products"
+          ? products.find((p) => p.id === entityId)?.imageUrl
+          : snackBoxes.find((b) => b.id === entityId)?.imageUrl;
+      const baseList =
+        mockGalleries[key] ??
+        (existingUrl
+          ? [
+              {
+                id: `img-${entityId}-primary`,
+                url: existingUrl,
+                position: 0,
+                isPrimary: true,
+              },
+            ]
+          : []);
+      const makePrimary = isPrimary || baseList.length === 0;
+      const nextImg: EntityGalleryImage = {
+        id: makeId("img"),
+        url: dataUrlPreview,
+        position: baseList.length,
+        isPrimary: makePrimary,
+        createdAt: nowWibIso(),
+      };
+      const nextList = [
+        ...baseList.map((img) =>
+          makePrimary ? { ...img, isPrimary: false } : img,
+        ),
+        nextImg,
+      ];
+      setMockGalleries((prev) => ({ ...prev, [key]: nextList }));
+      if (makePrimary) {
+        if (entity === "products") {
+          setProducts((prev) =>
+            prev.map((p) =>
+              p.id === entityId ? { ...p, imageUrl: dataUrlPreview } : p,
+            ),
+          );
+        } else {
+          setSnackBoxes((prev) =>
+            prev.map((b) =>
+              b.id === entityId ? { ...b, imageUrl: dataUrlPreview } : b,
+            ),
+          );
+        }
+      }
+      return { ok: true, message: msg };
+    },
+    [isApiMode, runApiMutation, mockGalleries, products, snackBoxes],
+  );
+
+  const updateEntityGalleryPhoto = useCallback(
+    async (
+      entity: "products" | "snackboxes",
+      entityId: string,
+      imageId: string,
+      patch: { isPrimary?: boolean; position?: number },
+    ): Promise<ActionFeedback> => {
+      const msg = patch.isPrimary
+        ? "Foto utama berhasil diperbarui."
+        : "Urutan foto galeri diperbarui.";
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          await patchEntityGalleryImage(entity, entityId, imageId, {
+            ...(patch.isPrimary !== undefined
+              ? { is_primary: patch.isPrimary }
+              : {}),
+            ...(patch.position !== undefined
+              ? { position: patch.position }
+              : {}),
+          });
+        }, msg);
+      }
+      const key = `${entity}:${entityId}`;
+      const existingUrl =
+        entity === "products"
+          ? products.find((p) => p.id === entityId)?.imageUrl
+          : snackBoxes.find((b) => b.id === entityId)?.imageUrl;
+      const baseList =
+        mockGalleries[key] ??
+        (existingUrl
+          ? [
+              {
+                id: `img-${entityId}-primary`,
+                url: existingUrl,
+                position: 0,
+                isPrimary: true,
+              },
+            ]
+          : []);
+      const nextList = baseList
+        .map((img) => {
+          if (img.id === imageId) {
+            return {
+              ...img,
+              isPrimary: patch.isPrimary ?? img.isPrimary,
+              position: patch.position ?? img.position,
+            };
+          }
+          return patch.isPrimary ? { ...img, isPrimary: false } : img;
+        })
+        .sort((a, b) => a.position - b.position)
+        .map((img, idx) => ({ ...img, position: idx }));
+      setMockGalleries((prev) => ({ ...prev, [key]: nextList }));
+      const primaryUrl =
+        nextList.find((img) => img.isPrimary)?.url ?? nextList[0]?.url ?? null;
+      if (entity === "products") {
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === entityId ? { ...p, imageUrl: primaryUrl } : p,
+          ),
+        );
+      } else {
+        setSnackBoxes((prev) =>
+          prev.map((b) =>
+            b.id === entityId ? { ...b, imageUrl: primaryUrl } : b,
+          ),
+        );
+      }
+      return { ok: true, message: msg };
+    },
+    [isApiMode, runApiMutation, mockGalleries, products, snackBoxes],
+  );
+
+  const removeEntityGalleryPhoto = useCallback(
+    async (
+      entity: "products" | "snackboxes",
+      entityId: string,
+      imageId: string,
+    ): Promise<ActionFeedback> => {
+      const msg = "Foto berhasil dihapus dari galeri.";
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          await deleteEntityGalleryImage(entity, entityId, imageId);
+        }, msg);
+      }
+      const key = `${entity}:${entityId}`;
+      const baseList = mockGalleries[key] ?? [];
+      const remaining = baseList
+        .filter((img) => img.id !== imageId)
+        .map((img, idx) => ({ ...img, position: idx }));
+      if (remaining.length > 0 && !remaining.some((img) => img.isPrimary)) {
+        remaining[0] = { ...remaining[0], isPrimary: true };
+      }
+      setMockGalleries((prev) => ({ ...prev, [key]: remaining }));
+      const primaryUrl =
+        remaining.find((img) => img.isPrimary)?.url ?? remaining[0]?.url ?? null;
+      if (entity === "products") {
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === entityId ? { ...p, imageUrl: primaryUrl } : p,
+          ),
+        );
+      } else {
+        setSnackBoxes((prev) =>
+          prev.map((b) =>
+            b.id === entityId ? { ...b, imageUrl: primaryUrl } : b,
+          ),
+        );
+      }
+      return { ok: true, message: msg };
+    },
+    [isApiMode, runApiMutation, mockGalleries],
+  );
+
+  const loadProductPriceHistories = useCallback(
+    async (productId: string): Promise<ProductPriceHistoryItem[]> => {
+      if (isApiMode) {
+        try {
+          return await fetchProductPriceHistories(productId);
+        } catch {
+          return [];
+        }
+      }
+      const prod = products.find((p) => p.id === productId);
+      if (!prod) return [];
+      const prevPrice = Math.max(5000, prod.unitPrice - 1000);
+      const prevHpp = Math.max(2500, prod.hpp - 500);
+      return [
+        {
+          id: `ph-cur-${prod.id}`,
+          productId: prod.id,
+          retailPrice: prod.unitPrice,
+          hpp: prod.hpp,
+          effectiveAt: prod.updatedAt,
+          changedByUsername: profile.username,
+        },
+        {
+          id: `ph-prev-${prod.id}`,
+          productId: prod.id,
+          retailPrice: prevPrice,
+          hpp: prevHpp,
+          effectiveAt: "2026-10-01T08:30:00+07:00",
+          changedByUsername: profile.username,
+        },
+      ];
+    },
+    [isApiMode, products, profile.username],
+  );
+
+  const loadSnackBoxVersions = useCallback(
+    async (snackBoxId: string): Promise<SnackBoxVersionRecord[]> => {
+      if (isApiMode) {
+        try {
+          return await fetchSnackBoxVersions(snackBoxId);
+        } catch {
+          return [];
+        }
+      }
+      const box = snackBoxes.find((b) => b.id === snackBoxId);
+      if (!box) return [];
+      return [
+        {
+          id: `sbv-cur-${box.id}`,
+          snackboxId: box.id,
+          packagingCost: box.packagingCost,
+          effectiveAt: box.updatedAt,
+          changedByUsername: profile.username,
+          items: box.contents.map((name) => ({
+            productName: name,
+            quantity: 1,
+          })),
+        },
+        {
+          id: `sbv-prev-${box.id}`,
+          snackboxId: box.id,
+          packagingCost: Math.max(1500, box.packagingCost - 300),
+          effectiveAt: "2026-09-15T09:00:00+07:00",
+          changedByUsername: profile.username,
+          items: box.contents.slice(0, Math.max(1, box.contents.length - 1)).map((name) => ({
+            productName: name,
+            quantity: 1,
+          })),
+        },
+      ];
+    },
+    [isApiMode, snackBoxes, profile.username],
   );
 
   // --- USERS ---
@@ -2857,6 +4789,11 @@ export function SuperadminStoreProvider({
       todayKey: initialData.todayKey,
       profile,
       heroSlides,
+      productCategories,
+      expenseCategories,
+      incomeCategories,
+      salesChannelRecords,
+      consignmentPartners,
       products,
       snackBoxes,
       snackItems,
@@ -2867,6 +4804,7 @@ export function SuperadminStoreProvider({
       expenses,
       events,
       consignmentBranches,
+      dailyStocks,
       stockDeliveries,
       users,
       auditLogs,
@@ -2902,18 +4840,45 @@ export function SuperadminStoreProvider({
       retryFaqSyncJob,
       processPendingSyncJobs,
       createIncome,
+      updateIncome,
       voidIncome,
       createExpense,
+      updateExpense,
       voidExpense,
       createEvent,
       updateEvent,
       toggleEventVisibility,
       addEventPeriod,
+      updateEventPeriod,
       assignSpgToPeriod,
+      updateSpgAssignment,
       removeSpgAssignment,
-      dispatchStock,
+      dispatchStockBatch,
+      confirmDeliveryByOwner,
+      rescheduleDeliveryItem,
       reviseDiscrepancyDelivery,
       cancelPendingDelivery,
+      correctDailyStock,
+      loadDailyStockHistory,
+      createProductCategory,
+      updateProductCategory,
+      deleteProductCategory,
+      createExpenseCategory,
+      updateExpenseCategory,
+      createIncomeCategory,
+      updateIncomeCategory,
+      createConsignmentPartner,
+      updateConsignmentPartner,
+      createConsignmentBranch,
+      updateConsignmentBranch,
+      createSalesChannel,
+      updateSalesChannel,
+      loadEntityGallery,
+      uploadEntityGalleryPhoto,
+      updateEntityGalleryPhoto,
+      removeEntityGalleryPhoto,
+      loadProductPriceHistories,
+      loadSnackBoxVersions,
       createUser,
       updateUser,
       toggleUserActive,
@@ -2923,6 +4888,11 @@ export function SuperadminStoreProvider({
       initialData.todayKey,
       profile,
       heroSlides,
+      productCategories,
+      expenseCategories,
+      incomeCategories,
+      salesChannelRecords,
+      consignmentPartners,
       products,
       snackBoxes,
       snackItems,
@@ -2933,6 +4903,7 @@ export function SuperadminStoreProvider({
       expenses,
       events,
       consignmentBranches,
+      dailyStocks,
       stockDeliveries,
       users,
       auditLogs,
@@ -2968,18 +4939,45 @@ export function SuperadminStoreProvider({
       retryFaqSyncJob,
       processPendingSyncJobs,
       createIncome,
+      updateIncome,
       voidIncome,
       createExpense,
+      updateExpense,
       voidExpense,
       createEvent,
       updateEvent,
       toggleEventVisibility,
       addEventPeriod,
+      updateEventPeriod,
       assignSpgToPeriod,
+      updateSpgAssignment,
       removeSpgAssignment,
-      dispatchStock,
+      dispatchStockBatch,
+      confirmDeliveryByOwner,
+      rescheduleDeliveryItem,
       reviseDiscrepancyDelivery,
       cancelPendingDelivery,
+      correctDailyStock,
+      loadDailyStockHistory,
+      createProductCategory,
+      updateProductCategory,
+      deleteProductCategory,
+      createExpenseCategory,
+      updateExpenseCategory,
+      createIncomeCategory,
+      updateIncomeCategory,
+      createConsignmentPartner,
+      updateConsignmentPartner,
+      createConsignmentBranch,
+      updateConsignmentBranch,
+      createSalesChannel,
+      updateSalesChannel,
+      loadEntityGallery,
+      uploadEntityGalleryPhoto,
+      updateEntityGalleryPhoto,
+      removeEntityGalleryPhoto,
+      loadProductPriceHistories,
+      loadSnackBoxVersions,
       createUser,
       updateUser,
       toggleUserActive,

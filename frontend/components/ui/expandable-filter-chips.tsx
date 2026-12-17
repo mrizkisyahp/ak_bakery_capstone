@@ -2,7 +2,6 @@
 
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
-import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
 
 export interface FilterChipOption {
@@ -26,9 +25,11 @@ interface ExpandableFilterChipsProps {
 }
 
 /**
- * Daftar filter chip yang menampilkan maksimal N chip awal (default 7).
- * Bila jumlah kategori melebihi batas, tombol chevron akan mengekspansi sisa chip
- * tepat di bawahnya (bukan dropdown mengambang).
+ * Daftar filter chip yang menampilkan maksimal N chip awal (default 7, termasuk "Semua").
+ * - Saat terlipat: menampilkan chip awal (+ chip aktif bila sedang memilih kategori di luar batas)
+ *   diikuti tombol `+N ⌄`.
+ * - Saat diperluas: seluruh chip mengalir mulus dalam satu container `flex-wrap` penuh,
+ *   dan tombol `Ringkas ⌃` diletakkan rapi di ujung akhir daftar.
  */
 export function ExpandableFilterChips({
   ariaLabel,
@@ -48,17 +49,30 @@ export function ExpandableFilterChips({
   // Termasuk chip "Semua", total chip yang tampil di awal adalah maxVisible (default 7).
   const categoryLimit = Math.max(1, maxVisible - 1);
   const hasOverflow = options.length > categoryLimit;
-  const activeInOverflow = useMemo(
-    () =>
-      hasOverflow &&
-      options.slice(categoryLimit).some((opt) => opt.value === value),
-    [hasOverflow, options, categoryLimit, value],
-  );
 
-  const isExpanded = expanded || activeInOverflow;
-  const primaryOptions = options.slice(0, categoryLimit);
-  const overflowOptions = hasOverflow ? options.slice(categoryLimit) : [];
-  const hiddenCount = overflowOptions.length;
+  const { visibleOptions, hiddenCount } = useMemo(() => {
+    if (!hasOverflow || expanded) {
+      return { visibleOptions: options, hiddenCount: 0 };
+    }
+
+    const baseSlice = options.slice(0, categoryLimit);
+    const activeInOverflow = options
+      .slice(categoryLimit)
+      .find((opt) => opt.value === value);
+
+    if (activeInOverflow) {
+      const pinned = [...baseSlice.slice(0, Math.max(0, categoryLimit - 1)), activeInOverflow];
+      return {
+        visibleOptions: pinned,
+        hiddenCount: options.length - pinned.length,
+      };
+    }
+
+    return {
+      visibleOptions: baseSlice,
+      hiddenCount: options.length - baseSlice.length,
+    };
+  }, [hasOverflow, expanded, options, categoryLimit, value]);
 
   const chipPadding =
     size === "sm" ? "px-3.5 type-meta font-bold" : "px-4 type-label";
@@ -96,11 +110,7 @@ export function ExpandableFilterChips({
   }
 
   return (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className={cn("flex-col space-y-2", className)}
-    >
+    <div role="group" aria-label={ariaLabel} className={className}>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -120,20 +130,20 @@ export function ExpandableFilterChips({
           )}
         </button>
 
-        {primaryOptions.map(renderChip)}
+        {visibleOptions.map(renderChip)}
 
         {hasOverflow && (
           <button
             type="button"
-            aria-expanded={isExpanded}
+            aria-expanded={expanded}
             onClick={() => setExpanded((prev) => !prev)}
             aria-label={
-              isExpanded
+              expanded
                 ? "Tampilkan lebih sedikit kategori"
                 : `Tampilkan ${hiddenCount} kategori lainnya`
             }
             title={
-              isExpanded
+              expanded
                 ? "Sembunyikan kategori tambahan"
                 : `Lihat ${hiddenCount} kategori lainnya`
             }
@@ -142,25 +152,17 @@ export function ExpandableFilterChips({
               chipPadding,
             )}
           >
-            <span>{isExpanded ? "Ringkas" : `+${hiddenCount}`}</span>
+            <span>{expanded ? "Ringkas" : `+${hiddenCount}`}</span>
             <ChevronDown
               aria-hidden="true"
               className={cn(
                 "size-4 transition-transform duration-200",
-                isExpanded && "rotate-180",
+                expanded && "rotate-180",
               )}
             />
           </button>
         )}
       </div>
-
-      {hasOverflow && (
-        <SmoothExpand open={isExpanded}>
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            {overflowOptions.map(renderChip)}
-          </div>
-        </SmoothExpand>
-      )}
     </div>
   );
 }

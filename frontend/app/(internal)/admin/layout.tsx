@@ -8,6 +8,7 @@ import {
   buildAdminMockData,
   type AdminInitialMockData,
 } from "@/features/admin/data/mock";
+import { env } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: {
@@ -17,10 +18,40 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+function getTodayWibKey(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
 async function getCachedAdminSeed(): Promise<AdminInitialMockData> {
   "use cache";
   cacheLife("minutes");
-  return buildAdminMockData(new Date());
+  const now = new Date();
+  if (env.dataSource === "api") {
+    return {
+      todayKey: getTodayWibKey(now),
+      profile: {
+        id: "",
+        fullName: "",
+        username: "",
+        email: "",
+        phoneNumber: "",
+        address: "",
+        role: "ADMIN",
+      },
+      heroSlides: [],
+      products: [],
+      snackBoxes: [],
+      snackItems: [],
+      events: [],
+      feedbacks: [],
+    };
+  }
+  return buildAdminMockData(now);
 }
 
 export default async function AdminLayout({

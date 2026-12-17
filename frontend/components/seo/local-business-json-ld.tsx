@@ -22,6 +22,10 @@ export function LocalBusinessJsonLd() {
         image: `${siteBase}/images/hero/double-choco.webp`,
         description: siteConfig.description,
         telephone: `+${siteConfig.whatsappNumber}`,
+        hasMap: kitchen.mapsUrl,
+        sameAs: siteConfig.socialLinks
+          .map((link) => link.href)
+          .filter((href) => href.startsWith("https://")),
         priceRange: "Rp 10.000 - Rp 250.000",
         servesCuisine: ["Bakery", "Pastry", "Sourdough", "Snack Box"],
         areaServed: [

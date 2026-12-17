@@ -1,4 +1,5 @@
 import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import { formatCategoryLabel } from "@/lib/format";
 import type {
   CreatePosSaleInput,
   DeliveryStatus,
@@ -309,7 +310,7 @@ export async function fetchSpgDailyStocks(
     }
 
     return (unwrapped.daily_stocks ?? []).map((row) => {
-      const categoryLabel = row.category_name?.trim() || "Produk";
+      const categoryLabel = formatCategoryLabel(row.category_name ?? "");
       const inTransitQuantity = inTransitByStockId.get(row.id) ?? 0;
       const restockedReceived = receivedByStockId.get(row.id) ?? 0;
       const confirmedOpeningStock = Math.max(

@@ -13,6 +13,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
+import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { SafeImage } from "@/components/ui/safe-image";
 import {
   QrPosterModal,
@@ -53,6 +54,8 @@ const TIMELINE_META: Record<
   selesai: { label: "Selesai", badgeClass: "bg-surface-subtle text-muted" },
 };
 
+const EVENTS_PAGE_SIZE = 8;
+
 export function AdminEventsView() {
   const { todayKey, events, toggleEventVisibility } = useAdminStore();
   const baseId = useId();
@@ -60,6 +63,7 @@ export function AdminEventsView() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("semua");
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     message: string;
@@ -174,9 +178,24 @@ export function AdminEventsView() {
     });
   }, [events, searchQuery, statusFilter]);
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredEvents.length / EVENTS_PAGE_SIZE),
+  );
+  const safePage = Math.min(page, totalPages);
+  const paginatedEvents = useMemo(
+    () =>
+      filteredEvents.slice(
+        (safePage - 1) * EVENTS_PAGE_SIZE,
+        safePage * EVENTS_PAGE_SIZE,
+      ),
+    [filteredEvents, safePage],
+  );
+
   function resetFilters() {
     setSearchQuery("");
     setStatusFilter("semua");
+    setPage(1);
   }
 
   async function executeToggle(eventId: string, allowUndo = true) {
@@ -283,14 +302,20 @@ export function AdminEventsView() {
               id={`${baseId}-search`}
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Cari nama atau lokasi event…"
               className="hit-target w-full rounded-control border border-ink/50 bg-surface-card pl-10 pr-11 type-body text-ink placeholder:text-muted"
             />
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setPage(1);
+                }}
                 aria-label="Hapus pencarian"
                 className="hit-target absolute right-0 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
               >
@@ -317,7 +342,10 @@ export function AdminEventsView() {
                   key={opt.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setStatusFilter(opt.id)}
+                  onClick={() => {
+                    setStatusFilter(opt.id);
+                    setPage(1);
+                  }}
                   className={cn(
                     "hit-target rounded-full px-4 type-secondary font-bold transition-colors duration-150",
                     active
@@ -366,12 +394,13 @@ export function AdminEventsView() {
           }
         />
       ) : (
-        <section
-          aria-label="Daftar event Landing Page"
-          className="overflow-hidden rounded-panel border border-ink/15 bg-surface-card"
-        >
-          <ul className="divide-y divide-ink/12">
-            {filteredEvents.map((ev) => {
+        <div className="space-y-4">
+          <section
+            aria-label="Daftar event Landing Page"
+            className="overflow-hidden rounded-panel border border-ink/15 bg-surface-card"
+          >
+            <ul className="divide-y divide-ink/12">
+              {paginatedEvents.map((ev) => {
               const timeline = getEventTimelineStatus(ev, todayKey);
               const meta = TIMELINE_META[timeline];
 
@@ -466,8 +495,18 @@ export function AdminEventsView() {
                 </li>
               );
             })}
-          </ul>
-        </section>
+            </ul>
+          </section>
+
+          <ClientPaginationBar
+            ariaLabel="Navigasi halaman event Admin"
+            currentPage={safePage}
+            totalItems={filteredEvents.length}
+            pageSize={EVENTS_PAGE_SIZE}
+            itemLabel="event"
+            onPageChange={setPage}
+          />
+        </div>
       )}
 
       <AdminOwnerApprovalNote />

@@ -10,7 +10,9 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Pencil,
   Phone,
+  Save,
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -19,8 +21,23 @@ import { BrandProfileAvatar } from "@/components/ui/brand-logo";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { IconCrossfade } from "@/components/ui/icon-crossfade";
 import { SmoothExpand } from "@/components/ui/smooth-expand";
-import { changeAccountPassword, logoutSession } from "@/features/auth/api";
+import {
+  changeAccountPassword,
+  fetchOwnProfile,
+  logoutSession,
+  updateOwnProfile,
+} from "@/features/auth/api";
+import {
+  useAuthSession,
+  useAuthSessionUpdater,
+} from "@/features/auth/components/internal-auth-guard";
 import { PasswordChecklist } from "@/features/auth/components/password-checklist";
+import { formatPhoneId } from "@/features/superadmin/lib/input-formatters";
+import {
+  validateEmail,
+  validateIndonesianPhone,
+  validateRequiredText,
+} from "@/features/superadmin/lib/validators";
 import { cn } from "@/lib/cn";
 import { useSpgStore } from "../context/spg-store";
 
@@ -31,10 +48,25 @@ interface ProfileDialogProps {
 
 export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
   const { profile } = useSpgStore();
+  const authSession = useAuthSession();
+  const updateAuthSession = useAuthSessionUpdater();
   const router = useRouter();
   const baseId = useId();
   const profileDialogRef = useRef<HTMLDialogElement>(null);
   const logoutDialogRef = useRef<HTMLDialogElement>(null);
+
+  const [showProfileForm, setShowProfileForm] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    fullName: "",
+    email: "",
+    phoneNumber: "",
+    address: "",
+  });
+  const [profileFeedback, setProfileFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -69,6 +101,61 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
       dialog.close();
     }
   }, [showLogoutConfirm]);
+
+  async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nameErr = validateRequiredText(profileForm.fullName, "Nama lengkap", 2, 150);
+    if (nameErr) {
+      setProfileFeedback({ type: "error", text: nameErr });
+      return;
+    }
+    const emailErr = validateEmail(profileForm.email);
+    if (emailErr) {
+      setProfileFeedback({ type: "error", text: emailErr });
+      return;
+    }
+    if (profileForm.phoneNumber.trim()) {
+      const phoneErr = validateIndonesianPhone(profileForm.phoneNumber);
+      if (phoneErr) {
+        setProfileFeedback({ type: "error", text: phoneErr });
+        return;
+      }
+    }
+
+    setIsSavingProfile(true);
+    setProfileFeedback(null);
+    const res = await updateOwnProfile(
+      {
+        fullName: profileForm.fullName,
+        email: profileForm.email,
+        phoneNumber: profileForm.phoneNumber,
+        address: profileForm.address,
+        version: authSession?.version,
+      },
+      authSession ?? {
+        id: profile.id,
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+        phoneNumber: profile.phoneNumber,
+        address: profile.address,
+        role: "SPG",
+        isActive: true,
+        mustChangePassword: false,
+        version: 1,
+      },
+    );
+    setIsSavingProfile(false);
+    if (!res.ok) {
+      setProfileFeedback({ type: "error", text: res.message });
+      return;
+    }
+    if (res.user) {
+      updateAuthSession(res.user);
+    }
+    setProfileFeedback({ type: "success", text: res.message });
+    setShowProfileForm(false);
+  }
 
   async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -184,6 +271,166 @@ export function ProfileDialog({ open, onClose }: ProfileDialogProps) {
               </div>
             </div>
           </dl>
+
+          {/* Ubah profil sendiri (PATCH /users/me) */}
+          <div className="border-t border-ink/12 pt-4">
+            <button
+              type="button"
+              aria-expanded={showProfileForm}
+              onClick={() => {
+                if (!showProfileForm) {
+                  setProfileForm({
+                    fullName: profile.fullName,
+                    email: profile.email,
+                    phoneNumber: formatPhoneId(profile.phoneNumber),
+                    address: profile.address,
+                  });
+                  // Sinkronkan versi & data profil terbaru dari GET /users/me agar PATCH selalu mutakhir
+                  void fetchOwnProfile()
+                    .then((latest) => {
+                      if (!latest) return;
+                      updateAuthSession(latest);
+                      setProfileForm({
+                        fullName: latest.fullName,
+                        email: latest.email,
+                        phoneNumber: formatPhoneId(latest.phoneNumber ?? ""),
+                        address: latest.address ?? "",
+                      });
+                    })
+                    .catch(() => {
+                      // Tetap gunakan data sesi saat ini jika gagal
+                    });
+                }
+                setShowProfileForm((prev) => !prev);
+                setProfileFeedback(null);
+              }}
+              className="hit-target flex w-full items-center justify-between rounded-control border border-ink/15 bg-surface-app px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Pencil aria-hidden="true" className="size-4 text-primary" />
+                Ubah profil saya
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-4 text-muted transition-transform duration-200",
+                  showProfileForm && "rotate-180",
+                )}
+              />
+            </button>
+
+            {profileFeedback && !showProfileForm && (
+              <p
+                role={profileFeedback.type === "error" ? "alert" : "status"}
+                className={cn(
+                  "mt-2 type-secondary font-bold",
+                  profileFeedback.type === "error"
+                    ? "text-danger"
+                    : "text-success",
+                )}
+              >
+                {profileFeedback.text}
+              </p>
+            )}
+
+            <SmoothExpand open={showProfileForm}>
+              <form
+                onSubmit={handleProfileSubmit}
+                className="mt-3 space-y-3 rounded-control border border-ink/12 bg-surface-app p-4"
+              >
+                <div>
+                  <label className="block type-meta font-bold text-ink">
+                    Nama lengkap
+                  </label>
+                  <input
+                    type="text"
+                    value={profileForm.fullName}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({ ...f, fullName: e.target.value }))
+                    }
+                    className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink"
+                  />
+                </div>
+                <div>
+                  <label className="block type-meta font-bold text-ink">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={profileForm.email}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({ ...f, email: e.target.value }))
+                    }
+                    className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink"
+                  />
+                </div>
+                <div>
+                  <label className="block type-meta font-bold text-ink">
+                    Nomor telepon
+                  </label>
+                  <input
+                    type="tel"
+                    value={profileForm.phoneNumber}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({
+                        ...f,
+                        phoneNumber: formatPhoneId(e.target.value),
+                      }))
+                    }
+                    onPaste={(e) => {
+                      e.preventDefault();
+                      setProfileForm((f) => ({
+                        ...f,
+                        phoneNumber: formatPhoneId(
+                          e.clipboardData.getData("text"),
+                        ),
+                      }));
+                    }}
+                    className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body tabular-nums text-ink"
+                  />
+                </div>
+                <div>
+                  <label className="block type-meta font-bold text-ink">
+                    Alamat
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={profileForm.address}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({ ...f, address: e.target.value }))
+                    }
+                    className="mt-1 w-full rounded-control border border-ink/25 bg-surface-card p-2.5 type-body text-ink"
+                  />
+                </div>
+                {profileFeedback && (
+                  <p
+                    role={profileFeedback.type === "error" ? "alert" : "status"}
+                    className={cn(
+                      "type-secondary font-bold",
+                      profileFeedback.type === "error"
+                        ? "text-danger"
+                        : "text-success",
+                    )}
+                  >
+                    {profileFeedback.text}
+                  </p>
+                )}
+                <ConfirmPulseButton
+                  type="submit"
+                  pulseTone="primary"
+                  disabled={isSavingProfile}
+                  className="hit-target inline-flex w-full items-center justify-center gap-2 rounded-control bg-primary px-4 type-label text-cream hover:bg-primary-hover disabled:opacity-50"
+                >
+                  {isSavingProfile ? (
+                    <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                  ) : (
+                    <Save aria-hidden="true" className="size-4" />
+                  )}
+                  <span>{isSavingProfile ? "Menyimpan…" : "Simpan profil"}</span>
+                </ConfirmPulseButton>
+              </form>
+            </SmoothExpand>
+          </div>
 
           {/* Ubah kata sandi (SRS AU-09) */}
           <div className="border-t border-ink/12 pt-4">

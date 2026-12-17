@@ -82,6 +82,24 @@ export async function CatalogSection({ category, page }: CatalogSectionProps) {
   }
 
   const isAllMode = activeCategory === ALL_CATEGORY_SLUG;
+  const categoryLabelMap = new Map<string, string>();
+  for (const cat of categories ?? []) {
+    categoryLabelMap.set(cat.slug, cat.label);
+    if (cat.id) categoryLabelMap.set(cat.id, cat.label);
+  }
+  const groupedItems =
+    isAllMode && result
+      ? groupProductsByCategory(result.items, categories ?? [])
+      : [];
+
+  // Adaptive Grouping UX:
+  // Jika dalam 1 halaman terdapat banyak kategori yang hanya berisi 1 produk (terfragmentasi:
+  // >= 4 grup kategori dengan rata-rata < 2 produk per grup), tampilkan grid padat terpadu
+  // dengan badge kategori di tiap kartu agar tidak membuang ruang kosong vertikal.
+  const isFragmentedAllPage =
+    isAllMode &&
+    groupedItems.length >= 4 &&
+    (result?.items.length ?? 0) / groupedItems.length < 2;
 
   return (
     <Section
@@ -101,28 +119,35 @@ export async function CatalogSection({ category, page }: CatalogSectionProps) {
         <EmptyState message="Belum ada produk pada kategori ini." />
       ) : (
         <>
-          {isAllMode ? (
+          {isAllMode && !isFragmentedAllPage ? (
             <div className="space-y-10">
-              {groupProductsByCategory(result.items, categories ?? []).map(
-                (group) => (
-                  <div key={group.slug}>
-                    <LabeledDivider>{group.label}</LabeledDivider>
-                    <ul className="mt-6 grid gap-8 md:grid-cols-2 xl:grid-cols-3">
-                      {group.items.map((product) => (
-                        <li key={product.id}>
-                          <ProductRow product={product} headingLevel="h4" />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ),
-              )}
+              {groupedItems.map((group) => (
+                <div key={group.slug}>
+                  <LabeledDivider>{group.label}</LabeledDivider>
+                  <ul className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+                    {group.items.map((product) => (
+                      <li key={product.id}>
+                        <ProductRow product={product} headingLevel="h4" />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
           ) : (
-            <ul className="grid gap-8 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
               {result.items.map((product) => (
                 <li key={product.id}>
-                  <ProductRow product={product} headingLevel="h3" />
+                  <ProductRow
+                    product={product}
+                    headingLevel="h3"
+                    categoryBadge={
+                      isFragmentedAllPage
+                        ? (categoryLabelMap.get(product.category) ??
+                          product.category)
+                        : undefined
+                    }
+                  />
                 </li>
               ))}
             </ul>

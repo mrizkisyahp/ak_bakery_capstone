@@ -6,34 +6,27 @@ import {
   Truck,
 } from "lucide-react";
 import { Section } from "@/components/shared/section";
-import { SnapCarousel } from "@/components/shared/snap-carousel";
 import { ButtonLink } from "@/components/ui/button-link";
-import { SafeImage } from "@/components/ui/safe-image";
 import { siteConfig } from "@/config/site";
 
-const KITCHEN_PHOTOS: ReadonlyArray<{ src: string | null; alt: string }> = [
-  {
-    src: null, // Isi setelah foto di public/images/kitchen/kitchen-1.webp tersedia
-    alt: "Pilihan isi snack box dari AK Kitchen",
-  },
-  {
-    src: null, // Isi setelah foto di public/images/kitchen/kitchen-2.webp tersedia
-    alt: "Snack box AK Bakery dalam kemasan",
-  },
-];
+function buildFullAddress(): string {
+  const { street, district, city, province, postalCode } = siteConfig.kitchen;
+  return [street, district, city, province, postalCode].join(", ");
+}
 
 function buildMapsUrl(): string {
-  const { street, district, city, province, postalCode } = siteConfig.kitchen;
-  const query = [street, district, city, province, postalCode].join(", ");
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  if (siteConfig.kitchen.mapsUrl) return siteConfig.kitchen.mapsUrl;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(buildFullAddress())}`;
+}
+
+function buildMapsEmbedUrl(): string {
+  const query = `AK Bakery, ${buildFullAddress()}`;
+  return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=&z=16&ie=UTF8&iwloc=&output=embed`;
 }
 
 export function KitchenLocation() {
   const { name, street, district, city, province, postalCode } =
     siteConfig.kitchen;
-  const validPhotos = KITCHEN_PHOTOS.filter(
-    (p): p is { src: string; alt: string } => Boolean(p.src),
-  );
 
   return (
     <Section
@@ -41,7 +34,7 @@ export function KitchenLocation() {
       title={name}
       subtitle="Pusat produksi roti dan konsultasi langsung untuk pesanan instansi maupun acara keluarga."
     >
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-stretch">
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:items-stretch">
         <div className="flex min-w-0 flex-col justify-between rounded-panel border border-ink/12 bg-surface-card p-6">
           <div className="space-y-4">
             <div className="flex items-start gap-3">
@@ -61,47 +54,12 @@ export function KitchenLocation() {
               Bisa datang langsung ke central kitchen untuk konsultasi menu,
               sampel roti, dan pengambilan pesanan di bawah 100 box.
             </p>
-          </div>
 
-          <div className="mt-6">
-            <ButtonLink href={buildMapsUrl()} external>
-              <span>Lihat di Google Maps</span>
-              <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
-            </ButtonLink>
-          </div>
-        </div>
-
-        {validPhotos.length > 0 ? (
-          <div className="min-w-0 rounded-panel border border-ink/12 bg-surface-card p-2">
-            <SnapCarousel
-              label="Foto AK Kitchen"
-              slideClassName="w-[88%] md:w-full"
-            >
-              {validPhotos.map((photo) => (
-                <SafeImage
-                  key={photo.src}
-                  src={photo.src}
-                  alt={photo.alt}
-                  width={800}
-                  height={600}
-                  sizes="(min-width: 48rem) 45vw, 88vw"
-                  className="aspect-4/3 w-full rounded-[calc(var(--radius-panel)-0.375rem)] object-cover"
-                />
-              ))}
-            </SnapCarousel>
-          </div>
-        ) : (
-          <div className="flex flex-col justify-between rounded-panel border border-ink/12 bg-surface-card p-6">
-            <div>
-              <h3 className="type-heading text-ink">
+            <div className="border-t border-ink/10 pt-4">
+              <h4 className="type-secondary font-bold text-ink">
                 Info Pengambilan & Pengantaran
-              </h3>
-              <p className="mt-1 type-secondary text-muted">
-                Seluruh pesanan dipanggang sesuai jadwal acara dari dapur pusat
-                Depok.
-              </p>
-
-              <ul className="mt-4 space-y-3 type-secondary text-ink">
+              </h4>
+              <ul className="mt-3 space-y-2.5 type-secondary text-ink">
                 <li className="flex items-start gap-2.5">
                   <Truck
                     aria-hidden="true"
@@ -137,7 +95,30 @@ export function KitchenLocation() {
               </ul>
             </div>
           </div>
-        )}
+
+          <div className="mt-6">
+            <ButtonLink href={buildMapsUrl()} external>
+              <span>Buka di Google Maps</span>
+              <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+            </ButtonLink>
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-col overflow-hidden rounded-panel border border-ink/12 bg-surface-card p-2">
+          <div className="relative min-h-[300px] w-full flex-1 overflow-hidden rounded-[calc(var(--radius-panel)-0.375rem)] bg-surface-subtle sm:min-h-[360px]">
+            <iframe
+              title={`Peta lokasi ${name} — ${district}, ${city}`}
+              src={buildMapsEmbedUrl()}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+              className="absolute inset-0 h-full w-full border-0"
+            />
+          </div>
+          <p className="px-2 pt-2 pb-1 type-meta text-muted">
+            Peta interaktif lokasi dapur pusat AK Bakery ({district}, {city}).
+          </p>
+        </div>
       </div>
     </Section>
   );

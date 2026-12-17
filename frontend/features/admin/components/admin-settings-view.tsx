@@ -9,23 +9,59 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Pencil,
   Phone,
+  Save,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { IconCrossfade } from "@/components/ui/icon-crossfade";
-import { changeAccountPassword, logoutSession } from "@/features/auth/api";
+import {
+  changeAccountPassword,
+  fetchOwnProfile,
+  logoutSession,
+  updateOwnProfile,
+} from "@/features/auth/api";
+import {
+  useAuthSession,
+  useAuthSessionUpdater,
+} from "@/features/auth/components/internal-auth-guard";
 import { PasswordChecklist } from "@/features/auth/components/password-checklist";
+import { formatPhoneId } from "@/features/superadmin/lib/input-formatters";
+import {
+  validateEmail,
+  validateIndonesianPhone,
+  validateRequiredText,
+} from "@/features/superadmin/lib/validators";
 import { cn } from "@/lib/cn";
 import { useAdminStore } from "../context/admin-store";
 import { AdminAvatarSvg } from "./admin-ui";
 
 export function AdminSettingsView() {
   const { profile } = useAdminStore();
+  const authSession = useAuthSession();
+  const updateAuthSession = useAuthSessionUpdater();
   const router = useRouter();
   const baseId = useId();
   const logoutDialogRef = useRef<HTMLDialogElement>(null);
+
+  // Edit profil sendiri (GET/PATCH /users/me)
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    fullName: "",
+    email: "",
+    phoneNumber: "",
+    address: "",
+  });
+  const [profileErrors, setProfileErrors] = useState<Record<string, string>>(
+    {},
+  );
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -49,6 +85,89 @@ export function AdminSettingsView() {
       dialog.close();
     }
   }, [showLogoutConfirm]);
+
+  function startEditProfile() {
+    setProfileForm({
+      fullName: profile.fullName,
+      email: profile.email,
+      phoneNumber: formatPhoneId(profile.phoneNumber),
+      address: profile.address,
+    });
+    setProfileErrors({});
+    setProfileFeedback(null);
+    setEditingProfile(true);
+
+    // Sinkronkan versi & data profil terbaru dari GET /users/me agar PATCH tidak terkena STALE_VERSION
+    void fetchOwnProfile()
+      .then((latest) => {
+        if (!latest) return;
+        updateAuthSession(latest);
+        setProfileForm({
+          fullName: latest.fullName,
+          email: latest.email,
+          phoneNumber: formatPhoneId(latest.phoneNumber ?? ""),
+          address: latest.address ?? "",
+        });
+      })
+      .catch(() => {
+        // Tetap gunakan data sesi saat ini jika sinkronisasi latar gagal
+      });
+  }
+
+  async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const errs: Record<string, string> = {};
+    const nameErr = validateRequiredText(profileForm.fullName, "Nama lengkap", 2, 150);
+    if (nameErr) errs.fullName = nameErr;
+    const emailErr = validateEmail(profileForm.email);
+    if (emailErr) errs.email = emailErr;
+    if (profileForm.phoneNumber.trim()) {
+      const phoneErr = validateIndonesianPhone(profileForm.phoneNumber);
+      if (phoneErr) errs.phoneNumber = phoneErr;
+    }
+    if (profileForm.address.trim().length > 500) {
+      errs.address = "Alamat maksimal 500 karakter.";
+    }
+    if (Object.keys(errs).length > 0) {
+      setProfileErrors(errs);
+      return;
+    }
+
+    setIsSavingProfile(true);
+    setProfileFeedback(null);
+    const res = await updateOwnProfile(
+      {
+        fullName: profileForm.fullName,
+        email: profileForm.email,
+        phoneNumber: profileForm.phoneNumber,
+        address: profileForm.address,
+        version: authSession?.version,
+      },
+      authSession ?? {
+        id: profile.id,
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+        phoneNumber: profile.phoneNumber,
+        address: profile.address,
+        role: "ADMIN",
+        isActive: true,
+        mustChangePassword: false,
+        version: 1,
+      },
+    );
+    setIsSavingProfile(false);
+
+    if (!res.ok) {
+      setProfileFeedback({ type: "error", text: res.message });
+      return;
+    }
+    if (res.user) {
+      updateAuthSession(res.user);
+    }
+    setEditingProfile(false);
+    setProfileFeedback({ type: "success", text: res.message });
+  }
 
   async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -131,49 +250,197 @@ export function AdminSettingsView() {
             </div>
           </div>
 
-          <dl className="divide-y divide-ink/12 px-5 py-2 type-secondary">
-            <div className="flex items-center gap-3 py-3.5">
-              <Mail
-                aria-hidden="true"
-                className="size-4 shrink-0 text-primary"
-              />
-              <div className="min-w-0">
-                <dt className="type-meta text-muted">Email</dt>
-                <dd className="break-all font-bold text-ink">
-                  {profile.email}
-                </dd>
-              </div>
+          {profileFeedback && (
+            <div
+              role={profileFeedback.type === "error" ? "alert" : "status"}
+              className={cn(
+                "mx-5 mt-4 rounded-control border px-3.5 py-2.5 type-secondary font-bold",
+                profileFeedback.type === "error"
+                  ? "border-danger/40 bg-danger/10 text-danger"
+                  : "border-success/40 bg-success/10 text-success",
+              )}
+            >
+              {profileFeedback.text}
             </div>
-            <div className="flex items-center gap-3 py-3.5">
-              <Phone
-                aria-hidden="true"
-                className="size-4 shrink-0 text-primary"
-              />
-              <div className="min-w-0">
-                <dt className="type-meta text-muted">Nomor telepon</dt>
-                <dd className="font-bold tabular-nums text-ink">
-                  {profile.phoneNumber}
-                </dd>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 py-3.5">
-              <MapPin
-                aria-hidden="true"
-                className="size-4 shrink-0 text-primary"
-              />
-              <div className="min-w-0">
-                <dt className="type-meta text-muted">Alamat</dt>
-                <dd className="text-ink">{profile.address}</dd>
-              </div>
-            </div>
-          </dl>
+          )}
 
-          <div className="border-t border-ink/12 bg-surface-subtle px-5 py-3">
-            <p className="type-meta text-muted">
-              Perubahan data identitas akun dilakukan oleh Owner melalui menu
-              Manajemen Pengguna.
-            </p>
-          </div>
+          {editingProfile ? (
+            <form onSubmit={handleProfileSubmit} noValidate className="space-y-3.5 p-5">
+              <div>
+                <label className="block type-meta font-bold text-ink">
+                  Nama lengkap <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.fullName}
+                  onChange={(e) => {
+                    setProfileForm((f) => ({ ...f, fullName: e.target.value }));
+                    setProfileErrors((err) => ({ ...err, fullName: "" }));
+                  }}
+                  className={cn(
+                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
+                    profileErrors.fullName ? "border-danger" : "border-ink/40",
+                  )}
+                />
+                {profileErrors.fullName && (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {profileErrors.fullName}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block type-meta font-bold text-ink">
+                  Email <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="email"
+                  value={profileForm.email}
+                  onChange={(e) => {
+                    setProfileForm((f) => ({ ...f, email: e.target.value }));
+                    setProfileErrors((err) => ({ ...err, email: "" }));
+                  }}
+                  className={cn(
+                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink",
+                    profileErrors.email ? "border-danger" : "border-ink/40",
+                  )}
+                />
+                {profileErrors.email && (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {profileErrors.email}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block type-meta font-bold text-ink">
+                  Nomor telepon
+                </label>
+                <input
+                  type="tel"
+                  value={profileForm.phoneNumber}
+                  onChange={(e) => {
+                    setProfileForm((f) => ({
+                      ...f,
+                      phoneNumber: formatPhoneId(e.target.value),
+                    }));
+                    setProfileErrors((err) => ({ ...err, phoneNumber: "" }));
+                  }}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    const pasted = e.clipboardData.getData("text");
+                    setProfileForm((f) => ({
+                      ...f,
+                      phoneNumber: formatPhoneId(pasted),
+                    }));
+                    setProfileErrors((err) => ({ ...err, phoneNumber: "" }));
+                  }}
+                  placeholder="0812-3456-7890"
+                  className={cn(
+                    "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body tabular-nums text-ink",
+                    profileErrors.phoneNumber
+                      ? "border-danger"
+                      : "border-ink/40",
+                  )}
+                />
+                {profileErrors.phoneNumber && (
+                  <p role="alert" className="mt-1 type-meta text-danger">
+                    {profileErrors.phoneNumber}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block type-meta font-bold text-ink">
+                  Alamat
+                </label>
+                <textarea
+                  rows={2}
+                  value={profileForm.address}
+                  onChange={(e) => {
+                    setProfileForm((f) => ({ ...f, address: e.target.value }));
+                    setProfileErrors((err) => ({ ...err, address: "" }));
+                  }}
+                  className="mt-1 w-full rounded-control border border-ink/40 bg-surface-card p-3 type-body text-ink"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProfile(false)}
+                  className="hit-target rounded-control border border-ink/35 bg-surface-card px-3.5 type-secondary font-bold text-ink hover:bg-surface-subtle"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover disabled:opacity-50"
+                >
+                  {isSavingProfile ? (
+                    <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                  ) : (
+                    <Save aria-hidden="true" className="size-4" />
+                  )}
+                  Simpan Profil
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <dl className="divide-y divide-ink/12 px-5 py-2 type-secondary">
+                <div className="flex items-center gap-3 py-3.5">
+                  <Mail
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-primary"
+                  />
+                  <div className="min-w-0">
+                    <dt className="type-meta text-muted">Email</dt>
+                    <dd className="break-all font-bold text-ink">
+                      {profile.email}
+                    </dd>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 py-3.5">
+                  <Phone
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-primary"
+                  />
+                  <div className="min-w-0">
+                    <dt className="type-meta text-muted">Nomor telepon</dt>
+                    <dd className="font-bold tabular-nums text-ink">
+                      {profile.phoneNumber || "–"}
+                    </dd>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 py-3.5">
+                  <MapPin
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-primary"
+                  />
+                  <div className="min-w-0">
+                    <dt className="type-meta text-muted">Alamat</dt>
+                    <dd className="text-ink">{profile.address || "–"}</dd>
+                  </div>
+                </div>
+              </dl>
+
+              <div className="flex items-center justify-between gap-2 border-t border-ink/12 bg-surface-subtle px-5 py-3">
+                <p className="type-meta text-muted">
+                  Username &amp; peran dikelola oleh Owner.
+                </p>
+                <button
+                  type="button"
+                  onClick={startEditProfile}
+                  className="hit-target inline-flex items-center gap-1.5 rounded-control border border-primary/40 bg-surface-card px-3 type-meta font-bold text-primary hover:bg-primary hover:text-cream"
+                >
+                  <Pencil aria-hidden="true" className="size-3.5" />
+                  Ubah Profil
+                </button>
+              </div>
+            </>
+          )}
         </section>
 
         {/* Kolom Kanan: Ubah Kata Sandi & Keluar */}

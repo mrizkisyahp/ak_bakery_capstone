@@ -6,7 +6,13 @@ from pathlib import Path
 from Sastrawi.Stemmer.StemmerFactory import StemmerFactory
 
 class TextPreprocessor:
-  
+
+  BRAND_ALIAS_PATTERNS = (
+    (re.compile(r"\badis\s+kirani\b"), "adiskirani"),
+    (re.compile(r"\bak\s+bakery\b"), "adiskirani bakery"),
+    (re.compile(r"\bak\s+kitchen\b"), "adiskirani kitchen"),
+  )
+
   def __init__(self):
     self.config_path = (
       Path(__file__).resolve().parents[2]
@@ -52,6 +58,10 @@ class TextPreprocessor:
     text = text.translate(self.punctuation_table)
     text = re.sub(r"\s+", " ", text).strip()
     
+    # normalisasi variasi penulisan nama merek
+    for pattern, replacement in self.BRAND_ALIAS_PATTERNS:
+      text = pattern.sub(replacement, text)
+
     # normalisasi kata informal
     words = text.split()
     words = [

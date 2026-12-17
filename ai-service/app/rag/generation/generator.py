@@ -104,6 +104,11 @@ class ResponseGenerator:
     return (
       prompt_templates[prompt_type]
       + "\n\n"
+      + "Catatan nama merek: 'Adiskirani Bakery', 'Adiskirani', "
+      "'Adis Kirani Bakery', 'Adis Kirani', 'AK Bakery', 'AK Kitchen', "
+      "dan 'AK' merujuk pada bisnis yang sama. Perlakukan pertanyaan "
+      "pengguna yang memakai salah satu variasi nama tersebut sebagai "
+      "pertanyaan tentang Adiskirani Bakery.\n\n"
       + "Gunakan hanya informasi dalam konteks FAQ sebagai "
       "sumber fakta. Jika informasi tidak cukup untuk menjawab, "
       "jelaskan keterbatasan informasi tersebut. "
