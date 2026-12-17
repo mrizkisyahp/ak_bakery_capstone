@@ -23,8 +23,8 @@ Proyek ini dikembangkan secara kolaboratif oleh 3 learning path:
 | Divisi | Peran & Tanggung Jawab | Folder Kerja |
 |---|---|---|
 | **AI Full-Stack Developer** (2 orang) | Membangun antarmuka web modern, sistem backend REST API, autentikasi, validasi data, dan deployment. | `frontend/` & `backend/` |
-| **Next-Gen AI Engineer** (2 orang) | Mengembangkan model NLP/RAG untuk Chatbot interaktif, klasifikasi intent pertanyaan, dan serving API. | `ai-service/` |
-| **Data Science Specialist** (2 orang) | Melakukan data wrangling riwayat penjualan, model peramalan (forecasting), dan dashboard analitik interaktif. | `data-science/` |
+| **Next-Gen AI Engineer** (2 orang) | Mengembangkan model NLP/RAG untuk Chatbot interaktif, klasifikasi intent, pelatihan model *forecasting*, dan serving API. | `ai-service/` & `model-dev/` |
+| **Data Science Specialist** (2 orang) | Melakukan ekstraksi & *data wrangling* data primer UMKM (11 tabel relasional), analisis bisnis 3 domain (`Q-01`–`Q-09`), dashboard interaktif Streamlit, serah-terima metrik web, serta *feature engineering* dataset *forecasting* anti-*leakage*. | `data-science/` |
 
 ---
 
@@ -54,10 +54,16 @@ ak_bakery_capstone/
 │   ├── notebooks/            # Eksperimen model & evaluasi metrik
 │   └── requirements.txt
 │
-├── data-science/             # [Data Science] Analisis data bisnis & model peramalan
-│   ├── datasets/             # Data penjualan mentah dan bersih
-│   ├── notebooks/            # EDA, data preprocessing, & modeling
-│   ├── dashboard/            # Dashboard visualisasi interaktif Streamlit
+├── model-dev/                # [Next-Gen AI] Eksperimen & artefak model forecasting (.joblib, benchmark)
+│
+├── data-science/             # [Data Science] Pipeline ETL, analisis bisnis, dashboard, & dataset forecasting
+│   ├── pipelines/            # Ekstraksi PDF (PyMuPDF), cleaning, skema relasional, & feature engineering
+│   ├── datasets/             # Data primer mentah, staging bersih, 11 tabel relasional, & dataset forecasting
+│   ├── notebooks/            # Analisis 9 pertanyaan bisnis (Transmart, Event, Pengeluaran) & eksplorasi forecasting
+│   ├── dashboard/            # Dashboard visualisasi interaktif Streamlit (4 halaman, Light/Dark Mode)
+│   ├── tests/                # 50 uji otomatis dashboard & rekonsiliasi data (pytest)
+│   ├── assets/               # Screenshot dashboard (Light Mode)
+│   ├── README.md             # Dokumentasi lengkap track Data Science
 │   └── requirements.txt
 │
 ├── .gitignore
@@ -71,8 +77,21 @@ ak_bakery_capstone/
 - **Frontend:** Next.js 16 (App Router, Turbopack), Tailwind CSS, Axios, Lucide React
 - **Backend:** Node.js, Express.js 5, Joi Schema Validation, CORS, Dotenv, PG (PostgreSQL client)
 - **Database:** PostgreSQL di [Neon.tech](https://neon.tech) (Serverless Cloud Database)
-- **AI & Data Science:** Python, FastAPI/Flask, Streamlit, Pandas, Scikit-Learn
-- **Deployment Plan:** Vercel (Frontend & Backend Serverless) & Neon.tech (Database)
+- **AI & Data Science:** Python, FastAPI, Streamlit, Plotly, Pandas, PyMuPDF, Scikit-Learn, Pytest
+- **Deployment Plan:** Vercel (Frontend & Backend), Neon.tech (PostgreSQL), Hugging Face Spaces (AI Service), & Streamlit Community Cloud (DS Dashboard)
+
+---
+
+## 📊 Ringkasan Modul Data Science
+
+Seluruh analisis dan dataset pada folder [`data-science/`](data-science/README.md) menggunakan **100% data primer operasional UMKM Adiskirani Bakery** (tanpa data dummy):
+
+- **Pipeline ETL & 11 Tabel Relasional:** Ekstraksi otomatis `258/258` PDF invoice konsinyasi Transmart (`PyMuPDF` + manifest SHA-256), pembersihan rekap Event/bazar & *Cash Book* pengeluaran dengan *Quality Gate* otomatis → menghasilkan 11 tabel relasional acuan skema database (`639` transaksi penjualan, `2.463` item, `152` pengeluaran).
+- **Analisis 9 Pertanyaan Bisnis (`Q-01`–`Q-09`):** Menjawab prioritas produksi Pareto, tren mingguan 4 pekan, estimasi laba kotor 4 kuadran, performa 9 cabang Transmart, peringkat Event bazar, kontribusi 11 kategori lintas kanal, serta Pareto & siklus arus kas pengeluaran.
+- **Dashboard Interaktif & Integrasi Web:** Dashboard Streamlit 4 halaman (**50/50 uji `pytest` PASS**, live di [adiskiranibakerydashboard.streamlit.app](https://adiskiranibakerydashboard.streamlit.app/)) dilengkapi filter, unggah CSV, unduh laporan, dan *what-if simulator*. Spesifikasi metrik DS juga telah diserahkan dan diintegrasikan bersama tim Full-Stack ke panel pemilik usaha (`/superadmin`).
+- **Dataset Forecasting Anti-Leakage:** Panel mingguan `W-TUE` (`model_ready_dataset.csv`, `564 × 25`, `12` SKU *eligible*), kamus data `25` kolom, `7` paket fitur (`FS-01`–`FS-07`), serta split kronologis anti-*leakage* (`lead_time = 6` hari) yang digunakan tim Gen AI untuk pelatihan dan serving model prediksi.
+
+> Dokumentasi lengkap, 4 screenshot dashboard (Light Mode), ringkasan insight, kamus data, dan panduan reproduksi tersedia di **[`data-science/README.md`](data-science/README.md)**.
 
 ---
 
@@ -101,6 +120,20 @@ cd frontend
 npm run dev
 ```
 > Buka browser di `http://localhost:3000`
+
+### 3. Menjalankan Dashboard Analitik (Streamlit — Data Science)
+```bash
+# 1. Masuk ke folder data-science dan aktifkan virtual environment
+cd data-science
+python -m venv .venv
+# Windows: .\.venv\Scripts\Activate.ps1 | macOS/Linux: source .venv/bin/activate
+
+# 2. Install dependencies & jalankan dashboard
+pip install -r requirements.txt
+streamlit run dashboard/app.py
+```
+> Buka browser di `http://localhost:8501` atau akses versi live di [adiskiranibakerydashboard.streamlit.app](https://adiskiranibakerydashboard.streamlit.app/).  
+> Untuk menjalankan 50 pengujian otomatis dashboard: `pytest tests/ -v`
 
 ---
 
