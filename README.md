@@ -47,7 +47,19 @@ Seluruh layanan inti sistem telah di-deploy dan dapat diakses secara online:
 | **AI Service (FastAPI)** | Hugging Face Spaces (Docker SDK) | **Live Online** | Base URL: `https://rizsd21-ak-bakery-ai-service.hf.space` <br> Swagger UI: `https://rizsd21-ak-bakery-ai-service.hf.space/docs` <br> Health Check: `https://rizsd21-ak-bakery-ai-service.hf.space/health` |
 | **Dashboard Analitik (Streamlit)** | Streamlit Community Cloud | **Live Online** | `https://adiskiranibakerydashboard.streamlit.app/` |
 
-> **Catatan Akses:** Landing Page publik di Frontend dapat langsung dicoba tanpa login; akses akun demo portal internal (`SUPERADMIN`, `ADMIN`, `SPG`) dan kunci `X-API-Key` untuk endpoint `/api/v1/*` AI Service diberikan melalui kanal terbatas (tidak dipublikasikan di repositori). Endpoint publik AI Service (`/` redirect ke `/docs` dan `/health`) serta health check Backend (`/api/v1/health/live`) dapat dicek langsung melalui browser.
+> **Catatan Akses:** Landing Page publik di Frontend dapat langsung dicoba tanpa login. Untuk pengujian portal internal oleh asesor, gunakan akun demo pada tabel di bawah ini (gunakan browser **Chrome/Edge mode normal**, bukan mode penyamaran/Incognito). Kunci `X-API-Key` untuk endpoint `/api/v1/*` AI Service tetap diberikan melalui kanal terbatas (tidak dipublikasikan di repositori). Endpoint publik AI Service (`/` redirect ke `/docs` dan `/health`) serta health check Backend (`/api/v1/health/live`) dapat dicek langsung melalui browser.
+
+### Akun Demo Portal Internal (Akses Asesor)
+
+Halaman masuk portal internal: `https://akbakerycapstone.vercel.app/login`
+
+| Peran (Role) | Email | Username | Password |
+|---|---|---|---|
+| **Owner (`SUPERADMIN`)** | `akbakery@gmail.com` | `akbakery_owner` | `password123` |
+| **Admin Konten (`ADMIN`)** | `admin.demo@adiskiranibakery.id` | `akbakery_admin` | `password123` |
+| **SPG Event (`SPG`)** | `spg.demo@adiskiranibakery.id` | `akbakery_spg` | `password123` |
+
+> **Catatan Fitur Lupa Kata Sandi (*Forgot Password*):** Fitur pengiriman email reset kata sandi telah **berfungsi penuh secara *live*** (terintegrasi dengan **Brevo**) dan email tautan reset benar-benar terkirim ke kotak masuk **Gmail** tujuan (periksa juga folder *Spam* / *Promosi* bila belum terlihat di kotak masuk utama). Untuk menguji alur *forgot password* secara langsung, asesor dapat menambahkan akun uji dengan alamat Gmail pribadi melalui menu **Sistem → Pengguna** pada portal **Owner (`SUPERADMIN`)**, lalu mencoba fitur **Lupa kata sandi?** di halaman login.
 
 ---
 
