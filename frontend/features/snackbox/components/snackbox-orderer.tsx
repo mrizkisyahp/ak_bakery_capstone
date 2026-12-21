@@ -364,12 +364,12 @@ export function SnackBoxOrderer({
                         </div>
 
                         <div className="mt-2.5 flex flex-col gap-1.5 md:mt-3 md:flex-row md:items-start md:justify-between md:gap-2">
-                          <h4
+                          <h3
                             title={pkg.name}
                             className="line-clamp-2 type-label leading-snug text-ink md:type-heading"
                           >
                             {pkg.name}
-                          </h4>
+                          </h3>
                           <PriceTag
                             size="sm"
                             label={`${formatPriceShort(pkg.pricePerPiece)}/pcs`}

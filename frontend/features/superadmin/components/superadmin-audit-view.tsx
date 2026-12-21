@@ -1,6 +1,13 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Info, Lock, RefreshCw } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  Code2,
+  Info,
+  Lock,
+  RefreshCw,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -37,6 +44,34 @@ const MODULE_OPTIONS: AuditModule[] = [
   "Autentikasi",
 ];
 
+const ROLE_BADGE_LABELS: Record<SuperadminAuditLog["actorRole"], string> = {
+  SUPERADMIN: "OWNER",
+  ADMIN: "ADMIN",
+  SPG: "SPG",
+  SYSTEM: "SISTEM",
+};
+
+function formatAuditTimeWib(iso: string): { date: string; time: string } {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return { date: iso.slice(0, 10), time: `${iso.slice(11, 19)} WIB` };
+  }
+  const date = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(parsed);
+  const time = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(parsed);
+  return { date, time: `${time} WIB` };
+}
+
 export function SuperadminAuditView() {
   const { auditLogs, refreshData } = useSuperadminStore();
 
@@ -63,12 +98,15 @@ export function SuperadminAuditView() {
       header: "Waktu (WIB)",
       initialWidth: 150,
       sortValue: (l) => l.occurredAt,
-      cell: (l) => (
-        <div className="tabular-nums">
-          <p className="font-bold text-ink">{l.occurredAt.slice(0, 10)}</p>
-          <p className="type-meta text-muted">{l.occurredAt.slice(11, 19)} WIB</p>
-        </div>
-      ),
+      cell: (l) => {
+        const wib = formatAuditTimeWib(l.occurredAt);
+        return (
+          <div className="tabular-nums">
+            <p className="font-bold text-ink">{wib.date}</p>
+            <p className="type-meta text-muted">{wib.time}</p>
+          </div>
+        );
+      },
     },
     {
       id: "actor",
@@ -85,10 +123,12 @@ export function SuperadminAuditView() {
                 ? "bg-primary text-cream"
                 : l.actorRole === "ADMIN"
                   ? "bg-secondary text-cream"
-                  : "bg-surface-subtle text-ink",
+                  : l.actorRole === "SYSTEM"
+                    ? "border border-ink/20 bg-surface-warm text-ink"
+                    : "bg-surface-subtle text-ink",
             )}
           >
-            {l.actorRole}
+            {ROLE_BADGE_LABELS[l.actorRole]}
           </span>
         </div>
       ),
@@ -263,9 +303,10 @@ export function SuperadminAuditView() {
               className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
             >
               <option value="all">Semua peran</option>
-              <option value="SUPERADMIN">SUPERADMIN</option>
+              <option value="SUPERADMIN">OWNER (Superadmin)</option>
               <option value="ADMIN">ADMIN</option>
               <option value="SPG">SPG</option>
+              <option value="SYSTEM">SISTEM (Otomatis)</option>
             </select>
           </>
         }
@@ -314,6 +355,60 @@ export function SuperadminAuditView() {
                 </p>
                 <p className="mt-0.5 type-secondary text-ink">{log.reason}</p>
               </div>
+            )}
+
+            {(log.rawAction || log.rawBefore || log.rawAfter) && (
+              <details className="group rounded-control border border-ink/12 bg-surface-subtle/60 px-3 py-2">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 type-meta font-bold text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Code2 aria-hidden="true" className="size-3.5" />
+                    Lihat Data Teknis (untuk debug)
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="size-3.5 transition-transform duration-150 group-open:rotate-180"
+                  />
+                </summary>
+                <div className="mt-2.5 space-y-2 border-t border-ink/10 pt-2.5 font-mono text-xs text-ink">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
+                    {log.rawAction && (
+                      <span>
+                        action: <strong className="text-ink">{log.rawAction}</strong>
+                      </span>
+                    )}
+                    {log.rawEntityType && (
+                      <span>
+                        entity_type:{" "}
+                        <strong className="text-ink">{log.rawEntityType}</strong>
+                      </span>
+                    )}
+                    {log.rawEntityId && (
+                      <span>
+                        entity_id:{" "}
+                        <strong className="text-ink">{log.rawEntityId}</strong>
+                      </span>
+                    )}
+                    {log.operationId && (
+                      <span>
+                        operation_id:{" "}
+                        <strong className="text-ink">{log.operationId}</strong>
+                      </span>
+                    )}
+                  </div>
+                  {(log.rawBefore || log.rawAfter) && (
+                    <pre className="max-h-56 overflow-auto rounded-control bg-surface-card p-2.5 text-[11px] leading-relaxed text-ink">
+                      {JSON.stringify(
+                        {
+                          before_data: log.rawBefore ?? null,
+                          after_data: log.rawAfter ?? null,
+                        },
+                        null,
+                        2,
+                      )}
+                    </pre>
+                  )}
+                </div>
+              </details>
             )}
           </div>
         )}

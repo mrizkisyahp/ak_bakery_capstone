@@ -440,13 +440,19 @@ export interface SuperadminAuditLog {
   id: string;
   occurredAt: string;
   actorName: string;
-  actorRole: AuthRole;
+  actorRole: AuthRole | "SYSTEM";
   action: AuditActionType;
   module: AuditModule;
   entityName: string;
   summary: string;
   changes: AuditDiffItem[];
   reason?: string;
+  rawAction?: string;
+  rawEntityType?: string;
+  rawEntityId?: string | null;
+  operationId?: string | null;
+  rawBefore?: Record<string, unknown> | null;
+  rawAfter?: Record<string, unknown> | null;
 }
 
 export interface ActionFeedback {

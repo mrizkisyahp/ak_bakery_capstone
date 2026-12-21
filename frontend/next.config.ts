@@ -75,6 +75,10 @@ const NO_STORE_HEADERS = [
   { key: "Cache-Control", value: "no-store, max-age=0" },
 ];
 
+const IMMUTABLE_ASSET_HEADERS = [
+  { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+];
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
@@ -110,6 +114,10 @@ const nextConfig: NextConfig = {
       {
         source: "/(spg|admin|superadmin)/:path*",
         headers: NO_STORE_HEADERS,
+      },
+      {
+        source: "/(images|shapes)/:path*",
+        headers: IMMUTABLE_ASSET_HEADERS,
       },
     ];
   },

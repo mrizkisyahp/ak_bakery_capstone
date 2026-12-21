@@ -9,6 +9,7 @@ import {
 import { Section } from "@/components/shared/section";
 import { ButtonLink } from "@/components/ui/button-link";
 import { siteConfig } from "@/config/site";
+import { KitchenMapEmbed } from "./kitchen-map-embed";
 
 function buildFullAddress(): string {
   const { street, district, city, province, postalCode } = siteConfig.kitchen;
@@ -132,18 +133,15 @@ export function KitchenLocation() {
         </div>
 
         <div className="flex min-w-0 flex-col overflow-hidden rounded-panel border border-ink/12 bg-surface-card p-1.5 md:p-2">
-          <div className="relative h-52 w-full flex-1 overflow-hidden rounded-[calc(var(--radius-panel)-0.375rem)] bg-surface-subtle sm:h-64 md:h-auto md:min-h-[340px]">
-            <iframe
-              title={`Peta lokasi ${name} — ${district}, ${city}`}
-              src={buildMapsEmbedUrl()}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              allowFullScreen
-              className="absolute inset-0 h-full w-full border-0"
-            />
-          </div>
+          <KitchenMapEmbed
+            embedUrl={buildMapsEmbedUrl()}
+            externalMapsUrl={buildMapsUrl()}
+            title={`Peta lokasi ${name} — ${district}, ${city}`}
+            kitchenName={name}
+            addressSummary={`${district}, ${city}, ${province}`}
+          />
           <p className="px-2 pt-1.5 pb-0.5 type-meta text-muted">
-            Lokasi dapur pusat AK Bakery ({district}, {city}).
+            Klik &ldquo;Muat Peta Interaktif&rdquo; untuk menampilkan peta Google Maps lokasi dapur pusat AK Bakery.
           </p>
         </div>
       </div>

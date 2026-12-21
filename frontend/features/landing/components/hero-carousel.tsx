@@ -46,6 +46,8 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
               width={240}
               height={212}
               priority
+              loading="eager"
+              fetchPriority="high"
               className="h-auto w-44 max-w-[68%] select-none object-contain grayscale opacity-40 mix-blend-multiply md:w-52"
             />
             <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
@@ -104,9 +106,9 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
                 key={current.id}
                 src={current.imageUrl}
                 alt={current.alt}
-                width={1200}
-                height={1280}
-                sizes="(min-width: 64rem) 34vw, (min-width: 40rem) 56vw, 92vw"
+                width={840}
+                height={896}
+                sizes="(min-width: 64rem) 420px, (min-width: 40rem) 384px, 90vw"
                 priority={safeIndex === 0}
                 className="h-full w-full object-cover"
               />
@@ -186,7 +188,7 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
             <div
               role="tablist"
               aria-label="Pilih slide poster"
-              className="flex items-center gap-1.5"
+              className="flex items-center gap-0.5"
             >
               {slides.map((slide, idx) => {
                 const isActive = idx === safeIndex;
@@ -198,13 +200,18 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
                     aria-selected={isActive}
                     aria-label={`Slide ${idx + 1} dari ${count}: ${slide.alt}`}
                     onClick={() => setActiveIndex(idx)}
-                    className={cn(
-                      "h-2.5 rounded-full transition-all duration-200",
-                      isActive
-                        ? "w-7 bg-primary"
-                        : "w-2.5 bg-ink/20 hover:bg-ink/40",
-                    )}
-                  />
+                    className="group inline-flex min-h-11 min-w-8 items-center justify-center rounded-full px-1.5"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "block h-2.5 rounded-full transition-all duration-200",
+                        isActive
+                          ? "w-7 bg-primary"
+                          : "w-2.5 bg-ink/25 group-hover:bg-ink/45",
+                      )}
+                    />
+                  </button>
                 );
               })}
             </div>

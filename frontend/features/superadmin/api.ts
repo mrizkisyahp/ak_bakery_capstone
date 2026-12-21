@@ -2,14 +2,16 @@ import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
 import { formatCategoryLabel } from "@/lib/format";
 import type { AuthRole } from "@/features/auth/types";
 import {
+  extractFriendlyAuditDiffs,
+  resolveAuditDisplay,
+  resolveAuditEntityName,
+} from "./lib/audit-labels";
+import {
   resolveStandaloneImageUrl,
   uploadProductPrimaryImage,
   uploadSnackBoxPrimaryImage,
 } from "./lib/media-upload";
 import type {
-  AuditActionType,
-  AuditDiffItem,
-  AuditModule,
   ChatRetentionCleanupResult,
   ConsignmentBranch,
   ConsignmentPartner,
@@ -122,61 +124,6 @@ function mapChannelCode(
   if (name.includes("GRAB")) return "GRABFOOD";
   if (name.includes("SHOPEE")) return "SHOPEEFOOD";
   return "WHATSAPP";
-}
-
-function mapAuditModule(entityType?: string | null): AuditModule {
-  const upper = (entityType ?? "").toUpperCase();
-  if (upper.includes("WEBSITE_SETTING") || upper.includes("CMS_MEDIA")) {
-    return "Poster Hero";
-  }
-  if (upper.includes("SNACKBOX")) return "Snack Box";
-  if (upper.includes("PRODUCT")) return "Produk";
-  if (upper.includes("FEEDBACK")) return "Testimoni";
-  if (upper.includes("FAQ")) return "FAQ";
-  if (upper.includes("SALE") || upper.includes("INCOME") || upper.includes("EXPENSE")) {
-    return "Keuangan";
-  }
-  if (upper.includes("EVENT")) return "Event & SPG";
-  if (upper.includes("STOCK") || upper.includes("DELIVERY")) return "Stok";
-  if (upper.includes("USER")) return "Pengguna";
-  return "Autentikasi";
-}
-
-function mapAuditAction(rawAction?: string | null): AuditActionType {
-  const upper = (rawAction ?? "").toUpperCase();
-  if (upper.includes("VOID") || upper.includes("CANCEL")) return "VOID";
-  if (upper.includes("DELETE") || upper.includes("REVOKE")) return "DELETE";
-  if (upper.includes("DISPATCH")) return "DISPATCH";
-  if (upper.includes("REVISE")) return "REVISE";
-  if (upper.includes("ASSIGN")) return "ASSIGN";
-  if (upper.includes("MODERATION") || upper.includes("PUBLISH")) return "VISIBILITY";
-  if (upper.includes("LOGIN")) return "LOGIN";
-  if (upper.includes("CREATE") || upper.includes("INSERT")) return "CREATE";
-  if (upper.includes("UPDATE") || upper.includes("PATCH")) return "UPDATE";
-  return "STATUS";
-}
-
-function extractDiffChanges(
-  beforeObj: Record<string, unknown> | null | undefined,
-  afterObj: Record<string, unknown> | null | undefined,
-): AuditDiffItem[] {
-  const keys = new Set<string>([
-    ...Object.keys(beforeObj ?? {}),
-    ...Object.keys(afterObj ?? {}),
-  ]);
-  const diffs: AuditDiffItem[] = [];
-  for (const key of keys) {
-    if (key === "updated_at" || key === "created_at" || key === "version") continue;
-    const bVal = beforeObj?.[key];
-    const aVal = afterObj?.[key];
-    const bStr = bVal === undefined || bVal === null ? null : String(bVal);
-    const aStr = aVal === undefined || aVal === null ? null : String(aVal);
-    if (bStr !== aStr) {
-      diffs.push({ field: key, before: bStr, after: aStr });
-    }
-    if (diffs.length >= 6) break;
-  }
-  return diffs;
 }
 
 async function safeGet<T>(
@@ -620,6 +567,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         summary?: string | null;
         before_data?: Record<string, unknown> | null;
         after_data?: Record<string, unknown> | null;
+        operation_id?: string | null;
         reason?: string | null;
       }>;
       logs?: Array<{
@@ -635,6 +583,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         summary?: string | null;
         before_data?: Record<string, unknown> | null;
         after_data?: Record<string, unknown> | null;
+        operation_id?: string | null;
         reason?: string | null;
       }>;
     }>("/audit-logs", { limit: 100, sort_order: "desc" }),
@@ -1088,27 +1037,30 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         ? `${l.actor_name.trim()} (@${l.actor_username.trim()})`
         : l.actor_name.trim()
       : l.actor_username?.trim() || "Sistem";
+    const resolved = resolveAuditDisplay(l.entity_type, l.action);
+    const entityName = resolveAuditEntityName(
+      resolved.entityLabel,
+      l.entity_id,
+      l.before_data,
+      l.after_data,
+    );
     return {
       id: l.id,
       occurredAt: l.occurred_at ?? l.created_at ?? nowIso,
       actorName: actorDisplay,
-      actorRole: l.actor_role ?? "SUPERADMIN",
-      action: mapAuditAction(l.action),
-      module: mapAuditModule(l.entity_type),
-      entityName:
-        (typeof l.after_data?.name === "string" && l.after_data.name) ||
-        (typeof l.before_data?.name === "string" && l.before_data.name) ||
-        (typeof l.after_data?.question === "string" && l.after_data.question) ||
-        (typeof l.after_data?.folder === "string" &&
-          `Media ${l.after_data.folder}`) ||
-        l.entity_id ||
-        l.entity_type ||
-        "Entitas",
-      summary:
-        l.summary ??
-        `${l.action ?? "Perubahan"} pada ${l.entity_type ?? "sistem"}`,
-      changes: extractDiffChanges(l.before_data, l.after_data),
+      actorRole: l.actor_role ?? "SYSTEM",
+      action: resolved.actionType,
+      module: resolved.module,
+      entityName,
+      summary: l.summary?.trim() || resolved.actionLabel,
+      changes: extractFriendlyAuditDiffs(l.before_data, l.after_data),
       reason: l.reason ?? undefined,
+      rawAction: l.action,
+      rawEntityType: l.entity_type,
+      rawEntityId: l.entity_id ?? null,
+      operationId: l.operation_id ?? null,
+      rawBefore: l.before_data ?? null,
+      rawAfter: l.after_data ?? null,
     };
   });
 

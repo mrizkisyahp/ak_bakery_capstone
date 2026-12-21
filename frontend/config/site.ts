@@ -4,6 +4,9 @@ export const siteConfig = {
   name: "AK Bakery",
   description:
     "Roti, kue, dan snack box dari central kitchen AK Bakery (Adiskirani Bakery) di Depok. Melayani pesanan untuk acara, kantor, dan instansi.",
+  /** Ringkasan <= 125 karakter agar pratinjau Open Graph / Twitter tidak terpotong di mobile */
+  shortDescription:
+    "Roti segar, roti gulung, dan snack box dari AK Bakery Depok. Pesan untuk acara, kantor, & keluarga hingga 500 box.",
   whatsappNumber: env.whatsappNumber || "628997935662",
   copyrightYear: 2026,
   phoneDisplay: "+62-899-7935-662",
