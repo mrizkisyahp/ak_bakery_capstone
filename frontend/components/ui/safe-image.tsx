@@ -69,6 +69,7 @@ export function SafeImage({
         src={src}
         alt={alt}
         priority={priority}
+        loading={priority ? "eager" : undefined}
         fetchPriority={priority ? "high" : undefined}
         decoding={priority ? "sync" : "async"}
         fill={fill}

@@ -44,7 +44,7 @@ export function Navbar() {
           aria-label="AK Bakery, ke beranda"
           className="hit-target inline-flex items-center gap-2.5 type-display"
         >
-          <BrandMark size="sm" priority />
+          <BrandMark size="sm" />
           <span>AK BAKERY</span>
         </Link>
 

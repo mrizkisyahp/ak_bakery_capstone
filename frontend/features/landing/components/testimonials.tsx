@@ -13,6 +13,7 @@ function RatingStars({ rating }: { rating: number }) {
   const clamped = Math.min(5, Math.max(1, Math.round(rating)));
   return (
     <div
+      role="img"
       aria-label={`Penilaian ${clamped} dari 5 bintang`}
       className="inline-flex items-center gap-0.5"
     >

@@ -1,5 +1,6 @@
 import { Lock, MapPin, MessageCircle, Phone } from "lucide-react";
 import Link from "next/link";
+import { CookiePreferencesTrigger } from "@/components/shared/cookie-consent-banner";
 import { BrandMark } from "@/components/ui/brand-logo";
 import { ButtonLink } from "@/components/ui/button-link";
 import { siteConfig } from "@/config/site";
@@ -138,12 +139,23 @@ export function ContactFooter() {
           </div>
         </div>
 
-        <div className="mt-7 flex flex-col items-center justify-between gap-1.5 border-t border-cream/25 pt-4 text-center type-meta text-cream/75 md:mt-10 md:flex-row md:pt-5 md:text-left">
+        <div className="mt-7 flex flex-col items-center justify-between gap-2 border-t border-cream/25 pt-4 text-center type-meta text-cream/75 md:mt-10 md:flex-row md:pt-5 md:text-left">
           <p>
             &copy; {siteConfig.copyrightYear} AK Bakery (Adis Kirani Bakery).
             Seluruh hak cipta dilindungi.
           </p>
-          <p>Central Kitchen Cinere, Kota Depok</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+            <Link
+              href="/kebijakan-privasi"
+              className="underline-offset-4 transition-colors duration-150 hover:text-cream hover:underline focus-visible:outline-cream"
+            >
+              Kebijakan Privasi
+            </Link>
+            <span aria-hidden="true" className="text-cream/40">
+              ·
+            </span>
+            <CookiePreferencesTrigger className="cursor-pointer underline-offset-4 transition-colors duration-150 hover:text-cream hover:underline focus-visible:outline-cream" />
+          </div>
         </div>
       </div>
     </footer>

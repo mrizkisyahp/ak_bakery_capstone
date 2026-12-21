@@ -44,21 +44,12 @@ export const metadata: Metadata = {
     url: "/",
     siteName: siteConfig.name,
     title: "AK Bakery | Roti Segar, Kue, dan Snack Box Depok",
-    description: siteConfig.description,
-    images: [
-      {
-        url: "/images/hero/double-choco.webp",
-        width: 1200,
-        height: 630,
-        alt: "Roti Double Choco dan sajian panggang segar AK Bakery Depok",
-      },
-    ],
+    description: siteConfig.shortDescription,
   },
   twitter: {
     card: "summary_large_image",
     title: "AK Bakery | Roti Segar, Kue, dan Snack Box Depok",
-    description: siteConfig.description,
-    images: ["/images/hero/double-choco.webp"],
+    description: siteConfig.shortDescription,
   },
   formatDetection: {
     telephone: false,
