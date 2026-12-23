@@ -3269,6 +3269,7 @@
           "posted_transactions",
           "void_transactions",
           "total_posted_amount",
+          "total_event_expense",
           "total_operating_expense",
           "total_cogs_purchase",
           "total_owner_draw_or_petty_cash",
@@ -3292,6 +3293,11 @@
             "type": "string",
             "pattern": "^-?[0-9]+\\.[0-9]{2}$",
             "example": "250000.00"
+          },
+          "total_event_expense": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+            "example": "50000.00"
           },
           "total_operating_expense": {
             "type": "string",
@@ -18490,6 +18496,16 @@
               "minimum": 1,
               "maximum": 100,
               "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Kata kunci pencarian parsial (opsional).",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
             }
           },
           {

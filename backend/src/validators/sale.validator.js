@@ -461,6 +461,17 @@ const listSalesQuerySchema = Joi.object({
         }),
     from_date: wibDateField('from_date').optional(),
     to_date: wibDateField('to_date').optional(),
+    search: Joi.string()
+        .trim()
+        .max(100)
+        .pattern(NO_NUL_BYTE_REGEX)
+        .allow('')
+        .optional()
+        .messages({
+            'string.base': 'Parameter search wajib berupa teks.',
+            'string.max': 'Parameter search maksimal 100 karakter.',
+            'string.pattern.base': 'Parameter search mengandung karakter tidak diizinkan.',
+        }),
     sort_by: Joi.string()
         .valid(...OWNER_SALES_SORT_FIELDS)
         .default('transaction_date')

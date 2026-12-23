@@ -1222,12 +1222,13 @@ const OPENAPI_BASE = {
             },
             ExpenseListSummary: {
                 type: 'object',
-                required: ['total_transactions', 'posted_transactions', 'void_transactions', 'total_posted_amount', 'total_operating_expense', 'total_cogs_purchase', 'total_owner_draw_or_petty_cash', 'total_unclassified', 'unclassified_posted_transactions'],
+                required: ['total_transactions', 'posted_transactions', 'void_transactions', 'total_posted_amount', 'total_event_expense', 'total_operating_expense', 'total_cogs_purchase', 'total_owner_draw_or_petty_cash', 'total_unclassified', 'unclassified_posted_transactions'],
                 properties: {
                     total_transactions: { type: 'integer', minimum: 0 },
                     posted_transactions: { type: 'integer', minimum: 0 },
                     void_transactions: { type: 'integer', minimum: 0 },
                     total_posted_amount: moneySchema('250000.00'),
+                    total_event_expense: moneySchema('50000.00'),
                     total_operating_expense: moneySchema('150000.00'),
                     total_cogs_purchase: moneySchema('100000.00'),
                     total_owner_draw_or_petty_cash: moneySchema('0.00'),

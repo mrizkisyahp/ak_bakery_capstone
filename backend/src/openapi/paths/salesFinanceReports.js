@@ -128,7 +128,7 @@ const paths = {
             tags: ['Sales & POS'],
             summary: 'Daftar penjualan seluruh kanal + summary omzet/HPP bebas VOID (SUPERADMIN)',
             parameters: [
-                ...stdListParams({ sortFields: ['transaction_date', 'transaction_at', 'total_amount', 'created_at'], defaultSortBy: 'transaction_date', defaultSortOrder: 'desc', includeSearch: false }),
+                ...stdListParams({ sortFields: ['transaction_date', 'transaction_at', 'total_amount', 'created_at'], defaultSortBy: 'transaction_date', defaultSortOrder: 'desc', includeSearch: true }),
                 ...reportScopeParams,
                 enumParam('entry_mode', ['POS', 'OWNER_MANUAL', 'OWNER_EVENT_BACKFILL'], 'Filter mode entri penjualan.'),
                 enumParam('status', ['POSTED', 'VOID'], 'Filter status penjualan.'),

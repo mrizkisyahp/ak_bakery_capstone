@@ -1485,6 +1485,43 @@ describe('sale.service', () => {
         const wideSummaryRes = await service.listSales({ page: 1, limit: 10 });
         assert.equal(wideSummaryRes.summary.total_revenue, '18000000000000000.00');
         assert.equal(wideSummaryRes.summary.total_gross_margin, '17999999990000000.00');
+
+        const searchQueries = [];
+        const searchMockDb = {
+            async query(sql, params) {
+                searchQueries.push({ sql, params });
+                if (sql.includes('WITH filtered_sales')) {
+                    return {
+                        rows: [{
+                            total_transactions: 0,
+                            posted_transactions: 0,
+                            void_transactions: 0,
+                            total_revenue: '0.00',
+                            total_hpp: '0.00',
+                        }],
+                    };
+                }
+                return { rows: [] };
+            },
+        };
+        const searchService = createSaleService({
+            db: searchMockDb,
+            auditService: { recordAuditLog: async () => {} },
+            idempotencyService: { executeIdempotent: async () => ({}) },
+            eventAssignmentService: {
+                getActiveAssignmentForSpg: async () => null,
+                verifyActiveEventAssignmentInTx: async () => ({}),
+            },
+            priceHistoryService: { resolveProductsPriceBatch: async () => new Map() },
+            snackboxService: { resolveSnackboxVersionForDate: async () => ({}) },
+        });
+        await searchService.listSales({ page: 1, limit: 20, search: '  100%_roti\\x  ' });
+        assert.equal(searchQueries.length, 2);
+        assert.match(searchQueries[0].sql, /LEFT JOIN public\.events ev ON ev\.id = ep\.event_id/);
+        assert.match(searchQueries[0].sql, /br\.name ILIKE \$1 ESCAPE '\\'/);
+        assert.match(searchQueries[0].sql, /ev\.name ILIKE \$1 ESCAPE '\\'/);
+        assert.deepEqual(searchQueries[0].params, ['%100\\%\\_roti\\\\x%']);
+        assert.deepEqual(searchQueries[1].params, ['%100\\%\\_roti\\\\x%', 20, 0]);
     });
 
     it('createManualSale (OWNER_EVENT_BACKFILL EXACT) memeriksa batas starts_at/ends_at langsung di SQL FOR SHARE tanpa kehilangan mikrodetik', async () => {

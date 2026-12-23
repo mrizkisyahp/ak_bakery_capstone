@@ -192,6 +192,7 @@ describe('finance.service', () => {
                                 posted_transactions: 3,
                                 void_transactions: 1,
                                 total_posted_amount: '999999999999999999.99',
+                                total_event_expense: '125000.00',
                                 total_operating_expense: '500000.00',
                                 total_cogs_purchase: '300000.00',
                                 total_owner_draw_or_petty_cash: '100000.00',
@@ -217,6 +218,7 @@ describe('finance.service', () => {
         assert.equal(incList.summary.void_transactions, 1);
 
         const expList = await service.listExpenses({});
+        assert.equal(expList.summary.total_event_expense, '125000.00');
         assert.equal(expList.summary.total_unclassified, '999999999999099999.99');
         assert.equal(expList.summary.unclassified_posted_transactions, 1);
     });

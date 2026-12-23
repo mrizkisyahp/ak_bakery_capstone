@@ -16,6 +16,7 @@ const { isValidDateString, normalizeInstantForSql } = require('../utils/wibDate.
 const {
     normalizeUuid,
     isValidUuid,
+    escapeLikePattern,
     buildPaginationMeta,
     resolveWhitelistedSort,
 } = require('../utils/query.util');
@@ -2531,6 +2532,7 @@ function createSaleService({
         paymentMethod,
         fromDate,
         toDate,
+        search,
         sortBy = 'transaction_date',
         sortOrder = 'DESC',
         includeItems = true,
@@ -2637,6 +2639,13 @@ function createSaleService({
             params.push(toDate);
             conditions.push(`s.transaction_date <= $${params.length}::date`);
         }
+        if (typeof search === 'string' && search.trim()) {
+            params.push(`%${escapeLikePattern(search.trim())}%`);
+            const pIdx = `$${params.length}`;
+            conditions.push(
+                `(br.name ILIKE ${pIdx} ESCAPE '\\' OR ev.name ILIKE ${pIdx} ESCAPE '\\' OR sc.name ILIKE ${pIdx} ESCAPE '\\' OR s.customer_name ILIKE ${pIdx} ESCAPE '\\' OR EXISTS (SELECT 1 FROM public.sale_items si_s LEFT JOIN public.products p_s ON p_s.id = si_s.product_id LEFT JOIN public.snackboxes sb_s ON sb_s.id = si_s.snackbox_id WHERE si_s.sale_id = s.id AND (p_s.name ILIKE ${pIdx} ESCAPE '\\' OR sb_s.name ILIKE ${pIdx} ESCAPE '\\')))`
+            );
+        }
 
         const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
@@ -2647,6 +2656,7 @@ function createSaleService({
                 JOIN public.sales_channels sc ON sc.id = s.channel_id
                 LEFT JOIN public.consignment_branches br ON br.id = s.branch_id
                 LEFT JOIN public.event_periods ep ON ep.id = s.period_id
+                LEFT JOIN public.events ev ON ev.id = ep.event_id
                 ${whereSql}
              ),
              posted_hpp AS (

@@ -1407,6 +1407,7 @@ function createFinanceService({
                 COUNT(*) FILTER (WHERE e.status = 'POSTED')::int AS posted_transactions,
                 COUNT(*) FILTER (WHERE e.status = 'VOID')::int AS void_transactions,
                 COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'POSTED'), 0)::numeric(26, 2) AS total_posted_amount,
+                COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'POSTED' AND e.period_id IS NOT NULL), 0)::numeric(26, 2) AS total_event_expense,
                 COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'POSTED' AND ec.report_treatment = 'OPERATING_EXPENSE'), 0)::numeric(26, 2) AS total_operating_expense,
                 COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'POSTED' AND ec.report_treatment = 'COGS_PURCHASE'), 0)::numeric(26, 2) AS total_cogs_purchase,
                 COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'POSTED' AND ec.report_treatment = 'OWNER_DRAW_OR_PETTY_CASH'), 0)::numeric(26, 2) AS total_owner_draw_or_petty_cash,
@@ -1441,6 +1442,10 @@ function createFinanceService({
                 total_posted_amount: parseAggregateMoney(
                     summaryRow?.total_posted_amount,
                     'Total pengeluaran'
+                ),
+                total_event_expense: parseAggregateMoney(
+                    summaryRow?.total_event_expense,
+                    'Total biaya event'
                 ),
                 total_operating_expense: parseAggregateMoney(
                     summaryRow?.total_operating_expense,

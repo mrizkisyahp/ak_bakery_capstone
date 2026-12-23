@@ -461,12 +461,17 @@ describe('sale.validator', () => {
             payment_method: 'TRANSFER',
             from_date: '2026-12-01',
             to_date: '2026-12-06',
+            search: '  Cibubur  ',
             sort_by: 'total_amount',
             sort_order: 'ASC',
         });
         assert.equal(filtered.error, undefined);
         assert.equal(filtered.value.channel_id, UUID_1);
+        assert.equal(filtered.value.search, 'Cibubur');
         assert.equal(filtered.value.sort_order, 'asc');
+        assert.equal(listSalesQuerySchema.validate({ search: '' }).error, undefined);
+        assert.ok(listSalesQuerySchema.validate({ search: 'a'.repeat(101) }).error);
+        assert.ok(listSalesQuerySchema.validate({ search: 'bad\u0000text' }).error);
 
         assert.ok(
             listSalesQuerySchema.validate({ from_date: '2026-12-06', to_date: '2026-12-01' }).error
