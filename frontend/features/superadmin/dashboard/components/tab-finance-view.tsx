@@ -6,6 +6,7 @@ import {
   BarChart3,
   PieChart,
   Receipt,
+  RotateCcw,
   TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
@@ -15,6 +16,10 @@ import { InfoPopover } from "@/components/ui/info-popover";
 import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
+import {
+  buildDynamicEnumOptions,
+  getEnumLabel,
+} from "@/lib/domain-labels";
 import { env } from "@/lib/env";
 import {
   fetchFinanceExpenseDrilldown,
@@ -39,15 +44,14 @@ import type {
   DashboardOverviewData,
   DashboardPeriodFilter,
   ExpenseScopeType,
-  ExpenseTreatment,
   FinanceExpenseDrilldown,
   FinanceIncomeDrilldown,
   TrendGranularity,
 } from "../types";
 import {
+  CHANNEL_KIND_LABELS,
   DASHBOARD_INFO_COPY,
   EXPENSE_SCOPE_LABELS,
-  EXPENSE_TREATMENT_LABELS,
   PAYMENT_METHOD_LABELS,
 } from "../types";
 
@@ -67,18 +71,11 @@ const SLICE_PALETTE = [
   DASHBOARD_CHART_COLORS.slate,
 ] as const;
 
-const TREATMENT_COLOR: Record<ExpenseTreatment, string> = {
-  COGS_PURCHASE: DASHBOARD_CHART_COLORS.primary,
-  OPERATING_EXPENSE: DASHBOARD_CHART_COLORS.secondary,
-  OWNER_DRAW_OR_PETTY_CASH: DASHBOARD_CHART_COLORS.warning,
-  UNCLASSIFIED: DASHBOARD_CHART_COLORS.neutralBar,
-};
-
 const SCOPE_BAR_COLORS = [
-  "bg-primary",
+  "bg-danger",
   "bg-secondary",
   "bg-warning",
-  "bg-success",
+  "bg-primary",
   "bg-muted",
 ] as const;
 
@@ -90,8 +87,9 @@ export function TabFinanceView({
   onGranularityChange,
 }: TabFinanceViewProps) {
   const [trendView, setTrendView] = useState<"line" | "bar">("line");
-  const [selectedChannelKind, setSelectedChannelKind] =
-    useState<ChannelKind>("CONSIGNMENT");
+  const [selectedChannelKind, setSelectedChannelKind] = useState<
+    "ALL" | ChannelKind
+  >("ALL");
   const [selectedExpCatId, setSelectedExpCatId] = useState<string>("ALL");
   const [selectedExpScope, setSelectedExpScope] =
     useState<ExpenseScopeType>("ALL");
@@ -103,6 +101,21 @@ export function TabFinanceView({
   const expenseDetailHref = buildDetailHref(
     "/superadmin/keuangan/pengeluaran",
     filter,
+  );
+
+  // Opsi filter dinamis mengikuti enum Record<> + nilai aktual dari DB
+  const channelKindOptions = useMemo(
+    () =>
+      buildDynamicEnumOptions(
+        CHANNEL_KIND_LABELS,
+        overview.channelRevenueShare.slices.map((s) => s.channelKind),
+      ),
+    [overview.channelRevenueShare.slices],
+  );
+
+  const scopeFilterOptions = useMemo(
+    () => buildDynamicEnumOptions(EXPENSE_SCOPE_LABELS),
+    [],
   );
 
   // Drill-Down #1A & #1B (mewarisi Filter Periode Global, live API / mock fallback)
@@ -125,12 +138,13 @@ export function TabFinanceView({
     );
 
   useEffect(() => {
+    if (selectedChannelKind === "ALL") return;
     let cancelled = false;
     async function load() {
       try {
         const res = await fetchFinanceIncomeDrilldown(
           filter,
-          selectedChannelKind,
+          selectedChannelKind as ChannelKind,
           todayKey,
         );
         if (!cancelled) setIncomeDrilldown(res);
@@ -138,7 +152,7 @@ export function TabFinanceView({
         if (!cancelled) {
           setIncomeDrilldown({
             section: "income",
-            channelKind: selectedChannelKind,
+            channelKind: selectedChannelKind as ChannelKind,
             items: [],
           });
         }
@@ -204,8 +218,8 @@ export function TabFinanceView({
               : DASHBOARD_CHART_COLORS.danger;
           return [
             `<div style="font-weight:700;margin-bottom:4px">${pt.label}</div>`,
-            `<div style="color:${DASHBOARD_CHART_COLORS.primary};font-weight:700">● Masuk: ${formatRupiahFull(pt.income)}</div>`,
-            `<div style="color:${DASHBOARD_CHART_COLORS.secondary};font-weight:700">● Keluar: ${formatRupiahFull(pt.expense)}</div>`,
+            `<div style="color:${DASHBOARD_CHART_COLORS.success};font-weight:700">● Masuk: ${formatRupiahFull(pt.income)}</div>`,
+            `<div style="color:${DASHBOARD_CHART_COLORS.danger};font-weight:700">● Keluar: ${formatRupiahFull(pt.expense)}</div>`,
             `<div style="color:${diffColor};font-weight:700;margin-top:3px;border-top:1px solid rgba(31,28,24,0.1);padding-top:3px">Selisih: ${formatSignedRupiah(pt.netCashflow)}</div>`,
           ].join("");
         },
@@ -245,13 +259,13 @@ export function TabFinanceView({
           symbolSize: 6,
           barMaxWidth: 22,
           itemStyle: {
-            color: DASHBOARD_CHART_COLORS.primary,
+            color: DASHBOARD_CHART_COLORS.success,
             borderRadius: trendView === "bar" ? [4, 4, 0, 0] : 0,
           },
-          lineStyle: { width: 2.5, color: DASHBOARD_CHART_COLORS.primary },
+          lineStyle: { width: 2.5, color: DASHBOARD_CHART_COLORS.success },
           areaStyle:
             trendView === "line"
-              ? { color: "rgba(154, 29, 34, 0.08)" }
+              ? { color: "rgba(31, 111, 74, 0.10)" }
               : undefined,
           data: incomeVals,
         },
@@ -263,10 +277,10 @@ export function TabFinanceView({
           symbolSize: 6,
           barMaxWidth: 22,
           itemStyle: {
-            color: DASHBOARD_CHART_COLORS.secondary,
+            color: DASHBOARD_CHART_COLORS.danger,
             borderRadius: trendView === "bar" ? [4, 4, 0, 0] : 0,
           },
-          lineStyle: { width: 2.5, color: DASHBOARD_CHART_COLORS.secondary },
+          lineStyle: { width: 2.5, color: DASHBOARD_CHART_COLORS.danger },
           data: expenseVals,
         },
       ],
@@ -327,9 +341,14 @@ export function TabFinanceView({
     if (typeof params.dataIndex !== "number") return;
     const slice = overview.channelRevenueShare.slices[params.dataIndex];
     if (!slice || slice.isOthers || !slice.channelKind) return;
-    setSelectedChannelKind(slice.channelKind);
+    const nextKind = slice.channelKind;
+    setSelectedChannelKind((prev) => (prev === nextKind ? "ALL" : nextKind));
   }
 
+  const maxAllChannelRev = Math.max(
+    1,
+    ...overview.channelRevenueShare.slices.map((s) => s.revenue),
+  );
   const maxIncomeDrill = Math.max(
     1,
     ...incomeDrilldown.items.map((item) => item.revenue),
@@ -396,14 +415,14 @@ export function TabFinanceView({
           </div>
         </div>
 
-        {/* Legend ringkas inline */}
+        {/* Legend ringkas inline — warna semantik hijau (masuk) & merah (keluar) */}
         <div className="mt-3 flex flex-wrap items-center gap-4 type-meta font-bold tabular-nums">
-          <span className="inline-flex items-center gap-1.5 text-primary">
-            <span className="size-2.5 rounded-full bg-primary" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 text-success">
+            <span className="size-2.5 rounded-full bg-success" aria-hidden="true" />
             Pemasukan ({formatCompactRupiahId(overview.incomeExpenseTrend.totalIncome)})
           </span>
-          <span className="inline-flex items-center gap-1.5 text-secondary">
-            <span className="size-2.5 rounded-full bg-secondary" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 text-danger">
+            <span className="size-2.5 rounded-full bg-danger" aria-hidden="true" />
             Pengeluaran Total (
             {formatCompactRupiahId(overview.incomeExpenseTrend.totalExpense)})
           </span>
@@ -500,15 +519,26 @@ export function TabFinanceView({
                           disabled={slice.isOthers || !slice.channelKind}
                           onClick={() => {
                             if (slice.channelKind) {
-                              setSelectedChannelKind(slice.channelKind);
+                              const target = slice.channelKind;
+                              setSelectedChannelKind((prev) =>
+                                prev === target ? "ALL" : target,
+                              );
                             }
                           }}
+                          aria-pressed={isSynced}
+                          title={
+                            slice.isOthers
+                              ? undefined
+                              : isSynced
+                                ? "Klik lagi untuk kembali melihat semua kanal"
+                                : `Lihat rincian kanal ${slice.label}`
+                          }
                           className={cn(
                             "flex w-full items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left type-meta transition-colors duration-150",
                             slice.isOthers
                               ? "cursor-default"
                               : isSynced
-                                ? "bg-surface-warm font-bold text-ink"
+                                ? "bg-surface-warm font-bold text-ink ring-1 ring-primary/30"
                                 : "hover:bg-surface-subtle",
                           )}
                         >
@@ -541,27 +571,108 @@ export function TabFinanceView({
           <div className="min-w-0 lg:pl-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="type-secondary font-bold text-ink">
-                Rincian Pemasukan per Sub-Kanal
+                {selectedChannelKind === "ALL"
+                  ? "Ringkasan Semua Kanal"
+                  : "Rincian Pemasukan per Sub-Kanal"}
               </h3>
 
-              <label className="inline-flex items-center gap-1.5">
-                <span className="sr-only">Pilih kanal pemasukan</span>
-                <select
-                  value={selectedChannelKind}
-                  onChange={(e) =>
-                    setSelectedChannelKind(e.target.value as ChannelKind)
-                  }
-                  className="h-9 rounded-control border border-ink/20 bg-surface-card px-2.5 type-meta font-bold text-ink"
-                >
-                  <option value="CONSIGNMENT">Kanal: Konsinyasi</option>
-                  <option value="EVENT">Kanal: Event / Bazar</option>
-                  <option value="ONLINE">Kanal: Online</option>
-                  <option value="DIRECT">Kanal: Direct / WA & B2B</option>
-                </select>
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedChannelKind !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedChannelKind("ALL")}
+                    className="inline-flex h-9 items-center gap-1 rounded-control border border-primary/35 bg-surface-warm px-2.5 type-meta font-bold text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
+                  >
+                    <RotateCcw aria-hidden="true" className="size-3.5" />
+                    Semua Kanal
+                  </button>
+                )}
+
+                <label className="inline-flex items-center gap-1.5">
+                  <span className="sr-only">Pilih kanal pemasukan</span>
+                  <select
+                    value={selectedChannelKind}
+                    onChange={(e) =>
+                      setSelectedChannelKind(
+                        e.target.value as "ALL" | ChannelKind,
+                      )
+                    }
+                    className="h-9 rounded-control border border-ink/20 bg-surface-card px-2.5 type-meta font-bold text-ink"
+                  >
+                    <option value="ALL">Kanal: Semua Kanal</option>
+                    {channelKindOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        Kanal: {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
             </div>
 
-            {incomeDrilldown.items.length === 0 ? (
+            {selectedChannelKind === "ALL" ? (
+              overview.channelRevenueShare.slices.length === 0 ? (
+                <p className="py-10 text-center type-secondary text-muted">
+                  Belum ada pemasukan tercatat pada periode ini.
+                </p>
+              ) : (
+                <ul className="mt-4 space-y-2.5">
+                  {overview.channelRevenueShare.slices.map((slice, idx) => {
+                    const pct = Math.max(
+                      8,
+                      Math.round((slice.revenue / maxAllChannelRev) * 100),
+                    );
+                    const color = slice.isOthers
+                      ? DASHBOARD_CHART_COLORS.slate
+                      : SLICE_PALETTE[idx % SLICE_PALETTE.length];
+                    const canDrill = !slice.isOthers && Boolean(slice.channelKind);
+                    return (
+                      <li key={slice.channelKey}>
+                        <button
+                          type="button"
+                          disabled={!canDrill}
+                          onClick={() => {
+                            if (slice.channelKind) {
+                              setSelectedChannelKind(slice.channelKind);
+                            }
+                          }}
+                          className={cn(
+                            "w-full space-y-1 rounded-control p-2 text-left transition-colors duration-150",
+                            canDrill
+                              ? "hover:bg-surface-subtle/70"
+                              : "cursor-default",
+                          )}
+                        >
+                          <div className="flex flex-wrap items-baseline justify-between gap-2 type-meta">
+                            <span className="font-bold text-ink">
+                              {slice.label}
+                              <span className="ml-1.5 font-normal text-muted">
+                                · {slice.txCount} trx
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-bold text-ink tabular-nums">
+                              {formatCompactRupiahId(slice.revenue)}{" "}
+                              <span className="font-normal text-muted">
+                                · Margin {formatPercentId(slice.grossMarginPct)}
+                              </span>
+                            </span>
+                          </div>
+                          <div className="h-3 w-full overflow-hidden rounded-full bg-surface-subtle">
+                            <div
+                              style={{
+                                width: `${pct}%`,
+                                backgroundColor: color,
+                              }}
+                              className="h-full rounded-full"
+                            />
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )
+            ) : incomeDrilldown.items.length === 0 ? (
               <p className="py-10 text-center type-secondary text-muted">
                 Belum ada penjualan pada kanal ini di periode terpilih.
               </p>
@@ -656,29 +767,13 @@ export function TabFinanceView({
         <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:divide-x lg:divide-ink/10">
           {/* Sisi Kiri: Chart #3 Top 5 Kategori Pengeluaran */}
           <div className="min-w-0">
-            <h3 className="type-secondary font-bold text-ink">
-              Top 5 Kategori Pengeluaran Terbesar
-            </h3>
-
-            {/* Legend klasifikasi akuntansi */}
-            <div className="mt-2 flex flex-wrap items-center gap-3 type-meta text-muted">
-              {(
-                [
-                  "COGS_PURCHASE",
-                  "OPERATING_EXPENSE",
-                  "OWNER_DRAW_OR_PETTY_CASH",
-                  "UNCLASSIFIED",
-                ] as const
-              ).map((tr) => (
-                <span key={tr} className="inline-flex items-center gap-1.5">
-                  <span
-                    style={{ backgroundColor: TREATMENT_COLOR[tr] }}
-                    className="size-2 rounded-full"
-                    aria-hidden="true"
-                  />
-                  <span>{EXPENSE_TREATMENT_LABELS[tr]}</span>
-                </span>
-              ))}
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="type-secondary font-bold text-ink">
+                Top 5 Kategori Pengeluaran Terbesar
+              </h3>
+              <span className="type-meta text-muted">
+                Klik kategori untuk menyaring rincian
+              </span>
             </div>
 
             {overview.topExpenseCategories.items.length === 0 ? (
@@ -686,17 +781,23 @@ export function TabFinanceView({
                 Belum ada pengeluaran tercatat pada periode ini.
               </p>
             ) : (
-              <ul className="mt-4 space-y-2.5">
+              <ul className="mt-3 space-y-2">
                 {overview.topExpenseCategories.items.map((cat) => {
-                  const pct = Math.max(
-                    10,
-                    Math.round((cat.amount / maxExpenseCat) * 100),
-                  );
+                  const relRatio = cat.amount / maxExpenseCat;
+                  const pct = Math.max(10, Math.round(relRatio * 100));
                   const isActive = selectedExpCatId === cat.categoryId;
+                  // Skala warna relatif terhadap pos pengeluaran tertinggi (Pareto): >=67% merah (dominan), 34-66% kuning (menengah), <34% hijau (ringan)
+                  const barToneClass =
+                    relRatio >= 0.67
+                      ? "bg-danger"
+                      : relRatio >= 0.34
+                        ? "bg-warning"
+                        : "bg-success";
                   return (
                     <li key={cat.categoryId}>
                       <button
                         type="button"
+                        aria-pressed={isActive}
                         onClick={() =>
                           setSelectedExpCatId((prev) =>
                             prev === cat.categoryId ? "ALL" : cat.categoryId,
@@ -706,8 +807,8 @@ export function TabFinanceView({
                         className={cn(
                           "w-full rounded-control p-2 text-left transition-colors duration-150",
                           isActive
-                            ? "bg-surface-warm"
-                            : "hover:bg-surface-subtle/60",
+                            ? "bg-surface-warm ring-1 ring-primary/35"
+                            : "hover:bg-surface-subtle/70",
                         )}
                       >
                         <div className="flex items-baseline justify-between gap-2 type-meta">
@@ -724,12 +825,8 @@ export function TabFinanceView({
                         </div>
                         <div className="mt-1.5 h-3 w-full overflow-hidden rounded-full bg-surface-subtle">
                           <div
-                            style={{
-                              width: `${pct}%`,
-                              backgroundColor:
-                                TREATMENT_COLOR[cat.reportTreatment],
-                            }}
-                            className="h-full rounded-full"
+                            style={{ width: `${pct}%` }}
+                            className={cn("h-full rounded-full", barToneClass)}
                           />
                         </div>
                       </button>
@@ -748,6 +845,20 @@ export function TabFinanceView({
               </h3>
 
               <div className="flex flex-wrap items-center gap-2">
+                {(selectedExpCatId !== "ALL" || selectedExpScope !== "ALL") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedExpCatId("ALL");
+                      setSelectedExpScope("ALL");
+                    }}
+                    className="inline-flex h-9 items-center gap-1 rounded-control border border-primary/35 bg-surface-warm px-2.5 type-meta font-bold text-primary transition-colors duration-150 hover:bg-primary hover:text-cream"
+                  >
+                    <RotateCcw aria-hidden="true" className="size-3.5" />
+                    Reset
+                  </button>
+                )}
+
                 <select
                   aria-label="Filter kategori pengeluaran"
                   value={selectedExpCatId}
@@ -770,11 +881,9 @@ export function TabFinanceView({
                   }
                   className="h-9 rounded-control border border-ink/20 bg-surface-card px-2.5 type-meta font-bold text-ink"
                 >
-                  {(
-                    ["ALL", "GENERAL", "EVENT", "CONSIGNMENT"] as const
-                  ).map((sc) => (
-                    <option key={sc} value={sc}>
-                      {sc === "ALL" ? "Lingkup: Semua" : EXPENSE_SCOPE_LABELS[sc]}
+                  {scopeFilterOptions.map((sc) => (
+                    <option key={sc.value} value={sc.value}>
+                      {sc.value === "ALL" ? "Lingkup: Semua" : sc.label}
                     </option>
                   ))}
                 </select>
@@ -801,23 +910,39 @@ export function TabFinanceView({
                   ))}
                 </div>
 
-                {/* Ringkasan teks lingkup + metode bayar */}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 type-meta text-muted tabular-nums">
-                  {expenseDrilldown.scopeBreakdown.map((sc) => (
-                    <span key={sc.scopeType}>
-                      {sc.scopeLabel}{" "}
-                      <strong className="text-ink">
-                        {formatPercentId(sc.sharePct)}
-                      </strong>
+                {/* Ringkasan lingkup dengan titik warna sinkron stacked bar + metode bayar */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 type-meta text-muted tabular-nums">
+                  {expenseDrilldown.scopeBreakdown.map((sc, idx) => (
+                    <span
+                      key={sc.scopeType}
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "size-2 shrink-0 rounded-full",
+                          SCOPE_BAR_COLORS[idx % SCOPE_BAR_COLORS.length],
+                        )}
+                      />
+                      <span>
+                        {sc.scopeLabel}{" "}
+                        <strong className="text-ink">
+                          {formatPercentId(sc.sharePct)}
+                        </strong>
+                      </span>
                     </span>
                   ))}
                   {expenseDrilldown.paymentSummary.length > 0 && (
                     <>
-                      <span aria-hidden="true">|</span>
+                      <span aria-hidden="true" className="text-ink/25">
+                        |
+                      </span>
                       {expenseDrilldown.paymentSummary.map((p) => (
                         <span key={p.paymentMethod}>
-                          {PAYMENT_METHOD_LABELS[p.paymentMethod]}{" "}
-                          {formatPercentId(p.sharePct, 0)}
+                          {getEnumLabel(PAYMENT_METHOD_LABELS, p.paymentMethod)}{" "}
+                          <strong className="text-ink">
+                            {formatPercentId(p.sharePct, 0)}
+                          </strong>
                         </span>
                       ))}
                     </>
@@ -853,7 +978,7 @@ export function TabFinanceView({
                             {tx.description}
                           </td>
                           <td className="whitespace-nowrap px-3 py-2 text-muted">
-                            {PAYMENT_METHOD_LABELS[tx.paymentMethod]}
+                            {getEnumLabel(PAYMENT_METHOD_LABELS, tx.paymentMethod)}
                           </td>
                           <td className="whitespace-nowrap px-3 py-2 text-right font-bold text-ink tabular-nums">
                             {formatRupiahFull(tx.amount)}

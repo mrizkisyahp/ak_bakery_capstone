@@ -7,6 +7,7 @@ import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { RubberBandContainer } from "@/components/ui/rubber-band";
 import { SmoothExpand } from "@/components/ui/smooth-expand";
 import { cn } from "@/lib/cn";
+import { enumEntries } from "@/lib/domain-labels";
 import { formatRupiah } from "@/lib/format";
 import { useSpgStore } from "../context/spg-store";
 import {
@@ -14,7 +15,7 @@ import {
   buildAssignmentDays,
   formatWibDateTimeShort,
 } from "../lib/format-spg";
-import type { SpgSale } from "../types";
+import type { PaymentMethod, SpgSale } from "../types";
 
 const TRANSACTIONS_PAGE_SIZE = 10;
 
@@ -33,6 +34,9 @@ export function SpgTransactionsView() {
   }, [eventDays, todayKey]);
 
   const [selectedDateKey, setSelectedDateKey] = useState(defaultDateKey);
+  const [paymentFilter, setPaymentFilter] = useState<"ALL" | PaymentMethod>(
+    "ALL",
+  );
   const [page, setPage] = useState(1);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
@@ -56,7 +60,8 @@ export function SpgTransactionsView() {
     .filter(
       (sale) =>
         sale.periodId === activeAssignment.periodId &&
-        sale.transactionDate === activeDay.dateKey,
+        sale.transactionDate === activeDay.dateKey &&
+        (paymentFilter === "ALL" || sale.paymentMethod === paymentFilter),
     )
     .sort(
       (a, b) =>
@@ -196,6 +201,49 @@ export function SpgTransactionsView() {
             </p>
           </div>
         </div>
+
+        {/* Filter metode bayar 1-tap untuk memudahkan rekap tutup shift SPG */}
+        <div
+          role="group"
+          aria-label="Filter metode pembayaran"
+          className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3"
+        >
+          <button
+            type="button"
+            aria-pressed={paymentFilter === "ALL"}
+            onClick={() => {
+              setPaymentFilter("ALL");
+              setPage(1);
+            }}
+            className={cn(
+              "hit-target rounded-full border px-3 type-meta font-bold transition-colors duration-150",
+              paymentFilter === "ALL"
+                ? "border-primary bg-primary text-cream"
+                : "border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle",
+            )}
+          >
+            Semua Metode
+          </button>
+          {enumEntries(PAYMENT_LABELS).map(([method, label]) => (
+            <button
+              key={method}
+              type="button"
+              aria-pressed={paymentFilter === method}
+              onClick={() => {
+                setPaymentFilter(method);
+                setPage(1);
+              }}
+              className={cn(
+                "hit-target rounded-full border px-3 type-meta font-bold transition-colors duration-150",
+                paymentFilter === method
+                  ? "border-primary bg-primary text-cream"
+                  : "border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </section>
 
       {/* Daftar Kartu Transaksi (Unified Accordion Card — Surface B) */}
@@ -208,8 +256,30 @@ export function SpgTransactionsView() {
       ) : daySales.length === 0 ? (
         <EmptyState
           icon={<ReceiptText aria-hidden="true" className="size-8" />}
-          title="Belum ada transaksi"
-          message="Belum ada transaksi yang tercatat pada tanggal ini."
+          title={
+            paymentFilter === "ALL"
+              ? "Belum ada transaksi"
+              : `Belum ada transaksi ${PAYMENT_LABELS[paymentFilter]}`
+          }
+          message={
+            paymentFilter === "ALL"
+              ? "Belum ada transaksi yang tercatat pada tanggal ini."
+              : "Coba pilih metode pembayaran lain atau kembali ke Semua Metode."
+          }
+          action={
+            paymentFilter !== "ALL" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentFilter("ALL");
+                  setPage(1);
+                }}
+                className="hit-target rounded-control border border-ink/40 bg-surface-card px-4 type-secondary font-bold text-ink hover:bg-surface-subtle"
+              >
+                Tampilkan Semua Metode
+              </button>
+            ) : undefined
+          }
         />
       ) : (
         <div className="space-y-4">

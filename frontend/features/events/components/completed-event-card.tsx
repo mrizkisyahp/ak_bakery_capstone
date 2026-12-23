@@ -1,4 +1,5 @@
 import { SafeImage } from "@/components/ui/safe-image";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { LandingEvent } from "@/features/landing/api";
 import { formatDateLong } from "@/lib/format";
 
@@ -41,9 +42,15 @@ export function CompletedEventCard({ event }: { event: LandingEvent }) {
                     sizes="48px"
                     className="size-12 rounded-full border-2 border-cream/30 object-cover"
                   />
-                  <span className="line-clamp-1 max-w-24 type-meta font-bold text-cream">
-                    {product.name}
-                  </span>
+                  <Tooltip label={product.name} align="right">
+                    <span
+                      tabIndex={0}
+                      title={product.name}
+                      className="line-clamp-1 max-w-24 type-meta font-bold text-cream"
+                    >
+                      {product.name}
+                    </span>
+                  </Tooltip>
                 </li>
               ))}
             </ul>

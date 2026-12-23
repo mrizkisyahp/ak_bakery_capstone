@@ -3,8 +3,9 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Image from "next/image";
 import { useRef, useState, type TouchEvent } from "react";
-import { BRAND_LOGO_FULL_SRC, BrandMark } from "@/components/ui/brand-logo";
+import { BRAND_LOGO_FULL_SRC } from "@/components/ui/brand-logo";
 import { SafeImage } from "@/components/ui/safe-image";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import type { HeroSlide } from "../types";
 
@@ -91,78 +92,100 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
       onTouchEnd={handleTouchEnd}
       className="relative"
     >
-      {/* Komposisi Arch Window Utama + Peek Arch Slide Berikutnya (Desktop) */}
+      {/* Komposisi Arch Window Utama + Peek Arch Slide Berikutnya dengan animasi geser (slide track) */}
       <div
         className={cn(
-          "grid items-start gap-4",
+          "grid items-stretch gap-4",
           nextSlide ? "sm:grid-cols-[minmax(0,1.45fr)_minmax(0,0.65fr)]" : "",
         )}
       >
-        {/* Arch Utama */}
+        {/* Arch Utama — horizontal sliding track GPU-composited */}
         <div className="relative mx-auto w-full max-w-sm sm:max-w-none">
-          <div className="overflow-hidden rounded-t-[999px] rounded-b-panel border-4 border-surface-card bg-surface-card shadow-md ring-1 ring-ink/10">
+          <div className="h-full overflow-hidden rounded-t-[999px] rounded-b-panel border-4 border-surface-card bg-surface-card shadow-md ring-1 ring-ink/10">
             <div className="relative aspect-[4/3.1] w-full overflow-hidden rounded-t-[999px] rounded-b-[calc(var(--radius-panel)-4px)] bg-surface-subtle sm:aspect-[4/4.25]">
-              <SafeImage
-                key={current.id}
-                src={current.imageUrl}
-                alt={current.alt}
-                width={840}
-                height={896}
-                sizes="(min-width: 64rem) 420px, (min-width: 40rem) 384px, 90vw"
-                priority={safeIndex === 0}
-                className="h-full w-full object-cover"
-              />
+              <div
+                style={{ transform: `translateX(-${safeIndex * 100}%)` }}
+                className="flex h-full w-full transition-transform duration-500 ease-out will-change-transform motion-reduce:transition-none"
+              >
+                {slides.map((slide, idx) => (
+                  <div
+                    key={slide.id}
+                    aria-hidden={idx !== safeIndex}
+                    className="relative h-full w-full shrink-0"
+                  >
+                    <SafeImage
+                      src={slide.imageUrl}
+                      alt={slide.alt}
+                      width={840}
+                      height={896}
+                      sizes="(min-width: 64rem) 420px, (min-width: 40rem) 384px, 90vw"
+                      priority={idx === 0}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ))}
+              </div>
 
-              {/* Label caption halus di tepi bawah-kiri */}
+              {/* Label caption halus di tepi bawah-kiri dengan tooltip agar teks penuh dapat dibaca */}
               <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between gap-2">
-                <span className="max-w-[85%] truncate rounded-full border border-ink/10 bg-surface-card/95 px-3.5 py-1 type-meta font-bold text-ink shadow-xs">
-                  {current.alt}
-                </span>
+                <Tooltip
+                  label={current.alt}
+                  align="left"
+                  multiline
+                  className="pointer-events-auto max-w-[88%]"
+                >
+                  <span
+                    tabIndex={0}
+                    title={current.alt}
+                    className="block max-w-full cursor-help truncate rounded-full border border-ink/10 bg-surface-card/95 px-3.5 py-1 type-meta font-bold text-ink shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {current.alt}
+                  </span>
+                </Tooltip>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Peek Arch Slide Berikutnya + Kartu Info Mengambang (Tablet/Desktop) */}
-        {nextSlide && (
-          <div className="hidden flex-col gap-3 sm:flex">
-            <button
-              type="button"
-              onClick={goNext}
-              aria-label={`Lihat slide berikutnya: ${nextSlide.alt}`}
-              className="group relative overflow-hidden rounded-t-[999px] rounded-b-panel border-4 border-surface-card bg-surface-card text-left shadow-sm ring-1 ring-ink/10 transition-opacity duration-200 hover:ring-primary/40"
-            >
-              <div className="relative aspect-[3/3.6] w-full overflow-hidden rounded-t-[999px] rounded-b-[calc(var(--radius-panel)-4px)] bg-surface-subtle">
-                <SafeImage
-                  key={nextSlide.id}
-                  src={nextSlide.imageUrl}
-                  alt={nextSlide.alt}
-                  width={600}
-                  height={720}
-                  sizes="(min-width: 64rem) 16vw, 28vw"
-                  className="h-full w-full object-cover opacity-90 transition-opacity duration-200 group-hover:opacity-100"
-                />
-                <span className="absolute inset-x-2 bottom-2.5 truncate rounded-full bg-surface-card/95 px-2.5 py-0.5 text-center type-meta font-bold text-ink shadow-xs">
-                  Berikutnya
-                </span>
+        {/* Peek Arch Slide Berikutnya — sliding track tersinkron penuh dengan Arch Utama */}
+        {nextSlide && nextIndex !== null && (
+          <button
+            type="button"
+            onClick={goNext}
+            title={`Berikutnya: ${nextSlide.alt}`}
+            aria-label={`Lihat slide berikutnya: ${nextSlide.alt}`}
+            className="group relative hidden h-full overflow-hidden rounded-t-[999px] rounded-b-panel border-4 border-surface-card bg-surface-card text-left shadow-sm ring-1 ring-ink/10 transition-colors duration-200 hover:ring-primary/40 sm:block"
+          >
+            <div className="relative h-full w-full overflow-hidden rounded-t-[999px] rounded-b-[calc(var(--radius-panel)-4px)] bg-surface-subtle">
+              <div
+                style={{ transform: `translateX(-${nextIndex * 100}%)` }}
+                className="flex h-full w-full transition-transform duration-500 ease-out will-change-transform motion-reduce:transition-none"
+              >
+                {slides.map((slide, idx) => (
+                  <div
+                    key={slide.id}
+                    aria-hidden={idx !== nextIndex}
+                    className="relative h-full w-full shrink-0"
+                  >
+                    <SafeImage
+                      src={slide.imageUrl}
+                      alt={slide.alt}
+                      fill
+                      sizes="(min-width: 64rem) 16vw, 28vw"
+                      className="object-cover opacity-90 transition-opacity duration-200 group-hover:opacity-100"
+                    />
+                  </div>
+                ))}
               </div>
-            </button>
-
-            {/* Pil Identitas Dapur di bawah peek arch */}
-            <div className="flex items-center gap-2.5 rounded-panel border border-ink/12 bg-surface-card px-3.5 py-2.5 shadow-xs">
-              <BrandMark size="sm" />
-              <div className="min-w-0">
-                <p className="type-meta text-muted">Dipanggang Segar</p>
-                <p className="truncate type-secondary font-bold text-ink">
-                  AK Kitchen Depok
-                </p>
-              </div>
+              <span className="absolute inset-x-2 bottom-3 truncate rounded-full bg-surface-card/95 px-2.5 py-1 text-center type-meta font-bold text-ink shadow-xs">
+                Berikutnya
+              </span>
             </div>
-          </div>
+          </button>
         )}
       </div>
 
-      {/* Bar Navigasi Bawah (Tombol Bulat + Indikator Pil + Nomor Slide) */}
+      {/* Bar Navigasi Bawah (Tombol Bulat Konsisten + Indikator Pil + Nomor Slide) */}
       {count > 1 && (
         <div className="mx-auto mt-3 flex max-w-sm flex-wrap items-center justify-between gap-2.5 sm:mt-4 sm:max-w-none sm:gap-3">
           <div className="flex items-center gap-2">
@@ -170,7 +193,7 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
               type="button"
               onClick={goPrev}
               aria-label="Slide sebelumnya"
-              className="hit-target inline-flex size-11 items-center justify-center rounded-full border border-ink/20 bg-surface-card text-ink transition-colors duration-150 hover:border-primary hover:bg-surface-warm hover:text-primary"
+              className="hit-target inline-flex size-11 items-center justify-center rounded-full border border-ink/20 bg-surface-card text-ink transition-colors duration-150 hover:border-primary hover:bg-primary hover:text-cream"
             >
               <ChevronLeft aria-hidden="true" className="size-5" />
             </button>
@@ -178,7 +201,7 @@ export function HeroArchCarousel({ slides }: HeroArchCarouselProps) {
               type="button"
               onClick={goNext}
               aria-label="Slide berikutnya"
-              className="hit-target inline-flex size-11 items-center justify-center rounded-full bg-primary text-cream transition-colors duration-150 hover:bg-primary-hover"
+              className="hit-target inline-flex size-11 items-center justify-center rounded-full border border-ink/20 bg-surface-card text-ink transition-colors duration-150 hover:border-primary hover:bg-primary hover:text-cream"
             >
               <ChevronRight aria-hidden="true" className="size-5" />
             </button>

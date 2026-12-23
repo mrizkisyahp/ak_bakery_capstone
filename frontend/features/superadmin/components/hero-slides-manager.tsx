@@ -221,7 +221,7 @@ export function HeroSlidesManager({
               onClick={async () => setFeedback(await onMove(s.id, "up"))}
               aria-label={`Naikkan urutan ${s.title}`}
               title="Naikkan urutan"
-              className="grid size-8 place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-35"
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-35"
             >
               <ArrowUp aria-hidden="true" className="size-3.5" />
             </button>
@@ -231,7 +231,7 @@ export function HeroSlidesManager({
               onClick={async () => setFeedback(await onMove(s.id, "down"))}
               aria-label={`Turunkan urutan ${s.title}`}
               title="Turunkan urutan"
-              className="grid size-8 place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-35"
+              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-35"
             >
               <ArrowDown aria-hidden="true" className="size-3.5" />
             </button>

@@ -207,7 +207,10 @@ export function SpgDashboardView() {
                       className="flex items-start justify-between gap-4 px-4 py-3.5 md:px-5"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 type-label text-ink">
+                        <p
+                          title={summaryText}
+                          className="line-clamp-2 type-label text-ink"
+                        >
                           {summaryText}
                         </p>
                         <p className="mt-1 type-meta text-muted">
@@ -286,7 +289,10 @@ export function SpgDashboardView() {
                       className="size-12 shrink-0 rounded-full border border-ink/12 object-cover"
                     />
                     <div className="min-w-0">
-                      <p className="truncate type-label text-ink">
+                      <p
+                        title={item.productName}
+                        className="truncate type-label text-ink"
+                      >
                         {item.productName}
                       </p>
                       <p className="type-meta tabular-nums text-muted">

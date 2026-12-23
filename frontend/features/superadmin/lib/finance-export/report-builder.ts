@@ -1,5 +1,8 @@
-import { PAYMENT_LABELS } from "@/features/spg/lib/format-spg";
-import { apiClient, unwrapData } from "@/lib/api-client";
+import {
+  PAYMENT_METHOD_LABELS as PAYMENT_LABELS,
+  SALES_CHANNEL_LABELS,
+} from "@/lib/domain-labels";
+import { fetchAllPaginatedItems } from "@/lib/api-client";
 import { env } from "@/lib/env";
 import {
   fetchServerFinancialSummary,
@@ -23,14 +26,7 @@ export const MAX_EXPORT_RANGE_DAYS = 366;
 export type ReportPeriodType = "WEEKLY" | "MONTHLY" | "YEARLY" | "CUSTOM";
 export type ExportFileFormat = "PDF" | "EXCEL";
 
-export const REPORT_CHANNEL_LABELS: Record<SalesChannel, string> = {
-  EVENT: "Event Booth",
-  TRANSMART: "Transmart (Konsinyasi)",
-  WHATSAPP: "WhatsApp / B2B",
-  GOFOOD: "GoFood",
-  GRABFOOD: "GrabFood",
-  SHOPEEFOOD: "ShopeeFood",
-};
+export const REPORT_CHANNEL_LABELS = SALES_CHANNEL_LABELS;
 
 export const MONTH_NAMES_ID = [
   "Januari",
@@ -359,11 +355,6 @@ function mapChannelCode(
   return "WHATSAPP";
 }
 
-interface BackendPagination {
-  total_pages?: number;
-  page?: number;
-}
-
 /**
  * Mengambil seluruh baris pemasukan & pengeluaran untuk rentang tanggal tertentu.
  * Pada mode `api`, memuat seluruh halaman dari backend agar laporan bulanan/tahunan lengkap
@@ -396,32 +387,21 @@ export async function fetchFinanceRecordsForPeriod(
   }
 
   try {
-    const MAX_PAGES = 10;
-
-    async function fetchAllPages<T>(
+    function fetchAllPages<T>(
       path: string,
       listKey: string,
       extraParams: Record<string, unknown>,
     ): Promise<T[]> {
-      const collected: T[] = [];
-      for (let page = 1; page <= MAX_PAGES; page += 1) {
-        const res = await apiClient.get<Record<string, unknown>>(path, {
-          params: {
-            from_date: fromDate,
-            to_date: toDate,
-            limit: 100,
-            page,
-            ...extraParams,
-          },
-        });
-        const unwrapped = unwrapData<Record<string, unknown>>(res.data);
-        const batch = (unwrapped?.[listKey] as T[] | undefined) ?? [];
-        collected.push(...batch);
-        const pagination = unwrapped?.pagination as BackendPagination | undefined;
-        const totalPages = pagination?.total_pages ?? 1;
-        if (page >= totalPages || batch.length === 0) break;
-      }
-      return collected;
+      return fetchAllPaginatedItems<T>(
+        path,
+        (payload) => payload[listKey] as T[] | undefined,
+        {
+          from_date: fromDate,
+          to_date: toDate,
+          ...extraParams,
+        },
+        { allowNotFoundOrForbidden: false },
+      );
     }
 
     const [
@@ -494,7 +474,7 @@ export async function fetchFinanceRecordsForPeriod(
       }>("/expenses", "expenses", {}),
       fetchServerFinancialSummary(fromDate, toDate).catch(() => null),
       fetchServerSalesBreakdown(fromDate, toDate).catch(() => null),
-      fetchServerProductSales(fromDate, toDate, 100).catch(() => null),
+      fetchServerProductSales(fromDate, toDate).catch(() => null),
     ]);
 
     const mappedSales: SuperadminIncome[] = rawSales.map((s) => {

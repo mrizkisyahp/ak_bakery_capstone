@@ -1,4 +1,9 @@
-import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import {
+  ApiError,
+  apiClient,
+  fetchAllPaginatedItems,
+  unwrapData,
+} from "@/lib/api-client";
 import { formatCategoryLabel } from "@/lib/format";
 import { resolveStandaloneImageUrl } from "@/features/superadmin/lib/media-upload";
 import type {
@@ -213,33 +218,52 @@ export async function createAdminEventFeedbackLink(
 }
 
 export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
-  const [heroRes, prodRes, sbRes, evtRes, periodRes, fbRes, linksRes] =
-    await Promise.all([
-      fetchAdminHeroSlides(),
-      apiClient.get<{ products: BackendProduct[] }>("/products", {
-        params: { limit: 100 },
-      }),
-      apiClient.get<{ snackboxes: BackendSnackBox[] }>("/snackboxes", {
-        params: { limit: 100 },
-      }),
-      apiClient.get<{ events: BackendEvent[] }>("/events", {
-        params: { limit: 100 },
-      }),
-      apiClient.get<{ periods: BackendEventPeriod[] }>("/event-periods", {
-        params: { limit: 100 },
-      }),
-      apiClient.get<{ feedbacks: BackendFeedback[] }>("/feedbacks", {
-        params: { limit: 100 },
-      }),
-      apiClient
-        .get<{ feedback_links: BackendFeedbackLink[] }>("/feedback-links", {
-          params: { limit: 100 },
-        })
-        .catch(() => null),
-    ]);
+  const [
+    heroRes,
+    rawProducts,
+    rawSnackBoxes,
+    rawEvents,
+    rawPeriods,
+    rawFeedbacks,
+    rawLinks,
+  ] = await Promise.all([
+    fetchAdminHeroSlides(),
+    fetchAllPaginatedItems<BackendProduct>(
+      "/products",
+      (payload) => payload.products as BackendProduct[] | undefined,
+      undefined,
+      { allowNotFoundOrForbidden: false },
+    ),
+    fetchAllPaginatedItems<BackendSnackBox>(
+      "/snackboxes",
+      (payload) => payload.snackboxes as BackendSnackBox[] | undefined,
+      undefined,
+      { allowNotFoundOrForbidden: false },
+    ),
+    fetchAllPaginatedItems<BackendEvent>(
+      "/events",
+      (payload) => payload.events as BackendEvent[] | undefined,
+      undefined,
+      { allowNotFoundOrForbidden: false },
+    ),
+    fetchAllPaginatedItems<BackendEventPeriod>(
+      "/event-periods",
+      (payload) => payload.periods as BackendEventPeriod[] | undefined,
+      undefined,
+      { allowNotFoundOrForbidden: false },
+    ),
+    fetchAllPaginatedItems<BackendFeedback>(
+      "/feedbacks",
+      (payload) => payload.feedbacks as BackendFeedback[] | undefined,
+      undefined,
+      { allowNotFoundOrForbidden: false },
+    ),
+    fetchAllPaginatedItems<BackendFeedbackLink>(
+      "/feedback-links",
+      (payload) => payload.feedback_links as BackendFeedbackLink[] | undefined,
+    ).catch(() => []),
+  ]);
 
-  const rawProducts =
-    unwrapData<{ products: BackendProduct[] }>(prodRes.data).products ?? [];
   const products: AdminProductItem[] = [];
   const snackItems: AdminSnackItem[] = [];
 
@@ -270,8 +294,6 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
     }
   }
 
-  const rawSnackBoxes =
-    unwrapData<{ snackboxes: BackendSnackBox[] }>(sbRes.data).snackboxes ?? [];
   const snackBoxes: AdminSnackBoxItem[] = rawSnackBoxes.map((sb) => ({
     id: sb.id,
     version: sb.version,
@@ -289,11 +311,6 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
     updatedAt: sb.updated_at ?? new Date().toISOString(),
   }));
 
-  const rawEvents =
-    unwrapData<{ events: BackendEvent[] }>(evtRes.data).events ?? [];
-  const rawPeriods =
-    unwrapData<{ periods: BackendEventPeriod[] }>(periodRes.data).periods ?? [];
-
   const periodsByEventId = new Map<string, BackendEventPeriod[]>();
   for (const period of rawPeriods) {
     const list = periodsByEventId.get(period.event_id) ?? [];
@@ -301,10 +318,6 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
     periodsByEventId.set(period.event_id, list);
   }
 
-  const rawLinks = linksRes
-    ? (unwrapData<{ feedback_links: BackendFeedbackLink[] }>(linksRes.data)
-        .feedback_links ?? [])
-    : [];
   const activeCodeByPeriod = new Map<string, string>();
   for (const link of rawLinks) {
     if (!link.revoked_at && !activeCodeByPeriod.has(link.period_id)) {
@@ -336,8 +349,6 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
     };
   });
 
-  const rawFeedbacks =
-    unwrapData<{ feedbacks: BackendFeedback[] }>(fbRes.data).feedbacks ?? [];
   const feedbacks: AdminFeedbackItem[] = rawFeedbacks.map((fb) => ({
     id: fb.id,
     version: fb.version,

@@ -362,7 +362,14 @@ export function KpiOverviewRow({ kpis, filter }: KpiOverviewRowProps) {
               deltaPct={productVolume.deltaPct}
             />
 
-            <p className="mt-1.5 truncate type-meta text-muted">
+            <p
+              title={
+                productVolume.topProduct
+                  ? `#1 ${productVolume.topProduct.productName}`
+                  : undefined
+              }
+              className="mt-1.5 truncate type-meta text-muted"
+            >
               {productVolume.topProduct
                 ? `#1 ${productVolume.topProduct.productName}`
                 : "–"}
@@ -424,7 +431,14 @@ export function KpiOverviewRow({ kpis, filter }: KpiOverviewRowProps) {
               />
             </div>
 
-            <p className="mt-1.5 truncate type-meta text-muted">
+            <p
+              title={
+                snackboxVolume.topSnackbox
+                  ? `#1 ${snackboxVolume.topSnackbox.snackboxName}`
+                  : undefined
+              }
+              className="mt-1.5 truncate type-meta text-muted"
+            >
               {snackboxVolume.topSnackbox
                 ? `#1 ${snackboxVolume.topSnackbox.snackboxName}`
                 : "–"}

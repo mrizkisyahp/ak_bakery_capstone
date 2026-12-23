@@ -8,9 +8,15 @@ import {
   Lock,
   RefreshCw,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
+import { env } from "@/lib/env";
+import {
+  fetchSuperadminAuditLogsPage,
+  type ServerPaginationMeta,
+} from "../api";
 import { useSuperadminStore } from "../context/superadmin-store";
+import { AUDIT_ENTITY_MAP } from "../lib/audit-labels";
 import type {
   AuditActionType,
   AuditModule,
@@ -73,30 +79,90 @@ function formatAuditTimeWib(iso: string): { date: string; time: string } {
 }
 
 export function SuperadminAuditView() {
+  const isApiMode = env.dataSource === "api";
   const { auditLogs, refreshData } = useSuperadminStore();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [moduleFilter, setModuleFilter] = useState("all");
+  const [entityTypeFilter, setEntityTypeFilter] = useState("all");
   const [actionFilter, setActionFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
   const [expandedId, setExpandedId] = useState<string | null>(
     auditLogs[0]?.id ?? null,
   );
 
+  // Server-side pagination state (mode API)
+  const [serverPage, setServerPage] = useState(1);
+  const [serverLimit, setServerLimit] = useState(20);
+  const [serverSortDir, setServerSortDir] = useState<"asc" | "desc">("desc");
+  const [serverRows, setServerRows] = useState<SuperadminAuditLog[]>([]);
+  const [serverPagination, setServerPagination] = useState<ServerPaginationMeta>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+  });
+  const [serverLoading, setServerLoading] = useState(isApiMode);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const reloadServerPage = useCallback(() => {
+    setReloadTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!isApiMode) return;
+    let cancelled = false;
+
+    async function load() {
+      setServerLoading(true);
+      setServerError(null);
+      try {
+        const res = await fetchSuperadminAuditLogsPage({
+          page: serverPage,
+          limit: serverLimit,
+          entityType:
+            entityTypeFilter !== "all" ? entityTypeFilter : undefined,
+          sortOrder: serverSortDir,
+        });
+        if (cancelled) return;
+        setServerRows(res.items);
+        setServerPagination(res.pagination);
+        setExpandedId((prev) => prev ?? res.items[0]?.id ?? null);
+      } catch (error) {
+        if (cancelled) return;
+        setServerError(
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat log audit dari server.",
+        );
+      } finally {
+        if (!cancelled) setServerLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [isApiMode, serverPage, serverLimit, entityTypeFilter, serverSortDir, reloadTick]);
+
   const filtered = useMemo(() => {
+    if (isApiMode) return serverRows;
     return auditLogs.filter((log) => {
       if (moduleFilter !== "all" && log.module !== moduleFilter) return false;
       if (actionFilter !== "all" && log.action !== actionFilter) return false;
       if (roleFilter !== "all" && log.actorRole !== roleFilter) return false;
       return true;
     });
-  }, [auditLogs, moduleFilter, actionFilter, roleFilter]);
+  }, [isApiMode, serverRows, auditLogs, moduleFilter, actionFilter, roleFilter]);
 
   const columns: DataTableColumn<SuperadminAuditLog>[] = [
     {
       id: "occurredAt",
       header: "Waktu (WIB)",
       initialWidth: 150,
+      serverSortable: true,
       sortValue: (l) => l.occurredAt,
       cell: (l) => {
         const wib = formatAuditTimeWib(l.occurredAt);
@@ -212,8 +278,12 @@ export function SuperadminAuditView() {
 
         <button
           type="button"
-          disabled={isRefreshing}
+          disabled={isRefreshing || serverLoading}
           onClick={async () => {
+            if (isApiMode) {
+              reloadServerPage();
+              return;
+            }
             setIsRefreshing(true);
             try {
               await refreshData();
@@ -225,11 +295,30 @@ export function SuperadminAuditView() {
         >
           <RefreshCw
             aria-hidden="true"
-            className={cn("size-4", isRefreshing && "animate-spin")}
+            className={cn(
+              "size-4",
+              (isRefreshing || serverLoading) && "animate-spin",
+            )}
           />
-          {isRefreshing ? "Memuat…" : "Muat Ulang Log"}
+          {isRefreshing || serverLoading ? "Memuat…" : "Muat Ulang Log"}
         </button>
       </div>
+
+      {serverError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-danger/35 bg-danger/5 px-4 py-3"
+        >
+          <p className="type-secondary font-bold text-danger">{serverError}</p>
+          <button
+            type="button"
+            onClick={reloadServerPage}
+            className="hit-target rounded-control border border-danger/40 bg-surface-card px-3 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
 
       {/* Catatan SRS AL-04 */}
       <aside className="flex items-center gap-2.5 rounded-panel border border-warning bg-surface-warm px-4 py-3 text-ink">
@@ -247,68 +336,119 @@ export function SuperadminAuditView() {
         columns={columns}
         defaultSortColumnId="occurredAt"
         defaultSortDirection="desc"
+        defaultPageSize={20}
         caption="Tabel audit log sistem AK Bakery"
         searchPlaceholder="Cari pelaku, objek, ringkasan, atau alasan…"
-        searchFilter={(l, q) =>
-          l.actorName.toLowerCase().includes(q) ||
-          l.entityName.toLowerCase().includes(q) ||
-          l.summary.toLowerCase().includes(q) ||
-          (l.reason?.toLowerCase().includes(q) ?? false)
+        searchFilter={
+          isApiMode
+            ? undefined
+            : (l, q) =>
+                l.actorName.toLowerCase().includes(q) ||
+                l.entityName.toLowerCase().includes(q) ||
+                l.summary.toLowerCase().includes(q) ||
+                (l.reason?.toLowerCase().includes(q) ?? false)
+        }
+        server={
+          isApiMode
+            ? {
+                page: serverPagination.page,
+                pageSize: serverLimit,
+                totalItems: serverPagination.total,
+                totalPages: serverPagination.totalPages,
+                sortColId: "occurredAt",
+                sortDir: serverSortDir,
+                loading: serverLoading,
+                onPageChange: (nextPage) => setServerPage(nextPage),
+                onPageSizeChange: (nextSize) => {
+                  setServerLimit(nextSize);
+                  setServerPage(1);
+                },
+                onSortChange: (_colId, dir) => {
+                  setServerSortDir(dir);
+                  setServerPage(1);
+                },
+              }
+            : undefined
         }
         hasActiveExternalFilters={
-          moduleFilter !== "all" ||
-          actionFilter !== "all" ||
-          roleFilter !== "all"
+          isApiMode
+            ? entityTypeFilter !== "all"
+            : moduleFilter !== "all" ||
+              actionFilter !== "all" ||
+              roleFilter !== "all"
         }
         onResetExternalFilters={() => {
+          setEntityTypeFilter("all");
           setModuleFilter("all");
           setActionFilter("all");
           setRoleFilter("all");
+          setServerPage(1);
         }}
         expandedRowId={expandedId}
         filterControls={
-          <>
+          isApiMode ? (
             <select
-              aria-label="Filter modul audit"
-              value={moduleFilter}
-              onChange={(e) => setModuleFilter(e.target.value)}
+              aria-label="Filter jenis entitas audit"
+              value={entityTypeFilter}
+              onChange={(e) => {
+                setEntityTypeFilter(e.target.value);
+                setServerPage(1);
+              }}
               className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
             >
-              <option value="all">Semua modul</option>
-              {MODULE_OPTIONS.map((m) => (
-                <option key={m} value={m}>
-                  {m}
+              <option value="all">Semua objek audit</option>
+              {Object.entries(AUDIT_ENTITY_MAP).map(([code, meta]) => (
+                <option key={code} value={code}>
+                  {meta.label} ({meta.module})
                 </option>
               ))}
             </select>
+          ) : (
+            <>
+              <select
+                aria-label="Filter modul audit"
+                value={moduleFilter}
+                onChange={(e) => setModuleFilter(e.target.value)}
+                className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+              >
+                <option value="all">Semua modul</option>
+                {MODULE_OPTIONS.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              aria-label="Filter jenis aksi"
-              value={actionFilter}
-              onChange={(e) => setActionFilter(e.target.value)}
-              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
-            >
-              <option value="all">Semua aksi</option>
-              {(Object.keys(ACTION_LABELS) as AuditActionType[]).map((key) => (
-                <option key={key} value={key}>
-                  {ACTION_LABELS[key]}
-                </option>
-              ))}
-            </select>
+              <select
+                aria-label="Filter jenis aksi"
+                value={actionFilter}
+                onChange={(e) => setActionFilter(e.target.value)}
+                className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+              >
+                <option value="all">Semua aksi</option>
+                {(Object.keys(ACTION_LABELS) as AuditActionType[]).map(
+                  (key) => (
+                    <option key={key} value={key}>
+                      {ACTION_LABELS[key]}
+                    </option>
+                  ),
+                )}
+              </select>
 
-            <select
-              aria-label="Filter peran pelaku"
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
-            >
-              <option value="all">Semua peran</option>
-              <option value="SUPERADMIN">OWNER (Superadmin)</option>
-              <option value="ADMIN">ADMIN</option>
-              <option value="SPG">SPG</option>
-              <option value="SYSTEM">SISTEM (Otomatis)</option>
-            </select>
-          </>
+              <select
+                aria-label="Filter peran pelaku"
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+              >
+                <option value="all">Semua peran</option>
+                <option value="SUPERADMIN">OWNER (Superadmin)</option>
+                <option value="ADMIN">ADMIN</option>
+                <option value="SPG">SPG</option>
+                <option value="SYSTEM">SISTEM (Otomatis)</option>
+              </select>
+            </>
+          )
         }
         renderExpandedRow={(log) => (
           <div className="space-y-3 rounded-control border border-ink/12 bg-surface-card p-3.5">

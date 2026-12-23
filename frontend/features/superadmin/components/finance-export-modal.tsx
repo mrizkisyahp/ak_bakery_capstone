@@ -13,12 +13,16 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ConfirmPulseButton } from "@/components/ui/confirm-pulse-button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
 import { env } from "@/lib/env";
 import { formatRupiah } from "@/lib/format";
+import {
+  fetchServerFinancialSummary,
+  type ServerFinancialSummaryResponse,
+} from "../api";
 import { useSuperadminStore } from "../context/superadmin-store";
 import { exportFinanceReportExcel } from "../lib/finance-export/export-excel";
 import { exportFinanceReportPdf } from "../lib/finance-export/export-pdf";
@@ -100,6 +104,9 @@ export function FinanceExportModal({
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [lastSuccess, setLastSuccess] = useState<string | null>(null);
+  const [liveServerSummary, setLiveServerSummary] =
+    useState<ServerFinancialSummaryResponse | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const resolvedPeriod = useMemo(
     () =>
@@ -124,7 +131,38 @@ export function FinanceExportModal({
     ],
   );
 
-  // Pratinjau langsung berbasis data saat ini agar Owner dapat memverifikasi periode sebelum mengunduh
+  const customRangeDays = useMemo(
+    () => daysBetweenInclusive(resolvedPeriod.fromDate, resolvedPeriod.toDate),
+    [resolvedPeriod.fromDate, resolvedPeriod.toDate],
+  );
+  const isRangeTooLong =
+    periodType === "CUSTOM" && customRangeDays > MAX_EXPORT_RANGE_DAYS;
+
+  // Di mode API, ambil pratinjau angka riil langsung dari /reports/financial-summary
+  useEffect(() => {
+    if (!open || env.dataSource !== "api" || isRangeTooLong) return;
+    let cancelled = false;
+    async function loadSummary() {
+      setPreviewLoading(true);
+      try {
+        const res = await fetchServerFinancialSummary(
+          resolvedPeriod.fromDate,
+          resolvedPeriod.toDate,
+        );
+        if (!cancelled) setLiveServerSummary(res);
+      } catch {
+        if (!cancelled) setLiveServerSummary(null);
+      } finally {
+        if (!cancelled) setPreviewLoading(false);
+      }
+    }
+    void loadSummary();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, resolvedPeriod.fromDate, resolvedPeriod.toDate, isRangeTooLong]);
+
+  // Pratinjau langsung berbasis data saat ini / server summary agar Owner dapat memverifikasi periode sebelum mengunduh
   const previewReport = useMemo(
     () =>
       buildFinanceReportData({
@@ -133,19 +171,26 @@ export function FinanceExportModal({
         expenses,
         preparedBy: profile.fullName,
         includeVoided,
+        serverFinancialSummary:
+          env.dataSource === "api" ? liveServerSummary : null,
       }),
-    [resolvedPeriod, incomes, expenses, profile.fullName, includeVoided],
+    [
+      resolvedPeriod,
+      incomes,
+      expenses,
+      profile.fullName,
+      includeVoided,
+      liveServerSummary,
+    ],
   );
 
   const hasAnyRecord =
-    previewReport.incomeRows.length > 0 || previewReport.expenseRows.length > 0;
-
-  const customRangeDays = useMemo(
-    () => daysBetweenInclusive(resolvedPeriod.fromDate, resolvedPeriod.toDate),
-    [resolvedPeriod.fromDate, resolvedPeriod.toDate],
-  );
-  const isRangeTooLong =
-    periodType === "CUSTOM" && customRangeDays > MAX_EXPORT_RANGE_DAYS;
+    env.dataSource === "api"
+      ? previewLoading ||
+        previewReport.summary.totalIncome > 0 ||
+        previewReport.summary.totalExpense > 0
+      : previewReport.incomeRows.length > 0 ||
+        previewReport.expenseRows.length > 0;
 
   async function handleExport() {
     setExportError(null);

@@ -580,7 +580,10 @@ export function TabForecastView({
                         : "hover:bg-surface-subtle/60",
                     )}
                   >
-                    <span className="truncate type-meta font-bold text-ink">
+                    <span
+                      title={item.productName}
+                      className="truncate type-meta font-bold text-ink"
+                    >
                       {item.productName}
                     </span>
 

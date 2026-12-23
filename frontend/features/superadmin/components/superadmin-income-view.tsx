@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowUpRight,
   Ban,
   CalendarDays,
   Download,
@@ -8,21 +9,40 @@ import {
   Pencil,
   Plus,
   Receipt,
-  SlidersHorizontal,
+  RefreshCw,
   Store,
   Trash2,
   TrendingUp,
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useRef, useState, type FormEvent } from "react";
-import { Tooltip } from "@/components/ui/tooltip";
 import {
-  PAYMENT_LABELS,
-  formatEventDateRangeShort,
-} from "@/features/spg/lib/format-spg";
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Tooltip } from "@/components/ui/tooltip";
+import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
+import {
+  INCOME_CLASS_LABELS,
+  PAYMENT_METHOD_LABELS as PAYMENT_LABELS,
+  SALES_CHANNEL_LABELS as CHANNEL_LABEL_MAP,
+  enumEntries,
+} from "@/lib/domain-labels";
+import { env } from "@/lib/env";
 import { formatRupiah } from "@/lib/format";
+import {
+  fetchSuperadminIncomesPage,
+  fetchSuperadminSalesPage,
+  type NonSaleIncomePageSummary,
+  type SalesPageSummary,
+  type ServerPaginationMeta,
+} from "../api";
 import { useSuperadminStore } from "../context/superadmin-store";
 import {
   formatPhoneId,
@@ -37,6 +57,7 @@ import {
 } from "../lib/validators";
 import type {
   ActionFeedback,
+  IncomeClass,
   IncomeSaleLineItem,
   PaymentMethod,
   SalesChannel,
@@ -51,22 +72,29 @@ import {
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
 import { FinanceExportModal } from "./finance-export-modal";
 
-const CHANNEL_OPTIONS: Array<{ value: SalesChannel; label: string }> = [
-  { value: "EVENT", label: "Event Booth" },
-  { value: "TRANSMART", label: "Transmart" },
-  { value: "WHATSAPP", label: "WhatsApp / B2B" },
-  { value: "GOFOOD", label: "GoFood" },
-  { value: "GRABFOOD", label: "GrabFood" },
-  { value: "SHOPEEFOOD", label: "ShopeeFood" },
-];
+const MAX_SALE_ITEMS = 30;
 
-const CHANNEL_LABEL_MAP: Record<SalesChannel, string> = {
-  EVENT: "Event Booth",
-  TRANSMART: "Transmart",
-  WHATSAPP: "WhatsApp / B2B",
-  GOFOOD: "GoFood",
-  GRABFOOD: "GrabFood",
-  SHOPEEFOOD: "ShopeeFood",
+const CHANNEL_OPTIONS = enumEntries(CHANNEL_LABEL_MAP).map(([value, label]) => ({
+  value,
+  label,
+}));
+
+const EMPTY_SALES_SUMMARY: SalesPageSummary = {
+  totalTransactions: 0,
+  postedTransactions: 0,
+  voidTransactions: 0,
+  totalRevenue: 0,
+  totalHpp: 0,
+  totalGrossMargin: 0,
+};
+
+const EMPTY_NON_SALE_SUMMARY: NonSaleIncomePageSummary = {
+  totalTransactions: 0,
+  postedTransactions: 0,
+  voidTransactions: 0,
+  totalPostedAmount: 0,
+  totalOtherRevenue: 0,
+  totalCapital: 0,
 };
 
 interface SaleItemDraft {
@@ -81,10 +109,12 @@ interface SaleItemDraft {
 }
 
 export function SuperadminIncomeView() {
+  const isApiMode = env.dataSource === "api";
   const {
     todayKey,
     incomes,
     incomeCategories,
+    salesChannelRecords,
     products,
     snackBoxes,
     snackItems,
@@ -94,6 +124,132 @@ export function SuperadminIncomeView() {
     updateIncome,
     voidIncome,
   } = useSuperadminStore();
+
+  const [ledgerTab, setLedgerTab] = useState<"SALE" | "NON_SALE">("SALE");
+  const [channelFilter, setChannelFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [incomeClassFilter, setIncomeClassFilter] = useState<"all" | IncomeClass>(
+    "all",
+  );
+  const [paymentFilter, setPaymentFilter] = useState<"all" | PaymentMethod>("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  // State real-time server-side pagination (mode API)
+  const [serverPage, setServerPage] = useState(1);
+  const [serverLimit, setServerLimit] = useState(20);
+  const [serverSearchInput, setServerSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [serverSortCol, setServerSortCol] = useState<"dateKey" | "amount">(
+    "dateKey",
+  );
+  const [serverSortDir, setServerSortDir] = useState<"asc" | "desc">("desc");
+  const [serverRows, setServerRows] = useState<SuperadminIncome[]>([]);
+  const [serverPagination, setServerPagination] = useState<ServerPaginationMeta>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+  });
+  const [salesSummary, setSalesSummary] =
+    useState<SalesPageSummary>(EMPTY_SALES_SUMMARY);
+  const [nonSaleSummary, setNonSaleSummary] = useState<NonSaleIncomePageSummary>(
+    EMPTY_NON_SALE_SUMMARY,
+  );
+  const [serverLoading, setServerLoading] = useState(isApiMode);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  useEffect(() => {
+    if (!isApiMode) return;
+    const handle = window.setTimeout(() => {
+      setDebouncedSearch(serverSearchInput.trim());
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [isApiMode, serverSearchInput]);
+
+  const reloadServerPage = useCallback(() => {
+    setReloadTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!isApiMode) return;
+    let cancelled = false;
+
+    async function load() {
+      setServerLoading(true);
+      setServerError(null);
+      try {
+        const statusParam =
+          statusFilter === "POSTED" || statusFilter === "VOID"
+            ? statusFilter
+            : undefined;
+        const paymentParam = paymentFilter !== "all" ? paymentFilter : undefined;
+
+        if (ledgerTab === "SALE") {
+          const res = await fetchSuperadminSalesPage({
+            page: serverPage,
+            limit: serverLimit,
+            search: debouncedSearch || undefined,
+            status: statusParam,
+            channelId: channelFilter !== "all" ? channelFilter : undefined,
+            paymentMethod: paymentParam,
+            sortBy:
+              serverSortCol === "amount" ? "total_amount" : "transaction_date",
+            sortOrder: serverSortDir,
+          });
+          if (cancelled) return;
+          setServerRows(res.items);
+          setSalesSummary(res.summary);
+          setServerPagination(res.pagination);
+        } else {
+          const res = await fetchSuperadminIncomesPage({
+            page: serverPage,
+            limit: serverLimit,
+            search: debouncedSearch || undefined,
+            status: statusParam,
+            categoryId: categoryFilter !== "all" ? categoryFilter : undefined,
+            incomeClass:
+              incomeClassFilter !== "all" ? incomeClassFilter : undefined,
+            paymentMethod: paymentParam,
+            sortBy: serverSortCol === "amount" ? "amount" : "transaction_date",
+            sortOrder: serverSortDir,
+          });
+          if (cancelled) return;
+          setServerRows(res.items);
+          setNonSaleSummary(res.summary);
+          setServerPagination(res.pagination);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        setServerError(
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat daftar pemasukan dari server.",
+        );
+      } finally {
+        if (!cancelled) setServerLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isApiMode,
+    ledgerTab,
+    serverPage,
+    serverLimit,
+    debouncedSearch,
+    statusFilter,
+    channelFilter,
+    categoryFilter,
+    incomeClassFilter,
+    paymentFilter,
+    serverSortCol,
+    serverSortDir,
+    reloadTick,
+  ]);
 
   const activeIncomeCategories = useMemo(
     () => incomeCategories.filter((c) => c.isActive),
@@ -133,8 +289,6 @@ export function SuperadminIncomeView() {
 
   const itemCounterRef = useRef(1);
 
-  const [channelFilter, setChannelFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -206,25 +360,89 @@ export function SuperadminIncomeView() {
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
 
   const filtered = useMemo(() => {
+    if (isApiMode) return serverRows;
     return incomes.filter((inc) => {
-      if (channelFilter !== "all" && inc.channel !== channelFilter) return false;
+      if (inc.kind !== ledgerTab) return false;
+      if (
+        ledgerTab === "SALE" &&
+        channelFilter !== "all" &&
+        inc.channel !== channelFilter
+      ) {
+        return false;
+      }
+      if (
+        ledgerTab === "NON_SALE" &&
+        categoryFilter !== "all" &&
+        inc.categoryId !== categoryFilter
+      ) {
+        return false;
+      }
+      if (
+        ledgerTab === "NON_SALE" &&
+        incomeClassFilter !== "all" &&
+        inc.incomeClass !== incomeClassFilter
+      ) {
+        return false;
+      }
+      if (paymentFilter !== "all" && inc.paymentMethod !== paymentFilter) {
+        return false;
+      }
       if (statusFilter !== "all" && inc.status !== statusFilter) return false;
       return true;
     });
-  }, [incomes, channelFilter, statusFilter]);
+  }, [
+    isApiMode,
+    serverRows,
+    incomes,
+    ledgerTab,
+    channelFilter,
+    categoryFilter,
+    incomeClassFilter,
+    paymentFilter,
+    statusFilter,
+  ]);
 
   const stats = useMemo(() => {
-    const posted = incomes.filter((i) => i.status === "POSTED");
-    const voided = incomes.filter((i) => i.status === "VOID");
+    if (isApiMode) {
+      if (ledgerTab === "SALE") {
+        return {
+          primaryAmount: salesSummary.totalRevenue,
+          secondaryAmount: salesSummary.totalGrossMargin,
+          postedCount: salesSummary.postedTransactions,
+          voidCount: salesSummary.voidTransactions,
+          capitalAmount: 0,
+        };
+      }
+      return {
+        primaryAmount: nonSaleSummary.totalPostedAmount,
+        secondaryAmount: nonSaleSummary.totalOtherRevenue,
+        postedCount: nonSaleSummary.postedTransactions,
+        voidCount: nonSaleSummary.voidTransactions,
+        capitalAmount: nonSaleSummary.totalCapital,
+      };
+    }
+
+    const scoped = incomes.filter((i) => i.kind === ledgerTab);
+    const posted = scoped.filter((i) => i.status === "POSTED");
+    const voided = scoped.filter((i) => i.status === "VOID");
     const totalAmount = posted.reduce((s, i) => s + i.totalAmount, 0);
     const totalHpp = posted.reduce((s, i) => s + i.estimatedHppTotal, 0);
+    const otherRev = posted
+      .filter((i) => i.incomeClass !== "CAPITAL")
+      .reduce((s, i) => s + i.totalAmount, 0);
+    const capital = posted
+      .filter((i) => i.incomeClass === "CAPITAL")
+      .reduce((s, i) => s + i.totalAmount, 0);
+
     return {
-      totalAmount,
-      estimatedProfit: totalAmount - totalHpp,
+      primaryAmount: totalAmount,
+      secondaryAmount:
+        ledgerTab === "SALE" ? totalAmount - totalHpp : otherRev,
       postedCount: posted.length,
       voidCount: voided.length,
+      capitalAmount: capital,
     };
-  }, [incomes]);
+  }, [isApiMode, ledgerTab, salesSummary, nonSaleSummary, incomes]);
 
   // Hitungan live untuk ringkasan multi-item di modal
   const liveTotals = useMemo(() => {
@@ -424,13 +642,18 @@ export function SuperadminIncomeView() {
       confirmLabel: "Simpan Koreksi",
       onBack: () => setEditingIncome(target),
       changes,
-      onConfirm: async () =>
-        setFeedback(await updateIncome(target.id, payload)),
+      onConfirm: async () => {
+        const res = await updateIncome(target.id, payload, target);
+        setFeedback(res);
+        if (res.ok && isApiMode) reloadServerPage();
+      },
     });
   }
 
   function handleAddItem() {
-    setSaleItems((prev) => [...prev, makeInitialItem()]);
+    setSaleItems((prev) =>
+      prev.length >= MAX_SALE_ITEMS ? prev : [...prev, makeInitialItem()],
+    );
   }
 
   function handleRemoveItem(id: string) {
@@ -669,8 +892,14 @@ export function SuperadminIncomeView() {
           </div>
         ),
         onConfirm: async () => {
-          setFeedback(await createIncome(payload));
+          const res = await createIncome(payload);
+          setFeedback(res);
           resetAllFormFields();
+          if (res.ok && isApiMode) {
+            setLedgerTab("NON_SALE");
+            setServerPage(1);
+            reloadServerPage();
+          }
         },
       });
       return;
@@ -848,8 +1077,14 @@ export function SuperadminIncomeView() {
         </div>
       ),
       onConfirm: async () => {
-        setFeedback(await createIncome(payload));
+        const res = await createIncome(payload);
+        setFeedback(res);
         resetAllFormFields();
+        if (res.ok && isApiMode) {
+          setLedgerTab("SALE");
+          setServerPage(1);
+          reloadServerPage();
+        }
       },
     });
   }
@@ -878,7 +1113,9 @@ export function SuperadminIncomeView() {
         },
       ],
       onConfirm: async (reason) => {
-        setFeedback(await voidIncome(inc.id, reason ?? ""));
+        const res = await voidIncome(inc.id, reason ?? "", inc);
+        setFeedback(res);
+        if (res.ok && isApiMode) reloadServerPage();
       },
     });
   }
@@ -888,6 +1125,7 @@ export function SuperadminIncomeView() {
       id: "dateKey",
       header: "Tanggal",
       initialWidth: 115,
+      serverSortable: true,
       sortValue: (i) => i.recordedAt,
       cell: (i) => (
         <div className="tabular-nums">
@@ -937,6 +1175,7 @@ export function SuperadminIncomeView() {
       header: "Nominal",
       align: "right",
       initialWidth: 150,
+      serverSortable: true,
       sortValue: (i) => i.totalAmount,
       cell: (i) => (
         <div>
@@ -1008,6 +1247,27 @@ export function SuperadminIncomeView() {
     },
   ];
 
+  // Memoisasi <option> produk & snackbox agar input puluhan baris item tetap ringan (60fps)
+  const productOptionNodes = useMemo(
+    () =>
+      products.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name} — {formatRupiah(p.unitPrice)}
+        </option>
+      )),
+    [products],
+  );
+
+  const snackBoxOptionNodes = useMemo(
+    () =>
+      snackBoxes.map((b) => (
+        <option key={b.id} value={b.id}>
+          {b.name} — {formatRupiah(b.pricePerPiece)}/box
+        </option>
+      )),
+    [snackBoxes],
+  );
+
   // Pilihan cepat komponen untuk menyusun Snack Box custom lewat WhatsApp
   const quickCustomChips = useMemo(() => {
     const names = [
@@ -1028,13 +1288,6 @@ export function SuperadminIncomeView() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            href="/superadmin/referensi?tab=cabang"
-            className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/25 bg-surface-card px-3.5 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
-          >
-            <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
-            <span>Kategori &amp; Cabang</span>
-          </Link>
           <button
             type="button"
             onClick={() => setExportOpen(true)}
@@ -1066,17 +1319,86 @@ export function SuperadminIncomeView() {
         onDismiss={() => setFeedback(null)}
       />
 
-      {/* KPI 1 baris dengan ikon pembeda & sans-serif konsisten */}
+      {/* Pengalih jenis catatan agar pagination & KPI data.summary 100% akurat per endpoint */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          ariaLabel="Jenis buku pemasukan"
+          tone="accent"
+          value={ledgerTab}
+          onChange={(next) => {
+            setLedgerTab(next);
+            setServerPage(1);
+            setChannelFilter("all");
+            setCategoryFilter("all");
+            setIncomeClassFilter("all");
+            setPaymentFilter("all");
+            setStatusFilter("all");
+          }}
+          options={[
+            { value: "SALE", label: "Penjualan Produk & Snack Box" },
+            { value: "NON_SALE", label: "Pemasukan Non-Penjualan" },
+          ]}
+        />
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/superadmin/referensi?tab=cabang"
+            className="inline-flex items-center gap-1 type-meta font-bold text-primary underline-offset-4 transition-colors duration-150 hover:text-primary-hover hover:underline"
+          >
+            <span>Atur Kategori &amp; Cabang</span>
+            <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+          </Link>
+
+          {isApiMode && (
+            <button
+              type="button"
+              disabled={serverLoading}
+              onClick={reloadServerPage}
+              className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/25 bg-surface-card px-3 type-meta font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle disabled:opacity-60"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={cn(
+                  "size-3.5 text-primary",
+                  serverLoading && "animate-spin",
+                )}
+              />
+              Segarkan
+            </button>
+          )}
+        </div>
+      </div>
+
+      {serverError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-danger/35 bg-danger/5 px-4 py-3"
+        >
+          <p className="type-secondary font-bold text-danger">{serverError}</p>
+          <button
+            type="button"
+            onClick={reloadServerPage}
+            className="hit-target rounded-control border border-danger/40 bg-surface-card px-3 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
+      {/* KPI 1 baris dengan ikon pembeda & sans-serif konsisten (langsung dari data.summary backend) */}
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         <div className="min-w-0 rounded-panel bg-primary p-3 text-cream md:p-4">
           <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-cream/90 md:flex-row md:items-center md:gap-1.5">
             <Wallet aria-hidden="true" className="size-4 shrink-0 text-cream" />
-            <span title="Omzet Aktif" className="min-w-0 max-w-full truncate">
-              Omzet Aktif
+            <span
+              title={ledgerTab === "SALE" ? "Omzet Aktif" : "Total Pemasukan Lain"}
+              className="min-w-0 max-w-full truncate"
+            >
+              {ledgerTab === "SALE" ? "Omzet Aktif" : "Total Pemasukan Lain"}
             </span>
           </p>
           <p className="mt-1.5 text-base font-bold leading-tight tabular-nums md:text-2xl">
-            {formatRupiah(stats.totalAmount)}
+            {formatRupiah(stats.primaryAmount)}
           </p>
         </div>
         <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
@@ -1085,13 +1407,21 @@ export function SuperadminIncomeView() {
               aria-hidden="true"
               className="size-4 shrink-0 text-success"
             />
-            <span title="Est. Laba Kotor" className="min-w-0 max-w-full truncate">
-              Est. Laba Kotor
+            <span
+              title={ledgerTab === "SALE" ? "Est. Laba Kotor" : "Pendapatan Lainnya"}
+              className="min-w-0 max-w-full truncate"
+            >
+              {ledgerTab === "SALE" ? "Est. Laba Kotor" : "Pendapatan Lainnya"}
             </span>
           </p>
           <p className="mt-1.5 text-base font-bold leading-tight tabular-nums text-success md:text-2xl">
-            {formatRupiah(stats.estimatedProfit)}
+            {formatRupiah(stats.secondaryAmount)}
           </p>
+          {ledgerTab === "NON_SALE" && stats.capitalAmount > 0 && (
+            <p className="type-meta tabular-nums text-muted">
+              Modal: {formatRupiah(stats.capitalAmount)}
+            </p>
+          )}
         </div>
         <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
           <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
@@ -1126,33 +1456,141 @@ export function SuperadminIncomeView() {
         columns={columns}
         defaultSortColumnId="dateKey"
         defaultSortDirection="desc"
+        defaultPageSize={20}
         caption="Tabel pemasukan dan penjualan AK Bakery"
-        searchPlaceholder="Cari referensi, event, atau nama produk…"
+        searchPlaceholder={
+          ledgerTab === "SALE"
+            ? "Cari cabang, event, pelanggan, atau nama produk…"
+            : "Cari kategori atau keterangan pemasukan…"
+        }
         searchFilter={(i, q) =>
           i.referenceLabel.toLowerCase().includes(q) ||
           i.itemsSummary.toLowerCase().includes(q) ||
           i.recordedBy.toLowerCase().includes(q)
         }
+        server={
+          isApiMode
+            ? {
+                page: serverPagination.page,
+                pageSize: serverLimit,
+                totalItems: serverPagination.total,
+                totalPages: serverPagination.totalPages,
+                search: serverSearchInput,
+                sortColId: serverSortCol,
+                sortDir: serverSortDir,
+                loading: serverLoading,
+                onPageChange: (nextPage) => setServerPage(nextPage),
+                onPageSizeChange: (nextSize) => {
+                  setServerLimit(nextSize);
+                  setServerPage(1);
+                },
+                onSearchChange: (nextQuery) => {
+                  setServerSearchInput(nextQuery);
+                  setServerPage(1);
+                },
+                onSortChange: (colId, dir) => {
+                  if (colId === "dateKey" || colId === "amount") {
+                    setServerSortCol(colId);
+                    setServerSortDir(dir);
+                    setServerPage(1);
+                  }
+                },
+              }
+            : undefined
+        }
         hasActiveExternalFilters={
-          channelFilter !== "all" || statusFilter !== "all"
+          channelFilter !== "all" ||
+          categoryFilter !== "all" ||
+          incomeClassFilter !== "all" ||
+          paymentFilter !== "all" ||
+          statusFilter !== "all"
         }
         onResetExternalFilters={() => {
           setChannelFilter("all");
+          setCategoryFilter("all");
+          setIncomeClassFilter("all");
+          setPaymentFilter("all");
           setStatusFilter("all");
+          setServerPage(1);
         }}
         rowHighlight={(i) => (i.status === "VOID" ? "danger" : "default")}
         filterControls={
           <>
+            {ledgerTab === "SALE" ? (
+              <select
+                aria-label="Filter kanal penjualan"
+                value={channelFilter}
+                onChange={(e) => {
+                  setChannelFilter(e.target.value);
+                  setServerPage(1);
+                }}
+                className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+              >
+                <option value="all">Semua kanal</option>
+                {isApiMode && salesChannelRecords.length > 0
+                  ? salesChannelRecords.map((ch) => (
+                      <option key={ch.id} value={ch.id}>
+                        {ch.name}
+                      </option>
+                    ))
+                  : CHANNEL_OPTIONS.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+              </select>
+            ) : (
+              <>
+                <select
+                  aria-label="Filter kategori pemasukan"
+                  value={categoryFilter}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value);
+                    setServerPage(1);
+                  }}
+                  className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+                >
+                  <option value="all">Semua kategori</option>
+                  {incomeCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter klasifikasi pemasukan"
+                  value={incomeClassFilter}
+                  onChange={(e) => {
+                    setIncomeClassFilter(
+                      e.target.value as "all" | IncomeClass,
+                    );
+                    setServerPage(1);
+                  }}
+                  className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+                >
+                  <option value="all">Semua klasifikasi</option>
+                  {enumEntries(INCOME_CLASS_LABELS).map(([val, label]) => (
+                    <option key={val} value={val}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
             <select
-              aria-label="Filter kanal penjualan"
-              value={channelFilter}
-              onChange={(e) => setChannelFilter(e.target.value)}
+              aria-label="Filter metode pembayaran"
+              value={paymentFilter}
+              onChange={(e) => {
+                setPaymentFilter(e.target.value as "all" | PaymentMethod);
+                setServerPage(1);
+              }}
               className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
             >
-              <option value="all">Semua kanal</option>
-              {CHANNEL_OPTIONS.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
+              <option value="all">Semua metode</option>
+              {enumEntries(PAYMENT_LABELS).map(([val, label]) => (
+                <option key={val} value={val}>
+                  {label}
                 </option>
               ))}
             </select>
@@ -1160,7 +1598,10 @@ export function SuperadminIncomeView() {
             <select
               aria-label="Filter status transaksi"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setServerPage(1);
+              }}
               className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
             >
               <option value="all">Semua status</option>
@@ -1260,9 +1701,11 @@ export function SuperadminIncomeView() {
                 }
                 className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
               >
-                <option value="TRANSFER">Transfer</option>
-                <option value="QRIS">QRIS</option>
-                <option value="TUNAI">Tunai</option>
+                {enumEntries(PAYMENT_LABELS).map(([val, label]) => (
+                  <option key={val} value={val}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -1508,25 +1951,41 @@ export function SuperadminIncomeView() {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="type-label text-ink">
-                    Daftar Item Terjual ({saleItems.length} baris)
+                  <h3 className="type-label text-ink tabular-nums">
+                    Daftar Item Terjual ({saleItems.length} / {MAX_SALE_ITEMS}{" "}
+                    baris)
                   </h3>
                   <p className="type-meta text-muted">
                     Pilih produk dari katalog, paket snack box, atau ketik item
-                    custom (snack box custom, roti loyang, hampers).
+                    custom. Maksimal {MAX_SALE_ITEMS} baris per transaksi agar
+                    pencatatan tetap cepat dan mudah dicek.
                   </p>
                 </div>
                 <button
                   type="button"
+                  disabled={saleItems.length >= MAX_SALE_ITEMS}
                   onClick={handleAddItem}
-                  className="hit-target inline-flex items-center gap-1.5 rounded-control border border-primary bg-surface-card px-3.5 type-secondary font-bold text-primary transition-colors duration-150 hover:bg-surface"
+                  className="hit-target inline-flex items-center gap-1.5 rounded-control border border-primary bg-surface-card px-3.5 type-secondary font-bold text-primary transition-colors duration-150 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Plus aria-hidden="true" className="size-4" />
-                  Tambah Item
+                  {saleItems.length >= MAX_SALE_ITEMS
+                    ? `Maksimal ${MAX_SALE_ITEMS} Item`
+                    : "Tambah Item"}
                 </button>
               </div>
 
-              <div className="space-y-3">
+              {saleItems.length >= MAX_SALE_ITEMS && (
+                <p
+                  role="status"
+                  className="rounded-control border border-warning bg-surface-warm/70 px-3 py-2 type-meta text-ink"
+                >
+                  Batas {MAX_SALE_ITEMS} jenis item per transaksi tercapai.
+                  Untuk rekap lebih dari {MAX_SALE_ITEMS} item, pisahkan menjadi
+                  2 catatan transaksi agar mudah diaudit.
+                </p>
+              )}
+
+              <div className="max-h-[46vh] space-y-3 overflow-y-auto overscroll-contain pr-1">
                 {saleItems.map((item, idx) => {
                   const qtyNum = parseFormattedNumber(item.quantity);
                   const priceNum = parseFormattedNumber(item.unitPrice);
@@ -1556,7 +2015,7 @@ export function SuperadminIncomeView() {
                             type="button"
                             onClick={() => handleRemoveItem(item.id)}
                             aria-label={`Hapus item #${idx + 1}`}
-                            className="inline-flex h-8 items-center gap-1 rounded-control border border-danger/35 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
+                            className="hit-target inline-flex items-center gap-1 rounded-control border border-danger/35 bg-surface-card px-3 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
                           >
                             <Trash2 aria-hidden="true" className="size-3.5" />
                             Hapus
@@ -1611,11 +2070,7 @@ export function SuperadminIncomeView() {
                               }
                               className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-2.5 type-secondary text-ink"
                             >
-                              {products.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name} — {formatRupiah(p.unitPrice)}
-                                </option>
-                              ))}
+                              {productOptionNodes}
                             </select>
                           ) : item.source === "SNACKBOX" ? (
                             <select
@@ -1625,11 +2080,7 @@ export function SuperadminIncomeView() {
                               }
                               className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-2.5 type-secondary text-ink"
                             >
-                              {snackBoxes.map((b) => (
-                                <option key={b.id} value={b.id}>
-                                  {b.name} — {formatRupiah(b.pricePerPiece)}/box
-                                </option>
-                              ))}
+                              {snackBoxOptionNodes}
                             </select>
                           ) : (
                             <input

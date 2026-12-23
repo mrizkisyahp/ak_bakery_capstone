@@ -12,10 +12,13 @@ import {
 import { useAuthSession } from "@/features/auth/components/internal-auth-guard";
 import type { AuthRole } from "@/features/auth/types";
 import { ApiError, isApiErrorCode } from "@/lib/api-client";
+import { SALES_CHANNEL_LABELS } from "@/lib/domain-labels";
 import { env } from "@/lib/env";
 import { formatRupiah } from "@/lib/format";
 import {
   deleteEntityGalleryImage,
+  deleteSuperadminEvent,
+  deleteSuperadminEventPeriod,
   deleteSuperadminFaq,
   deleteSuperadminProductCategory,
   deleteSuperadminTestimonial,
@@ -365,11 +368,27 @@ interface SuperadminStoreValue {
   processPendingSyncJobs: () => Promise<ActionFeedback>;
   // Finance
   createIncome: (input: CreateIncomeInput) => Promise<ActionFeedback>;
-  updateIncome: (id: string, input: UpdateIncomeInput) => Promise<ActionFeedback>;
-  voidIncome: (id: string, reason: string) => Promise<ActionFeedback>;
+  updateIncome: (
+    id: string,
+    input: UpdateIncomeInput,
+    targetRecord?: SuperadminIncome,
+  ) => Promise<ActionFeedback>;
+  voidIncome: (
+    id: string,
+    reason: string,
+    targetRecord?: SuperadminIncome,
+  ) => Promise<ActionFeedback>;
   createExpense: (input: CreateExpenseInput) => Promise<ActionFeedback>;
-  updateExpense: (id: string, input: UpdateExpenseInput) => Promise<ActionFeedback>;
-  voidExpense: (id: string, reason: string) => Promise<ActionFeedback>;
+  updateExpense: (
+    id: string,
+    input: UpdateExpenseInput,
+    targetRecord?: SuperadminExpense,
+  ) => Promise<ActionFeedback>;
+  voidExpense: (
+    id: string,
+    reason: string,
+    targetRecord?: SuperadminExpense,
+  ) => Promise<ActionFeedback>;
   // Events & SPG
   createEvent: (input: CreateEventInput) => Promise<ActionFeedback>;
   updateEvent: (id: string, input: UpdateEventInput) => Promise<ActionFeedback>;
@@ -382,6 +401,12 @@ interface SuperadminStoreValue {
     eventId: string,
     periodId: string,
     input: AddEventPeriodInput,
+  ) => Promise<ActionFeedback>;
+  deleteEvent: (eventId: string, reason: string) => Promise<ActionFeedback>;
+  deleteEventPeriod: (
+    eventId: string,
+    periodId: string,
+    reason: string,
   ) => Promise<ActionFeedback>;
   assignSpgToPeriod: (
     eventId: string,
@@ -569,14 +594,7 @@ const FEEDBACK_STATUS_LABEL: Record<FeedbackStatus, string> = {
   HIDDEN: "Disembunyikan",
 };
 
-const CHANNEL_LABEL: Record<SalesChannel, string> = {
-  EVENT: "Event",
-  TRANSMART: "Transmart",
-  WHATSAPP: "WhatsApp",
-  GOFOOD: "GoFood",
-  GRABFOOD: "GrabFood",
-  SHOPEEFOOD: "ShopeeFood",
-};
+const CHANNEL_LABEL = SALES_CHANNEL_LABELS;
 
 export function SuperadminStoreProvider({
   initialData,
@@ -2417,8 +2435,12 @@ export function SuperadminStoreProvider({
   );
 
   const updateIncome = useCallback(
-    async (id: string, input: UpdateIncomeInput): Promise<ActionFeedback> => {
-      const target = incomes.find((i) => i.id === id);
+    async (
+      id: string,
+      input: UpdateIncomeInput,
+      targetRecord?: SuperadminIncome,
+    ): Promise<ActionFeedback> => {
+      const target = targetRecord ?? incomes.find((i) => i.id === id);
       if (!target) {
         return { ok: false, message: "Catatan pemasukan tidak ditemukan." };
       }
@@ -2531,8 +2553,12 @@ export function SuperadminStoreProvider({
   );
 
   const voidIncome = useCallback(
-    async (id: string, reason: string): Promise<ActionFeedback> => {
-      const target = incomes.find((i) => i.id === id);
+    async (
+      id: string,
+      reason: string,
+      targetRecord?: SuperadminIncome,
+    ): Promise<ActionFeedback> => {
+      const target = targetRecord ?? incomes.find((i) => i.id === id);
       if (!target) {
         return { ok: false, message: "Catatan pemasukan tidak ditemukan." };
       }
@@ -2649,8 +2675,12 @@ export function SuperadminStoreProvider({
   );
 
   const updateExpense = useCallback(
-    async (id: string, input: UpdateExpenseInput): Promise<ActionFeedback> => {
-      const target = expenses.find((e) => e.id === id);
+    async (
+      id: string,
+      input: UpdateExpenseInput,
+      targetRecord?: SuperadminExpense,
+    ): Promise<ActionFeedback> => {
+      const target = targetRecord ?? expenses.find((e) => e.id === id);
       if (!target) {
         return { ok: false, message: "Catatan pengeluaran tidak ditemukan." };
       }
@@ -2733,8 +2763,12 @@ export function SuperadminStoreProvider({
   );
 
   const voidExpense = useCallback(
-    async (id: string, reason: string): Promise<ActionFeedback> => {
-      const target = expenses.find((e) => e.id === id);
+    async (
+      id: string,
+      reason: string,
+      targetRecord?: SuperadminExpense,
+    ): Promise<ActionFeedback> => {
+      const target = targetRecord ?? expenses.find((e) => e.id === id);
       if (!target) {
         return { ok: false, message: "Catatan pengeluaran tidak ditemukan." };
       }
@@ -2988,6 +3022,127 @@ export function SuperadminStoreProvider({
         entityName: `${target.name} · Periode Baru`,
         summary: `Menambahkan periode jadwal baru (${input.startsAt} s.d. ${input.endsAt}) pada event "${target.name}".`,
         changes: [{ field: "Lokasi", before: null, after: input.location }],
+      });
+      return { ok: true, message: msg };
+    },
+    [events, isApiMode, runApiMutation, appendAudit],
+  );
+
+  const deleteEvent = useCallback(
+    async (eventId: string, reason: string): Promise<ActionFeedback> => {
+      const targetEvent = events.find((e) => e.id === eventId);
+      if (!targetEvent) {
+        return { ok: false, message: "Event tidak ditemukan." };
+      }
+      const trimmedReason = reason.trim();
+      if (trimmedReason.length < 5) {
+        return {
+          ok: false,
+          message: "Alasan penghapusan wajib diisi minimal 5 karakter.",
+        };
+      }
+      const hasTx = targetEvent.periods.some((p) =>
+        p.assignments.some((a) => a.salesCount > 0 || a.revenue > 0),
+      );
+      if (hasTx) {
+        return {
+          ok: false,
+          message:
+            "Event ini sudah memiliki riwayat transaksi sehingga tidak dapat dihapus permanen. Sembunyikan event dari Landing Page untuk menonaktifkannya secara aman.",
+        };
+      }
+      const msg = `Event "${targetEvent.name}" beserta seluruh periode terkait berhasil dihapus.`;
+      if (isApiMode) {
+        return runApiMutation(
+          () => deleteSuperadminEvent(eventId, trimmedReason),
+          msg,
+        );
+      }
+
+      const periodIds = new Set(targetEvent.periods.map((p) => p.id));
+      setEvents((prev) => prev.filter((e) => e.id !== eventId));
+      setDailyStocks((prev) => prev.filter((s) => !periodIds.has(s.periodId)));
+      setStockDeliveries((prev) =>
+        prev.filter((d) => !periodIds.has(d.periodId)),
+      );
+      setFeedbackLinks((prev) =>
+        prev.filter((fl) => !periodIds.has(fl.periodId)),
+      );
+      appendAudit({
+        action: "DELETE",
+        module: "Event & SPG",
+        entityName: targetEvent.name,
+        summary: `Menghapus permanen event "${targetEvent.name}" (tanpa riwayat transaksi).`,
+        changes: [
+          {
+            field: "Event",
+            before: `${targetEvent.name} (${targetEvent.periods.length} periode)`,
+            after: "Dihapus permanen",
+          },
+        ],
+        reason: trimmedReason,
+      });
+      return { ok: true, message: msg };
+    },
+    [events, isApiMode, runApiMutation, appendAudit],
+  );
+
+  const deleteEventPeriod = useCallback(
+    async (
+      eventId: string,
+      periodId: string,
+      reason: string,
+    ): Promise<ActionFeedback> => {
+      const targetEvent = events.find((e) => e.id === eventId);
+      const targetPeriod = targetEvent?.periods.find((p) => p.id === periodId);
+      if (!targetEvent || !targetPeriod) {
+        return { ok: false, message: "Periode event tidak ditemukan." };
+      }
+      const trimmedReason = reason.trim();
+      if (trimmedReason.length < 5) {
+        return {
+          ok: false,
+          message: "Alasan penghapusan periode wajib diisi minimal 5 karakter.",
+        };
+      }
+      const msg = `Periode event "${targetEvent.name}" (${targetPeriod.location}) dan seluruh data turunannya berhasil dihapus.`;
+
+      if (isApiMode) {
+        return runApiMutation(
+          () => deleteSuperadminEventPeriod(periodId, trimmedReason),
+          msg,
+        );
+      }
+
+      setEvents((prev) =>
+        prev.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                periods: e.periods.filter((p) => p.id !== periodId),
+                updatedAt: nowWibIso(),
+              }
+            : e,
+        ),
+      );
+      setDailyStocks((prev) => prev.filter((s) => s.periodId !== periodId));
+      setStockDeliveries((prev) => prev.filter((d) => d.periodId !== periodId));
+      setFeedbackLinks((prev) => prev.filter((fl) => fl.periodId !== periodId));
+      setIncomes((prev) => prev.filter((inc) => inc.periodId !== periodId));
+      setExpenses((prev) => prev.filter((exp) => exp.periodId !== periodId));
+      appendAudit({
+        action: "DELETE",
+        module: "Event & SPG",
+        entityName: `${targetEvent.name} · ${targetPeriod.location}`,
+        summary: `Menghapus permanen (cascade) periode event "${targetEvent.name}" beserta penugasan SPG, stok harian, QR, dan transaksi periode tersebut.`,
+        changes: [
+          {
+            field: "Periode",
+            before: `${targetPeriod.startsAt.slice(0, 10)} s.d. ${targetPeriod.endsAt.slice(0, 10)} · ${targetPeriod.location}`,
+            after: "Dihapus permanen (cascade)",
+          },
+        ],
+        reason: trimmedReason,
       });
       return { ok: true, message: msg };
     },
@@ -4850,6 +5005,8 @@ export function SuperadminStoreProvider({
       toggleEventVisibility,
       addEventPeriod,
       updateEventPeriod,
+      deleteEvent,
+      deleteEventPeriod,
       assignSpgToPeriod,
       updateSpgAssignment,
       removeSpgAssignment,
@@ -4949,6 +5106,8 @@ export function SuperadminStoreProvider({
       toggleEventVisibility,
       addEventPeriod,
       updateEventPeriod,
+      deleteEvent,
+      deleteEventPeriod,
       assignSpgToPeriod,
       updateSpgAssignment,
       removeSpgAssignment,

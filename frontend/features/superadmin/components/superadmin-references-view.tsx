@@ -17,6 +17,12 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Tabs } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
+import {
+  CHANNEL_KIND_LABELS,
+  EXPENSE_TREATMENT_LABELS as TREATMENT_LABELS,
+  INCOME_CLASS_LABELS,
+  enumEntries,
+} from "@/lib/domain-labels";
 import { formatCategoryLabel } from "@/lib/format";
 import { useSuperadminStore } from "../context/superadmin-store";
 import { validateDuplicate, validateRequiredText } from "../lib/validators";
@@ -39,25 +45,6 @@ import {
   type ConfirmActionConfig,
 } from "./confirm-dialog";
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
-
-const TREATMENT_LABELS: Record<ExpenseReportTreatment, string> = {
-  OPERATING_EXPENSE: "Biaya Operasional",
-  COGS_PURCHASE: "Pembelian Bahan (HPP)",
-  OWNER_DRAW_OR_PETTY_CASH: "Prive / Kas Kecil",
-  UNCLASSIFIED: "Belum Diklasifikasi",
-};
-
-const INCOME_CLASS_LABELS: Record<IncomeClass, string> = {
-  OTHER_REVENUE: "Pendapatan Lain",
-  CAPITAL: "Modal / Investasi",
-};
-
-const CHANNEL_KIND_LABELS: Record<SalesChannelKind, string> = {
-  EVENT: "Event / Bazar",
-  CONSIGNMENT: "Konsinyasi (Transmart)",
-  ONLINE: "Online / Delivery",
-  DIRECT: "Langsung / WhatsApp",
-};
 
 const VALID_TABS = new Set([
   "produk",
@@ -909,7 +896,9 @@ export function SuperadminReferencesView() {
         <div>
           <p className="type-secondary text-ink">{b.city || "–"}</p>
           {b.address && (
-            <p className="truncate type-meta text-muted">{b.address}</p>
+            <p title={b.address} className="truncate type-meta text-muted">
+              {b.address}
+            </p>
           )}
         </div>
       ),
@@ -1536,15 +1525,13 @@ export function SuperadminReferencesView() {
               }
               className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
             >
-              <option value="OPERATING_EXPENSE">
-                Biaya Operasional (sewa, gaji, transport, listrik)
-              </option>
-              <option value="COGS_PURCHASE">
-                Pembelian Bahan / Kemasan (HPP)
-              </option>
-              <option value="OWNER_DRAW_OR_PETTY_CASH">
-                Prive Owner / Kas Kecil (non-beban usaha)
-              </option>
+              {enumEntries(TREATMENT_LABELS)
+                .filter(([key]) => key !== "UNCLASSIFIED")
+                .map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
             </select>
             <p className="mt-1 type-meta text-muted">
               Menentukan posisi biaya ini pada Laporan Laba Rugi &amp; Arus Kas
@@ -1873,10 +1860,11 @@ export function SuperadminReferencesView() {
               }
               className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
             >
-              <option value="EVENT">Event / Bazar</option>
-              <option value="CONSIGNMENT">Konsinyasi (Transmart)</option>
-              <option value="ONLINE">Online / Delivery</option>
-              <option value="DIRECT">Langsung / WhatsApp / B2B</option>
+              {enumEntries(CHANNEL_KIND_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
 

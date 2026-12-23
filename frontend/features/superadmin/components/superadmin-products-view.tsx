@@ -1,13 +1,13 @@
 "use client";
 
 import {
+  ArrowUpRight,
   Eye,
   History,
   Images,
   Package,
   Pencil,
   Plus,
-  SlidersHorizontal,
   Star,
   Trash2,
 } from "lucide-react";
@@ -352,7 +352,9 @@ export function SuperadminProductsView() {
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <p className="truncate font-bold text-ink">{p.name}</p>
+              <p title={p.name} className="truncate font-bold text-ink">
+                {p.name}
+              </p>
               {p.isBestSeller && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-surface-warm px-2 py-0.5 type-meta font-bold text-ink">
                   <Star aria-hidden="true" className="size-3 fill-warning text-warning" />
@@ -360,7 +362,9 @@ export function SuperadminProductsView() {
                 </span>
               )}
             </div>
-            <p className="truncate type-meta text-muted">{p.categoryLabel}</p>
+            <p title={p.categoryLabel} className="truncate type-meta text-muted">
+              {p.categoryLabel}
+            </p>
           </div>
         </div>
       ),
@@ -548,10 +552,10 @@ export function SuperadminProductsView() {
             <span className="type-meta font-bold text-muted">Kategori:</span>
             <Link
               href="/superadmin/referensi?tab=produk"
-              className="inline-flex items-center gap-1 type-meta font-bold text-primary hover:underline"
+              className="inline-flex items-center gap-1 type-meta font-bold text-primary underline-offset-4 hover:text-primary-hover hover:underline"
             >
-              <SlidersHorizontal aria-hidden="true" className="size-3.5" />
-              Kelola Kategori
+              <span>Atur Kategori Produk</span>
+              <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
             </Link>
           </div>
           <select

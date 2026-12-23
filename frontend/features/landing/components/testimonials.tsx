@@ -87,7 +87,10 @@ export async function Testimonials() {
                       />
                     </div>
 
-                    <blockquote className="mt-2.5 line-clamp-4 type-secondary leading-relaxed text-ink">
+                    <blockquote
+                      title={item.quote}
+                      className="mt-2.5 line-clamp-4 type-secondary leading-relaxed text-ink"
+                    >
                       &ldquo;{item.quote}&rdquo;
                     </blockquote>
                   </div>
