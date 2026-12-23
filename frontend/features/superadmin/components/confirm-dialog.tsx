@@ -19,6 +19,8 @@ export interface ConfirmActionConfig {
   description: string;
   confirmLabel: string;
   tone?: "primary" | "danger";
+  /** Jeda hitung mundur (detik) sebelum tombol konfirmasi dapat diklik agar pengguna membaca peringatan */
+  countdownSeconds?: number;
   changes?: AuditDiffItem[];
   customContent?: ReactNode;
   requireReason?: boolean;
@@ -46,6 +48,30 @@ export function ConfirmActionDialog({
   const reasonId = useId();
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
+  const [countdownTarget, setCountdownTarget] = useState<{
+    config: ConfirmActionConfig | null;
+    remaining: number;
+  }>({ config: null, remaining: 0 });
+
+  const remainingSeconds =
+    countdownTarget.config === config
+      ? countdownTarget.remaining
+      : Math.max(0, config?.countdownSeconds ?? 0);
+
+  useEffect(() => {
+    if (!config?.countdownSeconds || config.countdownSeconds <= 0) return;
+    const totalSec = Math.floor(config.countdownSeconds);
+    const startMs = Date.now();
+    const timer = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startMs) / 1000);
+      const next = Math.max(0, totalSec - elapsed);
+      setCountdownTarget({ config, remaining: next });
+      if (next === 0) {
+        window.clearInterval(timer);
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [config]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -230,7 +256,9 @@ export function ConfirmActionDialog({
 
           <p className="mt-4 inline-flex items-center gap-1.5 type-meta text-muted">
             <FileClock aria-hidden="true" className="size-3.5 shrink-0" />
-            Perubahan ini akan dicatat otomatis di Audit Log.
+            {remainingSeconds > 0
+              ? `Mohon baca rincian dampak di atas terlebih dahulu. Tombol konfirmasi aktif dalam ${remainingSeconds} detik.`
+              : "Perubahan ini akan dicatat otomatis di Audit Log."}
           </p>
 
           <div className="mt-5 flex flex-wrap justify-end gap-2.5 border-t border-ink/12 pt-4">
@@ -244,16 +272,19 @@ export function ConfirmActionDialog({
             </button>
             <ConfirmPulseButton
               type="button"
+              disabled={remainingSeconds > 0}
               pulseTone={isDanger ? "danger" : "primary"}
               onClick={handleConfirm}
               className={cn(
-                "hit-target rounded-control px-4 type-secondary font-bold text-cream transition-colors duration-150",
+                "hit-target rounded-control px-4 type-secondary font-bold text-cream tabular-nums transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-55",
                 isDanger
                   ? "bg-danger hover:bg-primary-hover"
                   : "bg-primary hover:bg-primary-hover",
               )}
             >
-              {config.confirmLabel}
+              {remainingSeconds > 0
+                ? `${config.confirmLabel} (${remainingSeconds} dtk)`
+                : config.confirmLabel}
             </ConfirmPulseButton>
           </div>
         </div>

@@ -116,11 +116,17 @@ export async function BestSellers() {
                     />
                     <span>Terlaris #1</span>
                   </span>
-                  <h3 className="mt-1.5 line-clamp-2 type-heading text-ink">
+                  <h3
+                    title={primaryItem.name}
+                    className="mt-1.5 line-clamp-2 type-heading text-ink"
+                  >
                     {primaryItem.name}
                   </h3>
                   {primaryItem.description && (
-                    <p className="mt-1 line-clamp-2 type-meta text-muted">
+                    <p
+                      title={primaryItem.description}
+                      className="mt-1 line-clamp-2 type-meta text-muted"
+                    >
                       {primaryItem.description}
                     </p>
                   )}
@@ -169,6 +175,7 @@ export async function BestSellers() {
                         </span>
                       </div>
                       <h3
+                        title={item.name}
                         className={
                           isHighlight
                             ? "mt-2.5 line-clamp-2 type-label text-cream"
@@ -179,6 +186,7 @@ export async function BestSellers() {
                       </h3>
                       {item.description && (
                         <p
+                          title={item.description}
                           className={
                             isHighlight
                               ? "mt-1 line-clamp-2 type-meta text-cream/85"
@@ -282,7 +290,10 @@ export async function BestSellers() {
                       {secondItem.name}
                     </h3>
                     {secondItem.description && (
-                      <p className="mt-1.5 line-clamp-3 type-secondary text-muted">
+                      <p
+                        title={secondItem.description}
+                        className="mt-1.5 line-clamp-3 type-secondary text-muted"
+                      >
                         {secondItem.description}
                       </p>
                     )}
@@ -318,7 +329,10 @@ export async function BestSellers() {
                         {thirdItem.name}
                       </h3>
                       {thirdItem.description && (
-                        <p className="mt-1 line-clamp-2 type-meta text-muted">
+                        <p
+                          title={thirdItem.description}
+                          className="mt-1 line-clamp-2 type-meta text-muted"
+                        >
                           {thirdItem.description}
                         </p>
                       )}
@@ -352,7 +366,10 @@ export async function BestSellers() {
                         {fourthItem.name}
                       </h3>
                       {fourthItem.description && (
-                        <p className="mt-1 line-clamp-2 type-meta text-cream/85">
+                        <p
+                          title={fourthItem.description}
+                          className="mt-1 line-clamp-2 type-meta text-cream/85"
+                        >
                           {fourthItem.description}
                         </p>
                       )}
@@ -473,7 +490,10 @@ export async function BestSellers() {
                       </span>
                       <h3 className="mt-2 type-heading text-ink">{item.name}</h3>
                       {item.description && (
-                        <p className="mt-1 line-clamp-2 type-secondary text-muted">
+                        <p
+                          title={item.description}
+                          className="mt-1 line-clamp-2 type-secondary text-muted"
+                        >
                           {item.description}
                         </p>
                       )}

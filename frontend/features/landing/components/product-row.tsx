@@ -66,7 +66,10 @@ export function ProductRow({
         )}
 
         {product.description && (
-          <p className="mt-1.5 hidden line-clamp-3 type-secondary text-muted md:block">
+          <p
+            title={product.description}
+            className="mt-1.5 hidden line-clamp-3 type-secondary text-muted md:block"
+          >
             {product.description}
           </p>
         )}

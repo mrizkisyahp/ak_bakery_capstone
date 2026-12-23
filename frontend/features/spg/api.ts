@@ -1,4 +1,9 @@
-import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import {
+  ApiError,
+  apiClient,
+  fetchAllPaginatedItems,
+  unwrapData,
+} from "@/lib/api-client";
 import { formatCategoryLabel } from "@/lib/format";
 import type {
   CreatePosSaleInput,
@@ -259,21 +264,12 @@ export async function fetchSpgAssignments(): Promise<SpgEventAssignment[]> {
 }
 
 export async function fetchSpgDeliveries(): Promise<SpgDelivery[]> {
-  try {
-    const { data } = await apiClient.get<{ deliveries: BackendDelivery[] }>(
-      "/stock-deliveries",
-      {
-        params: { limit: 50, include_items: true },
-      },
-    );
-    const unwrapped = unwrapData<{ deliveries: BackendDelivery[] }>(data);
-    return (unwrapped.deliveries ?? []).map(mapDelivery);
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 403) {
-      return [];
-    }
-    throw error;
-  }
+  const deliveries = await fetchAllPaginatedItems<BackendDelivery>(
+    "/stock-deliveries",
+    (payload) => payload.deliveries as BackendDelivery[] | undefined,
+    { include_items: true },
+  );
+  return deliveries.map(mapDelivery);
 }
 
 export async function fetchSpgDailyStocks(
@@ -359,28 +355,38 @@ export async function fetchSpgStockHistory(
       const unwrapped = unwrapData<{ history: BackendStockHistoryItem[] }>(
         data,
       );
-      return (unwrapped.history ?? []).map<SpgStockHistoryEntry>((entry) => {
-        const action = mapHistoryAction(entry.action);
-        const delta = entry.available_after - entry.available_before;
-        const defaultNote =
-          action === "SALE"
-            ? "Penjualan POS"
-            : action === "REPLENISHMENT_RECEIVED"
-              ? "Tambahan stok diterima"
-              : "Stok awal booth";
-        return {
-          id: entry.id,
-          dailyStockId: entry.daily_stock_id,
-          productId: stock.productId,
-          productName: stock.productName,
-          action,
-          delta,
-          availableBefore: entry.available_before,
-          availableAfter: entry.available_after,
-          occurredAt: entry.occurred_at,
-          note: entry.reason?.trim() || defaultNote,
-        };
-      });
+      return (unwrapped.history ?? [])
+        .filter((entry) => {
+          // Buang entri inisialisasi 0 -> 0 saat produk baru pertama kali dikirim agar riwayat tidak ganda
+          const action = mapHistoryAction(entry.action);
+          return !(
+            action === "OPENING" &&
+            entry.available_before === 0 &&
+            entry.available_after === 0
+          );
+        })
+        .map<SpgStockHistoryEntry>((entry) => {
+          const action = mapHistoryAction(entry.action);
+          const delta = entry.available_after - entry.available_before;
+          const defaultNote =
+            action === "SALE"
+              ? "Penjualan POS"
+              : action === "REPLENISHMENT_RECEIVED"
+                ? "Tambahan stok diterima"
+                : "Stok awal booth";
+          return {
+            id: entry.id,
+            dailyStockId: entry.daily_stock_id,
+            productId: stock.productId,
+            productName: stock.productName,
+            action,
+            delta,
+            availableBefore: entry.available_before,
+            availableAfter: entry.available_after,
+            occurredAt: entry.occurred_at,
+            note: entry.reason?.trim() || defaultNote,
+          };
+        });
     }),
   );
 
@@ -400,24 +406,15 @@ export async function fetchSpgStockHistory(
 export async function fetchSpgMySalesHistory(
   dailyStocks: SpgDailyStock[],
 ): Promise<SpgSale[]> {
-  try {
-    const { data } = await apiClient.get<{ sales: BackendPosSale[] }>(
-      "/sales/pos/my-history",
-      {
-        params: { page: 1, limit: 50, status: "POSTED" },
-      },
-    );
-    const unwrapped = unwrapData<{ sales: BackendPosSale[] }>(data);
-    const imageMap = new Map(
-      dailyStocks.map((s) => [s.productId, s.imageUrl] as const),
-    );
-    return (unwrapped.sales ?? []).map((sale) => mapSale(sale, imageMap));
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 403) {
-      return [];
-    }
-    throw error;
-  }
+  const sales = await fetchAllPaginatedItems<BackendPosSale>(
+    "/sales/pos/my-history",
+    (payload) => payload.sales as BackendPosSale[] | undefined,
+    { status: "POSTED" },
+  );
+  const imageMap = new Map(
+    dailyStocks.map((s) => [s.productId, s.imageUrl] as const),
+  );
+  return sales.map((sale) => mapSale(sale, imageMap));
 }
 
 /**

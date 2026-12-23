@@ -1,8 +1,12 @@
 import { cacheLife, cacheTag } from "next/cache";
-import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import {
+  ApiError,
+  apiClient,
+  fetchAllPaginatedItems,
+  unwrapData,
+} from "@/lib/api-client";
 import { env } from "@/lib/env";
 import { formatCategoryLabel } from "@/lib/format";
-import { ALL_CATEGORY_SLUG } from "./constants";
 import * as mock from "./data/mock";
 import { getEventStatus, type EventStatus } from "./lib/event-status";
 import type {
@@ -17,7 +21,6 @@ import type {
   Testimonial,
 } from "./types";
 
-const PRODUCTS_PER_PAGE = 12;
 const COMPLETED_EVENTS_PER_PAGE = 3;
 
 // --- DTO Backend (/api/v1/public/*) sesuai kontrak backend/openapi.json ---
@@ -254,65 +257,45 @@ export async function getProductCategories(): Promise<ProductCategory[]> {
   });
 }
 
-export async function getProducts(
-  category: string,
-  page: number,
-  categoryId?: string,
-): Promise<Paginated<Product>> {
+/**
+ * Mengambil seluruh produk katalog aktif sekali secara ter-cache di server
+ * agar perpindahan kategori dan halaman katalog di landing page berjalan instan (0 ms round-trip).
+ */
+export async function getAllPublishedProducts(): Promise<Product[]> {
   "use cache";
   cacheLife("minutes");
   cacheTag("products");
-
-  const isAll = category === ALL_CATEGORY_SLUG;
 
   if (env.dataSource === "mock") {
     const categoryOrder = new Map(
       mock.PRODUCT_CATEGORIES.map((item, index) => [item.slug, index]),
     );
-
-    const filtered = isAll
-      ? [...mock.PRODUCTS].sort(
-          (a, b) =>
-            (categoryOrder.get(a.category) ?? Number.MAX_SAFE_INTEGER) -
-            (categoryOrder.get(b.category) ?? Number.MAX_SAFE_INTEGER),
-        )
-      : mock.PRODUCTS.filter((product) => product.category === category);
-
-    return paginate(filtered, page, PRODUCTS_PER_PAGE);
+    return [...mock.PRODUCTS].sort(
+      (a, b) =>
+        (categoryOrder.get(a.category) ?? Number.MAX_SAFE_INTEGER) -
+        (categoryOrder.get(b.category) ?? Number.MAX_SAFE_INTEGER),
+    );
   }
 
-  const params: Record<string, unknown> = {
-    page,
-    limit: PRODUCTS_PER_PAGE,
-  };
-  if (!isAll) params.category_id = categoryId ?? category;
+  const rawProducts = await fetchAllPaginatedItems<BackendCatalogProduct>(
+    "/public/catalog/products",
+    (payload) => payload.products as BackendCatalogProduct[] | undefined,
+    undefined,
+    { allowNotFoundOrForbidden: false },
+  );
 
-  const { data } = await apiClient.get<{
-    products: BackendCatalogProduct[];
-    pagination: BackendPagination;
-  }>("/public/catalog/products", { params });
-
-  const unwrapped = unwrapData<{
-    products: BackendCatalogProduct[];
-    pagination: BackendPagination;
-  }>(data);
-
-  return {
-    items: (unwrapped.products ?? []).map((p) => ({
-      id: p.id,
-      name: p.name,
-      category: p.category_name
-        ? slugifyCategoryName(p.category_name)
-        : p.category_id,
-      composition: p.composition ?? null,
-      description: p.description ?? null,
-      price: Number(p.retail_price),
-      isAvailable: true,
-      imageUrl: p.primary_image_url ?? null,
-    })),
-    page: unwrapped.pagination?.page ?? page,
-    totalPages: Math.max(1, unwrapped.pagination?.total_pages ?? 1),
-  };
+  return rawProducts.map((p) => ({
+    id: p.id,
+    name: p.name,
+    category: p.category_name
+      ? slugifyCategoryName(p.category_name)
+      : p.category_id,
+    composition: p.composition ?? null,
+    description: p.description ?? null,
+    price: Number(p.retail_price),
+    isAvailable: true,
+    imageUrl: p.primary_image_url ?? null,
+  }));
 }
 
 export type LandingEvent = EventItem & { status: EventStatus };

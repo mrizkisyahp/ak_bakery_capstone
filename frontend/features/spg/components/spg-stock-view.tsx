@@ -118,25 +118,47 @@ export function SpgStockView() {
     let totalRemaining = 0;
     let totalConfirmedAllocation = 0;
     let lowOrEmptyCount = 0;
+    let pendingFirstCount = 0;
     for (const stock of dailyStocks) {
       const confirmedTotal =
         stock.confirmedOpeningStock + stock.restockedReceived;
+      const isPendingFirst =
+        confirmedTotal === 0 &&
+        (stock.inTransitQuantity > 0 || reviewProductIds.has(stock.productId));
       totalRemaining += stock.realTimeStock;
       totalConfirmedAllocation += confirmedTotal;
+      if (isPendingFirst) {
+        pendingFirstCount += 1;
+        continue;
+      }
       const ratio = confirmedTotal > 0 ? stock.realTimeStock / confirmedTotal : 0;
       if (stock.realTimeStock === 0 || ratio <= 0.2) {
         lowOrEmptyCount += 1;
       }
     }
-    return { totalRemaining, totalConfirmedAllocation, lowOrEmptyCount };
-  }, [dailyStocks]);
+    return {
+      totalRemaining,
+      totalConfirmedAllocation,
+      lowOrEmptyCount,
+      pendingFirstCount,
+    };
+  }, [dailyStocks, reviewProductIds]);
 
   const sortedHistory = useMemo(
     () =>
-      [...stockHistory].sort(
-        (a, b) =>
-          new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
-      ),
+      stockHistory
+        .filter(
+          (entry) =>
+            !(
+              entry.action === "OPENING" &&
+              entry.availableBefore === 0 &&
+              entry.availableAfter === 0
+            ),
+        )
+        .sort(
+          (a, b) =>
+            new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
+        ),
     [stockHistory],
   );
 
@@ -249,7 +271,9 @@ export function SpgStockView() {
               <p className="mt-0.5 type-heading text-ink tabular-nums">
                 {stockSummary.lowOrEmptyCount > 0
                   ? `${stockSummary.lowOrEmptyCount} produk menipis/habis`
-                  : "Semua stok aman"}
+                  : stockSummary.pendingFirstCount > 0
+                    ? `${stockSummary.pendingFirstCount} produk baru dalam perjalanan`
+                    : "Semua stok aman"}
               </p>
             </div>
           </div>
@@ -354,15 +378,18 @@ export function SpgStockView() {
               {paginatedStocks.map((stock) => {
               const confirmedTotal =
                 stock.confirmedOpeningStock + stock.restockedReceived;
+              const isUnderReview = reviewProductIds.has(stock.productId);
+              const isPendingFirst =
+                confirmedTotal === 0 &&
+                (stock.inTransitQuantity > 0 || isUnderReview);
               const ratio =
                 confirmedTotal > 0 ? stock.realTimeStock / confirmedTotal : 0;
               const clampedRatio = Math.min(1, Math.max(0, ratio));
-              const isEmpty = stock.realTimeStock === 0;
-              const isLow = !isEmpty && ratio <= 0.2;
+              const isEmpty = !isPendingFirst && stock.realTimeStock === 0;
+              const isLow = !isPendingFirst && !isEmpty && ratio <= 0.2;
               const lastRestockTime = latestRestockTimeByProduct.get(
                 stock.productId,
               );
-              const isUnderReview = reviewProductIds.has(stock.productId);
 
               return (
                 <li
@@ -374,6 +401,11 @@ export function SpgStockView() {
                       <h2 className="type-label text-ink">
                         {stock.productName}
                       </h2>
+                      {isPendingFirst && (
+                        <span className="rounded-full bg-info px-2.5 py-0.5 type-meta font-bold text-cream">
+                          Menunggu Konfirmasi
+                        </span>
+                      )}
                       {isEmpty && (
                         <span className="rounded-full bg-danger px-2.5 py-0.5 type-meta font-bold text-cream">
                           Habis
@@ -388,9 +420,11 @@ export function SpgStockView() {
 
                     {/* Transparansi alokasi awal + penambahan stok (status §4.4) */}
                     <div className="flex flex-wrap items-center gap-2 type-meta text-muted">
-                      <span className="tabular-nums">
-                        Stok awal {stock.confirmedOpeningStock} pcs
-                      </span>
+                      {!isPendingFirst && (
+                        <span className="tabular-nums">
+                          Stok awal {stock.confirmedOpeningStock} pcs
+                        </span>
+                      )}
 
                       {stock.restockedReceived > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-success px-2.5 py-0.5 font-bold text-cream tabular-nums">
@@ -431,34 +465,42 @@ export function SpgStockView() {
 
                   {/* Sisa / Total + Progress bar (scaleX GPU-safe per DS §7.2) */}
                   <div className="flex shrink-0 items-center justify-between gap-3 md:flex-col md:items-end md:gap-1.5">
-                    <p
-                      className={cn(
-                        "type-label tabular-nums",
-                        isEmpty ? "text-danger" : "text-ink",
-                      )}
-                    >
-                      {stock.realTimeStock}/{confirmedTotal} pcs
-                    </p>
-                    <div
-                      role="progressbar"
-                      aria-label={`Sisa stok ${stock.productName}`}
-                      aria-valuenow={stock.realTimeStock}
-                      aria-valuemin={0}
-                      aria-valuemax={confirmedTotal}
-                      className="h-2 w-28 overflow-hidden rounded-full bg-surface-subtle md:w-36"
-                    >
-                      <div
-                        className={cn(
-                          "h-full w-full origin-left rounded-full transition-transform duration-200 motion-reduce:transition-none",
-                          isEmpty
-                            ? "bg-danger"
-                            : isLow
-                              ? "bg-warning"
-                              : "bg-success",
-                        )}
-                        style={{ transform: `scaleX(${clampedRatio})` }}
-                      />
-                    </div>
+                    {isPendingFirst ? (
+                      <p className="type-meta font-bold tabular-nums text-info">
+                        +{stock.inTransitQuantity} pcs masuk (belum dikonfirmasi)
+                      </p>
+                    ) : (
+                      <>
+                        <p
+                          className={cn(
+                            "type-label tabular-nums",
+                            isEmpty ? "text-danger" : "text-ink",
+                          )}
+                        >
+                          {stock.realTimeStock}/{confirmedTotal} pcs
+                        </p>
+                        <div
+                          role="progressbar"
+                          aria-label={`Sisa stok ${stock.productName}`}
+                          aria-valuenow={stock.realTimeStock}
+                          aria-valuemin={0}
+                          aria-valuemax={confirmedTotal}
+                          className="h-2 w-28 overflow-hidden rounded-full bg-surface-subtle md:w-36"
+                        >
+                          <div
+                            className={cn(
+                              "h-full w-full origin-left rounded-full transition-transform duration-200 motion-reduce:transition-none",
+                              isEmpty
+                                ? "bg-danger"
+                                : isLow
+                                  ? "bg-warning"
+                                  : "bg-success",
+                            )}
+                            style={{ transform: `scaleX(${clampedRatio})` }}
+                          />
+                        </div>
+                      </>
+                    )}
                   </div>
                 </li>
               );

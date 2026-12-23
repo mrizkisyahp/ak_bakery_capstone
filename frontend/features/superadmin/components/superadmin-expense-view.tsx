@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowUpRight,
   Ban,
   CalendarDays,
   Download,
@@ -8,25 +9,42 @@ import {
   Pencil,
   Plus,
   Receipt,
-  SlidersHorizontal,
+  RefreshCw,
   Store,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type FormEvent } from "react";
-import { Tooltip } from "@/components/ui/tooltip";
 import {
-  PAYMENT_LABELS,
-  formatEventDateRangeShort,
-} from "@/features/spg/lib/format-spg";
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
+import { Tooltip } from "@/components/ui/tooltip";
+import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
+import {
+  EXPENSE_SCOPE_FORM_LABELS,
+  EXPENSE_SCOPE_LABELS,
+  EXPENSE_TREATMENT_LABELS,
+  PAYMENT_METHOD_LABELS as PAYMENT_LABELS,
+  enumEntries,
+  type ExpenseScopeValue,
+} from "@/lib/domain-labels";
 import { env } from "@/lib/env";
 import { formatCategoryLabel, formatRupiah } from "@/lib/format";
+import {
+  fetchSuperadminExpensesPage,
+  type ExpensePageSummary,
+  type ServerPaginationMeta,
+} from "../api";
 import { useSuperadminStore } from "../context/superadmin-store";
 import { EXPENSE_CATEGORIES } from "../data/mock";
 import { formatThousandsId, stripNonDigits } from "../lib/input-formatters";
 import { validatePositiveInt, validateRequiredText } from "../lib/validators";
 import type {
   ActionFeedback,
+  ExpenseReportTreatment,
   PaymentMethod,
   SuperadminExpense,
 } from "../types";
@@ -39,7 +57,21 @@ import {
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
 import { FinanceExportModal } from "./finance-export-modal";
 
+const EMPTY_EXPENSE_SUMMARY: ExpensePageSummary = {
+  totalTransactions: 0,
+  postedTransactions: 0,
+  voidTransactions: 0,
+  totalPostedAmount: 0,
+  totalEventExpense: 0,
+  totalOperatingExpense: 0,
+  totalCogsPurchase: 0,
+  totalOwnerDrawOrPettyCash: 0,
+  totalUnclassified: 0,
+  unclassifiedPostedTransactions: 0,
+};
+
 export function SuperadminExpenseView() {
+  const isApiMode = env.dataSource === "api";
   const {
     todayKey,
     expenses,
@@ -50,6 +82,107 @@ export function SuperadminExpenseView() {
     updateExpense,
     voidExpense,
   } = useSuperadminStore();
+
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [scopeFilter, setScopeFilter] = useState<"all" | ExpenseScopeValue>(
+    "all",
+  );
+  const [treatmentFilter, setTreatmentFilter] = useState<
+    "all" | ExpenseReportTreatment
+  >("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  // State real-time server-side pagination (mode API)
+  const [serverPage, setServerPage] = useState(1);
+  const [serverLimit, setServerLimit] = useState(20);
+  const [serverSearchInput, setServerSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [serverSortCol, setServerSortCol] = useState<"dateKey" | "amount">(
+    "dateKey",
+  );
+  const [serverSortDir, setServerSortDir] = useState<"asc" | "desc">("desc");
+  const [serverRows, setServerRows] = useState<SuperadminExpense[]>([]);
+  const [serverPagination, setServerPagination] = useState<ServerPaginationMeta>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+  });
+  const [expenseSummary, setExpenseSummary] = useState<ExpensePageSummary>(
+    EMPTY_EXPENSE_SUMMARY,
+  );
+  const [serverLoading, setServerLoading] = useState(isApiMode);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  useEffect(() => {
+    if (!isApiMode) return;
+    const handle = window.setTimeout(() => {
+      setDebouncedSearch(serverSearchInput.trim());
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [isApiMode, serverSearchInput]);
+
+  const reloadServerPage = useCallback(() => {
+    setReloadTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!isApiMode) return;
+    let cancelled = false;
+
+    async function load() {
+      setServerLoading(true);
+      setServerError(null);
+      try {
+        const res = await fetchSuperadminExpensesPage({
+          page: serverPage,
+          limit: serverLimit,
+          search: debouncedSearch || undefined,
+          status:
+            statusFilter === "POSTED" || statusFilter === "VOID"
+              ? statusFilter
+              : undefined,
+          categoryId: categoryFilter !== "all" ? categoryFilter : undefined,
+          scope: scopeFilter !== "all" ? scopeFilter : undefined,
+          reportTreatment:
+            treatmentFilter !== "all" ? treatmentFilter : undefined,
+          sortBy: serverSortCol === "amount" ? "amount" : "transaction_date",
+          sortOrder: serverSortDir,
+        });
+        if (cancelled) return;
+        setServerRows(res.items);
+        setExpenseSummary(res.summary);
+        setServerPagination(res.pagination);
+      } catch (error) {
+        if (cancelled) return;
+        setServerError(
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat daftar pengeluaran dari server.",
+        );
+      } finally {
+        if (!cancelled) setServerLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isApiMode,
+    serverPage,
+    serverLimit,
+    debouncedSearch,
+    statusFilter,
+    categoryFilter,
+    scopeFilter,
+    treatmentFilter,
+    serverSortCol,
+    serverSortDir,
+    reloadTick,
+  ]);
 
   const dynamicExpenseCategories = useMemo(() => {
     const seen = new Map<string, string>();
@@ -102,8 +235,6 @@ export function SuperadminExpenseView() {
     );
   }, [events]);
 
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [form, setForm] = useState({
@@ -138,6 +269,7 @@ export function SuperadminExpenseView() {
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
 
   const filtered = useMemo(() => {
+    if (isApiMode) return serverRows;
     return expenses.filter((e) => {
       if (
         categoryFilter !== "all" &&
@@ -146,12 +278,41 @@ export function SuperadminExpenseView() {
       ) {
         return false;
       }
+      if (scopeFilter !== "all") {
+        const rowScope: ExpenseScopeValue = e.periodId
+          ? "EVENT"
+          : e.branchId
+            ? "CONSIGNMENT"
+            : "GENERAL";
+        if (rowScope !== scopeFilter) return false;
+      }
+      if (
+        treatmentFilter !== "all" &&
+        (e.reportTreatment ?? "UNCLASSIFIED") !== treatmentFilter
+      ) {
+        return false;
+      }
       if (statusFilter !== "all" && e.status !== statusFilter) return false;
       return true;
     });
-  }, [expenses, categoryFilter, statusFilter]);
+  }, [
+    isApiMode,
+    serverRows,
+    expenses,
+    categoryFilter,
+    scopeFilter,
+    treatmentFilter,
+    statusFilter,
+  ]);
 
   const stats = useMemo(() => {
+    if (isApiMode) {
+      return {
+        total: expenseSummary.totalPostedAmount,
+        eventLinked: expenseSummary.totalEventExpense,
+        postedCount: expenseSummary.postedTransactions,
+      };
+    }
     const posted = expenses.filter((e) => e.status === "POSTED");
     const total = posted.reduce((s, e) => s + e.amount, 0);
     const eventLinked = posted
@@ -162,7 +323,7 @@ export function SuperadminExpenseView() {
       eventLinked,
       postedCount: posted.length,
     };
-  }, [expenses]);
+  }, [isApiMode, expenseSummary, expenses]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -258,6 +419,10 @@ export function SuperadminExpenseView() {
             branchId: "",
             notes: "",
           });
+          if (isApiMode) {
+            setServerPage(1);
+            reloadServerPage();
+          }
         }
       },
     });
@@ -366,8 +531,11 @@ export function SuperadminExpenseView() {
         },
         { field: "Alasan koreksi", before: null, after: payload.reason },
       ],
-      onConfirm: async () =>
-        setFeedback(await updateExpense(target.id, payload)),
+      onConfirm: async () => {
+        const res = await updateExpense(target.id, payload, target);
+        setFeedback(res);
+        if (res.ok && isApiMode) reloadServerPage();
+      },
     });
   }
 
@@ -385,7 +553,11 @@ export function SuperadminExpenseView() {
         { field: "Kategori", before: exp.category, after: exp.category },
         { field: "Status", before: "Aktif (Posted)", after: "Dibatalkan (Void)" },
       ],
-      onConfirm: async (reason) => setFeedback(await voidExpense(exp.id, reason ?? "")),
+      onConfirm: async (reason) => {
+        const res = await voidExpense(exp.id, reason ?? "", exp);
+        setFeedback(res);
+        if (res.ok && isApiMode) reloadServerPage();
+      },
     });
   }
 
@@ -394,6 +566,7 @@ export function SuperadminExpenseView() {
       id: "dateKey",
       header: "Tanggal",
       initialWidth: 115,
+      serverSortable: true,
       sortValue: (e) => e.recordedAt,
       cell: (e) => (
         <div className="tabular-nums">
@@ -439,6 +612,7 @@ export function SuperadminExpenseView() {
       header: "Nominal",
       align: "right",
       initialWidth: 145,
+      serverSortable: true,
       sortValue: (e) => e.amount,
       cell: (e) => (
         <div>
@@ -522,13 +696,6 @@ export function SuperadminExpenseView() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            href="/superadmin/referensi?tab=pengeluaran"
-            className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/25 bg-surface-card px-3.5 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
-          >
-            <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
-            <span>Kelola Kategori</span>
-          </Link>
           <button
             type="button"
             onClick={() => setExportOpen(true)}
@@ -556,10 +723,37 @@ export function SuperadminExpenseView() {
         </div>
       </div>
 
+      {/* Tautan navigasi halaman terpisah dari grup tombol aksi utama */}
+      <div className="flex justify-end">
+        <Link
+          href="/superadmin/referensi?tab=pengeluaran"
+          className="inline-flex items-center gap-1 type-meta font-bold text-primary underline-offset-4 transition-colors duration-150 hover:text-primary-hover hover:underline"
+        >
+          <span>Atur Kategori Pengeluaran</span>
+          <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+        </Link>
+      </div>
+
       <SuperadminFeedbackBanner
         feedback={feedback}
         onDismiss={() => setFeedback(null)}
       />
+
+      {serverError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-danger/35 bg-danger/5 px-4 py-3"
+        >
+          <p className="type-secondary font-bold text-danger">{serverError}</p>
+          <button
+            type="button"
+            onClick={reloadServerPage}
+            className="hit-target rounded-control border border-danger/40 bg-surface-card px-3 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
@@ -609,6 +803,7 @@ export function SuperadminExpenseView() {
         columns={columns}
         defaultSortColumnId="dateKey"
         defaultSortDirection="desc"
+        defaultPageSize={20}
         caption="Tabel pengeluaran operasional AK Bakery"
         searchPlaceholder="Cari kategori, keterangan, event, atau cabang Transmart…"
         searchFilter={(e, q) =>
@@ -617,12 +812,48 @@ export function SuperadminExpenseView() {
           (e.eventName?.toLowerCase().includes(q) ?? false) ||
           (e.branchName?.toLowerCase().includes(q) ?? false)
         }
+        server={
+          isApiMode
+            ? {
+                page: serverPagination.page,
+                pageSize: serverLimit,
+                totalItems: serverPagination.total,
+                totalPages: serverPagination.totalPages,
+                search: serverSearchInput,
+                sortColId: serverSortCol,
+                sortDir: serverSortDir,
+                loading: serverLoading,
+                onPageChange: (nextPage) => setServerPage(nextPage),
+                onPageSizeChange: (nextSize) => {
+                  setServerLimit(nextSize);
+                  setServerPage(1);
+                },
+                onSearchChange: (nextQuery) => {
+                  setServerSearchInput(nextQuery);
+                  setServerPage(1);
+                },
+                onSortChange: (colId, dir) => {
+                  if (colId === "dateKey" || colId === "amount") {
+                    setServerSortCol(colId);
+                    setServerSortDir(dir);
+                    setServerPage(1);
+                  }
+                },
+              }
+            : undefined
+        }
         hasActiveExternalFilters={
-          categoryFilter !== "all" || statusFilter !== "all"
+          categoryFilter !== "all" ||
+          scopeFilter !== "all" ||
+          treatmentFilter !== "all" ||
+          statusFilter !== "all"
         }
         onResetExternalFilters={() => {
           setCategoryFilter("all");
+          setScopeFilter("all");
+          setTreatmentFilter("all");
           setStatusFilter("all");
+          setServerPage(1);
         }}
         rowHighlight={(e) => (e.status === "VOID" ? "danger" : "default")}
         filterControls={
@@ -630,13 +861,58 @@ export function SuperadminExpenseView() {
             <select
               aria-label="Filter kategori pengeluaran"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setServerPage(1);
+              }}
               className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
             >
               <option value="all">Semua kategori</option>
-              {dynamicExpenseCategories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+              {isApiMode && expenseCategories.length > 0
+                ? expenseCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {formatCategoryLabel(cat.name)}
+                    </option>
+                  ))
+                : dynamicExpenseCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+            </select>
+
+            <select
+              aria-label="Filter cakupan pengeluaran"
+              value={scopeFilter}
+              onChange={(e) => {
+                setScopeFilter(e.target.value as "all" | ExpenseScopeValue);
+                setServerPage(1);
+              }}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+            >
+              <option value="all">{EXPENSE_SCOPE_LABELS.ALL}</option>
+              {enumEntries(EXPENSE_SCOPE_FORM_LABELS).map(([val, label]) => (
+                <option key={val} value={val}>
+                  {label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter klasifikasi biaya"
+              value={treatmentFilter}
+              onChange={(e) => {
+                setTreatmentFilter(
+                  e.target.value as "all" | ExpenseReportTreatment,
+                );
+                setServerPage(1);
+              }}
+              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
+            >
+              <option value="all">Semua klasifikasi</option>
+              {enumEntries(EXPENSE_TREATMENT_LABELS).map(([val, label]) => (
+                <option key={val} value={val}>
+                  {label}
                 </option>
               ))}
             </select>
@@ -644,13 +920,34 @@ export function SuperadminExpenseView() {
             <select
               aria-label="Filter status pengeluaran"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setServerPage(1);
+              }}
               className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
             >
               <option value="all">Semua status</option>
               <option value="POSTED">Aktif</option>
               <option value="VOID">Dibatalkan (Void)</option>
             </select>
+
+            {isApiMode && (
+              <button
+                type="button"
+                disabled={serverLoading}
+                onClick={reloadServerPage}
+                className="hit-target inline-flex items-center gap-1.5 rounded-control border border-ink/30 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface-subtle disabled:opacity-60"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={cn(
+                    "size-3.5 text-primary",
+                    serverLoading && "animate-spin",
+                  )}
+                />
+                Segarkan
+              </button>
+            )}
           </>
         }
       />
@@ -749,9 +1046,11 @@ export function SuperadminExpenseView() {
                 }
                 className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
               >
-                <option value="TRANSFER">Transfer</option>
-                <option value="TUNAI">Tunai</option>
-                <option value="QRIS">QRIS</option>
+                {enumEntries(PAYMENT_LABELS).map(([val, label]) => (
+                  <option key={val} value={val}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -776,9 +1075,11 @@ export function SuperadminExpenseView() {
                 }}
                 className="hit-target mt-1 w-full rounded-control border border-ink/25 bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary"
               >
-                <option value="GENERAL">Umum (Central Kitchen)</option>
-                <option value="EVENT">Event Booth</option>
-                <option value="CONSIGNMENT">Cabang Transmart</option>
+                {enumEntries(EXPENSE_SCOPE_FORM_LABELS).map(([val, label]) => (
+                  <option key={val} value={val}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

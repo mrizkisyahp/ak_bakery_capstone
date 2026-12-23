@@ -1600,7 +1600,12 @@ export function SuperadminStockView() {
                             : "bg-warning",
                       )}
                     />
-                    <span className="max-w-[160px] truncate">{p.eventName}</span>
+                    <span
+                      title={p.eventName}
+                      className="max-w-[160px] truncate"
+                    >
+                      {p.eventName}
+                    </span>
                   </button>
                 );
               })}

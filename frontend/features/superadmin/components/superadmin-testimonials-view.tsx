@@ -5,6 +5,7 @@ import {
   Clock,
   Eye,
   Globe,
+  Info,
   QrCode,
   Star,
   Trash2,
@@ -38,6 +39,8 @@ import {
   type ConfirmActionConfig,
 } from "./confirm-dialog";
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
+
+const LANDING_TESTIMONIAL_LIMIT = 6;
 
 const STATUS_LABELS: Record<FeedbackStatus, string> = {
   PENDING: "Perlu Ditinjau",
@@ -113,6 +116,21 @@ export function SuperadminTestimonialsView() {
     if (qrStatusFilter === "all") return feedbackLinks;
     return feedbackLinks.filter((fl) => fl.status === qrStatusFilter);
   }, [feedbackLinks, qrStatusFilter]);
+
+  // Peta 6 ulasan terbaru berstatus PUBLISHED yang otomatis tampil di Landing Page
+  const featuredSlotById = useMemo(() => {
+    const publishedSorted = testimonials
+      .filter((t) => t.publicationStatus === "PUBLISHED")
+      .sort(
+        (a, b) =>
+          new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime(),
+      );
+    const map = new Map<string, number>();
+    publishedSorted
+      .slice(0, LANDING_TESTIMONIAL_LIMIT)
+      .forEach((item, idx) => map.set(item.id, idx + 1));
+    return map;
+  }, [testimonials]);
 
   const counts = useMemo(
     () => ({
@@ -203,6 +221,18 @@ export function SuperadminTestimonialsView() {
                 Baru · Perlu Ditinjau
               </span>
             )}
+            {t.publicationStatus === "PUBLISHED" &&
+              (featuredSlotById.has(t.id) ? (
+                <span className="rounded-full bg-success/15 px-2 py-0.5 type-meta font-bold text-success tabular-nums">
+                  Beranda #{featuredSlotById.get(t.id)}
+                </span>
+              ) : (
+                <Tooltip label="Landing page hanya menampilkan 6 ulasan terbaru yang berstatus Ditampilkan. Ulasan ini tetap aktif namun tergeser oleh ulasan lebih baru.">
+                  <span className="rounded-full border border-ink/20 bg-surface-subtle px-2 py-0.5 type-meta font-bold text-muted">
+                    Tergeser (&gt;{LANDING_TESTIMONIAL_LIMIT} terbaru)
+                  </span>
+                </Tooltip>
+              ))}
           </div>
           <p className="mt-1 type-secondary text-ink">&ldquo;{t.quote}&rdquo;</p>
           <p className="mt-1 type-meta text-muted">
@@ -431,6 +461,26 @@ export function SuperadminTestimonialsView() {
         feedback={feedback}
         onDismiss={() => setFeedback(null)}
       />
+
+      {counts.published > LANDING_TESTIMONIAL_LIMIT && (
+        <aside
+          role="status"
+          className="flex items-start gap-2.5 rounded-panel border border-secondary/35 bg-surface-warm/60 px-4 py-3 text-ink"
+        >
+          <Info
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0 text-primary"
+          />
+          <p className="type-secondary text-ink">
+            <strong>Rotasi 6 Ulasan Terbaru:</strong> Saat ini ada{" "}
+            <strong>{counts.published} ulasan</strong> berstatus Ditampilkan.
+            Landing page hanya menampilkan{" "}
+            <strong>{LANDING_TESTIMONIAL_LIMIT} ulasan terbaru</strong>{" "}
+            (ditandai <em>Beranda #1–#{LANDING_TESTIMONIAL_LIMIT}</em>); ulasan
+            aktif yang lebih lama otomatis tergeser dan tidak terhapus.
+          </p>
+        </aside>
+      )}
 
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         <div className="rounded-panel border border-warning bg-surface-warm p-3 md:p-4">

@@ -15,6 +15,7 @@ import { EChartsBox } from "@/components/ui/echarts-box";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
+import { buildDynamicEnumOptions } from "@/lib/domain-labels";
 import { env } from "@/lib/env";
 import {
   fetchPriceHistoryDrilldown,
@@ -38,7 +39,7 @@ import type {
   PriceHistoryDrilldownData,
   ProductDrilldownData,
 } from "../types";
-import { DASHBOARD_INFO_COPY } from "../types";
+import { CHANNEL_KIND_LABELS, DASHBOARD_INFO_COPY } from "../types";
 import { PriceHistoryDrawer } from "./price-history-drawer";
 
 interface TabProductViewProps {
@@ -655,10 +656,14 @@ export function TabProductView({
               className="h-9 rounded-control border border-ink/20 bg-surface-card px-2.5 type-meta font-bold text-ink"
             >
               <option value="ALL">Kanal: Semua Kanal</option>
-              <option value="CONSIGNMENT">Kanal: Konsinyasi</option>
-              <option value="EVENT">Kanal: Event / Bazar</option>
-              <option value="ONLINE">Kanal: Online</option>
-              <option value="DIRECT">Kanal: Direct / WA & B2B</option>
+              {buildDynamicEnumOptions(
+                CHANNEL_KIND_LABELS,
+                overview.channelRevenueShare.slices.map((s) => s.channelKind),
+              ).map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  Kanal: {opt.label}
+                </option>
+              ))}
             </select>
 
             {locationOptions && (
@@ -727,7 +732,10 @@ export function TabProductView({
                   title={`Satuan: ${formatIntegerId(item.standaloneUnits)} pcs · Isi Snackbox: ${formatIntegerId(item.snackboxComponentUnits)} pcs`}
                   className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,13rem)_auto_1fr_auto] sm:gap-3"
                 >
-                  <span className="truncate type-meta font-bold text-ink">
+                  <span
+                    title={`#${item.rank} ${item.productName}`}
+                    className="truncate type-meta font-bold text-ink"
+                  >
                     #{item.rank} {item.productName}
                   </span>
 

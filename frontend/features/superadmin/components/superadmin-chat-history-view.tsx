@@ -17,12 +17,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { ChatMessageContent } from "@/features/chatbot/components/chat-message-content";
 import { cn } from "@/lib/cn";
+import { enumEntries } from "@/lib/domain-labels";
 import { env } from "@/lib/env";
 import {
-  fetchSuperadminChatRequests,
+  fetchSuperadminChatRequestsPage,
   fetchSuperadminChatSessionMessages,
-  fetchSuperadminChatSessions,
+  fetchSuperadminChatSessionsPage,
   postSuperadminChatRetentionCleanup,
+  type ServerPaginationMeta,
 } from "../api";
 import type {
   ActionFeedback,
@@ -344,6 +346,27 @@ export function SuperadminChatHistoryView() {
     "all" | ChatRequestStatus
   >("all");
 
+  // Server-side pagination state (mode API)
+  const [sessionPage, setSessionPage] = useState(1);
+  const [sessionLimit, setSessionLimit] = useState(20);
+  const [sessionPagination, setSessionPagination] =
+    useState<ServerPaginationMeta>({
+      page: 1,
+      limit: 20,
+      total: isApiMode ? 0 : MOCK_CHAT_SESSIONS.length,
+      totalPages: 1,
+    });
+  const [requestPage, setRequestPage] = useState(1);
+  const [requestLimit, setRequestLimit] = useState(20);
+  const [requestPagination, setRequestPagination] =
+    useState<ServerPaginationMeta>({
+      page: 1,
+      limit: 20,
+      total: isApiMode ? 0 : MOCK_CHAT_REQUESTS.length,
+      totalPages: 1,
+    });
+  const [reloadTick, setReloadTick] = useState(0);
+
   // Modal transkrip percakapan
   const [activeSession, setActiveSession] =
     useState<SuperadminChatSession | null>(null);
@@ -360,40 +383,36 @@ export function SuperadminChatHistoryView() {
       setReferenceNowMs(Date.now());
       return;
     }
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const [sessionItems, requestItems] = await Promise.all([
-        fetchSuperadminChatSessions({ includeExpired: true, limit: 100 }),
-        fetchSuperadminChatRequests({ limit: 100 }),
-      ]);
-      setSessions(sessionItems);
-      setRequests(requestItems);
-      setReferenceNowMs(Date.now());
-    } catch (error) {
-      setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Gagal memuat riwayat percakapan AI dari server.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
+    setReloadTick((t) => t + 1);
   }, [isApiMode]);
 
   useEffect(() => {
     if (!isApiMode) return;
     let active = true;
-    async function bootstrap() {
+    async function load() {
+      setIsLoading(true);
+      setLoadError(null);
       try {
-        const [sessionItems, requestItems] = await Promise.all([
-          fetchSuperadminChatSessions({ includeExpired: true, limit: 100 }),
-          fetchSuperadminChatRequests({ limit: 100 }),
+        const [sessionRes, requestRes] = await Promise.all([
+          fetchSuperadminChatSessionsPage({
+            page: sessionPage,
+            limit: sessionLimit,
+            includeExpired,
+            hasFailedRequest: onlyFailedSessions ? true : undefined,
+          }),
+          fetchSuperadminChatRequestsPage({
+            page: requestPage,
+            limit: requestLimit,
+            status:
+              requestStatusFilter !== "all" ? requestStatusFilter : undefined,
+          }),
         ]);
         if (!active) return;
-        setSessions(sessionItems);
-        setRequests(requestItems);
-        setLoadError(null);
+        setSessions(sessionRes.items);
+        setSessionPagination(sessionRes.pagination);
+        setRequests(requestRes.items);
+        setRequestPagination(requestRes.pagination);
+        setReferenceNowMs(Date.now());
       } catch (error) {
         if (!active) return;
         setLoadError(
@@ -405,11 +424,21 @@ export function SuperadminChatHistoryView() {
         if (active) setIsLoading(false);
       }
     }
-    void bootstrap();
+    void load();
     return () => {
       active = false;
     };
-  }, [isApiMode]);
+  }, [
+    isApiMode,
+    sessionPage,
+    sessionLimit,
+    includeExpired,
+    onlyFailedSessions,
+    requestPage,
+    requestLimit,
+    requestStatusFilter,
+    reloadTick,
+  ]);
 
   const handleOpenTranscript = useCallback(
     async (session: SuperadminChatSession) => {
@@ -501,7 +530,7 @@ export function SuperadminChatHistoryView() {
   }
 
   const kpi = useMemo(() => {
-    const totalSessions = sessions.length;
+    const totalSessions = isApiMode ? sessionPagination.total : sessions.length;
     const totalMessages = sessions.reduce(
       (sum, item) => sum + item.messageCount,
       0,
@@ -537,21 +566,23 @@ export function SuperadminChatHistoryView() {
       expiredSessions,
       successRate,
     };
-  }, [sessions, requests, referenceNowMs]);
+  }, [isApiMode, sessionPagination.total, sessions, requests, referenceNowMs]);
 
   const filteredSessions = useMemo(() => {
+    if (isApiMode) return sessions;
     return sessions.filter((item) => {
       const isExpired = new Date(item.expiresAt).getTime() < referenceNowMs;
       if (!includeExpired && isExpired) return false;
       if (onlyFailedSessions && item.failedRequestCount === 0) return false;
       return true;
     });
-  }, [sessions, includeExpired, onlyFailedSessions, referenceNowMs]);
+  }, [isApiMode, sessions, includeExpired, onlyFailedSessions, referenceNowMs]);
 
   const filteredRequests = useMemo(() => {
+    if (isApiMode) return requests;
     if (requestStatusFilter === "all") return requests;
     return requests.filter((item) => item.status === requestStatusFilter);
-  }, [requests, requestStatusFilter]);
+  }, [isApiMode, requests, requestStatusFilter]);
 
   const sessionColumns: DataTableColumn<SuperadminChatSession>[] = useMemo(
     () => [
@@ -774,7 +805,7 @@ export function SuperadminChatHistoryView() {
       {/* Header Halaman */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="type-display text-ink">Monitoring Riwayat Chat AI</h1>
+          <h1 className="type-heading text-ink">Monitoring Riwayat Chat AI</h1>
           <p className="mt-1 max-w-prose type-secondary text-muted">
             Pantau percakapan pelanggan dengan asisten AKIRA, evaluasi kualitas
             jawaban RAG, dan lacak permintaan yang mengalami kendala teknis.
@@ -957,7 +988,9 @@ export function SuperadminChatHistoryView() {
           )}
         >
           <MessagesSquare aria-hidden="true" className="size-4" />
-          <span>Sesi Percakapan ({sessions.length})</span>
+          <span>
+            Sesi Percakapan ({isApiMode ? sessionPagination.total : sessions.length})
+          </span>
         </button>
 
         <button
@@ -973,101 +1006,134 @@ export function SuperadminChatHistoryView() {
           )}
         >
           <Activity aria-hidden="true" className="size-4" />
-          <span>Log Permintaan AI ({requests.length})</span>
+          <span>
+            Log Permintaan AI ({isApiMode ? requestPagination.total : requests.length})
+          </span>
         </button>
       </div>
 
       {/* Konten Tab 1: Sesi Percakapan */}
       {activeTab === "sessions" && (
         <section aria-label="Daftar sesi percakapan pelanggan">
-          {isLoading ? (
-            <div className="space-y-2.5 rounded-panel border border-ink/12 bg-surface-card p-5">
-              <div className="skeleton-shimmer h-10 w-full rounded-control" />
-              <div className="skeleton-shimmer h-12 w-full rounded-control" />
-              <div className="skeleton-shimmer h-12 w-full rounded-control" />
-            </div>
-          ) : (
-            <SuperadminDataTable
-              rows={filteredSessions}
-              getRowId={(s) => s.id}
-              columns={sessionColumns}
-              defaultSortColumnId="lastActivityAt"
-              defaultSortDirection="desc"
-              searchPlaceholder="Cari ID sesi percakapan…"
-              searchFilter={(s, q) => s.id.toLowerCase().includes(q)}
-              rowHighlight={(s) =>
-                s.failedRequestCount > 0
-                  ? "danger"
-                  : new Date(s.expiresAt).getTime() < referenceNowMs
-                    ? "muted"
-                    : "default"
-              }
-              filterControls={
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    aria-pressed={onlyFailedSessions}
-                    onClick={() => setOnlyFailedSessions((prev) => !prev)}
-                    className={cn(
-                      "hit-target rounded-full border px-3 type-meta font-bold transition-colors duration-150",
-                      onlyFailedSessions
-                        ? "border-danger bg-danger text-cream"
-                        : "border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle",
-                    )}
-                  >
-                    Hanya Sesi Bermasalah
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={includeExpired}
-                    onClick={() => setIncludeExpired((prev) => !prev)}
-                    className={cn(
-                      "hit-target rounded-full border px-3 type-meta font-bold transition-colors duration-150",
-                      includeExpired
-                        ? "border-secondary bg-secondary text-cream"
-                        : "border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle",
-                    )}
-                  >
-                    Sertakan Sesi Kedaluwarsa
-                  </button>
-                </div>
-              }
-              hasActiveExternalFilters={onlyFailedSessions || !includeExpired}
-              onResetExternalFilters={() => {
-                setOnlyFailedSessions(false);
-                setIncludeExpired(true);
-              }}
-              emptyTitle="Belum ada sesi percakapan AI"
-              emptyDescription="Sesi akan tercatat otomatis setiap kali pelanggan mengirim pertanyaan melalui widget chatbot AKIRA di landing page."
-            />
-          )}
+          <SuperadminDataTable
+            rows={filteredSessions}
+            getRowId={(s) => s.id}
+            columns={sessionColumns}
+            defaultSortColumnId="lastActivityAt"
+            defaultSortDirection="desc"
+            defaultPageSize={20}
+            searchPlaceholder="Cari ID sesi percakapan…"
+            searchFilter={
+              isApiMode ? undefined : (s, q) => s.id.toLowerCase().includes(q)
+            }
+            server={
+              isApiMode
+                ? {
+                    page: sessionPagination.page,
+                    pageSize: sessionLimit,
+                    totalItems: sessionPagination.total,
+                    totalPages: sessionPagination.totalPages,
+                    loading: isLoading,
+                    onPageChange: (next) => setSessionPage(next),
+                    onPageSizeChange: (next) => {
+                      setSessionLimit(next);
+                      setSessionPage(1);
+                    },
+                  }
+                : undefined
+            }
+            rowHighlight={(s) =>
+              s.failedRequestCount > 0
+                ? "danger"
+                : new Date(s.expiresAt).getTime() < referenceNowMs
+                  ? "muted"
+                  : "default"
+            }
+            filterControls={
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={onlyFailedSessions}
+                  onClick={() => {
+                    setOnlyFailedSessions((prev) => !prev);
+                    setSessionPage(1);
+                  }}
+                  className={cn(
+                    "hit-target rounded-full border px-3 type-meta font-bold transition-colors duration-150",
+                    onlyFailedSessions
+                      ? "border-danger bg-danger text-cream"
+                      : "border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle",
+                  )}
+                >
+                  Hanya Sesi Bermasalah
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={includeExpired}
+                  onClick={() => {
+                    setIncludeExpired((prev) => !prev);
+                    setSessionPage(1);
+                  }}
+                  className={cn(
+                    "hit-target rounded-full border px-3 type-meta font-bold transition-colors duration-150",
+                    includeExpired
+                      ? "border-secondary bg-secondary text-cream"
+                      : "border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle",
+                  )}
+                >
+                  Sertakan Sesi Kedaluwarsa
+                </button>
+              </div>
+            }
+            hasActiveExternalFilters={onlyFailedSessions || !includeExpired}
+            onResetExternalFilters={() => {
+              setOnlyFailedSessions(false);
+              setIncludeExpired(true);
+              setSessionPage(1);
+            }}
+            emptyTitle="Belum ada sesi percakapan AI"
+            emptyDescription="Sesi akan tercatat otomatis setiap kali pelanggan mengirim pertanyaan melalui widget chatbot AKIRA di landing page."
+          />
         </section>
       )}
 
       {/* Konten Tab 2: Log Permintaan AI */}
       {activeTab === "requests" && (
         <section aria-label="Log teknis permintaan AI">
-          {isLoading ? (
-            <div className="space-y-2.5 rounded-panel border border-ink/12 bg-surface-card p-5">
-              <div className="skeleton-shimmer h-10 w-full rounded-control" />
-              <div className="skeleton-shimmer h-12 w-full rounded-control" />
-              <div className="skeleton-shimmer h-12 w-full rounded-control" />
-            </div>
-          ) : (
-            <SuperadminDataTable
-              rows={filteredRequests}
-              getRowId={(r) => r.id}
-              columns={requestColumns}
-              defaultSortColumnId="createdAt"
-              defaultSortDirection="desc"
-              searchPlaceholder="Cari ID sesi, request key, atau kode error…"
-              searchFilter={(r, q) =>
-                r.sessionId.toLowerCase().includes(q) ||
-                r.requestKey.toLowerCase().includes(q) ||
-                (r.errorCode ?? "").toLowerCase().includes(q)
-              }
-              rowHighlight={(r) =>
-                r.status === "FAILED"
+          <SuperadminDataTable
+            rows={filteredRequests}
+            getRowId={(r) => r.id}
+            columns={requestColumns}
+            defaultSortColumnId="createdAt"
+            defaultSortDirection="desc"
+            defaultPageSize={20}
+            searchPlaceholder="Cari ID sesi, request key, atau kode error…"
+            searchFilter={
+              isApiMode
+                ? undefined
+                : (r, q) =>
+                    r.sessionId.toLowerCase().includes(q) ||
+                    r.requestKey.toLowerCase().includes(q) ||
+                    (r.errorCode ?? "").toLowerCase().includes(q)
+            }
+            server={
+              isApiMode
+                ? {
+                    page: requestPagination.page,
+                    pageSize: requestLimit,
+                    totalItems: requestPagination.total,
+                    totalPages: requestPagination.totalPages,
+                    loading: isLoading,
+                    onPageChange: (next) => setRequestPage(next),
+                    onPageSizeChange: (next) => {
+                      setRequestLimit(next);
+                      setRequestPage(1);
+                    },
+                  }
+                : undefined
+            }
+            rowHighlight={(r) =>
+              r.status === "FAILED"
                   ? "danger"
                   : r.status === "PENDING"
                     ? "warning"
@@ -1075,37 +1141,51 @@ export function SuperadminChatHistoryView() {
               }
               filterControls={
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      { id: "all", label: "Semua Status" },
-                      { id: "SUCCEEDED", label: "Berhasil" },
-                      { id: "FAILED", label: "Gagal" },
-                      { id: "PENDING", label: "Memproses" },
-                    ] as const
-                  ).map((opt) => (
+                  <button
+                    type="button"
+                    aria-pressed={requestStatusFilter === "all"}
+                    onClick={() => {
+                      setRequestStatusFilter("all");
+                      setRequestPage(1);
+                    }}
+                    className={cn(
+                      "hit-target rounded-full border px-3 type-meta font-bold transition-colors duration-150",
+                      requestStatusFilter === "all"
+                        ? "border-primary bg-primary text-cream"
+                        : "border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle",
+                    )}
+                  >
+                    Semua Status
+                  </button>
+                  {enumEntries(STATUS_LABEL).map(([statusKey, label]) => (
                     <button
-                      key={opt.id}
+                      key={statusKey}
                       type="button"
-                      aria-pressed={requestStatusFilter === opt.id}
-                      onClick={() => setRequestStatusFilter(opt.id)}
+                      aria-pressed={requestStatusFilter === statusKey}
+                      onClick={() => {
+                        setRequestStatusFilter(statusKey);
+                        setRequestPage(1);
+                      }}
                       className={cn(
                         "hit-target rounded-full border px-3 type-meta font-bold transition-colors duration-150",
-                        requestStatusFilter === opt.id
+                        requestStatusFilter === statusKey
                           ? "border-primary bg-primary text-cream"
                           : "border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle",
                       )}
                     >
-                      {opt.label}
+                      {label}
                     </button>
                   ))}
                 </div>
               }
               hasActiveExternalFilters={requestStatusFilter !== "all"}
-              onResetExternalFilters={() => setRequestStatusFilter("all")}
+              onResetExternalFilters={() => {
+                setRequestStatusFilter("all");
+                setRequestPage(1);
+              }}
               emptyTitle="Belum ada log permintaan AI"
               emptyDescription="Setiap permintaan jawaban ke layanan AI akan muncul di sini lengkap dengan status, kode error, dan durasi respons."
             />
-          )}
         </section>
       )}
 
@@ -1130,7 +1210,10 @@ export function SuperadminChatHistoryView() {
             <div className="grid grid-cols-2 gap-2.5 rounded-control border border-ink/12 bg-surface-subtle p-3 sm:grid-cols-3">
               <div>
                 <p className="type-meta text-muted">ID Sesi Lengkap</p>
-                <p className="mt-0.5 truncate font-mono text-xs font-bold text-ink">
+                <p
+                  title={activeSession.id}
+                  className="mt-0.5 truncate font-mono text-xs font-bold text-ink"
+                >
                   {activeSession.id}
                 </p>
               </div>

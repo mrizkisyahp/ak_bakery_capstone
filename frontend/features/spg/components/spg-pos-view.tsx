@@ -22,12 +22,15 @@ import { ClientPaginationBar } from "@/components/ui/pagination-bar";
 import { SafeImage } from "@/components/ui/safe-image";
 import { formatPhoneId } from "@/features/superadmin/lib/input-formatters";
 import { cn } from "@/lib/cn";
+import { enumEntries } from "@/lib/domain-labels";
 import { formatRupiah } from "@/lib/format";
 import { useSpgStore } from "../context/spg-store";
 import { PAYMENT_LABELS, createClientRequestKey } from "../lib/format-spg";
 import type { PaymentMethod, SpgDailyStock } from "../types";
 
-const PAYMENT_OPTIONS: PaymentMethod[] = ["TUNAI", "QRIS", "TRANSFER"];
+const PAYMENT_OPTIONS: PaymentMethod[] = enumEntries(PAYMENT_LABELS).map(
+  ([key]) => key,
+);
 const POS_PAGE_SIZE = 12;
 
 interface CartLineItem {
@@ -866,7 +869,10 @@ export function SpgPosView() {
                       )}
                     </div>
 
-                    <h2 className="mt-2 line-clamp-2 min-h-[2.25rem] type-label leading-snug text-ink md:mt-2.5 md:min-h-[2.5rem]">
+                    <h2
+                      title={stock.productName}
+                      className="mt-2 line-clamp-2 min-h-[2.25rem] type-label leading-snug text-ink md:mt-2.5 md:min-h-[2.5rem]"
+                    >
                       {stock.productName}
                     </h2>
                     <p className="mt-0.5 type-label text-primary tabular-nums">

@@ -51,6 +51,7 @@ const STATUS_STYLE: Record<
 };
 
 const TESTIMONIALS_PAGE_SIZE = 8;
+const LANDING_TESTIMONIAL_LIMIT = 6;
 
 export function AdminTestimonialsView() {
   const { feedbacks, setFeedbackPublicationStatus } = useAdminStore();
@@ -67,6 +68,20 @@ export function AdminTestimonialsView() {
     message: string;
     undoTarget: { id: string; previousStatus: FeedbackPublicationStatus } | null;
   } | null>(null);
+
+  const featuredSlotById = useMemo(() => {
+    const publishedSorted = feedbacks
+      .filter((item) => item.publicationStatus === "PUBLISHED")
+      .sort(
+        (a, b) =>
+          new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime(),
+      );
+    const map = new Map<string, number>();
+    publishedSorted
+      .slice(0, LANDING_TESTIMONIAL_LIMIT)
+      .forEach((item, idx) => map.set(item.id, idx + 1));
+    return map;
+  }, [feedbacks]);
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -406,14 +421,28 @@ export function AdminTestimonialsView() {
                     </p>
                   </div>
 
-                  <span
-                    className={cn(
-                      "rounded-full px-3 py-0.5 type-meta font-bold",
-                      style.badgeClass,
-                    )}
-                  >
-                    {style.label}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <span
+                      className={cn(
+                        "rounded-full px-3 py-0.5 type-meta font-bold",
+                        style.badgeClass,
+                      )}
+                    >
+                      {style.label}
+                    </span>
+                    {item.publicationStatus === "PUBLISHED" &&
+                      (featuredSlotById.has(item.id) ? (
+                        <span className="rounded-full bg-success/15 px-2.5 py-0.5 type-meta font-bold text-success tabular-nums">
+                          Beranda #{featuredSlotById.get(item.id)}
+                        </span>
+                      ) : (
+                        <Tooltip label="Landing page hanya menampilkan 6 ulasan terbaru; ulasan aktif yang lebih lama otomatis tergeser.">
+                          <span className="rounded-full border border-ink/20 bg-surface-subtle px-2.5 py-0.5 type-meta font-bold text-muted">
+                            Tergeser (&gt;{LANDING_TESTIMONIAL_LIMIT})
+                          </span>
+                        </Tooltip>
+                      ))}
+                  </div>
                 </div>
 
                 {/* Rating bintang 1..5 */}

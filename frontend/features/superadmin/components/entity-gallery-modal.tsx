@@ -284,7 +284,7 @@ export function EntityGalleryModal({
                           disabled={idx === 0 || isBusy}
                           onClick={() => void handleMove(idx, -1)}
                           aria-label={`Geser kiri foto #${idx + 1}`}
-                          className="grid size-8 place-items-center rounded-control border border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle disabled:opacity-35"
+                          className="hit-target grid place-items-center rounded-control border border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle disabled:opacity-35"
                         >
                           <ArrowLeft aria-hidden="true" className="size-3.5" />
                         </button>
@@ -295,7 +295,7 @@ export function EntityGalleryModal({
                           disabled={idx === images.length - 1 || isBusy}
                           onClick={() => void handleMove(idx, 1)}
                           aria-label={`Geser kanan foto #${idx + 1}`}
-                          className="grid size-8 place-items-center rounded-control border border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle disabled:opacity-35"
+                          className="hit-target grid place-items-center rounded-control border border-ink/20 bg-surface-card text-ink hover:bg-surface-subtle disabled:opacity-35"
                         >
                           <ArrowRight aria-hidden="true" className="size-3.5" />
                         </button>
@@ -309,7 +309,7 @@ export function EntityGalleryModal({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleSetPrimary(img.id)}
-                            className="inline-flex h-8 items-center gap-1 rounded-control border border-primary/40 bg-surface-card px-2 text-[11px] font-bold text-primary hover:bg-primary hover:text-cream disabled:opacity-45"
+                            className="hit-target inline-flex items-center gap-1 rounded-control border border-primary/40 bg-surface-card px-2.5 text-[11px] font-bold text-primary hover:bg-primary hover:text-cream disabled:opacity-45"
                           >
                             <Star aria-hidden="true" className="size-3" />
                             Utama
@@ -322,7 +322,7 @@ export function EntityGalleryModal({
                           disabled={isBusy}
                           onClick={() => void handleDelete(img.id)}
                           aria-label={`Hapus foto #${idx + 1}`}
-                          className="grid size-8 place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream disabled:opacity-45"
+                          className="hit-target grid place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream disabled:opacity-45"
                         >
                           <Trash2 aria-hidden="true" className="size-3.5" />
                         </button>

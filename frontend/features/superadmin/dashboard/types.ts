@@ -434,34 +434,15 @@ export interface DemandForecastData {
 
 // =============================================================================
 // Kamus Copywriting Baku (Handover §8.1 & §8.2 — Ramah Owner 30–50 Tahun)
+// Label enum domain dipusatkan di @/lib/domain-labels agar tidak duplikat.
 // =============================================================================
 
-export const CHANNEL_KIND_LABELS: Record<ChannelKind, string> = {
-  CONSIGNMENT: "Konsinyasi (Transmart)",
-  EVENT: "Event / Bazar",
-  ONLINE: "Online (GoFood/GrabFood/ShopeeFood)",
-  DIRECT: "Direct / WhatsApp & B2B",
-};
-
-export const EXPENSE_TREATMENT_LABELS: Record<ExpenseTreatment, string> = {
-  COGS_PURCHASE: "Belanja Bahan & Kemasan",
-  OPERATING_EXPENSE: "Biaya Operasional",
-  OWNER_DRAW_OR_PETTY_CASH: "Kas Kecil / Penarikan",
-  UNCLASSIFIED: "Belum Diklasifikasi",
-};
-
-export const EXPENSE_SCOPE_LABELS: Record<ExpenseScopeType, string> = {
-  ALL: "Semua Lingkup",
-  GENERAL: "Umum / Dapur Pusat",
-  EVENT: "Khusus Event",
-  CONSIGNMENT: "Khusus Konsinyasi",
-};
-
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  TRANSFER: "Transfer",
-  TUNAI: "Tunai",
-  QRIS: "QRIS",
-};
+export {
+  CHANNEL_KIND_LABELS,
+  EXPENSE_SCOPE_LABELS,
+  EXPENSE_TREATMENT_LABELS,
+  PAYMENT_METHOD_LABELS,
+} from "@/lib/domain-labels";
 
 export const FORECAST_MODE_LABELS: Record<ForecastPredictionMode, string> = {
   ml_adaptive_ridge_fs02: "Prediksi Utama",

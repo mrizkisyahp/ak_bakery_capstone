@@ -1,4 +1,9 @@
-import { ApiError, apiClient, unwrapData } from "@/lib/api-client";
+import {
+  ApiError,
+  apiClient,
+  fetchAllPaginatedItems,
+  unwrapData,
+} from "@/lib/api-client";
 import { formatCategoryLabel } from "@/lib/format";
 import type { AuthRole } from "@/features/auth/types";
 import {
@@ -141,6 +146,35 @@ async function safeGet<T>(
   }
 }
 
+/**
+ * Mengambil seluruh halaman dari endpoint berpaginasi backend (100 item/halaman)
+ * lalu menggabungkannya kembali ke bentuk objek `{ [primaryKey]: items }` agar
+ * seluruh tampilan dan kalkulasi Superadmin tidak pernah terpotong di 100 data.
+ */
+async function safeGetAllPages<
+  T extends Record<string, unknown>,
+  K extends keyof T & string,
+>(
+  path: string,
+  primaryKey: K,
+  params?: Record<string, unknown>,
+  fallbackKey?: keyof T & string,
+): Promise<T> {
+  const items = await fetchAllPaginatedItems<unknown>(
+    path,
+    (payload) => {
+      const primary = payload[primaryKey];
+      if (Array.isArray(primary)) return primary;
+      if (fallbackKey && Array.isArray(payload[fallbackKey])) {
+        return payload[fallbackKey] as unknown[];
+      }
+      return [];
+    },
+    params,
+  );
+  return { [primaryKey]: items } as T;
+}
+
 export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBundle> {
   const [
     heroSetting,
@@ -156,9 +190,6 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     feedbackLinksRes,
     faqsRes,
     syncJobsRes,
-    salesRes,
-    incomesRes,
-    expensesRes,
     eventsRes,
     periodsRes,
     assignmentsRes,
@@ -166,7 +197,6 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     stockUtilRes,
     deliveriesRes,
     usersRes,
-    auditRes,
   ] = await Promise.all([
     safeGet<{
       setting?: {
@@ -185,15 +215,15 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         };
       };
     }>("/website-settings/hero_slides"),
-    safeGet<{
+    safeGetAllPages<{
       categories?: Array<{
         id: string;
         version?: number;
         name: string;
         is_active?: boolean;
       }>;
-    }>("/product-categories", { limit: 100 }),
-    safeGet<{
+    }, "categories">("/product-categories", "categories"),
+    safeGetAllPages<{
       sales_channels?: Array<{
         id: string;
         version?: number;
@@ -210,16 +240,16 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         is_active?: boolean;
         code?: string;
       }>;
-    }>("/sales-channels", { limit: 100 }),
-    safeGet<{
+    }, "sales_channels">("/sales-channels", "sales_channels", undefined, "channels"),
+    safeGetAllPages<{
       partners?: Array<{
         id: string;
         version?: number;
         name: string;
         is_active?: boolean;
       }>;
-    }>("/consignment-partners", { limit: 100 }),
-    safeGet<{
+    }, "partners">("/consignment-partners", "partners"),
+    safeGetAllPages<{
       branches?: Array<{
         id: string;
         version?: number;
@@ -231,8 +261,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         branch_code?: string | null;
         is_active?: boolean;
       }>;
-    }>("/consignment-branches", { limit: 100 }),
-    safeGet<{
+    }, "branches">("/consignment-branches", "branches"),
+    safeGetAllPages<{
       income_categories?: Array<{
         id: string;
         version?: number;
@@ -247,8 +277,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         income_class?: IncomeClass;
         is_active?: boolean;
       }>;
-    }>("/income-categories", { limit: 100 }),
-    safeGet<{
+    }, "income_categories">("/income-categories", "income_categories", undefined, "categories"),
+    safeGetAllPages<{
       expense_categories?: Array<{
         id: string;
         version?: number;
@@ -263,8 +293,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         report_treatment?: ExpenseReportTreatment | null;
         is_active?: boolean;
       }>;
-    }>("/expense-categories", { limit: 100 }),
-    safeGet<{
+    }, "expense_categories">("/expense-categories", "expense_categories", undefined, "categories"),
+    safeGetAllPages<{
       products?: Array<{
         id: string;
         version: number;
@@ -283,8 +313,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         is_published: boolean;
         updated_at?: string;
       }>;
-    }>("/products", { limit: 100 }),
-    safeGet<{
+    }, "products">("/products", "products"),
+    safeGetAllPages<{
       snackboxes?: Array<{
         id: string;
         version: number;
@@ -297,8 +327,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         items?: Array<{ product_name?: string; quantity?: number }>;
         updated_at?: string;
       }>;
-    }>("/snackboxes", { limit: 100 }),
-    safeGet<{
+    }, "snackboxes">("/snackboxes", "snackboxes"),
+    safeGetAllPages<{
       feedbacks?: Array<{
         id: string;
         version: number;
@@ -313,8 +343,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         moderated_by_username?: string | null;
         moderated_at?: string | null;
       }>;
-    }>("/feedbacks", { limit: 100 }),
-    safeGet<{
+    }, "feedbacks">("/feedbacks", "feedbacks"),
+    safeGetAllPages<{
       feedback_links?: Array<{
         id: string;
         period_id: string;
@@ -333,8 +363,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         revoked_at?: string | null;
         revoke_reason?: string | null;
       }>;
-    }>("/feedback-links", { limit: 100 }),
-    safeGet<{
+    }, "feedback_links">("/feedback-links", "feedback_links"),
+    safeGetAllPages<{
       faqs?: Array<{
         id: string;
         version: number;
@@ -345,8 +375,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         created_at?: string;
         updated_at?: string;
       }>;
-    }>("/faqs", { limit: 100 }),
-    safeGet<{
+    }, "faqs">("/faqs", "faqs"),
+    safeGetAllPages<{
       sync_jobs?: Array<{
         id: string;
         entity_id: string;
@@ -357,78 +387,11 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         next_retry_at?: string | null;
         updated_at?: string;
       }>;
-    }>("/sync-jobs", { limit: 100, sort_by: "updated_at", sort_order: "desc" }),
-    safeGet<{
-      sales?: Array<{
-        id: string;
-        version: number;
-        transaction_date: string;
-        transaction_at?: string | null;
-        channel_code?: string | null;
-        channel_kind?: string | null;
-        channel_name?: string | null;
-        event_name?: string | null;
-        period_id?: string | null;
-        branch_id?: string | null;
-        branch_name?: string | null;
-        customer_name?: string | null;
-        customer_whatsapp?: string | null;
-        total_amount: string | number;
-        total_hpp?: string | number;
-        payment_method: PaymentMethod;
-        created_by_username?: string | null;
-        recorded_by_name?: string | null;
-        recorded_by_username?: string | null;
-        status: "POSTED" | "VOID";
-        void_reason?: string | null;
-        items?: Array<{ product_name?: string; quantity: number }>;
-      }>;
-    }>("/sales", { limit: 100, include_items: true }),
-    safeGet<{
-      incomes?: Array<{
-        id: string;
-        version: number;
-        transaction_date: string;
-        category_id?: string | null;
-        category_name?: string | null;
-        income_class?: "OTHER_REVENUE" | "CAPITAL" | null;
-        description?: string | null;
-        amount: string | number;
-        payment_method: PaymentMethod;
-        created_by_username?: string | null;
-        recorded_by_name?: string | null;
-        status: "POSTED" | "VOID";
-        void_reason?: string | null;
-        created_at?: string;
-      }>;
-    }>("/incomes", { limit: 100 }),
-    safeGet<{
-      expenses?: Array<{
-        id: string;
-        version: number;
-        transaction_date: string;
-        category_id?: string | null;
-        category_name?: string | null;
-        category_report_treatment?:
-          | "OPERATING_EXPENSE"
-          | "COGS_PURCHASE"
-          | "OWNER_DRAW_OR_PETTY_CASH"
-          | null;
-        payment_method?: PaymentMethod;
-        amount: string | number;
-        period_id?: string | null;
-        event_name?: string | null;
-        branch_id?: string | null;
-        branch_name?: string | null;
-        description?: string | null;
-        created_by_username?: string | null;
-        recorded_by_name?: string | null;
-        status: "POSTED" | "VOID";
-        void_reason?: string | null;
-        created_at?: string;
-      }>;
-    }>("/expenses", { limit: 100 }),
-    safeGet<{
+    }, "sync_jobs">("/sync-jobs", "sync_jobs", {
+      sort_by: "updated_at",
+      sort_order: "desc",
+    }),
+    safeGetAllPages<{
       events?: Array<{
         id: string;
         version: number;
@@ -438,8 +401,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         is_published?: boolean;
         updated_at?: string;
       }>;
-    }>("/events", { limit: 100 }),
-    safeGet<{
+    }, "events">("/events", "events"),
+    safeGetAllPages<{
       periods?: Array<{
         id: string;
         version?: number;
@@ -448,8 +411,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         ends_at: string;
         location: string;
       }>;
-    }>("/event-periods", { limit: 100 }),
-    safeGet<{
+    }, "periods">("/event-periods", "periods"),
+    safeGetAllPages<{
       assignments?: Array<{
         id: string;
         version?: number;
@@ -476,8 +439,10 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
           remaining_stock_date?: string | null;
         };
       }>;
-    }>("/event-assignments", { limit: 100, include_summary: true }),
-    safeGet<{
+    }, "assignments">("/event-assignments", "assignments", {
+      include_summary: true,
+    }),
+    safeGetAllPages<{
       daily_stocks?: Array<{
         id: string;
         version: number;
@@ -492,12 +457,11 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         initial_stock: number;
         real_time_stock: number;
       }>;
-    }>("/event-daily-stocks", {
-      limit: 100,
+    }, "daily_stocks">("/event-daily-stocks", "daily_stocks", {
       sort_by: "stock_date",
       sort_order: "desc",
     }),
-    safeGet<{
+    safeGetAllPages<{
       items?: Array<{
         daily_stock_id: string;
         allocated_stock: number;
@@ -509,8 +473,8 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         remaining_stock: number;
         sell_through_pct?: number | null;
       }>;
-    }>("/reports/event-stock-utilization", { limit: 100 }),
-    safeGet<{
+    }, "items">("/reports/event-stock-utilization", "items"),
+    safeGetAllPages<{
       deliveries?: Array<{
         id: string;
         period_id: string;
@@ -536,8 +500,10 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
           cancel_reason?: string | null;
         }>;
       }>;
-    }>("/stock-deliveries", { limit: 100, include_items: true }),
-    safeGet<{
+    }, "deliveries">("/stock-deliveries", "deliveries", {
+      include_items: true,
+    }),
+    safeGetAllPages<{
       users?: Array<{
         id: string;
         version: number;
@@ -552,41 +518,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         last_login_at?: string | null;
         created_at?: string;
       }>;
-    }>("/users", { limit: 100 }),
-    safeGet<{
-      audit_logs?: Array<{
-        id: string;
-        occurred_at?: string;
-        created_at?: string;
-        actor_name?: string | null;
-        actor_username?: string | null;
-        actor_role?: AuthRole | null;
-        action?: string;
-        entity_type?: string;
-        entity_id?: string | null;
-        summary?: string | null;
-        before_data?: Record<string, unknown> | null;
-        after_data?: Record<string, unknown> | null;
-        operation_id?: string | null;
-        reason?: string | null;
-      }>;
-      logs?: Array<{
-        id: string;
-        occurred_at?: string;
-        created_at?: string;
-        actor_name?: string | null;
-        actor_username?: string | null;
-        actor_role?: AuthRole | null;
-        action?: string;
-        entity_type?: string;
-        entity_id?: string | null;
-        summary?: string | null;
-        before_data?: Record<string, unknown> | null;
-        after_data?: Record<string, unknown> | null;
-        operation_id?: string | null;
-        reason?: string | null;
-      }>;
-    }>("/audit-logs", { limit: 100, sort_order: "desc" }),
+    }, "users">("/users", "users"),
   ]);
 
   const nowIso = new Date().toISOString();
@@ -789,94 +721,10 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     };
   });
 
-  const saleIncomes: SuperadminIncome[] = (salesRes?.sales ?? []).map((s) => {
-    const qty = (s.items ?? []).reduce((sum, i) => sum + i.quantity, 0) || 1;
-    const summary =
-      (s.items ?? [])
-        .map((i) => `${i.product_name ?? "Produk"} (${i.quantity}x)`)
-        .join(", ") || "Penjualan produk";
-    const ref =
-      s.event_name ||
-      s.branch_name ||
-      s.customer_name ||
-      s.channel_name ||
-      "Penjualan";
-    return {
-      id: s.id,
-      version: s.version,
-      dateKey: s.transaction_date,
-      recordedAt: s.transaction_at ?? `${s.transaction_date}T00:00:00+07:00`,
-      kind: "SALE",
-      channel: mapChannelCode(s.channel_kind ?? s.channel_code, s.channel_name),
-      branchId: s.branch_id ?? null,
-      branchName: s.branch_name ?? null,
-      periodId: s.period_id ?? null,
-      eventName: s.event_name ?? null,
-      customerName: s.customer_name ?? null,
-      customerWhatsapp: s.customer_whatsapp ?? null,
-      referenceLabel: ref,
-      itemsSummary: summary,
-      quantity: qty,
-      totalAmount: Number(s.total_amount ?? 0),
-      estimatedHppTotal: Number(s.total_hpp ?? 0),
-      paymentMethod: s.payment_method,
-      recordedBy:
-        s.recorded_by_name ??
-        s.created_by_username ??
-        s.recorded_by_username ??
-        "Sistem",
-      status: s.status,
-      voidReason: s.void_reason ?? null,
-    };
-  });
-
-  const nonSaleIncomes: SuperadminIncome[] = (incomesRes?.incomes ?? []).map(
-    (inc) => ({
-      id: inc.id,
-      version: inc.version,
-      dateKey: inc.transaction_date,
-      recordedAt: inc.created_at ?? `${inc.transaction_date}T00:00:00+07:00`,
-      kind: "NON_SALE",
-      categoryId: inc.category_id ?? null,
-      incomeClass: inc.income_class ?? "OTHER_REVENUE",
-      channel: "WHATSAPP",
-      referenceLabel: inc.category_name ?? "Pemasukan Non-Penjualan",
-      itemsSummary: inc.description ?? "Pemasukan tambahan",
-      quantity: 1,
-      totalAmount: Number(inc.amount ?? 0),
-      estimatedHppTotal: 0,
-      paymentMethod: inc.payment_method,
-      recordedBy: inc.recorded_by_name ?? inc.created_by_username ?? "Owner",
-      status: inc.status,
-      voidReason: inc.void_reason ?? null,
-    }),
-  );
-
-  const incomes = [...saleIncomes, ...nonSaleIncomes].sort(
-    (a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime(),
-  );
-
-  const expenses: SuperadminExpense[] = (expensesRes?.expenses ?? []).map(
-    (exp) => ({
-      id: exp.id,
-      version: exp.version,
-      dateKey: exp.transaction_date,
-      recordedAt: exp.created_at ?? `${exp.transaction_date}T00:00:00+07:00`,
-      categoryId: exp.category_id ?? null,
-      category: exp.category_name ?? "Operasional",
-      reportTreatment: exp.category_report_treatment ?? "UNCLASSIFIED",
-      paymentMethod: exp.payment_method ?? "TRANSFER",
-      amount: Number(exp.amount ?? 0),
-      periodId: exp.period_id ?? null,
-      eventName: exp.event_name ?? null,
-      branchId: exp.branch_id ?? null,
-      branchName: exp.branch_name ?? null,
-      notes: exp.description ?? "",
-      recordedBy: exp.recorded_by_name ?? exp.created_by_username ?? "Owner",
-      status: exp.status,
-      voidReason: exp.void_reason ?? null,
-    }),
-  );
+  // Transaksi keuangan & audit log tidak lagi ditarik bulk di initial bundle;
+  // masing-masing halaman memuat secara real-time via server-side pagination & data.summary.
+  const incomes: SuperadminIncome[] = [];
+  const expenses: SuperadminExpense[] = [];
 
   const pendingDeliveryByPeriod = new Map<string, number>();
   for (const del of deliveriesRes?.deliveries ?? []) {
@@ -1030,39 +878,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     createdAt: u.created_at ?? nowIso,
   }));
 
-  const rawAuditRows = auditRes?.audit_logs ?? auditRes?.logs ?? [];
-  const auditLogs: SuperadminAuditLog[] = rawAuditRows.map((l) => {
-    const actorDisplay = l.actor_name?.trim()
-      ? l.actor_username?.trim()
-        ? `${l.actor_name.trim()} (@${l.actor_username.trim()})`
-        : l.actor_name.trim()
-      : l.actor_username?.trim() || "Sistem";
-    const resolved = resolveAuditDisplay(l.entity_type, l.action);
-    const entityName = resolveAuditEntityName(
-      resolved.entityLabel,
-      l.entity_id,
-      l.before_data,
-      l.after_data,
-    );
-    return {
-      id: l.id,
-      occurredAt: l.occurred_at ?? l.created_at ?? nowIso,
-      actorName: actorDisplay,
-      actorRole: l.actor_role ?? "SYSTEM",
-      action: resolved.actionType,
-      module: resolved.module,
-      entityName,
-      summary: l.summary?.trim() || resolved.actionLabel,
-      changes: extractFriendlyAuditDiffs(l.before_data, l.after_data),
-      reason: l.reason ?? undefined,
-      rawAction: l.action,
-      rawEntityType: l.entity_type,
-      rawEntityId: l.entity_id ?? null,
-      operationId: l.operation_id ?? null,
-      rawBefore: l.before_data ?? null,
-      rawAfter: l.after_data ?? null,
-    };
-  });
+  const auditLogs: SuperadminAuditLog[] = [];
 
   const consignmentBranches: ConsignmentBranch[] = (
     branchesRes?.branches ?? []
@@ -1451,6 +1267,42 @@ export async function patchSuperadminEventPeriod(
   await apiClient.patch(`/event-periods/${encodeURIComponent(periodId)}`, payload);
 }
 
+export async function deleteSuperadminEvent(
+  eventId: string,
+  reason: string,
+): Promise<void> {
+  try {
+    await apiClient.delete(`/events/${encodeURIComponent(eventId)}`, {
+      data: { reason },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 405)) {
+      throw new Error(
+        "Endpoint DELETE /api/v1/events/{id} belum tersedia di server backend. Untuk saat ini gunakan tombol sembunyikan (soft delete) atau minta tim backend mengaktifkan endpoint hapus event.",
+      );
+    }
+    throw error;
+  }
+}
+
+export async function deleteSuperadminEventPeriod(
+  periodId: string,
+  reason: string,
+): Promise<void> {
+  try {
+    await apiClient.delete(`/event-periods/${encodeURIComponent(periodId)}`, {
+      data: { reason, cascade: true },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 405)) {
+      throw new Error(
+        "Endpoint DELETE /api/v1/event-periods/{id} (cascade delete periode) belum tersedia di server backend. Silakan koordinasikan dengan tim backend untuk mengaktifkannya.",
+      );
+    }
+    throw error;
+  }
+}
+
 export async function postSuperadminEventAssignment(payload: {
   period_id: string;
   user_id: string;
@@ -1524,37 +1376,25 @@ export async function postRescheduleDeliveryItem(
 export async function fetchSuperadminDailyStockHistory(
   dailyStockId: string,
 ): Promise<SuperadminDailyStockHistoryItem[]> {
-  const { data } = await apiClient.get<{
-    history?: Array<{
-      id: string;
-      daily_stock_id: string;
-      action: string;
-      initial_before: number;
-      initial_after: number;
-      available_before: number;
-      available_after: number;
-      actor_username?: string | null;
-      reason?: string | null;
-      occurred_at: string;
-    }>;
-  }>(`/event-daily-stocks/${encodeURIComponent(dailyStockId)}/history`, {
-    params: { limit: 50, sort_order: "desc" },
-  });
-  const unwrapped = unwrapData<{
-    history?: Array<{
-      id: string;
-      daily_stock_id: string;
-      action: string;
-      initial_before: number;
-      initial_after: number;
-      available_before: number;
-      available_after: number;
-      actor_username?: string | null;
-      reason?: string | null;
-      occurred_at: string;
-    }>;
-  }>(data);
-  return (unwrapped.history ?? []).map((h) => ({
+  type RawHistory = {
+    id: string;
+    daily_stock_id: string;
+    action: string;
+    initial_before: number;
+    initial_after: number;
+    available_before: number;
+    available_after: number;
+    actor_username?: string | null;
+    reason?: string | null;
+    occurred_at: string;
+  };
+  const items = await fetchAllPaginatedItems<RawHistory>(
+    `/event-daily-stocks/${encodeURIComponent(dailyStockId)}/history`,
+    (payload) => payload.history as RawHistory[] | undefined,
+    { sort_order: "desc" },
+    { allowNotFoundOrForbidden: false },
+  );
+  return items.map((h) => ({
     id: h.id,
     dailyStockId: h.daily_stock_id,
     action: h.action,
@@ -1856,29 +1696,21 @@ export async function deleteEntityGalleryImage(
 export async function fetchProductPriceHistories(
   productId: string,
 ): Promise<ProductPriceHistoryItem[]> {
-  const { data } = await apiClient.get<{
-    price_histories?: Array<{
-      id: string;
-      product_id: string;
-      retail_price: string | number;
-      hpp: string | number;
-      effective_at: string;
-      changed_by_username?: string | null;
-    }>;
-  }>(`/products/${encodeURIComponent(productId)}/price-histories`, {
-    params: { limit: 50, sort_order: "desc" },
-  });
-  const unwrapped = unwrapData<{
-    price_histories?: Array<{
-      id: string;
-      product_id: string;
-      retail_price: string | number;
-      hpp: string | number;
-      effective_at: string;
-      changed_by_username?: string | null;
-    }>;
-  }>(data);
-  return (unwrapped.price_histories ?? []).map((h) => ({
+  type RawPriceHistory = {
+    id: string;
+    product_id: string;
+    retail_price: string | number;
+    hpp: string | number;
+    effective_at: string;
+    changed_by_username?: string | null;
+  };
+  const items = await fetchAllPaginatedItems<RawPriceHistory>(
+    `/products/${encodeURIComponent(productId)}/price-histories`,
+    (payload) => payload.price_histories as RawPriceHistory[] | undefined,
+    { sort_order: "desc" },
+    { allowNotFoundOrForbidden: false },
+  );
+  return items.map((h) => ({
     id: h.id,
     productId: h.product_id,
     retailPrice: Number(h.retail_price ?? 0),
@@ -1891,41 +1723,27 @@ export async function fetchProductPriceHistories(
 export async function fetchSnackBoxVersions(
   snackBoxId: string,
 ): Promise<SnackBoxVersionRecord[]> {
-  const { data } = await apiClient.get<{
-    versions?: Array<{
-      id: string;
-      snackbox_id: string;
-      packaging_cost: string | number;
-      effective_at: string;
-      changed_by_username?: string | null;
-      items?: Array<{
-        product_id?: string;
-        product_name?: string;
-        name?: string;
-        quantity?: number;
-        unit_cost?: string | number;
-      }>;
+  type RawSnackBoxVersion = {
+    id: string;
+    snackbox_id: string;
+    packaging_cost: string | number;
+    effective_at: string;
+    changed_by_username?: string | null;
+    items?: Array<{
+      product_id?: string;
+      product_name?: string;
+      name?: string;
+      quantity?: number;
+      unit_cost?: string | number;
     }>;
-  }>(`/snackboxes/${encodeURIComponent(snackBoxId)}/versions`, {
-    params: { limit: 50, sort_order: "desc" },
-  });
-  const unwrapped = unwrapData<{
-    versions?: Array<{
-      id: string;
-      snackbox_id: string;
-      packaging_cost: string | number;
-      effective_at: string;
-      changed_by_username?: string | null;
-      items?: Array<{
-        product_id?: string;
-        product_name?: string;
-        name?: string;
-        quantity?: number;
-        unit_cost?: string | number;
-      }>;
-    }>;
-  }>(data);
-  return (unwrapped.versions ?? []).map((v) => ({
+  };
+  const items = await fetchAllPaginatedItems<RawSnackBoxVersion>(
+    `/snackboxes/${encodeURIComponent(snackBoxId)}/versions`,
+    (payload) => payload.versions as RawSnackBoxVersion[] | undefined,
+    { sort_order: "desc" },
+    { allowNotFoundOrForbidden: false },
+  );
+  return items.map((v) => ({
     id: v.id,
     snackboxId: v.snackbox_id,
     packagingCost: Number(v.packaging_cost ?? 0),
@@ -2123,13 +1941,41 @@ export async function fetchServerSalesBreakdown(
 export async function fetchServerProductSales(
   fromDate: string,
   toDate: string,
-  limit = 100,
 ): Promise<ServerProductSalesResponse | null> {
-  return safeGet<ServerProductSalesResponse>("/reports/product-sales", {
+  const first = await safeGet<
+    ServerProductSalesResponse & {
+      pagination?: { total_pages?: number };
+    }
+  >("/reports/product-sales", {
     from_date: fromDate,
     to_date: toDate,
-    limit,
+    page: 1,
+    limit: 100,
   });
+  if (!first) return null;
+
+  const totalPages = first.pagination?.total_pages ?? 1;
+  if (totalPages <= 1) return first;
+
+  const extraProducts = [...(first.products ?? [])];
+  for (let page = 2; page <= totalPages; page += 1) {
+    const next = await safeGet<ServerProductSalesResponse>(
+      "/reports/product-sales",
+      {
+        from_date: fromDate,
+        to_date: toDate,
+        page,
+        limit: 100,
+      },
+    );
+    if (next?.products) {
+      extraProducts.push(...next.products);
+    }
+  }
+  return {
+    ...first,
+    products: extraProducts,
+  };
 }
 
 // =====================================================================
@@ -2181,14 +2027,11 @@ interface BackendChatRetentionCleanupResponse {
 export async function fetchSuperadminChatSessions(options?: {
   includeExpired?: boolean;
   hasFailedRequest?: boolean;
-  limit?: number;
 }): Promise<SuperadminChatSession[]> {
-  const { data } = await apiClient.get<{
-    sessions?: BackendChatSessionRecord[];
-  }>("/chat-sessions", {
-    params: {
-      page: 1,
-      limit: options?.limit ?? 100,
+  const sessions = await fetchAllPaginatedItems<BackendChatSessionRecord>(
+    "/chat-sessions",
+    (payload) => payload.sessions as BackendChatSessionRecord[] | undefined,
+    {
       sort_by: "last_activity_at",
       sort_order: "desc",
       ...(options?.includeExpired !== undefined
@@ -2198,9 +2041,9 @@ export async function fetchSuperadminChatSessions(options?: {
         ? { has_failed_request: options.hasFailedRequest }
         : {}),
     },
-  });
-  const unwrapped = unwrapData<{ sessions?: BackendChatSessionRecord[] }>(data);
-  return (unwrapped.sessions ?? []).map((item) => ({
+    { allowNotFoundOrForbidden: false },
+  );
+  return sessions.map((item) => ({
     id: item.id,
     createdAt: item.created_at,
     lastActivityAt: item.last_activity_at,
@@ -2216,17 +2059,13 @@ export async function fetchSuperadminChatSessions(options?: {
 export async function fetchSuperadminChatSessionMessages(
   sessionId: string,
 ): Promise<SuperadminChatMessage[]> {
-  const { data } = await apiClient.get<{
-    messages?: BackendChatMessageRecord[];
-  }>(`/chat-sessions/${encodeURIComponent(sessionId)}/messages`, {
-    params: {
-      page: 1,
-      limit: 100,
-      sort_order: "asc",
-    },
-  });
-  const unwrapped = unwrapData<{ messages?: BackendChatMessageRecord[] }>(data);
-  return (unwrapped.messages ?? []).map((item) => ({
+  const messages = await fetchAllPaginatedItems<BackendChatMessageRecord>(
+    `/chat-sessions/${encodeURIComponent(sessionId)}/messages`,
+    (payload) => payload.messages as BackendChatMessageRecord[] | undefined,
+    { sort_order: "asc" },
+    { allowNotFoundOrForbidden: false },
+  );
+  return messages.map((item) => ({
     id: item.id,
     sessionId: item.session_id,
     role: item.role,
@@ -2250,21 +2089,18 @@ export async function fetchSuperadminChatSessionMessages(
 
 export async function fetchSuperadminChatRequests(options?: {
   status?: "PENDING" | "SUCCEEDED" | "FAILED";
-  limit?: number;
 }): Promise<SuperadminChatRequest[]> {
-  const { data } = await apiClient.get<{
-    requests?: BackendChatRequestRecord[];
-  }>("/chat-requests", {
-    params: {
-      page: 1,
-      limit: options?.limit ?? 100,
+  const requests = await fetchAllPaginatedItems<BackendChatRequestRecord>(
+    "/chat-requests",
+    (payload) => payload.requests as BackendChatRequestRecord[] | undefined,
+    {
       sort_by: "created_at",
       sort_order: "desc",
       ...(options?.status ? { status: options.status } : {}),
     },
-  });
-  const unwrapped = unwrapData<{ requests?: BackendChatRequestRecord[] }>(data);
-  return (unwrapped.requests ?? []).map((item) => ({
+    { allowNotFoundOrForbidden: false },
+  );
+  return requests.map((item) => ({
     id: item.id,
     sessionId: item.session_id,
     userMessageId: item.user_message_id,
@@ -2286,5 +2122,722 @@ export async function postSuperadminChatRetentionCleanup(): Promise<ChatRetentio
     cutoffAt: unwrapped.cutoff_at ?? new Date().toISOString(),
     deletedMessagesCount: Number(unwrapped.deleted_messages_count ?? 0),
     deletedSessionsCount: Number(unwrapped.deleted_sessions_count ?? 0),
+  };
+}
+
+// =====================================================================
+// SERVER-SIDE PAGINATION & SUMMARY KPI REAL-TIME (Kontrak Backend)
+// =====================================================================
+
+export interface ServerPaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+interface BackendPaginationRaw {
+  page?: number;
+  limit?: number;
+  total?: number;
+  total_pages?: number;
+}
+
+function normalizePagination(
+  raw: BackendPaginationRaw | undefined,
+  fallbackPage: number,
+  fallbackLimit: number,
+  fallbackCount: number,
+): ServerPaginationMeta {
+  const limit = Math.max(1, Number(raw?.limit ?? fallbackLimit));
+  const total = Math.max(0, Number(raw?.total ?? fallbackCount));
+  const totalPages = Math.max(
+    1,
+    Number(raw?.total_pages ?? Math.ceil(total / limit)),
+  );
+  const page = Math.min(Math.max(1, Number(raw?.page ?? fallbackPage)), totalPages);
+  return { page, limit, total, totalPages };
+}
+
+export interface SalesPageSummary {
+  totalTransactions: number;
+  postedTransactions: number;
+  voidTransactions: number;
+  totalRevenue: number;
+  totalHpp: number;
+  totalGrossMargin: number;
+}
+
+export interface NonSaleIncomePageSummary {
+  totalTransactions: number;
+  postedTransactions: number;
+  voidTransactions: number;
+  totalPostedAmount: number;
+  totalOtherRevenue: number;
+  totalCapital: number;
+}
+
+export interface ExpensePageSummary {
+  totalTransactions: number;
+  postedTransactions: number;
+  voidTransactions: number;
+  totalPostedAmount: number;
+  totalEventExpense: number;
+  totalOperatingExpense: number;
+  totalCogsPurchase: number;
+  totalOwnerDrawOrPettyCash: number;
+  totalUnclassified: number;
+  unclassifiedPostedTransactions: number;
+}
+
+interface BackendSaleRow {
+  id: string;
+  version: number;
+  transaction_date: string;
+  transaction_at?: string | null;
+  channel_code?: string | null;
+  channel_kind?: string | null;
+  channel_name?: string | null;
+  event_name?: string | null;
+  period_id?: string | null;
+  branch_id?: string | null;
+  branch_name?: string | null;
+  customer_name?: string | null;
+  customer_whatsapp?: string | null;
+  total_amount: string | number;
+  total_hpp?: string | number;
+  payment_method: PaymentMethod;
+  created_by_username?: string | null;
+  recorded_by_name?: string | null;
+  recorded_by_username?: string | null;
+  status: "POSTED" | "VOID";
+  void_reason?: string | null;
+  items?: Array<{ product_name?: string; quantity: number }>;
+}
+
+interface BackendIncomeRow {
+  id: string;
+  version: number;
+  transaction_date: string;
+  category_id?: string | null;
+  category_name?: string | null;
+  income_class?: IncomeClass | null;
+  description?: string | null;
+  amount: string | number;
+  payment_method: PaymentMethod;
+  created_by_username?: string | null;
+  recorded_by_name?: string | null;
+  status: "POSTED" | "VOID";
+  void_reason?: string | null;
+  created_at?: string;
+}
+
+interface BackendExpenseRow {
+  id: string;
+  version: number;
+  transaction_date: string;
+  category_id?: string | null;
+  category_name?: string | null;
+  category_report_treatment?: ExpenseReportTreatment | null;
+  payment_method?: PaymentMethod;
+  amount: string | number;
+  period_id?: string | null;
+  event_name?: string | null;
+  branch_id?: string | null;
+  branch_name?: string | null;
+  description?: string | null;
+  created_by_username?: string | null;
+  recorded_by_name?: string | null;
+  status: "POSTED" | "VOID";
+  void_reason?: string | null;
+  created_at?: string;
+}
+
+interface BackendAuditRow {
+  id: string;
+  occurred_at?: string;
+  created_at?: string;
+  actor_name?: string | null;
+  actor_username?: string | null;
+  actor_role?: AuthRole | null;
+  action?: string;
+  entity_type?: string;
+  entity_id?: string | null;
+  summary?: string | null;
+  before_data?: Record<string, unknown> | null;
+  after_data?: Record<string, unknown> | null;
+  operation_id?: string | null;
+  reason?: string | null;
+}
+
+export async function fetchSuperadminSalesPage(params: {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: "POSTED" | "VOID";
+  channelId?: string;
+  channelKind?: SalesChannelKind;
+  paymentMethod?: PaymentMethod;
+  fromDate?: string;
+  toDate?: string;
+  sortBy?: "transaction_date" | "transaction_at" | "total_amount" | "created_at";
+  sortOrder?: "asc" | "desc";
+}): Promise<{
+  items: SuperadminIncome[];
+  summary: SalesPageSummary;
+  pagination: ServerPaginationMeta;
+}> {
+  const query: Record<string, unknown> = {
+    page: params.page,
+    limit: Math.min(100, Math.max(1, params.limit)),
+    include_items: true,
+    sort_by: params.sortBy ?? "transaction_date",
+    sort_order: params.sortOrder ?? "desc",
+  };
+  if (params.search?.trim()) query.search = params.search.trim();
+  if (params.status) query.status = params.status;
+  if (params.channelId) query.channel_id = params.channelId;
+  if (params.channelKind) query.channel_kind = params.channelKind;
+  if (params.paymentMethod) query.payment_method = params.paymentMethod;
+  if (params.fromDate) query.from_date = params.fromDate;
+  if (params.toDate) query.to_date = params.toDate;
+
+  const { data } = await apiClient.get<{
+    sales?: BackendSaleRow[];
+    summary?: {
+      total_transactions?: number;
+      posted_transactions?: number;
+      void_transactions?: number;
+      total_revenue?: string | number;
+      total_hpp?: string | number;
+      total_gross_margin?: string | number;
+    };
+    pagination?: BackendPaginationRaw;
+  }>("/sales", { params: query });
+
+  const unwrapped = unwrapData<{
+    sales?: BackendSaleRow[];
+    summary?: {
+      total_transactions?: number;
+      posted_transactions?: number;
+      void_transactions?: number;
+      total_revenue?: string | number;
+      total_hpp?: string | number;
+      total_gross_margin?: string | number;
+    };
+    pagination?: BackendPaginationRaw;
+  }>(data);
+
+  const items: SuperadminIncome[] = (unwrapped.sales ?? []).map((s) => {
+    const qty = (s.items ?? []).reduce((sum, i) => sum + i.quantity, 0) || 1;
+    const summaryText =
+      (s.items ?? [])
+        .map((i) => `${i.product_name ?? "Produk"} (${i.quantity}x)`)
+        .join(", ") || "Penjualan produk";
+    const ref =
+      s.event_name ||
+      s.branch_name ||
+      s.customer_name ||
+      s.channel_name ||
+      "Penjualan";
+    return {
+      id: s.id,
+      version: s.version,
+      dateKey: s.transaction_date,
+      recordedAt: s.transaction_at ?? `${s.transaction_date}T00:00:00+07:00`,
+      kind: "SALE",
+      channel: mapChannelCode(s.channel_kind ?? s.channel_code, s.channel_name),
+      branchId: s.branch_id ?? null,
+      branchName: s.branch_name ?? null,
+      periodId: s.period_id ?? null,
+      eventName: s.event_name ?? null,
+      customerName: s.customer_name ?? null,
+      customerWhatsapp: s.customer_whatsapp ?? null,
+      referenceLabel: ref,
+      itemsSummary: summaryText,
+      quantity: qty,
+      totalAmount: Number(s.total_amount ?? 0),
+      estimatedHppTotal: Number(s.total_hpp ?? 0),
+      paymentMethod: s.payment_method,
+      recordedBy:
+        s.recorded_by_name ??
+        s.created_by_username ??
+        s.recorded_by_username ??
+        "Sistem",
+      status: s.status,
+      voidReason: s.void_reason ?? null,
+    };
+  });
+
+  const rawSummary = unwrapped.summary;
+  const postedFallback = items.filter((i) => i.status === "POSTED");
+  const summary: SalesPageSummary = rawSummary
+    ? {
+        totalTransactions: Number(rawSummary.total_transactions ?? 0),
+        postedTransactions: Number(rawSummary.posted_transactions ?? 0),
+        voidTransactions: Number(rawSummary.void_transactions ?? 0),
+        totalRevenue: Number(rawSummary.total_revenue ?? 0),
+        totalHpp: Number(rawSummary.total_hpp ?? 0),
+        totalGrossMargin: Number(rawSummary.total_gross_margin ?? 0),
+      }
+    : {
+        totalTransactions: items.length,
+        postedTransactions: postedFallback.length,
+        voidTransactions: items.length - postedFallback.length,
+        totalRevenue: postedFallback.reduce((s, i) => s + i.totalAmount, 0),
+        totalHpp: postedFallback.reduce((s, i) => s + i.estimatedHppTotal, 0),
+        totalGrossMargin: postedFallback.reduce(
+          (s, i) => s + (i.totalAmount - i.estimatedHppTotal),
+          0,
+        ),
+      };
+
+  return {
+    items,
+    summary,
+    pagination: normalizePagination(
+      unwrapped.pagination,
+      params.page,
+      params.limit,
+      items.length,
+    ),
+  };
+}
+
+export async function fetchSuperadminIncomesPage(params: {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: "POSTED" | "VOID";
+  categoryId?: string;
+  incomeClass?: IncomeClass;
+  paymentMethod?: PaymentMethod;
+  fromDate?: string;
+  toDate?: string;
+  sortBy?: "transaction_date" | "amount" | "created_at";
+  sortOrder?: "asc" | "desc";
+}): Promise<{
+  items: SuperadminIncome[];
+  summary: NonSaleIncomePageSummary;
+  pagination: ServerPaginationMeta;
+}> {
+  const query: Record<string, unknown> = {
+    page: params.page,
+    limit: Math.min(100, Math.max(1, params.limit)),
+    sort_by: params.sortBy ?? "transaction_date",
+    sort_order: params.sortOrder ?? "desc",
+  };
+  if (params.search?.trim()) query.search = params.search.trim();
+  if (params.status) query.status = params.status;
+  if (params.categoryId) query.category_id = params.categoryId;
+  if (params.incomeClass) query.income_class = params.incomeClass;
+  if (params.paymentMethod) query.payment_method = params.paymentMethod;
+  if (params.fromDate) query.from_date = params.fromDate;
+  if (params.toDate) query.to_date = params.toDate;
+
+  const { data } = await apiClient.get<{
+    incomes?: BackendIncomeRow[];
+    summary?: {
+      total_transactions?: number;
+      posted_transactions?: number;
+      void_transactions?: number;
+      total_posted_amount?: string | number;
+      total_other_revenue?: string | number;
+      total_capital?: string | number;
+    };
+    pagination?: BackendPaginationRaw;
+  }>("/incomes", { params: query });
+
+  const unwrapped = unwrapData<{
+    incomes?: BackendIncomeRow[];
+    summary?: {
+      total_transactions?: number;
+      posted_transactions?: number;
+      void_transactions?: number;
+      total_posted_amount?: string | number;
+      total_other_revenue?: string | number;
+      total_capital?: string | number;
+    };
+    pagination?: BackendPaginationRaw;
+  }>(data);
+
+  const items: SuperadminIncome[] = (unwrapped.incomes ?? []).map((inc) => ({
+    id: inc.id,
+    version: inc.version,
+    dateKey: inc.transaction_date,
+    recordedAt: inc.created_at ?? `${inc.transaction_date}T00:00:00+07:00`,
+    kind: "NON_SALE",
+    categoryId: inc.category_id ?? null,
+    incomeClass: inc.income_class ?? "OTHER_REVENUE",
+    channel: "WHATSAPP",
+    referenceLabel: inc.category_name ?? "Pemasukan Non-Penjualan",
+    itemsSummary: inc.description ?? "Pemasukan tambahan",
+    quantity: 1,
+    totalAmount: Number(inc.amount ?? 0),
+    estimatedHppTotal: 0,
+    paymentMethod: inc.payment_method,
+    recordedBy: inc.recorded_by_name ?? inc.created_by_username ?? "Owner",
+    status: inc.status,
+    voidReason: inc.void_reason ?? null,
+  }));
+
+  const rawSummary = unwrapped.summary;
+  const postedFallback = items.filter((i) => i.status === "POSTED");
+  const summary: NonSaleIncomePageSummary = rawSummary
+    ? {
+        totalTransactions: Number(rawSummary.total_transactions ?? 0),
+        postedTransactions: Number(rawSummary.posted_transactions ?? 0),
+        voidTransactions: Number(rawSummary.void_transactions ?? 0),
+        totalPostedAmount: Number(rawSummary.total_posted_amount ?? 0),
+        totalOtherRevenue: Number(rawSummary.total_other_revenue ?? 0),
+        totalCapital: Number(rawSummary.total_capital ?? 0),
+      }
+    : {
+        totalTransactions: items.length,
+        postedTransactions: postedFallback.length,
+        voidTransactions: items.length - postedFallback.length,
+        totalPostedAmount: postedFallback.reduce(
+          (s, i) => s + i.totalAmount,
+          0,
+        ),
+        totalOtherRevenue: postedFallback
+          .filter((i) => i.incomeClass !== "CAPITAL")
+          .reduce((s, i) => s + i.totalAmount, 0),
+        totalCapital: postedFallback
+          .filter((i) => i.incomeClass === "CAPITAL")
+          .reduce((s, i) => s + i.totalAmount, 0),
+      };
+
+  return {
+    items,
+    summary,
+    pagination: normalizePagination(
+      unwrapped.pagination,
+      params.page,
+      params.limit,
+      items.length,
+    ),
+  };
+}
+
+export async function fetchSuperadminExpensesPage(params: {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: "POSTED" | "VOID";
+  categoryId?: string;
+  scope?: "GENERAL" | "EVENT" | "CONSIGNMENT";
+  reportTreatment?: ExpenseReportTreatment;
+  fromDate?: string;
+  toDate?: string;
+  sortBy?: "transaction_date" | "amount" | "created_at";
+  sortOrder?: "asc" | "desc";
+}): Promise<{
+  items: SuperadminExpense[];
+  summary: ExpensePageSummary;
+  pagination: ServerPaginationMeta;
+}> {
+  const query: Record<string, unknown> = {
+    page: params.page,
+    limit: Math.min(100, Math.max(1, params.limit)),
+    sort_by: params.sortBy ?? "transaction_date",
+    sort_order: params.sortOrder ?? "desc",
+  };
+  if (params.search?.trim()) query.search = params.search.trim();
+  if (params.status) query.status = params.status;
+  if (params.categoryId) query.category_id = params.categoryId;
+  if (params.scope) query.scope = params.scope;
+  if (params.reportTreatment) query.report_treatment = params.reportTreatment;
+  if (params.fromDate) query.from_date = params.fromDate;
+  if (params.toDate) query.to_date = params.toDate;
+
+  const { data } = await apiClient.get<{
+    expenses?: BackendExpenseRow[];
+    summary?: {
+      total_transactions?: number;
+      posted_transactions?: number;
+      void_transactions?: number;
+      total_posted_amount?: string | number;
+      total_event_expense?: string | number;
+      total_operating_expense?: string | number;
+      total_cogs_purchase?: string | number;
+      total_owner_draw_or_petty_cash?: string | number;
+      total_unclassified?: string | number;
+      unclassified_posted_transactions?: number;
+    };
+    pagination?: BackendPaginationRaw;
+  }>("/expenses", { params: query });
+
+  const unwrapped = unwrapData<{
+    expenses?: BackendExpenseRow[];
+    summary?: {
+      total_transactions?: number;
+      posted_transactions?: number;
+      void_transactions?: number;
+      total_posted_amount?: string | number;
+      total_event_expense?: string | number;
+      total_operating_expense?: string | number;
+      total_cogs_purchase?: string | number;
+      total_owner_draw_or_petty_cash?: string | number;
+      total_unclassified?: string | number;
+      unclassified_posted_transactions?: number;
+    };
+    pagination?: BackendPaginationRaw;
+  }>(data);
+
+  const items: SuperadminExpense[] = (unwrapped.expenses ?? []).map((exp) => ({
+    id: exp.id,
+    version: exp.version,
+    dateKey: exp.transaction_date,
+    recordedAt: exp.created_at ?? `${exp.transaction_date}T00:00:00+07:00`,
+    categoryId: exp.category_id ?? null,
+    category: exp.category_name ?? "Operasional",
+    reportTreatment: exp.category_report_treatment ?? "UNCLASSIFIED",
+    paymentMethod: exp.payment_method ?? "TRANSFER",
+    amount: Number(exp.amount ?? 0),
+    periodId: exp.period_id ?? null,
+    eventName: exp.event_name ?? null,
+    branchId: exp.branch_id ?? null,
+    branchName: exp.branch_name ?? null,
+    notes: exp.description ?? "",
+    recordedBy: exp.recorded_by_name ?? exp.created_by_username ?? "Owner",
+    status: exp.status,
+    voidReason: exp.void_reason ?? null,
+  }));
+
+  const rawSummary = unwrapped.summary;
+  const postedFallback = items.filter((e) => e.status === "POSTED");
+  const summary: ExpensePageSummary = rawSummary
+    ? {
+        totalTransactions: Number(rawSummary.total_transactions ?? 0),
+        postedTransactions: Number(rawSummary.posted_transactions ?? 0),
+        voidTransactions: Number(rawSummary.void_transactions ?? 0),
+        totalPostedAmount: Number(rawSummary.total_posted_amount ?? 0),
+        totalEventExpense: Number(rawSummary.total_event_expense ?? 0),
+        totalOperatingExpense: Number(rawSummary.total_operating_expense ?? 0),
+        totalCogsPurchase: Number(rawSummary.total_cogs_purchase ?? 0),
+        totalOwnerDrawOrPettyCash: Number(
+          rawSummary.total_owner_draw_or_petty_cash ?? 0,
+        ),
+        totalUnclassified: Number(rawSummary.total_unclassified ?? 0),
+        unclassifiedPostedTransactions: Number(
+          rawSummary.unclassified_posted_transactions ?? 0,
+        ),
+      }
+    : {
+        totalTransactions: items.length,
+        postedTransactions: postedFallback.length,
+        voidTransactions: items.length - postedFallback.length,
+        totalPostedAmount: postedFallback.reduce((s, e) => s + e.amount, 0),
+        totalEventExpense: postedFallback
+          .filter((e) => Boolean(e.eventName))
+          .reduce((s, e) => s + e.amount, 0),
+        totalOperatingExpense: 0,
+        totalCogsPurchase: 0,
+        totalOwnerDrawOrPettyCash: 0,
+        totalUnclassified: 0,
+        unclassifiedPostedTransactions: 0,
+      };
+
+  return {
+    items,
+    summary,
+    pagination: normalizePagination(
+      unwrapped.pagination,
+      params.page,
+      params.limit,
+      items.length,
+    ),
+  };
+}
+
+export async function fetchSuperadminAuditLogsPage(params: {
+  page: number;
+  limit: number;
+  entityType?: string;
+  action?: string;
+  fromDate?: string;
+  toDate?: string;
+  sortOrder?: "asc" | "desc";
+}): Promise<{
+  items: SuperadminAuditLog[];
+  pagination: ServerPaginationMeta;
+}> {
+  const query: Record<string, unknown> = {
+    page: params.page,
+    limit: Math.min(100, Math.max(1, params.limit)),
+    sort_order: params.sortOrder ?? "desc",
+  };
+  if (params.entityType) query.entity_type = params.entityType;
+  if (params.action) query.action = params.action;
+  if (params.fromDate) query.from_date = params.fromDate;
+  if (params.toDate) query.to_date = params.toDate;
+
+  const { data } = await apiClient.get<{
+    audit_logs?: BackendAuditRow[];
+    logs?: BackendAuditRow[];
+    pagination?: BackendPaginationRaw;
+  }>("/audit-logs", { params: query });
+
+  const unwrapped = unwrapData<{
+    audit_logs?: BackendAuditRow[];
+    logs?: BackendAuditRow[];
+    pagination?: BackendPaginationRaw;
+  }>(data);
+
+  const nowIso = new Date().toISOString();
+  const rawRows = unwrapped.audit_logs ?? unwrapped.logs ?? [];
+  const items: SuperadminAuditLog[] = rawRows.map((l) => {
+    const actorDisplay = l.actor_name?.trim()
+      ? l.actor_username?.trim()
+        ? `${l.actor_name.trim()} (@${l.actor_username.trim()})`
+        : l.actor_name.trim()
+      : l.actor_username?.trim() || "Sistem";
+    const resolved = resolveAuditDisplay(l.entity_type, l.action);
+    const entityName = resolveAuditEntityName(
+      resolved.entityLabel,
+      l.entity_id,
+      l.before_data,
+      l.after_data,
+    );
+    return {
+      id: l.id,
+      occurredAt: l.occurred_at ?? l.created_at ?? nowIso,
+      actorName: actorDisplay,
+      actorRole: l.actor_role ?? "SYSTEM",
+      action: resolved.actionType,
+      module: resolved.module,
+      entityName,
+      summary: l.summary?.trim() || resolved.actionLabel,
+      changes: extractFriendlyAuditDiffs(l.before_data, l.after_data),
+      reason: l.reason ?? undefined,
+      rawAction: l.action,
+      rawEntityType: l.entity_type,
+      rawEntityId: l.entity_id ?? null,
+      operationId: l.operation_id ?? null,
+      rawBefore: l.before_data ?? null,
+      rawAfter: l.after_data ?? null,
+    };
+  });
+
+  return {
+    items,
+    pagination: normalizePagination(
+      unwrapped.pagination,
+      params.page,
+      params.limit,
+      items.length,
+    ),
+  };
+}
+
+export async function fetchSuperadminChatSessionsPage(params: {
+  page: number;
+  limit: number;
+  includeExpired?: boolean;
+  hasFailedRequest?: boolean;
+  sortBy?: "last_activity_at" | "created_at" | "expires_at";
+  sortOrder?: "asc" | "desc";
+}): Promise<{
+  items: SuperadminChatSession[];
+  pagination: ServerPaginationMeta;
+}> {
+  const query: Record<string, unknown> = {
+    page: params.page,
+    limit: Math.min(100, Math.max(1, params.limit)),
+    sort_by: params.sortBy ?? "last_activity_at",
+    sort_order: params.sortOrder ?? "desc",
+  };
+  if (params.includeExpired !== undefined) {
+    query.include_expired = params.includeExpired;
+  }
+  if (params.hasFailedRequest !== undefined) {
+    query.has_failed_request = params.hasFailedRequest;
+  }
+
+  const { data } = await apiClient.get<{
+    sessions?: BackendChatSessionRecord[];
+    pagination?: BackendPaginationRaw;
+  }>("/chat-sessions", { params: query });
+
+  const unwrapped = unwrapData<{
+    sessions?: BackendChatSessionRecord[];
+    pagination?: BackendPaginationRaw;
+  }>(data);
+
+  const items: SuperadminChatSession[] = (unwrapped.sessions ?? []).map(
+    (item) => ({
+      id: item.id,
+      createdAt: item.created_at,
+      lastActivityAt: item.last_activity_at,
+      expiresAt: item.expires_at,
+      messageCount: Number(item.message_count ?? 0),
+      userMessageCount: Number(item.user_message_count ?? 0),
+      assistantMessageCount: Number(item.assistant_message_count ?? 0),
+      failedRequestCount: Number(item.failed_request_count ?? 0),
+      pendingRequestCount: Number(item.pending_request_count ?? 0),
+    }),
+  );
+
+  return {
+    items,
+    pagination: normalizePagination(
+      unwrapped.pagination,
+      params.page,
+      params.limit,
+      items.length,
+    ),
+  };
+}
+
+export async function fetchSuperadminChatRequestsPage(params: {
+  page: number;
+  limit: number;
+  status?: "PENDING" | "SUCCEEDED" | "FAILED";
+  sortBy?: "created_at" | "finished_at";
+  sortOrder?: "asc" | "desc";
+}): Promise<{
+  items: SuperadminChatRequest[];
+  pagination: ServerPaginationMeta;
+}> {
+  const query: Record<string, unknown> = {
+    page: params.page,
+    limit: Math.min(100, Math.max(1, params.limit)),
+    sort_by: params.sortBy ?? "created_at",
+    sort_order: params.sortOrder ?? "desc",
+  };
+  if (params.status) query.status = params.status;
+
+  const { data } = await apiClient.get<{
+    requests?: BackendChatRequestRecord[];
+    pagination?: BackendPaginationRaw;
+  }>("/chat-requests", { params: query });
+
+  const unwrapped = unwrapData<{
+    requests?: BackendChatRequestRecord[];
+    pagination?: BackendPaginationRaw;
+  }>(data);
+
+  const items: SuperadminChatRequest[] = (unwrapped.requests ?? []).map(
+    (item) => ({
+      id: item.id,
+      sessionId: item.session_id,
+      userMessageId: item.user_message_id,
+      requestKey: item.request_key,
+      status: item.status,
+      errorCode: item.error_code ?? null,
+      finishedAt: item.finished_at ?? null,
+      createdAt: item.created_at,
+    }),
+  );
+
+  return {
+    items,
+    pagination: normalizePagination(
+      unwrapped.pagination,
+      params.page,
+      params.limit,
+      items.length,
+    ),
   };
 }

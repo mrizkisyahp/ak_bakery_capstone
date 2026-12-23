@@ -1,12 +1,9 @@
-import type { PaymentMethod, SpgEventAssignment } from "../types";
+import { PAYMENT_METHOD_LABELS } from "@/lib/domain-labels";
+import type { SpgEventAssignment } from "../types";
 
 const JAKARTA_TZ = "Asia/Jakarta";
 
-export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
-  TUNAI: "Tunai",
-  QRIS: "QRIS",
-  TRANSFER: "Transfer",
-};
+export const PAYMENT_LABELS = PAYMENT_METHOD_LABELS;
 
 export function formatWibTime(iso: string): string {
   const time = new Intl.DateTimeFormat("id-ID", {

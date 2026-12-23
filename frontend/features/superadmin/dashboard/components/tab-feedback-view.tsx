@@ -397,7 +397,10 @@ export function TabFeedbackView({
                                 className="size-2.5 shrink-0 rounded-full"
                                 aria-hidden="true"
                               />
-                              <span className="truncate font-bold text-ink">
+                              <span
+                                title={slice.sourceLabel}
+                                className="truncate font-bold text-ink"
+                              >
                                 {slice.sourceLabel}
                               </span>
                             </span>
