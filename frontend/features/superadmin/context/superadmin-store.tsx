@@ -2528,6 +2528,7 @@ export function SuperadminStoreProvider({
           snackbox_id?: string;
           quantity: number;
           unit_price?: number;
+          unit_hpp?: number;
         }> = [];
 
         for (const line of input.lineItems ?? []) {
@@ -2538,7 +2539,8 @@ export function SuperadminStoreProvider({
             saleItemsPayload.push({
               product_id: matchedProduct.id,
               quantity: line.quantity,
-              ...(!isEventBackfill ? { unit_price: line.unitPrice } : {}),
+              unit_price: line.unitPrice,
+              unit_hpp: line.unitHpp,
             });
             continue;
           }
@@ -2549,7 +2551,8 @@ export function SuperadminStoreProvider({
             saleItemsPayload.push({
               snackbox_id: matchedSnackBox.id,
               quantity: line.quantity,
-              ...(!isEventBackfill ? { unit_price: line.unitPrice } : {}),
+              unit_price: line.unitPrice,
+              unit_hpp: line.unitHpp,
             });
             continue;
           }

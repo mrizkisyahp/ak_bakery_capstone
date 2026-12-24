@@ -209,6 +209,31 @@ describe('sale.validator', () => {
         assert.equal(manualExactOk.value.transaction_at, '2026-12-06T10:15:30.123456+07:00');
         assert.equal(manualExactOk.value.items[0].unit_price, '12500.50');
         assert.equal(manualExactOk.value.items[1].unit_price, '45000.00');
+
+        const manualHppOverrideOk = createManualSaleSchema.validate({
+            entry_mode: 'OWNER_MANUAL',
+            channel_id: UUID_1,
+            transaction_date: '2026-12-05',
+            timing_basis: 'DATE_ONLY',
+            payment_method: 'TRANSFER',
+            items: [{ product_id: UUID_2, quantity: 2, unit_price: 15000, unit_hpp: 6500 }],
+        });
+        assert.equal(manualHppOverrideOk.error, undefined);
+        assert.equal(manualHppOverrideOk.value.items[0].unit_hpp, '6500.00');
+
+        const backfillOverrideOk = createManualSaleSchema.validate({
+            entry_mode: 'OWNER_EVENT_BACKFILL',
+            entry_reason: 'Koreksi harga promo bazar',
+            channel_id: UUID_1,
+            period_id: UUID_2,
+            transaction_date: '2026-12-05',
+            timing_basis: 'DATE_ONLY',
+            payment_method: 'TUNAI',
+            items: [{ product_id: UUID_3, quantity: 1, unit_price: 13800, unit_hpp: 4500 }],
+        });
+        assert.equal(backfillOverrideOk.error, undefined);
+        assert.equal(backfillOverrideOk.value.items[0].unit_price, '13800.00');
+        assert.equal(backfillOverrideOk.value.items[0].unit_hpp, '4500.00');
         assert.equal(manualExactOk.value.items[1].components[0].product_id, UUID_3);
 
         const manualDateOnlyOk = createManualSaleSchema.validate({
@@ -314,8 +339,7 @@ describe('sale.validator', () => {
                 items: [{ snackbox_id: UUID_3, quantity: 1 }],
             },
             {
-                entry_mode: 'OWNER_EVENT_BACKFILL',
-                entry_reason: 'Terlupa',
+                entry_mode: 'OWNER_MANUAL',
                 channel_id: UUID_1,
                 period_id: UUID_2,
                 transaction_date: '2026-12-05',
@@ -326,11 +350,10 @@ describe('sale.validator', () => {
             {
                 entry_mode: 'OWNER_MANUAL',
                 channel_id: UUID_1,
-                period_id: UUID_2,
                 transaction_date: '2026-12-05',
                 timing_basis: 'DATE_ONLY',
                 payment_method: 'TUNAI',
-                items: [{ product_id: UUID_3, quantity: 1, unit_price: 10000 }],
+                items: [{ product_id: UUID_3, quantity: 1, unit_price: 10000, unit_hpp: -500 }],
             },
             {
                 entry_mode: 'OWNER_MANUAL',

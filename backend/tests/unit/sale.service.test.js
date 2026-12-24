@@ -342,7 +342,10 @@ describe('sale.service', () => {
                             }],
                         };
                     }
-                    if (/FROM public\.sales_channels/.test(sql)) {
+                    if (/today_wib_date/.test(sql)) {
+                    return { rows: [{ today_wib_date: '2026-12-24' }] };
+                }
+                if (/FROM public\.sales_channels/.test(sql)) {
                         return { rows: [{ id: CHANNEL_ID, name: 'Event Booth', channel_kind: 'EVENT', is_active: true }] };
                     }
                     if (/FROM public\.products/.test(sql)) {
@@ -566,6 +569,9 @@ describe('sale.service', () => {
                             has_ended: false,
                         }],
                     };
+                }
+                if (/today_wib_date/.test(sql)) {
+                    return { rows: [{ today_wib_date: '2026-12-24' }] };
                 }
                 if (/FROM public\.sales_channels/.test(sql)) {
                     return { rows: [{ id: CHANNEL_ID, name: 'Event Booth', channel_kind: 'EVENT', is_active: true }] };
@@ -2506,5 +2512,163 @@ describe('sale.service', () => {
                 (err) => err instanceof AppError && err.statusCode === 409 && scenario.msg.test(err.message)
             );
         }
+    });
+
+    it('createManualSale mengizinkan override manual unit_price dan unit_hpp, menandai hpp_basis=MANUAL_OVERRIDE, dan mencatat master vs override ke audit_logs', async () => {
+        const CHANNEL_DIRECT = '00000000-0000-4000-8000-000000000077';
+        const insertedSaleItems = [];
+        const insertedSales = [];
+        const auditLogs = [];
+
+        const mockClient = {
+            query: async (sql, params) => {
+                if (/FROM public\.user_sessions/.test(sql) || /FROM public\.users/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                id: OWNER_ID,
+                                username: 'owner1',
+                                role: 'SUPERADMIN',
+                                is_active: true,
+                                session_id: SESSION_ID,
+                                user_id: OWNER_ID,
+                                revoked_at: null,
+                                is_expired: false,
+                                is_unexpired: true,
+                            },
+                        ],
+                    };
+                }
+                if (/today_wib_date/.test(sql)) {
+                    return { rows: [{ today_wib_date: '2026-12-24' }] };
+                }
+                if (/FROM public\.sales_channels/.test(sql)) {
+                    return { rows: [{ id: CHANNEL_DIRECT, name: 'WhatsApp / B2B', channel_kind: 'DIRECT', is_active: true }] };
+                }
+                if (/FROM public\.products/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                id: PRODUCT_A,
+                                name: 'Abon Ayam Sweet Bread',
+                                is_active: true,
+                                can_sell_individually: true,
+                            },
+                        ],
+                    };
+                }
+                if (/INSERT INTO public\.sales\b/.test(sql)) {
+                    insertedSales.push(params);
+                    return {
+                        rows: [
+                            {
+                                id: SALE_ID,
+                                entry_mode: 'OWNER_MANUAL',
+                                channel_id: CHANNEL_DIRECT,
+                                branch_id: null,
+                                period_id: null,
+                                transaction_date: '2026-12-24',
+                                transaction_at: null,
+                                timing_basis: 'DATE_ONLY',
+                                payment_method: 'TRANSFER',
+                                customer_name: 'Riz',
+                                customer_whatsapp: null,
+                                total_amount: params[11],
+                                status: 'POSTED',
+                                version: '1',
+                                created_by: OWNER_ID,
+                                voided_by: null,
+                                voided_at: null,
+                                void_reason: null,
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            },
+                        ],
+                    };
+                }
+                if (/INSERT INTO public\.sale_items\b/.test(sql)) {
+                    insertedSaleItems.push(params);
+                    return { rows: [{ id: SALE_ITEM_A_ID }] };
+                }
+                return { rows: [] };
+            },
+            release: () => {},
+        };
+
+        const service = createSaleService({
+            db: {
+                pool: { connect: async () => mockClient },
+                query: mockClient.query,
+            },
+            auditService: {
+                recordAuditLog: async (_client, entry) => {
+                    auditLogs.push(entry);
+                },
+            },
+            idempotencyService: {
+                executeIdempotent: async ({ authorize, execute }) => {
+                    if (authorize) await authorize(mockClient);
+                    return {
+                        replayed: false,
+                        statusCode: 201,
+                        responseBody: await execute(mockClient),
+                    };
+                },
+            },
+            eventAssignmentService: {
+                getActiveAssignmentForSpg: async () => ({}),
+                verifyActiveEventAssignmentInTx: async () => ({}),
+            },
+            priceHistoryService: {
+                resolveProductsPriceBatch: async () =>
+                    new Map([
+                        [
+                            PRODUCT_A,
+                            {
+                                retail_price: '13800.00',
+                                hpp: '4000.00',
+                                price_history_id: PH_B_ID,
+                                hpp_basis: 'HISTORY_DATE',
+                            },
+                        ],
+                    ]),
+            },
+            snackboxService: { resolveSnackboxVersionForDate: async () => ({}) },
+        });
+
+        await service.createManualSale({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            idempotencyKey: 'idem-override-hpp-1',
+            data: {
+                entry_mode: 'OWNER_MANUAL',
+                channel_id: CHANNEL_DIRECT,
+                transaction_date: '2026-12-24',
+                timing_basis: 'DATE_ONLY',
+                payment_method: 'TRANSFER',
+                customer_name: 'Riz',
+                entry_reason: 'Pesanan khusus topping ekstra',
+                items: [{ product_id: PRODUCT_A, quantity: 2, unit_price: 16000, unit_hpp: 5500 }],
+            },
+        });
+
+        assert.equal(insertedSales.length, 1);
+        assert.equal(insertedSaleItems.length, 1);
+        // unit_price=16000.00, unit_hpp=5500.00, subtotal=32000.00, hpp_total=11000.00, hpp_basis='MANUAL_OVERRIDE'
+        assert.ok(insertedSaleItems[0].includes('16000.00'));
+        assert.ok(insertedSaleItems[0].includes('5500.00'));
+        assert.ok(insertedSaleItems[0].includes('32000.00'));
+        assert.ok(insertedSaleItems[0].includes('11000.00'));
+        assert.ok(insertedSaleItems[0].includes('MANUAL_OVERRIDE'));
+
+        assert.equal(auditLogs.length, 1);
+        const loggedItem = auditLogs[0].afterData.items[0];
+        assert.equal(loggedItem.unit_price, '16000.00');
+        assert.equal(loggedItem.unit_hpp, '5500.00');
+        assert.equal(loggedItem.master_unit_price, '13800.00');
+        assert.equal(loggedItem.master_unit_hpp, '4000.00');
+        assert.equal(loggedItem.price_overridden, true);
+        assert.equal(loggedItem.hpp_overridden, true);
+        assert.equal(loggedItem.hpp_basis, 'MANUAL_OVERRIDE');
     });
 });

@@ -179,7 +179,8 @@ const paths = {
                                 product_id: uuidSchema(),
                                 snackbox_id: uuidSchema(),
                                 quantity: { type: 'integer', minimum: 1 },
-                                unit_price: { ...moneySchema('12000.00'), description: 'Dipakai untuk CONSIGNMENT / ONLINE / DIRECT.' },
+                                unit_price: { ...moneySchema('12000.00'), description: 'Wajib untuk OWNER_MANUAL; opsional override untuk OWNER_EVENT_BACKFILL (default histori harga server).' },
+                                unit_hpp: { ...moneySchema('5000.00'), description: 'Opsional override HPP satuan oleh SUPERADMIN (jika berbeda dari master, hpp_basis dicatat sebagai MANUAL_OVERRIDE dan dilacak di audit_logs).' },
                                 components: {
                                     type: 'array',
                                     description: 'Override komposisi snackbox per transaksi (OWNER_OVERRIDE).',
