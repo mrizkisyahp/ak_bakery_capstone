@@ -1138,7 +1138,7 @@ describe('sale.service', () => {
         assert.equal('customer_whatsapp' in capturedAudit.afterData, false);
     });
 
-    it('createManualSale (OWNER_EVENT_BACKFILL) mengunci events -> event_periods -> sales_channels -> products -> event_daily_stocks & menolak hari ini saat event berlangsung', async () => {
+    it('createManualSale (OWNER_EVENT_BACKFILL) mengunci events -> event_periods -> sales_channels -> products -> event_daily_stocks, mengizinkan hari ini saat event berlangsung, dan menolak tanggal masa depan', async () => {
         const lockOrder = [];
         let capturedStockUpdate;
         let capturedStockHistory;
@@ -1347,24 +1347,42 @@ describe('sale.service', () => {
         assert.equal(res.data.sale.gross_margin, '12000.00');
 
         hasEndedFlag = false;
+        const todayRes = await service.createManualSale({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            idempotencyKey: 'backfill-today-ongoing',
+            data: {
+                entry_mode: 'OWNER_EVENT_BACKFILL',
+                entry_reason: 'Owner jaga booth hari ini',
+                channel_id: CHANNEL_ID,
+                period_id: PERIOD_ID,
+                transaction_date: '2026-12-06',
+                timing_basis: 'DATE_ONLY',
+                payment_method: 'TUNAI',
+                items: [{ product_id: PRODUCT_A, quantity: 1 }],
+            },
+        });
+        assert.equal(todayRes.data.sale.id, SALE_ID);
+        assert.deepEqual(capturedStockUpdate, [6, STOCK_A_ID]);
+
         await assert.rejects(
             () =>
                 service.createManualSale({
                     actorId: OWNER_ID,
                     actorSessionId: SESSION_ID,
-                    idempotencyKey: 'backfill-today-ongoing',
+                    idempotencyKey: 'backfill-future-date',
                     data: {
                         entry_mode: 'OWNER_EVENT_BACKFILL',
-                        entry_reason: 'Coba hari ini saat event aktif',
+                        entry_reason: 'Coba tanggal masa depan',
                         channel_id: CHANNEL_ID,
                         period_id: PERIOD_ID,
-                        transaction_date: '2026-12-06',
+                        transaction_date: '2026-12-07',
                         timing_basis: 'DATE_ONLY',
                         payment_method: 'TUNAI',
                         items: [{ product_id: PRODUCT_A, quantity: 1 }],
                     },
                 }),
-            (err) => err instanceof AppError && err.statusCode === 400 && /POS/i.test(err.message)
+            (err) => err instanceof AppError && err.statusCode === 400 && /melebihi hari ini/i.test(err.message)
         );
     });
 

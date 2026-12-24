@@ -1839,12 +1839,6 @@ function createSaleService({
                                     400
                                 );
                             }
-                            if (!lockedPeriod.has_ended && transactionDate >= lockedPeriod.today_wib_date) {
-                                throw new AppError(
-                                    'Backfill penjualan event hanya dapat digunakan untuk periode yang sudah selesai atau hari yang sudah lewat pada periode berjalan. Untuk penjualan hari ini, gunakan endpoint POS (/api/v1/sales/pos).',
-                                    400
-                                );
-                            }
 
                             if (timingBasis === TIMING_BASES.EXACT) {
                                 if (!lockedPeriod.instant_not_future) {
