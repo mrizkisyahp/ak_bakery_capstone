@@ -1127,10 +1127,9 @@ export async function postSuperadminManualSale(payload: {
   entry_reason?: string;
   items: Array<{
     product_id?: string;
-    custom_name?: string;
+    snackbox_id?: string;
     quantity: number;
-    unit_price: number;
-    unit_hpp?: number;
+    unit_price?: number;
   }>;
 }): Promise<void> {
   const { entry_mode, branch_id, period_id, ...rest } = payload;
