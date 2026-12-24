@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Layers,
+  Loader2,
   MapPin,
   Package,
   Pencil,
@@ -18,6 +19,7 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
@@ -31,7 +33,12 @@ import {
 import { buildFeedbackPublicUrl } from "@/features/feedback/lib/qr-local";
 import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
+import { env } from "@/lib/env";
 import { formatRupiah } from "@/lib/format";
+import {
+  fetchSuperadminEventPeriodDeleteImpact,
+  type EventPeriodDeleteImpact,
+} from "../api";
 import { useSuperadminStore } from "../context/superadmin-store";
 import {
   validateDateRange,
@@ -145,6 +152,9 @@ export function SuperadminEventsView() {
   const [creatingQrPeriodId, setCreatingQrPeriodId] = useState<string | null>(
     null,
   );
+  const [loadingDeletePeriodId, setLoadingDeletePeriodId] = useState<
+    string | null
+  >(null);
   const [qrModalTarget, setQrModalTarget] = useState<QrPosterTarget | null>(
     null,
   );
@@ -361,21 +371,73 @@ export function SuperadminEventsView() {
     });
   }
 
-  function requestDeletePeriod(
+  async function requestDeletePeriod(
     evt: SuperadminEvent,
     period: SuperadminEventPeriod,
   ) {
-    const periodSalesCount = period.assignments.reduce(
+    // Fallback lokal (mode mock) atau data real-time dari GET /event-periods/{id}/delete-impact (mode API)
+    const fallbackSalesCount = period.assignments.reduce(
       (s, a) => s + a.salesCount,
       0,
     );
-    const periodRevenue = period.assignments.reduce((s, a) => s + a.revenue, 0);
-    const linkedStocks = dailyStocks.filter((s) => s.periodId === period.id);
-    const linkedDeliveries = stockDeliveries.filter(
-      (d) => d.periodId === period.id,
+    const fallbackRevenue = period.assignments.reduce(
+      (s, a) => s + a.revenue,
+      0,
     );
-    const linkedQrs = feedbackLinks.filter((fl) => fl.periodId === period.id);
+    const fallbackStocks = dailyStocks.filter(
+      (s) => s.periodId === period.id,
+    ).length;
+    const fallbackDeliveries = stockDeliveries.filter(
+      (d) => d.periodId === period.id,
+    ).length;
+    const fallbackQrs = feedbackLinks.filter(
+      (fl) => fl.periodId === period.id,
+    ).length;
+
+    let impact: EventPeriodDeleteImpact = {
+      counts: {
+        salesPosted: fallbackSalesCount,
+        salesVoid: 0,
+        expensesPosted: 0,
+        expensesVoid: 0,
+        eventAssignments: period.assignments.length,
+        eventDailyStocks: fallbackStocks,
+        stockDeliveries: fallbackDeliveries,
+        feedbackLinks: fallbackQrs,
+        feedbacks: 0,
+      },
+      financialImpact: {
+        lostSalesRevenue: fallbackRevenue,
+        lostExpensesAmount: 0,
+        netCashflowDelta: -fallbackRevenue,
+      },
+      warnings: [],
+    };
+
+    if (env.dataSource === "api") {
+      setLoadingDeletePeriodId(period.id);
+      try {
+        impact = await fetchSuperadminEventPeriodDeleteImpact(period.id);
+      } catch (error) {
+        setFeedback({
+          ok: false,
+          message:
+            error instanceof Error
+              ? error.message
+              : "Gagal mengambil ringkasan dampak penghapusan periode dari server.",
+        });
+        return;
+      } finally {
+        setLoadingDeletePeriodId(null);
+      }
+    }
+
     const remainingPeriodsCount = Math.max(0, evt.periods.length - 1);
+    const hasFinancialImpact =
+      impact.counts.salesPosted > 0 ||
+      impact.financialImpact.lostSalesRevenue > 0 ||
+      impact.counts.expensesPosted > 0 ||
+      impact.financialImpact.lostExpensesAmount > 0;
 
     setConfirmConfig({
       title: "Hapus Periode Jadwal Ini?",
@@ -408,7 +470,7 @@ export function SuperadminEventsView() {
             </p>
           </div>
 
-          {/* Rincian dampak penghapusan yang mudah dipindai */}
+          {/* Rincian dampak penghapusan real-time dari server */}
           <div className="space-y-2.5 rounded-control border border-danger/35 bg-danger/5 p-3.5">
             <p className="flex items-center gap-1.5 type-secondary font-bold text-danger">
               <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
@@ -422,7 +484,7 @@ export function SuperadminEventsView() {
                   <span>Penugasan SPG</span>
                 </p>
                 <p className="mt-0.5 font-bold tabular-nums text-ink">
-                  {period.assignments.length} SPG
+                  {impact.counts.eventAssignments} SPG
                 </p>
               </div>
 
@@ -432,50 +494,78 @@ export function SuperadminEventsView() {
                   <span>Stok &amp; Kiriman</span>
                 </p>
                 <p className="mt-0.5 font-bold tabular-nums text-ink">
-                  {linkedStocks.length} stok · {linkedDeliveries.length} kiriman
+                  {impact.counts.eventDailyStocks} stok ·{" "}
+                  {impact.counts.stockDeliveries} kiriman
                 </p>
               </div>
 
               <div className="rounded-control border border-danger/20 bg-surface-card px-2.5 py-2">
                 <p className="flex items-center gap-1 text-muted">
                   <QrCode aria-hidden="true" className="size-3.5 shrink-0" />
-                  <span>QR &amp; Tautan Ulasan</span>
+                  <span>QR &amp; Ulasan</span>
                 </p>
                 <p className="mt-0.5 font-bold tabular-nums text-ink">
-                  {linkedQrs.length} tautan QR
+                  {impact.counts.feedbackLinks} QR · {impact.counts.feedbacks}{" "}
+                  ulasan
                 </p>
               </div>
 
               <div
                 className={cn(
                   "rounded-control border px-2.5 py-2",
-                  periodRevenue > 0
+                  impact.financialImpact.lostSalesRevenue > 0
                     ? "border-danger bg-danger/10"
                     : "border-danger/20 bg-surface-card",
                 )}
               >
                 <p className="flex items-center gap-1 text-muted">
                   <Receipt aria-hidden="true" className="size-3.5 shrink-0" />
-                  <span>Transaksi &amp; Omzet</span>
+                  <span>Penjualan &amp; Omzet</span>
                 </p>
                 <p
                   className={cn(
                     "mt-0.5 font-bold tabular-nums",
-                    periodRevenue > 0 ? "text-danger" : "text-ink",
+                    impact.financialImpact.lostSalesRevenue > 0
+                      ? "text-danger"
+                      : "text-ink",
                   )}
                 >
-                  {periodRevenue > 0
-                    ? `${periodSalesCount} trx · ${formatRupiah(periodRevenue)}`
+                  {impact.counts.salesPosted > 0 ||
+                  impact.financialImpact.lostSalesRevenue > 0
+                    ? `${impact.counts.salesPosted} trx · ${formatRupiah(impact.financialImpact.lostSalesRevenue)}`
                     : "Belum ada transaksi"}
                 </p>
               </div>
+
+              {(impact.counts.expensesPosted > 0 ||
+                impact.financialImpact.lostExpensesAmount > 0) && (
+                <div className="col-span-2 rounded-control border border-danger bg-danger/10 px-2.5 py-2">
+                  <p className="flex items-center gap-1 text-muted">
+                    <Wallet aria-hidden="true" className="size-3.5 shrink-0" />
+                    <span>Pengeluaran Khusus Periode</span>
+                  </p>
+                  <p className="mt-0.5 font-bold tabular-nums text-danger">
+                    {impact.counts.expensesPosted} nota ·{" "}
+                    {formatRupiah(impact.financialImpact.lostExpensesAmount)}
+                  </p>
+                </div>
+              )}
             </div>
 
-            {periodRevenue > 0 && (
-              <p className="rounded-control bg-danger/12 px-2.5 py-1.5 type-meta font-bold text-danger">
-                Perhatian: Periode ini sudah memiliki pencatatan omzet.
-                Menghapusnya akan memengaruhi laporan keuangan periode tersebut.
-              </p>
+            {impact.warnings.length > 0 ? (
+              <ul className="space-y-1 rounded-control bg-danger/12 px-3 py-2 type-meta font-bold text-danger">
+                {impact.warnings.map((w, idx) => (
+                  <li key={idx}>• {w}</li>
+                ))}
+              </ul>
+            ) : (
+              hasFinancialImpact && (
+                <p className="rounded-control bg-danger/12 px-2.5 py-1.5 type-meta font-bold text-danger">
+                  Perhatian: Periode ini sudah memiliki catatan keuangan.
+                  Menghapusnya akan memengaruhi laporan keuangan periode
+                  tersebut.
+                </p>
+              )
             )}
           </div>
 
@@ -1393,17 +1483,27 @@ export function SuperadminEventsView() {
                               </button>
                             </Tooltip>
 
-                            <Tooltip label="Hapus permanen periode ini (cascade delete)">
+                            <Tooltip label="Hapus permanen periode ini beserta seluruh datanya">
                               <button
                                 type="button"
-                                onClick={() => requestDeletePeriod(evt, period)}
+                                disabled={loadingDeletePeriodId === period.id}
+                                onClick={() =>
+                                  void requestDeletePeriod(evt, period)
+                                }
                                 aria-label={`Hapus periode ${period.location}`}
-                                className="hit-target grid place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+                                className="hit-target grid place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream disabled:opacity-55"
                               >
-                                <Trash2
-                                  aria-hidden="true"
-                                  className="size-3.5"
-                                />
+                                {loadingDeletePeriodId === period.id ? (
+                                  <Loader2
+                                    aria-hidden="true"
+                                    className="size-3.5 animate-spin"
+                                  />
+                                ) : (
+                                  <Trash2
+                                    aria-hidden="true"
+                                    className="size-3.5"
+                                  />
+                                )}
                               </button>
                             </Tooltip>
                           </div>

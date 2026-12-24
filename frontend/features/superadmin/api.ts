@@ -1267,40 +1267,112 @@ export async function patchSuperadminEventPeriod(
   await apiClient.patch(`/event-periods/${encodeURIComponent(periodId)}`, payload);
 }
 
+export interface EventPeriodDeleteImpact {
+  counts: {
+    salesPosted: number;
+    salesVoid: number;
+    expensesPosted: number;
+    expensesVoid: number;
+    eventAssignments: number;
+    eventDailyStocks: number;
+    stockDeliveries: number;
+    feedbackLinks: number;
+    feedbacks: number;
+  };
+  financialImpact: {
+    lostSalesRevenue: number;
+    lostExpensesAmount: number;
+    netCashflowDelta: number;
+  };
+  warnings: string[];
+}
+
+export async function fetchSuperadminEventPeriodDeleteImpact(
+  periodId: string,
+): Promise<EventPeriodDeleteImpact> {
+  const { data } = await apiClient.get<{
+    counts?: {
+      sales_posted?: number;
+      sales_void?: number;
+      expenses_posted?: number;
+      expenses_void?: number;
+      event_assignments?: number;
+      event_daily_stocks?: number;
+      stock_deliveries?: number;
+      feedback_links?: number;
+      feedbacks?: number;
+    };
+    financial_impact?: {
+      lost_sales_revenue?: number | string;
+      lost_expenses_amount?: number | string;
+      net_cashflow_delta?: number | string;
+    };
+    warnings?: string[];
+  }>(`/event-periods/${encodeURIComponent(periodId)}/delete-impact`);
+
+  const unwrapped = unwrapData<{
+    counts?: {
+      sales_posted?: number;
+      sales_void?: number;
+      expenses_posted?: number;
+      expenses_void?: number;
+      event_assignments?: number;
+      event_daily_stocks?: number;
+      stock_deliveries?: number;
+      feedback_links?: number;
+      feedbacks?: number;
+    };
+    financial_impact?: {
+      lost_sales_revenue?: number | string;
+      lost_expenses_amount?: number | string;
+      net_cashflow_delta?: number | string;
+    };
+    warnings?: string[];
+  }>(data);
+
+  return {
+    counts: {
+      salesPosted: Number(unwrapped.counts?.sales_posted ?? 0),
+      salesVoid: Number(unwrapped.counts?.sales_void ?? 0),
+      expensesPosted: Number(unwrapped.counts?.expenses_posted ?? 0),
+      expensesVoid: Number(unwrapped.counts?.expenses_void ?? 0),
+      eventAssignments: Number(unwrapped.counts?.event_assignments ?? 0),
+      eventDailyStocks: Number(unwrapped.counts?.event_daily_stocks ?? 0),
+      stockDeliveries: Number(unwrapped.counts?.stock_deliveries ?? 0),
+      feedbackLinks: Number(unwrapped.counts?.feedback_links ?? 0),
+      feedbacks: Number(unwrapped.counts?.feedbacks ?? 0),
+    },
+    financialImpact: {
+      lostSalesRevenue: Number(
+        unwrapped.financial_impact?.lost_sales_revenue ?? 0,
+      ),
+      lostExpensesAmount: Number(
+        unwrapped.financial_impact?.lost_expenses_amount ?? 0,
+      ),
+      netCashflowDelta: Number(
+        unwrapped.financial_impact?.net_cashflow_delta ?? 0,
+      ),
+    },
+    warnings: Array.isArray(unwrapped.warnings) ? unwrapped.warnings : [],
+  };
+}
+
 export async function deleteSuperadminEvent(
   eventId: string,
   reason: string,
 ): Promise<void> {
-  try {
-    await apiClient.delete(`/events/${encodeURIComponent(eventId)}`, {
-      data: { reason },
-    });
-  } catch (error) {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 405)) {
-      throw new Error(
-        "Endpoint DELETE /api/v1/events/{id} belum tersedia di server backend. Untuk saat ini gunakan tombol sembunyikan (soft delete) atau minta tim backend mengaktifkan endpoint hapus event.",
-      );
-    }
-    throw error;
-  }
+  await apiClient.delete(`/events/${encodeURIComponent(eventId)}`, {
+    data: { reason },
+  });
 }
 
 export async function deleteSuperadminEventPeriod(
   periodId: string,
   reason: string,
 ): Promise<void> {
-  try {
-    await apiClient.delete(`/event-periods/${encodeURIComponent(periodId)}`, {
-      data: { reason, cascade: true },
-    });
-  } catch (error) {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 405)) {
-      throw new Error(
-        "Endpoint DELETE /api/v1/event-periods/{id} (cascade delete periode) belum tersedia di server backend. Silakan koordinasikan dengan tim backend untuk mengaktifkannya.",
-      );
-    }
-    throw error;
-  }
+  await apiClient.delete(`/event-periods/${encodeURIComponent(periodId)}`, {
+    data: { reason, cascade: true },
+  });
 }
 
 export async function postSuperadminEventAssignment(payload: {
