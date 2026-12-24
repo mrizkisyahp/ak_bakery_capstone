@@ -259,14 +259,31 @@ export function SuperadminUsersView() {
       header: "Aktivitas Terakhir",
       initialWidth: 145,
       sortValue: (u) => u.lastActiveAt ?? "",
-      cell: (u) =>
-        u.lastActiveAt ? (
+      cell: (u) => {
+        if (!u.lastActiveAt) {
+          return <span className="type-meta text-muted">Belum pernah masuk</span>;
+        }
+        const parsed = new Date(u.lastActiveAt);
+        if (Number.isNaN(parsed.getTime())) {
+          return <span className="type-meta text-muted">Belum pernah masuk</span>;
+        }
+        const datePart = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Jakarta",
+        }).format(parsed);
+        const timePart = new Intl.DateTimeFormat("id-ID", {
+          timeZone: "Asia/Jakarta",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        })
+          .format(parsed)
+          .replace(".", ":");
+        return (
           <span className="type-meta tabular-nums text-muted">
-            {u.lastActiveAt.slice(0, 16).replace("T", " ")} WIB
+            {datePart} {timePart} WIB
           </span>
-        ) : (
-          <span className="type-meta text-muted">Belum pernah masuk</span>
-        ),
+        );
+      },
     },
     {
       id: "actions",

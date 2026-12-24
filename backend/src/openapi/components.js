@@ -421,6 +421,7 @@ const OPENAPI_BASE = {
                     is_active: { type: 'boolean' },
                     must_change_password: { type: 'boolean' },
                     version: { type: 'integer', minimum: 1 },
+                    last_login_at: { ...timestampSchema(), nullable: true, description: 'Waktu aktivitas atau login terakhir dari user_sessions (null jika belum pernah masuk).' },
                     created_at: timestampSchema(),
                     updated_at: timestampSchema(),
                 },

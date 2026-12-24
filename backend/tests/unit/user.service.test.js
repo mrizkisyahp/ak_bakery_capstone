@@ -556,4 +556,47 @@ describe('user.service (unit & locking guards)', () => {
         assert.equal(selfForUpdateCount, 1);
         assert.equal(selfRes.revokedOwnSessions, true);
     });
+
+    it('listUsers dan getUserById menyertakan last_login_at dari user_sessions (atau null jika belum pernah masuk)', async () => {
+        const seenAt = new Date('2026-12-24T13:15:00.000Z');
+        const executedSqls = [];
+
+        const service = createUserService({
+            db: {
+                query: async (sql) => {
+                    executedSqls.push(sql);
+                    if (sql.includes('count(*)::int AS total')) {
+                        return { rows: [{ total: 2 }] };
+                    }
+                    if (sql.includes('LIMIT $1 OFFSET $2')) {
+                        return {
+                            rows: [
+                                createBaseUserRow({ id: ACTOR_ID, last_login_at: seenAt }),
+                                createBaseUserRow({ id: TARGET_LARGER_ID, username: 'spg_baru', last_login_at: null }),
+                            ],
+                        };
+                    }
+                    if (sql.includes('WHERE u.id = $1')) {
+                        return {
+                            rows: [createBaseUserRow({ id: ACTOR_ID, last_login_at: seenAt })],
+                        };
+                    }
+                    throw new Error(`Unexpected SQL: ${sql}`);
+                },
+            },
+        });
+
+        const listRes = await service.listUsers({ page: 1, limit: 20 });
+        assert.equal(listRes.users.length, 2);
+        assert.equal(listRes.users[0].last_login_at, seenAt);
+        assert.equal(listRes.users[1].last_login_at, null);
+
+        const detailRes = await service.getUserById(ACTOR_ID);
+        assert.equal(detailRes.last_login_at, seenAt);
+
+        const hasSessionsSubquery = executedSqls.filter(
+            (s) => s.includes('public.user_sessions') && s.includes('COALESCE(us.last_seen_at, us.created_at)')
+        );
+        assert.equal(hasSessionsSubquery.length, 2);
+    });
 });

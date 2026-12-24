@@ -467,6 +467,13 @@
             "type": "integer",
             "minimum": 1
           },
+          "last_login_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T10:30:00.000Z",
+            "nullable": true,
+            "description": "Waktu aktivitas atau login terakhir dari user_sessions (null jika belum pernah masuk)."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",

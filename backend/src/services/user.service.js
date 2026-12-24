@@ -13,6 +13,16 @@ const USER_PUBLIC_COLUMNS = `
   role, is_active, must_change_password, version, created_at, updated_at
 `;
 
+const USER_PUBLIC_COLUMNS_ALIASED = `
+  u.id, u.full_name, u.username, u.email, u.phone_number, u.address,
+  u.role, u.is_active, u.must_change_password, u.version, u.created_at, u.updated_at,
+  (
+    SELECT MAX(COALESCE(us.last_seen_at, us.created_at))
+    FROM public.user_sessions us
+    WHERE us.user_id = u.id
+  ) AS last_login_at
+`;
+
 function formatUserProfile(row) {
     return {
         id: row.id,
@@ -25,6 +35,7 @@ function formatUserProfile(row) {
         is_active: row.is_active,
         must_change_password: row.must_change_password,
         version: Number(row.version),
+        last_login_at: row.last_login_at ?? null,
         created_at: row.created_at,
         updated_at: row.updated_at,
     };
@@ -88,34 +99,34 @@ function createUserService({
 
         if (role !== undefined) {
             params.push(role);
-            conditions.push(`role = $${params.length}`);
+            conditions.push(`u.role = $${params.length}`);
         }
 
         if (isActive !== undefined) {
             params.push(isActive);
-            conditions.push(`is_active = $${params.length}`);
+            conditions.push(`u.is_active = $${params.length}`);
         }
 
         if (typeof search === 'string' && search.length > 0) {
             params.push(`%${escapeLikePattern(search)}%`);
             const pIdx = params.length;
             conditions.push(
-                `(full_name ILIKE $${pIdx} ESCAPE '\\' OR username ILIKE $${pIdx} ESCAPE '\\' OR email ILIKE $${pIdx} ESCAPE '\\')`
+                `(u.full_name ILIKE $${pIdx} ESCAPE '\\' OR u.username ILIKE $${pIdx} ESCAPE '\\' OR u.email ILIKE $${pIdx} ESCAPE '\\')`
             );
         }
 
         const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-        const countSql = `SELECT count(*)::int AS total FROM public.users ${whereClause}`;
+        const countSql = `SELECT count(*)::int AS total FROM public.users u ${whereClause}`;
         const { rows: [countRow] } = await db.query(countSql, params);
         const total = countRow ? countRow.total : 0;
 
         const offset = (page - 1) * limit;
         const dataParams = [...params, limit, offset];
         const listSql = `
-      SELECT ${USER_PUBLIC_COLUMNS}
-      FROM public.users
+      SELECT ${USER_PUBLIC_COLUMNS_ALIASED}
+      FROM public.users u
       ${whereClause}
-      ORDER BY created_at DESC, id DESC
+      ORDER BY u.created_at DESC, u.id DESC
       LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}
     `;
 
@@ -130,9 +141,9 @@ function createUserService({
     async function getUserById(userId) {
         const normalizedUserId = normalizeUuid(userId);
         const { rows } = await db.query(
-            `SELECT ${USER_PUBLIC_COLUMNS}
-       FROM public.users
-       WHERE id = $1`,
+            `SELECT ${USER_PUBLIC_COLUMNS_ALIASED}
+       FROM public.users u
+       WHERE u.id = $1`,
             [normalizedUserId]
         );
 
