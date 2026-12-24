@@ -3,10 +3,17 @@ import { LocalBusinessJsonLd } from "@/components/seo/local-business-json-ld";
 import { CookieConsentBanner } from "@/components/shared/cookie-consent-banner";
 import { ScrollToTopButton } from "@/components/shared/scroll-to-top";
 import { ChatLauncher } from "@/features/chatbot/components/chat-launcher";
+import { getPublicWhatsAppConfig } from "@/features/landing/api";
 import { ContactFooter } from "@/features/landing/components/contact-footer";
 import { Navbar } from "@/features/landing/components/navbar";
 
-export default function PublicLayout({ children }: { children: ReactNode }) {
+export default async function PublicLayout({
+    children,
+}: {
+    children: ReactNode;
+}) {
+    const waConfig = await getPublicWhatsAppConfig();
+
     return (
         <>
             <a
@@ -22,11 +29,16 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                 {children}
             </main>
 
-            <ContactFooter />
+            <ContactFooter
+                whatsappNumber={waConfig.whatsappNumber}
+                phoneDisplay={waConfig.displayPhone}
+                defaultMessageTemplate={waConfig.defaultMessageTemplate}
+                whatsappEnabled={waConfig.isEnabled}
+            />
             <ScrollToTopButton />
             <CookieConsentBanner />
-            <ChatLauncher />
-            <LocalBusinessJsonLd />
+            <ChatLauncher whatsappNumber={waConfig.whatsappNumber} />
+            <LocalBusinessJsonLd whatsappNumber={waConfig.whatsappNumber} />
         </>
     );
 }

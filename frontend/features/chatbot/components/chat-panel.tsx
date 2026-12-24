@@ -113,9 +113,13 @@ function writeStoredMessages(messages: ChatMessage[]): void {
 interface ChatPanelProps {
   /** True ketika pengguna sengaja menekan tombol "Mulai percakapan baru". */
   skipHistoryRestore?: boolean;
+  whatsappNumber?: string;
 }
 
-export function ChatPanel({ skipHistoryRestore = false }: ChatPanelProps) {
+export function ChatPanel({
+  skipHistoryRestore = false,
+  whatsappNumber = siteConfig.whatsappNumber,
+}: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const greeting = createGreetingMessage();
     if (skipHistoryRestore) {
@@ -418,7 +422,7 @@ export function ChatPanel({ skipHistoryRestore = false }: ChatPanelProps) {
               )}
               <a
                 className="hit-target inline-flex items-center gap-1.5 rounded-full bg-secondary px-3.5 type-meta font-bold text-cream transition-colors duration-150 hover:bg-secondary-hover"
-                href={`https://wa.me/${siteConfig.whatsappNumber}`}
+                href={`https://wa.me/${whatsappNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -514,7 +518,7 @@ export function ChatPanel({ skipHistoryRestore = false }: ChatPanelProps) {
             <span>Disimpan untuk peningkatan layanan</span>
           </span>
           <a
-            href={`https://wa.me/${siteConfig.whatsappNumber}`}
+            href={`https://wa.me/${whatsappNumber}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex align-middle items-center gap-1 font-bold text-secondary underline-offset-4 hover:underline"

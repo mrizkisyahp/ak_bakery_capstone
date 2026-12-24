@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
+import { siteConfig } from "@/config/site";
 import {
   ApiError,
   apiClient,
@@ -540,6 +541,60 @@ export async function getTodayJakartaDateKey(): Promise<string> {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+}
+
+export interface PublicWhatsAppConfig {
+  whatsappNumber: string;
+  displayPhone: string;
+  defaultMessageTemplate: string;
+  isEnabled: boolean;
+}
+
+const DEFAULT_PUBLIC_WHATSAPP: PublicWhatsAppConfig = {
+  whatsappNumber: siteConfig.whatsappNumber,
+  displayPhone: siteConfig.phoneDisplay,
+  defaultMessageTemplate:
+    "Halo AK Bakery, saya ingin menanyakan produk dan pemesanan.",
+  isEnabled: true,
+};
+
+interface BackendPublicWhatsAppSetting {
+  setting?: {
+    key?: string;
+    value?: {
+      whatsapp_number?: string;
+      display_phone?: string | null;
+      default_message_template?: string;
+      is_enabled?: boolean;
+    };
+  };
+}
+
+export async function getPublicWhatsAppConfig(): Promise<PublicWhatsAppConfig> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("website-settings");
+
+  if (env.dataSource === "mock") return DEFAULT_PUBLIC_WHATSAPP;
+
+  try {
+    const { data } = await apiClient.get<BackendPublicWhatsAppSetting>(
+      "/public/website-settings/whatsapp_order",
+    );
+    const val = unwrapData<BackendPublicWhatsAppSetting>(data).setting?.value;
+    if (!val?.whatsapp_number) return DEFAULT_PUBLIC_WHATSAPP;
+    return {
+      whatsappNumber: val.whatsapp_number,
+      displayPhone:
+        val.display_phone?.trim() || `+${val.whatsapp_number}`,
+      defaultMessageTemplate:
+        val.default_message_template?.trim() ||
+        DEFAULT_PUBLIC_WHATSAPP.defaultMessageTemplate,
+      isEnabled: val.is_enabled ?? true,
+    };
+  } catch {
+    return DEFAULT_PUBLIC_WHATSAPP;
+  }
 }
 
 function paginate<T>(items: T[], page: number, perPage: number): Paginated<T> {

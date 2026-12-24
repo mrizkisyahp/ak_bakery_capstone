@@ -77,8 +77,7 @@ function SuperadminSidebarContent({
     (item) => item.href === "/superadmin",
   );
   const groupedItems = NAV_ROLE.superadmin.filter(
-    (item) =>
-      item.href !== "/superadmin" && item.href !== "/superadmin/pengaturan",
+    (item) => item.href !== "/superadmin",
   );
   const grouped = groupNavItems(groupedItems);
   const isSettingsActive =

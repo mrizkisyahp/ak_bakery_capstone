@@ -5,7 +5,11 @@ import { env } from "@/lib/env";
  * Structured Data (Schema.org JSON-LD) untuk identitas Bakery lokal & WebSite AK Bakery.
  * Seluruh karakter `<` di-escape menjadi `\u003c` untuk mencegah injeksi penutup tag `<script>`.
  */
-export function LocalBusinessJsonLd() {
+export function LocalBusinessJsonLd({
+  whatsappNumber = siteConfig.whatsappNumber,
+}: {
+  whatsappNumber?: string;
+}) {
   const { kitchen } = siteConfig;
   const siteBase = env.siteUrl.replace(/\/+$/, "");
 
@@ -21,7 +25,7 @@ export function LocalBusinessJsonLd() {
         logo: `${siteBase}/images/brand/ak-bakery-logo.webp`,
         image: `${siteBase}/images/hero/double-choco.webp`,
         description: siteConfig.description,
-        telephone: `+${siteConfig.whatsappNumber}`,
+        telephone: `+${whatsappNumber}`,
         hasMap: kitchen.mapsUrl,
         sameAs: siteConfig.socialLinks
           .map((link) => link.href)
@@ -43,7 +47,7 @@ export function LocalBusinessJsonLd() {
         },
         contactPoint: {
           "@type": "ContactPoint",
-          telephone: `+${siteConfig.whatsappNumber}`,
+          telephone: `+${whatsappNumber}`,
           contactType: "customer service",
           areaServed: "ID",
           availableLanguage: ["Indonesian"],

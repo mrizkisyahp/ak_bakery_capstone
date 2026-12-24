@@ -53,3 +53,31 @@ export function formatPhoneId(raw: string): string {
 
   return digits.match(/.{1,4}/g)?.join("-") ?? digits;
 }
+
+/**
+ * Menormalkan input nomor WhatsApp (08xx, +628xx, 628xx, 8xx) ke format digit
+ * internasional Indonesia `62xxxxxxxxxx` sesuai kontrak `whatsapp_order` backend.
+ */
+export function normalizeWhatsAppDigits(raw: string): string {
+  const digits = stripNonDigits(raw);
+  if (!digits) return "";
+  if (digits.startsWith("62")) return digits.slice(0, 16);
+  if (digits.startsWith("0")) return `62${digits.slice(1)}`.slice(0, 16);
+  if (digits.startsWith("8")) return `62${digits}`.slice(0, 16);
+  return digits.slice(0, 16);
+}
+
+/**
+ * Memformat digit `62xxxxxxxxxx` menjadi nomor tampilan yang mudah dibaca,
+ * misal `628997935662` -> `+62-899-7935-662` atau `6281234567890` -> `+62-812-3456-7890`.
+ */
+export function formatWhatsAppDisplay(waDigits: string): string {
+  const digits = normalizeWhatsAppDigits(waDigits);
+  if (!digits.startsWith("62")) return formatPhoneId(waDigits);
+  const local = digits.slice(2);
+  if (!local) return "+62";
+  if (local.length <= 3) return `+62-${local}`;
+  const prefix = local.slice(0, 3);
+  const rest = local.slice(3).match(/.{1,4}/g)?.join("-") ?? "";
+  return rest ? `+62-${prefix}-${rest}` : `+62-${prefix}`;
+}

@@ -956,6 +956,90 @@ export async function putSuperadminHeroSlides(
   return unwrapData<{ setting?: { version?: number } }>(data).setting?.version;
 }
 
+export interface SuperadminWhatsAppSetting {
+  whatsappNumber: string;
+  displayPhone: string | null;
+  defaultMessageTemplate: string;
+  isEnabled: boolean;
+  version?: number;
+  updatedAt?: string | null;
+  updatedByName?: string | null;
+}
+
+interface BackendWhatsAppSettingRow {
+  key: string;
+  version?: number;
+  updated_at?: string | null;
+  updated_by_name?: string | null;
+  value?: {
+    whatsapp_number?: string;
+    display_phone?: string | null;
+    default_message_template?: string;
+    is_enabled?: boolean;
+  };
+}
+
+export async function fetchSuperadminWhatsAppSetting(): Promise<SuperadminWhatsAppSetting | null> {
+  const res = await safeGet<{ setting?: BackendWhatsAppSettingRow }>(
+    "/website-settings/whatsapp_order",
+  );
+  const setting = res?.setting;
+  if (!setting?.value?.whatsapp_number) return null;
+  return {
+    whatsappNumber: setting.value.whatsapp_number,
+    displayPhone: setting.value.display_phone ?? null,
+    defaultMessageTemplate:
+      setting.value.default_message_template ??
+      "Halo AK Bakery, saya ingin menanyakan produk dan pemesanan.",
+    isEnabled: setting.value.is_enabled ?? true,
+    version: setting.version,
+    updatedAt: setting.updated_at ?? null,
+    updatedByName: setting.updated_by_name ?? null,
+  };
+}
+
+export async function putSuperadminWhatsAppSetting(input: {
+  whatsappNumber: string;
+  displayPhone: string | null;
+  defaultMessageTemplate: string;
+  isEnabled: boolean;
+  version?: number;
+}): Promise<SuperadminWhatsAppSetting> {
+  const body: {
+    version?: number;
+    value: {
+      whatsapp_number: string;
+      display_phone: string | null;
+      default_message_template: string;
+      is_enabled: boolean;
+    };
+  } = {
+    value: {
+      whatsapp_number: input.whatsappNumber,
+      display_phone: input.displayPhone?.trim() || null,
+      default_message_template: input.defaultMessageTemplate.trim(),
+      is_enabled: input.isEnabled,
+    },
+  };
+  if (input.version !== undefined) body.version = input.version;
+
+  const { data } = await apiClient.put<{ setting?: BackendWhatsAppSettingRow }>(
+    "/website-settings/whatsapp_order",
+    body,
+  );
+  const saved = unwrapData<{ setting?: BackendWhatsAppSettingRow }>(data).setting;
+  return {
+    whatsappNumber: saved?.value?.whatsapp_number ?? input.whatsappNumber,
+    displayPhone: saved?.value?.display_phone ?? input.displayPhone,
+    defaultMessageTemplate:
+      saved?.value?.default_message_template ?? input.defaultMessageTemplate,
+    isEnabled: saved?.value?.is_enabled ?? input.isEnabled,
+    version: saved?.version ?? (input.version !== undefined ? input.version + 1 : 1),
+    updatedAt: saved?.updated_at ?? new Date().toISOString(),
+    updatedByName: saved?.updated_by_name ?? null,
+  };
+}
+
 export async function postSuperadminProduct(
   payload: {
     product_category_id: string;

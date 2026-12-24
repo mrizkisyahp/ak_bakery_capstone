@@ -30,6 +30,7 @@ interface SnackBoxOrdererProps {
   packages: SnackPackage[] | null;
   items: SnackItem[] | null;
   todayDateKey: string;
+  whatsappNumber?: string;
 }
 
 type FieldName = "selection" | "customerName" | "boxCount" | "eventDate" | "paymentMethod";
@@ -49,6 +50,7 @@ export function SnackBoxOrderer({
   packages,
   items,
   todayDateKey,
+  whatsappNumber = siteConfig.whatsappNumber,
 }: SnackBoxOrdererProps) {
   const formId = useId();
   const [activeTab, setActiveTab] = useState<"package" | "custom">("package");
@@ -200,7 +202,7 @@ export function SnackBoxOrderer({
         ? buildPackageOrderMessage(selectedPackage, details)
         : buildCustomBoxMessage(customSelection, items ?? [], details);
 
-    const url = buildWhatsAppUrl(siteConfig.whatsappNumber, messageLines);
+    const url = buildWhatsAppUrl(whatsappNumber, messageLines);
     window.open(url, "_blank", "noopener,noreferrer");
   }
 

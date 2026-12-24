@@ -48,7 +48,7 @@ export const NAV_ROLE: Record<Role, NavItem[]> = {
     { label: "Master Referensi", href: "/superadmin/referensi", icon: SlidersHorizontal, group: "Sistem" },
     { label: "Pengguna", href: "/superadmin/pengguna", icon: Users, group: "Sistem" },
     { label: "Audit Log", href: "/superadmin/audit-log", icon: FileClock, group: "Sistem" },
-    { label: "Pengaturan Akun", href: "/superadmin/pengaturan", icon: Settings, group: "Sistem" },
+    { label: "Pengaturan Sistem", href: "/superadmin/pengaturan", icon: Settings, group: "Sistem" },
   ],
   admin: [
     { label: "Poster Hero", href: "/admin/hero", icon: Images, group: "Visibilitas Konten" },

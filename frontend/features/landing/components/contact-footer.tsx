@@ -16,8 +16,23 @@ const EXPLORE_LINKS = [
   { label: "Media Sosial", href: "/#media-sosial" },
 ] as const;
 
-export function ContactFooter() {
+interface ContactFooterProps {
+  whatsappNumber?: string;
+  phoneDisplay?: string;
+  defaultMessageTemplate?: string;
+  whatsappEnabled?: boolean;
+}
+
+export function ContactFooter({
+  whatsappNumber = siteConfig.whatsappNumber,
+  phoneDisplay = siteConfig.phoneDisplay,
+  defaultMessageTemplate,
+  whatsappEnabled = true,
+}: ContactFooterProps) {
   const { kitchen } = siteConfig;
+  const waHref = defaultMessageTemplate?.trim()
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(defaultMessageTemplate.trim())}`
+    : `https://wa.me/${whatsappNumber}`;
 
   return (
     <footer
@@ -66,25 +81,27 @@ export function ContactFooter() {
                   className="size-4 shrink-0 text-warning"
                 />
                 <a
-                  href={`tel:+${siteConfig.whatsappNumber}`}
+                  href={`tel:+${whatsappNumber}`}
                   className="underline underline-offset-4 transition-opacity duration-150 hover:opacity-85 focus-visible:outline-cream"
                 >
-                  {siteConfig.phoneDisplay}
+                  {phoneDisplay}
                 </a>
               </p>
             </div>
 
-            <div className="pt-1 md:pt-2">
-              <ButtonLink
-                href={`https://wa.me/${siteConfig.whatsappNumber}`}
-                variant="inverse"
-                external
-                className="w-full sm:w-auto"
-              >
-                <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
-                <span>Chat lewat WhatsApp</span>
-              </ButtonLink>
-            </div>
+            {whatsappEnabled && (
+              <div className="pt-1 md:pt-2">
+                <ButtonLink
+                  href={waHref}
+                  variant="inverse"
+                  external
+                  className="w-full sm:w-auto"
+                >
+                  <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
+                  <span>Chat lewat WhatsApp</span>
+                </ButtonLink>
+              </div>
+            )}
           </div>
 
           {/* Kolom 2: Navigasi Seluruh Section Landing Page */}

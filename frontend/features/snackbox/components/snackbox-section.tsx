@@ -1,5 +1,6 @@
 import { Section } from "@/components/shared/section";
 import {
+  getPublicWhatsAppConfig,
   getSnackItems,
   getSnackPackages,
   getTodayJakartaDateKey,
@@ -9,10 +10,11 @@ import { SnackBoxOrderer } from "./snackbox-orderer";
 import { SnackBoxTermsChip } from "./snackbox-terms-chip";
 
 export async function SnackBoxSection() {
-  const [packages, items, todayDateKey] = await Promise.all([
+  const [packages, items, todayDateKey, waConfig] = await Promise.all([
     safely(() => getSnackPackages(), "snack-packages"),
     safely(() => getSnackItems(), "snack-items"),
     getTodayJakartaDateKey(),
+    getPublicWhatsAppConfig(),
   ]);
 
   return (
@@ -26,6 +28,7 @@ export async function SnackBoxSection() {
         packages={packages}
         items={items}
         todayDateKey={todayDateKey}
+        whatsappNumber={waConfig.whatsappNumber}
       />
     </Section>
   );

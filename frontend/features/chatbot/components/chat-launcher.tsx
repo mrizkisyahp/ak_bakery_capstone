@@ -65,7 +65,11 @@ function supportsNativeTopLayerExit(): boolean {
   );
 }
 
-export function ChatLauncher() {
+export function ChatLauncher({
+  whatsappNumber,
+}: {
+  whatsappNumber?: string;
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const closingRef = useRef(false);
@@ -276,10 +280,11 @@ export function ChatLauncher() {
         </header>
 
         {hasOpened && (
-          <ChatbotErrorBoundary>
+          <ChatbotErrorBoundary whatsappNumber={whatsappNumber}>
             <ChatPanel
               key={sessionResetKey}
               skipHistoryRestore={sessionResetKey > 0}
+              whatsappNumber={whatsappNumber}
             />
           </ChatbotErrorBoundary>
         )}

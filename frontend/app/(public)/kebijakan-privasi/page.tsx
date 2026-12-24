@@ -12,6 +12,7 @@ import Link from "next/link";
 import { CookiePreferencesTrigger } from "@/components/shared/cookie-consent-banner";
 import { ButtonLink } from "@/components/ui/button-link";
 import { siteConfig } from "@/config/site";
+import { getPublicWhatsAppConfig } from "@/features/landing/api";
 
 export const metadata: Metadata = {
   title: "Kebijakan Privasi",
@@ -60,8 +61,9 @@ const COOKIE_ITEMS = [
   },
 ] as const;
 
-export default function PrivacyPolicyPage() {
+export default async function PrivacyPolicyPage() {
   const { kitchen } = siteConfig;
+  const waConfig = await getPublicWhatsAppConfig();
 
   return (
     <article className="px-4 py-8 md:px-8 md:py-14">
@@ -255,11 +257,11 @@ export default function PrivacyPolicyPage() {
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <ButtonLink
-              href={`https://wa.me/${siteConfig.whatsappNumber}?text=${encodeURIComponent("Halo AK Bakery, saya ingin menanyakan perihal Kebijakan Privasi / data pribadi saya.")}`}
+              href={`https://wa.me/${waConfig.whatsappNumber}?text=${encodeURIComponent("Halo AK Bakery, saya ingin menanyakan perihal Kebijakan Privasi / data pribadi saya.")}`}
               external
             >
               <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
-              <span>Hubungi via WhatsApp ({siteConfig.phoneDisplay})</span>
+              <span>Hubungi via WhatsApp ({waConfig.displayPhone})</span>
             </ButtonLink>
             <CookiePreferencesTrigger
               label="Atur Preferensi Cookie"
