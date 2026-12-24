@@ -1130,6 +1130,7 @@ export async function postSuperadminManualSale(payload: {
     snackbox_id?: string;
     quantity: number;
     unit_price?: number;
+    unit_hpp?: number;
   }>;
 }): Promise<void> {
   const { entry_mode, branch_id, period_id, ...rest } = payload;

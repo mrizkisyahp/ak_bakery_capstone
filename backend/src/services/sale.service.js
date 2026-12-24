@@ -1605,9 +1605,10 @@ function createSaleService({
                 let unitPrice = null;
                 if (entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL) {
                     if (item.unit_price !== undefined) {
-                        throw new AppError(
-                            'unit_price tidak boleh diisi pada OWNER_EVENT_BACKFILL karena harga ditentukan dari histori harga server.',
-                            400
+                        unitPrice = parseNonNegativeMoney(
+                            item.unit_price,
+                            'Harga jual satuan (unit_price)',
+                            { maxIntegerDigits: MAX_MONEY_INTEGER_DIGITS }
                         );
                     }
                 } else {
@@ -1622,12 +1623,20 @@ function createSaleService({
                     });
                 }
 
+                let unitHpp = null;
+                if (item.unit_hpp !== undefined) {
+                    unitHpp = parseNonNegativeMoney(item.unit_hpp, 'HPP satuan (unit_hpp)', {
+                        maxIntegerDigits: MAX_MONEY_INTEGER_DIGITS,
+                    });
+                }
+
                 normalizedItems.push({
                     item_type: 'PRODUCT',
                     product_id: productId,
                     snackbox_id: null,
                     quantity: qty,
                     unit_price: unitPrice,
+                    unit_hpp: unitHpp,
                     components: null,
                 });
             } else {
@@ -1649,6 +1658,12 @@ function createSaleService({
                 const unitPrice = parseNonNegativeMoney(item.unit_price, 'Harga jual satuan (unit_price)', {
                     maxIntegerDigits: MAX_MONEY_INTEGER_DIGITS,
                 });
+                let unitHpp = null;
+                if (item.unit_hpp !== undefined) {
+                    unitHpp = parseNonNegativeMoney(item.unit_hpp, 'HPP satuan (unit_hpp)', {
+                        maxIntegerDigits: MAX_MONEY_INTEGER_DIGITS,
+                    });
+                }
 
                 let normalizedComponents = null;
                 if (item.components !== undefined) {
@@ -1704,6 +1719,7 @@ function createSaleService({
                     snackbox_id: normalizeUuid(item.snackbox_id),
                     quantity: qty,
                     unit_price: unitPrice,
+                    unit_hpp: unitHpp,
                     components: normalizedComponents,
                 });
             }
@@ -1726,6 +1742,7 @@ function createSaleService({
                 snackbox_id: item.snackbox_id,
                 quantity: item.quantity,
                 unit_price: item.unit_price,
+                ...(item.unit_hpp !== null ? { unit_hpp: item.unit_hpp } : {}),
                 components: item.components,
             })),
         };
@@ -2141,11 +2158,24 @@ function createSaleService({
                                     throw new AppError('Histori harga produk tidak ditemukan.', 404);
                                 }
 
+                                const masterUnitPriceCents = moneyToCents(
+                                    priceInfo.retail_price,
+                                    'Harga jual produk'
+                                );
                                 const unitPriceCents =
-                                    entryMode === ENTRY_MODES.OWNER_EVENT_BACKFILL
-                                        ? moneyToCents(priceInfo.retail_price, 'Harga jual produk')
-                                        : moneyToCents(item.unit_price, 'Harga jual satuan');
-                                const unitHppCents = moneyToCents(priceInfo.hpp, 'HPP produk');
+                                    item.unit_price !== null
+                                        ? moneyToCents(item.unit_price, 'Harga jual satuan')
+                                        : masterUnitPriceCents;
+                                const masterUnitHppCents = moneyToCents(priceInfo.hpp, 'HPP produk');
+                                const unitHppCents =
+                                    item.unit_hpp !== null
+                                        ? moneyToCents(item.unit_hpp, 'HPP satuan')
+                                        : masterUnitHppCents;
+                                const isHppOverridden =
+                                    item.unit_hpp !== null && unitHppCents !== masterUnitHppCents;
+                                const isPriceOverridden =
+                                    item.unit_price !== null &&
+                                    unitPriceCents !== masterUnitPriceCents;
                                 const subtotalCents = unitPriceCents * qtyBig;
                                 const hppTotalCents = unitHppCents * qtyBig;
 
@@ -2180,13 +2210,19 @@ function createSaleService({
                                     quantity: item.quantity,
                                     unit_price: centsToMoney(unitPriceCents),
                                     unit_hpp: centsToMoney(unitHppCents),
+                                    master_unit_price: centsToMoney(masterUnitPriceCents),
+                                    master_unit_hpp: centsToMoney(masterUnitHppCents),
+                                    price_overridden: isPriceOverridden,
+                                    hpp_overridden: isHppOverridden,
                                     packaging_cost_per_package: '0.00',
                                     subtotal: centsToMoney(subtotalCents),
                                     hpp_total: centsToMoney(hppTotalCents),
                                     product_price_history_id: priceInfo.price_history_id,
                                     snackbox_version_id: null,
                                     composition_basis: null,
-                                    hpp_basis: priceInfo.hpp_basis,
+                                    hpp_basis: isHppOverridden
+                                        ? 'MANUAL_OVERRIDE'
+                                        : priceInfo.hpp_basis,
                                     components: [],
                                 };
                             }
@@ -2226,7 +2262,15 @@ function createSaleService({
                                 };
                             });
 
-                            const packageUnitHppCents = componentsHppSumCents + packagingCostCents;
+                            const masterPackageUnitHppCents =
+                                componentsHppSumCents + packagingCostCents;
+                            const packageUnitHppCents =
+                                item.unit_hpp !== null
+                                    ? moneyToCents(item.unit_hpp, 'HPP satuan snackbox')
+                                    : masterPackageUnitHppCents;
+                            const isHppOverridden =
+                                item.unit_hpp !== null &&
+                                packageUnitHppCents !== masterPackageUnitHppCents;
                             if (packageUnitHppCents > MAX_NUMERIC_15_2_CENTS) {
                                 throw new AppError(
                                     `Nilai HPP per paket snackbox "${snackbox.name}" melebihi batas maksimum.`,
@@ -2268,13 +2312,19 @@ function createSaleService({
                                 quantity: item.quantity,
                                 unit_price: centsToMoney(unitPriceCents),
                                 unit_hpp: centsToMoney(packageUnitHppCents),
+                                master_unit_price: null,
+                                master_unit_hpp: centsToMoney(masterPackageUnitHppCents),
+                                price_overridden: false,
+                                hpp_overridden: isHppOverridden,
                                 packaging_cost_per_package: centsToMoney(packagingCostCents),
                                 subtotal: centsToMoney(subtotalCents),
                                 hpp_total: centsToMoney(hppTotalCents),
                                 product_price_history_id: null,
                                 snackbox_version_id: item.resolvedVersion.snackbox_version_id,
                                 composition_basis: item.compositionBasis,
-                                hpp_basis: derivePackageHppBasis(preparedComponents, timingBasis),
+                                hpp_basis: isHppOverridden
+                                    ? 'MANUAL_OVERRIDE'
+                                    : derivePackageHppBasis(preparedComponents, timingBasis),
                                 components: preparedComponents,
                             };
                         });
@@ -2440,6 +2490,11 @@ function createSaleService({
                                     product_id: item.product_id,
                                     quantity: item.quantity,
                                     unit_price: item.unit_price,
+                                    unit_hpp: item.unit_hpp,
+                                    master_unit_price: item.master_unit_price,
+                                    master_unit_hpp: item.master_unit_hpp,
+                                    price_overridden: Boolean(item.price_overridden),
+                                    hpp_overridden: Boolean(item.hpp_overridden),
                                     subtotal: item.subtotal,
                                     hpp_basis: item.hpp_basis,
                                     available_before: availableBefore,
@@ -2453,6 +2508,11 @@ function createSaleService({
                                     snackbox_id: item.snackbox_id,
                                     quantity: item.quantity,
                                     unit_price: item.unit_price,
+                                    unit_hpp: item.unit_hpp,
+                                    master_unit_price: item.master_unit_price,
+                                    master_unit_hpp: item.master_unit_hpp,
+                                    price_overridden: Boolean(item.price_overridden),
+                                    hpp_overridden: Boolean(item.hpp_overridden),
                                     subtotal: item.subtotal,
                                     composition_basis: item.composition_basis,
                                     hpp_basis: item.hpp_basis,

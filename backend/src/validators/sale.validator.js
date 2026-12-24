@@ -269,6 +269,7 @@ const manualSaleItemInputSchema = Joi.object({
     snackbox_id: uuidField('ID snackbox (snackbox_id)').optional(),
     quantity: positiveIntField('Jumlah item (quantity)', 100000).required(),
     unit_price: nonNegativeMoneyField('Harga jual satuan (unit_price)').optional(),
+    unit_hpp: nonNegativeMoneyField('HPP satuan (unit_hpp)').optional(),
     components: Joi.array()
         .items(manualSaleComponentInputSchema)
         .min(1)
@@ -414,9 +415,6 @@ const createManualSaleSchema = Joi.object({
             if (value.entry_mode === 'OWNER_EVENT_BACKFILL') {
                 if (item.snackbox_id !== undefined) {
                     return helpers.message('Snackbox hanya tersedia untuk penjualan manual di luar event.');
-                }
-                if (item.unit_price !== undefined) {
-                    return helpers.message('unit_price tidak boleh diisi pada OWNER_EVENT_BACKFILL karena harga ditentukan dari histori harga server.');
                 }
             } else if (value.entry_mode === 'OWNER_MANUAL') {
                 if (item.unit_price === undefined) {
