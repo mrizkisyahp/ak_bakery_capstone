@@ -1077,14 +1077,63 @@ export function SuperadminStoreProvider({
 
   const resolveChannelId = useCallback(
     (channel: SalesChannel): string => {
-      const found = salesChannels.find(
+      const activeRecords = salesChannelRecords.filter((c) => c.isActive);
+      const pool =
+        activeRecords.length > 0 ? activeRecords : salesChannelRecords;
+
+      if (channel === "EVENT") {
+        const byKind = pool.find(
+          (c) =>
+            c.channelKind === "EVENT" ||
+            c.name.toUpperCase().includes("EVENT"),
+        );
+        if (byKind) return byKind.id;
+      } else if (channel === "TRANSMART") {
+        const byKind = pool.find(
+          (c) =>
+            c.channelKind === "CONSIGNMENT" ||
+            c.name.toUpperCase().includes("TRANSMART") ||
+            c.name.toUpperCase().includes("MITRA"),
+        );
+        if (byKind) return byKind.id;
+      } else if (channel === "GOFOOD") {
+        const byName = pool.find(
+          (c) =>
+            c.name.toUpperCase().includes("GOFOOD") ||
+            c.name.toUpperCase().includes("GOJEK"),
+        );
+        if (byName) return byName.id;
+      } else if (channel === "GRABFOOD") {
+        const byName = pool.find((c) =>
+          c.name.toUpperCase().includes("GRAB"),
+        );
+        if (byName) return byName.id;
+      } else if (channel === "SHOPEEFOOD") {
+        const byName = pool.find((c) =>
+          c.name.toUpperCase().includes("SHOPEE"),
+        );
+        if (byName) return byName.id;
+      } else if (channel === "WHATSAPP") {
+        const byName = pool.find(
+          (c) =>
+            c.name.toUpperCase().includes("WHATSAPP") ||
+            c.name.toUpperCase().includes("B2B") ||
+            c.channelKind === "DIRECT",
+        );
+        if (byName) return byName.id;
+      }
+
+      const fallbackByName = salesChannels.find(
         (c) =>
           (c.code ?? c.name).toUpperCase().includes(channel) ||
           c.name.toUpperCase().includes(channel),
       );
-      return found?.id ?? salesChannels[0]?.id ?? "";
+      if (fallbackByName) return fallbackByName.id;
+
+      const nonEventFallback = pool.find((c) => c.channelKind !== "EVENT");
+      return nonEventFallback?.id ?? salesChannels[0]?.id ?? "";
     },
-    [salesChannels],
+    [salesChannelRecords, salesChannels],
   );
 
   // --- HERO SLIDES ---
@@ -2471,6 +2520,9 @@ export function SuperadminStoreProvider({
           );
         }
 
+        const isEventBackfill = input.channel === "EVENT";
+        const isConsignment = input.channel === "TRANSMART";
+
         const saleItemsPayload: Array<{
           product_id?: string;
           snackbox_id?: string;
@@ -2486,7 +2538,7 @@ export function SuperadminStoreProvider({
             saleItemsPayload.push({
               product_id: matchedProduct.id,
               quantity: line.quantity,
-              unit_price: line.unitPrice,
+              ...(!isEventBackfill ? { unit_price: line.unitPrice } : {}),
             });
             continue;
           }
@@ -2497,7 +2549,7 @@ export function SuperadminStoreProvider({
             saleItemsPayload.push({
               snackbox_id: matchedSnackBox.id,
               quantity: line.quantity,
-              unit_price: line.unitPrice,
+              ...(!isEventBackfill ? { unit_price: line.unitPrice } : {}),
             });
             continue;
           }
@@ -2506,9 +2558,6 @@ export function SuperadminStoreProvider({
             message: `Item "${line.name}" belum terdaftar di master Produk atau Paket Snack Box. Pilih dari katalog yang tersedia terlebih dahulu.`,
           };
         }
-
-        const isEventBackfill = input.channel === "EVENT";
-        const isConsignment = input.channel === "TRANSMART";
 
         return runApiMutation(
           () =>
