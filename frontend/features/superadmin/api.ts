@@ -197,6 +197,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     stockUtilRes,
     deliveriesRes,
     usersRes,
+    bestSellersRes,
   ] = await Promise.all([
     safeGet<{
       setting?: {
@@ -519,6 +520,9 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         created_at?: string;
       }>;
     }, "users">("/users", "users"),
+    safeGet<{
+      products?: Array<{ id: string }>;
+    }>("/public/catalog/best-sellers", { limit: 4 }),
   ]);
 
   const nowIso = new Date().toISOString();
@@ -590,6 +594,9 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     isActive: c.is_active ?? true,
   }));
 
+  const bestSellerIds = new Set(
+    (bestSellersRes?.products ?? []).map((item) => item.id),
+  );
   const products: SuperadminProduct[] = [];
   const snackItems: SuperadminSnackItem[] = [];
   for (const p of productsRes?.products ?? []) {
@@ -617,7 +624,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
         description: p.description ?? "",
         imageUrl: p.primary_image_url ?? null,
         isAvailable: p.is_active ?? true,
-        isBestSeller: Boolean(p.is_best_seller),
+        isBestSeller: bestSellerIds.has(p.id) || Boolean(p.is_best_seller),
         isPublished: p.is_published,
         updatedAt: p.updated_at ?? nowIso,
       });

@@ -381,21 +381,74 @@ export function buildMockEvents(now: Date = new Date()): EventItem[] {
       imageAlt: "Booth AK Bakery pada Bazar Mega Syariah di Gedung Smesco",
       periods: [
         {
-          id: "mega-syariah-p2",
+          id: "mega-syariah-p1",
           startDate: jakartaDateOffsetIso(now, 0),
           endDate: jakartaDateOffsetIso(now, 3),
           location:
             "Gedung Smesco lantai 3, Jl. Jenderal Gatot Subroto Kav. 94, Jakarta Selatan 12780",
         },
-        {
-          id: "mega-syariah-p1",
-          startDate: "2026-08-18T00:00:00+07:00",
-          endDate: "2026-08-21T00:00:00+07:00",
-          location:
-            "Menara Mega Syariah, Jl. HR Rasuna Said, Kuningan, Jakarta Selatan",
-        },
+        ...Array.from({ length: 29 }, (_, extraIdx) => {
+          const isUpcoming = extraIdx < 2;
+          const startOffset = isUpcoming
+            ? 10 + extraIdx * 14
+            : -((extraIdx - 1) * 14 + 5);
+          const endOffset = startOffset + (extraIdx % 2 === 0 ? 4 : 3);
+          const spots = [
+            "Gedung Smesco lantai 1, depan eskalator menuju lantai 2, Jakarta Selatan",
+            "Gedung Smesco lantai 3, Koridor Utama Booth B-12, Jakarta Selatan",
+            "Gedung Smesco Exhibition Hall A, Jl. Gatot Subroto Kav. 94, Jakarta Selatan",
+            "Gedung Smesco Lobby Selatan, Area Bazar Karyawan, Jakarta Selatan",
+            "Gedung Smesco lantai 2, Zona Kuliner UMKM, Jakarta Selatan",
+          ];
+          return {
+            id: `mega-syariah-p${extraIdx + 2}`,
+            startDate: jakartaDateOffsetIso(now, startOffset),
+            endDate: jakartaDateOffsetIso(now, endOffset),
+            location: spots[extraIdx % spots.length]!,
+          };
+        }),
       ],
     },
+    ...Array.from({ length: 28 }, (_, i): EventItem => {
+      const venues: Array<[string, string]> = [
+        ["Bazar Gedung BRI II", "Gedung BRI II Lobby Utama, Jl. Jenderal Sudirman Kav. 44-46, Jakarta Pusat"],
+        ["Pop-Up Mall Kota Kasablanka", "Kota Kasablanka LG Floor, Jl. Casablanca Raya Kav. 88, Jakarta Selatan"],
+        ["Bazar Menara Mandiri", "Menara Mandiri Lobby Selatan, Jl. Jenderal Sudirman Kav. 54-55, Jakarta Selatan"],
+        ["Culinary Week Gandaria City", "Gandaria City Main Atrium, Jl. Sultan Iskandar Muda, Jakarta Selatan"],
+        ["Bazar Pegawai Kementerian PUPR", "Halaman Gedung Utama Kementerian PUPR, Jl. Pattimura No. 20, Jakarta Selatan"],
+        ["Pop-Up Booth Pesona Square", "Pesona Square Atrium Utama, Jl. Ir. H. Juanda No. 99, Kota Depok"],
+        ["Bazar UMKM Cilandak Town Square", "Cilandak Town Square Corridor Tengah, Jl. TB Simatupang Kav. 17, Jakarta Selatan"],
+        ["Festival Roti Pondok Indah Mall", "Pondok Indah Mall 1 North Skywalk, Kebayoran Lama, Jakarta Selatan"],
+        ["Bazar Karyawan Bank Syariah Indonesia", "The Tower BSI Lobby, Jl. Jenderal Gatot Subroto Kav. 27, Jakarta Selatan"],
+        ["Pop-Up Corner AEON Mall Tanjung Barat", "AEON Mall Tanjung Barat GF, Jl. Raya Tanjung Barat No. 163, Jakarta Selatan"],
+        ["Bazar Kuliner Wisma BNI 46", "Wisma BNI 46 Food Court Plaza, Jl. Jenderal Sudirman Kav. 1, Jakarta Pusat"],
+        ["Pekan UMKM Transpark Juanda", "Transpark Mall Juanda Atrium, Jl. Ir. H. Juanda, Bekasi Timur"],
+        ["Pop-Up Booth Bintaro Jaya Xchange", "Bintaro Jaya Xchange Mall LG, Pondok Aren, Tangerang Selatan"],
+        ["Bazar Instansi Kementerian Keuangan", "Gedung Djuanda I Kementerian Keuangan, Lapangan Banteng Timur, Jakarta Pusat"],
+      ];
+      const [baseTitle, location] = venues[i % venues.length]!;
+      const batch = i < venues.length ? "" : ` · Seri ${Math.floor(i / venues.length) + 1}`;
+      const title = `${baseTitle}${batch}`;
+      const startDate = jakartaDateOffsetIso(now, -(i % 3));
+      const endDate = jakartaDateOffsetIso(now, 1 + (i % 4));
+      return {
+        id: `ongoing-mock-event-${i + 1}`,
+        title,
+        startDate,
+        endDate,
+        location,
+        imageUrl: null,
+        imageAlt: `Booth AK Bakery pada ${title}`,
+        periods: [
+          {
+            id: `ongoing-mock-period-${i + 1}`,
+            startDate,
+            endDate,
+            location,
+          },
+        ],
+      };
+    }),
     {
       id: "bazar-smesco",
       title: "Bazar Smesco UMKM",

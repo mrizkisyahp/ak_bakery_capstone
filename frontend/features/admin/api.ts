@@ -226,6 +226,7 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
     rawPeriods,
     rawFeedbacks,
     rawLinks,
+    rawBestSellers,
   ] = await Promise.all([
     fetchAdminHeroSlides(),
     fetchAllPaginatedItems<BackendProduct>(
@@ -262,8 +263,20 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
       "/feedback-links",
       (payload) => payload.feedback_links as BackendFeedbackLink[] | undefined,
     ).catch(() => []),
+    apiClient
+      .get<{ products?: Array<{ id: string }> }>(
+        "/public/catalog/best-sellers",
+        { params: { limit: 4 } },
+      )
+      .then(
+        (res) =>
+          unwrapData<{ products?: Array<{ id: string }> }>(res.data).products ??
+          [],
+      )
+      .catch(() => []),
   ]);
 
+  const bestSellerIds = new Set(rawBestSellers.map((item) => item.id));
   const products: AdminProductItem[] = [];
   const snackItems: AdminSnackItem[] = [];
 
@@ -287,7 +300,7 @@ export async function fetchAdminRemoteBundle(): Promise<AdminRemoteBundle> {
         categoryLabel: catLabel,
         unitPrice: Number(p.retail_price ?? 0),
         imageUrl: p.primary_image_url ?? null,
-        isBestSeller: Boolean(p.is_best_seller),
+        isBestSeller: bestSellerIds.has(p.id) || Boolean(p.is_best_seller),
         isPublished: p.is_published,
         updatedAt: p.updated_at ?? new Date().toISOString(),
       });

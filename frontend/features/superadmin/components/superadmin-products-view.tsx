@@ -62,8 +62,8 @@ interface ProductFormState {
   description: string;
   imageUrl: string | null;
   isAvailable: boolean;
-  isBestSeller: boolean;
   isPublished: boolean;
+  canSellIndividually: boolean;
 }
 
 const EMPTY_FORM: ProductFormState = {
@@ -75,8 +75,8 @@ const EMPTY_FORM: ProductFormState = {
   description: "",
   imageUrl: null,
   isAvailable: true,
-  isBestSeller: false,
   isPublished: true,
+  canSellIndividually: true,
 };
 
 export function SuperadminProductsView() {
@@ -182,8 +182,8 @@ export function SuperadminProductsView() {
       description: product.description,
       imageUrl: product.imageUrl,
       isAvailable: product.isAvailable,
-      isBestSeller: product.isBestSeller,
       isPublished: product.isPublished,
+      canSellIndividually: true,
     });
     setErrors({});
     setModalOpen(true);
@@ -251,8 +251,8 @@ export function SuperadminProductsView() {
       description: form.description.trim(),
       imageUrl: form.imageUrl,
       isAvailable: form.isAvailable,
-      isBestSeller: form.isBestSeller,
       isPublished: form.isPublished,
+      canSellIndividually: form.canSellIndividually,
     };
 
     const changes: AuditDiffItem[] = editingProduct
@@ -273,10 +273,26 @@ export function SuperadminProductsView() {
             before: editingProduct.isPublished ? "Ditampilkan" : "Disembunyikan",
             after: payload.isPublished ? "Ditampilkan" : "Disembunyikan",
           },
+          ...(!payload.canSellIndividually
+            ? [
+                {
+                  field: "Tujuan penjualan",
+                  before: "Produk Katalog Satuan",
+                  after: "Khusus Isian Snack Box",
+                },
+              ]
+            : []),
         ]
       : [
           { field: "Nama produk", before: null, after: payload.name },
           { field: "Kategori", before: null, after: payload.categoryLabel },
+          {
+            field: "Tujuan penjualan",
+            before: null,
+            after: payload.canSellIndividually
+              ? "Produk Katalog Satuan"
+              : "Khusus Isian Snack Box",
+          },
           { field: "Harga jual", before: null, after: formatRupiah(payload.unitPrice) },
           { field: "HPP", before: null, after: formatRupiah(payload.hpp) },
         ];
@@ -486,8 +502,7 @@ export function SuperadminProductsView() {
         <div>
           <h1 className="type-heading text-ink">Kelola Produk</h1>
           <p className="mt-1 type-secondary text-muted">
-            Atur katalog roti, harga jual, HPP, label terlaris, dan visibilitas
-            Landing Page.
+            Atur katalog roti, harga jual, HPP, dan visibilitas Landing Page.
           </p>
         </div>
         <button
@@ -531,18 +546,20 @@ export function SuperadminProductsView() {
             </span>
           </p>
         </div>
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
-          <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
-            <Star aria-hidden="true" className="size-4 shrink-0 text-warning" />
-            <span>Label Terlaris</span>
-          </p>
-          <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-primary md:text-2xl">
-            {counts.bestSellers}{" "}
-            <span className="type-meta font-normal text-muted md:type-secondary">
-              Produk
-            </span>
-          </p>
-        </div>
+        <Tooltip label="Dihitung otomatis dari 4 produk paling banyak terjual dalam 90 hari terakhir.">
+          <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+            <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+              <Star aria-hidden="true" className="size-4 shrink-0 text-warning" />
+              <span>Terlaris (90 hari)</span>
+            </p>
+            <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-primary md:text-2xl">
+              {counts.bestSellers}{" "}
+              <span className="type-meta font-normal text-muted md:type-secondary">
+                Produk
+              </span>
+            </p>
+          </div>
+        </Tooltip>
       </div>
 
       {/* Filter Kategori Berbentuk Chip Expandable (7 awal + expand mengalir penuh) */}
@@ -812,6 +829,65 @@ export function SuperadminProductsView() {
             )}
           </div>
 
+          <div className="space-y-2 rounded-control border border-ink/12 bg-surface-subtle p-3">
+            <p className="type-secondary font-bold text-ink">
+              Tujuan penjualan produk
+            </p>
+            <div
+              role="group"
+              aria-label="Pilih tujuan penjualan produk"
+              className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+            >
+              <button
+                type="button"
+                aria-pressed={form.canSellIndividually}
+                onClick={() =>
+                  setForm((f) => ({ ...f, canSellIndividually: true }))
+                }
+                className={cn(
+                  "hit-target rounded-control border p-2.5 text-left transition-colors duration-150",
+                  form.canSellIndividually
+                    ? "border-primary bg-primary/8 text-ink ring-1 ring-primary/35"
+                    : "border-ink/20 bg-surface-card text-muted hover:bg-surface-warm",
+                )}
+              >
+                <span className="block type-secondary font-bold text-ink">
+                  Produk Katalog Satuan
+                </span>
+                <span className="mt-0.5 block type-meta text-muted">
+                  Tampil di Katalog Landing Page &amp; POS SPG.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={!form.canSellIndividually}
+                onClick={() =>
+                  setForm((f) => ({ ...f, canSellIndividually: false }))
+                }
+                className={cn(
+                  "hit-target rounded-control border p-2.5 text-left transition-colors duration-150",
+                  !form.canSellIndividually
+                    ? "border-primary bg-primary/8 text-ink ring-1 ring-primary/35"
+                    : "border-ink/20 bg-surface-card text-muted hover:bg-surface-warm",
+                )}
+              >
+                <span className="block type-secondary font-bold text-ink">
+                  Khusus Isian Snack Box
+                </span>
+                <span className="mt-0.5 block type-meta text-muted">
+                  Otomatis masuk daftar Isian Custom Snack Box di Landing Page.
+                </span>
+              </button>
+            </div>
+            {!form.canSellIndividually && (
+              <p className="type-meta font-bold text-primary">
+                Setelah disimpan, item ini akan dikelola di menu Snack Box →
+                Isian Custom dan tidak tampil di katalog roti satuan.
+              </p>
+            )}
+          </div>
+
           <div className="flex flex-wrap gap-4 rounded-control border border-ink/12 bg-surface-subtle p-3">
             <label className="inline-flex items-center gap-2 type-secondary text-ink">
               <input
@@ -823,17 +899,6 @@ export function SuperadminProductsView() {
                 className="size-4 accent-primary"
               />
               Stok tersedia
-            </label>
-            <label className="inline-flex items-center gap-2 type-secondary text-ink">
-              <input
-                type="checkbox"
-                checked={form.isBestSeller}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, isBestSeller: e.target.checked }))
-                }
-                className="size-4 accent-primary"
-              />
-              Tandai produk terlaris
             </label>
             <label className="inline-flex items-center gap-2 type-secondary text-ink">
               <input

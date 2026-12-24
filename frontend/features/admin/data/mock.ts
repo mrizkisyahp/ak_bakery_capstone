@@ -268,7 +268,7 @@ export function buildAdminMockData(now: Date = new Date()): AdminInitialMockData
   );
 
   const eventSeeds: Array<[string, string, number, number, number, boolean]> = [
-    ["Bazar Bank Mega Syariah", "Gedung Smesco lantai 3, Jl. Jenderal Gatot Subroto Kav. 94, Jakarta Selatan", -1, 3, 3, true],
+    ["Bazar Bank Mega Syariah", "Gedung Smesco lantai 3, Jl. Jenderal Gatot Subroto Kav. 94, Jakarta Selatan", -1, 3, 30, true],
     ["Bazar Bank BJB", "Menara Bank BJB, Jl. Gatot Subroto Kav. 24, Jakarta Selatan", 4, 7, 2, true],
     ["Pekan UMKM Kemenkop", "Jl. H. R. Rasuna Said Kav. 3–4, Setiabudi, Jakarta Selatan", 14, 17, 1, false],
     ["Pop-Up Booth Cinere Bellevue", "Cinere Bellevue Mall Atrium Utama, Cinere, Kota Depok", -1, 2, 2, true],
@@ -283,6 +283,35 @@ export function buildAdminMockData(now: Date = new Date()): AdminInitialMockData
     ["Healthy Lifestyle Expo Pondok Indah", "Pondok Indah Mall 2 Atrium, Kebayoran Lama, Jakarta Selatan", -105, -103, 1, false],
     ["Festival Kuliner Cinere", "Cinere Bellevue Suites, Jl. Merawan No. 23, Cinere, Kota Depok", -85, -83, 2, true],
     ["Telkom Landmark Culinary Day", "Telkom Landmark Tower, Jl. Gatot Subroto Kav. 52, Jakarta Selatan", -65, -63, 1, true],
+    // 28 event tambahan yang sedang berlangsung (total 30 event berlangsung termasuk 2 event awal)
+    ...Array.from({ length: 28 }, (_, i): [string, string, number, number, number, boolean] => {
+      const venues: Array<[string, string]> = [
+        ["Bazar Gedung BRI II", "Gedung BRI II Lobby Utama, Jl. Jenderal Sudirman Kav. 44-46, Jakarta Pusat"],
+        ["Pop-Up Mall Kota Kasablanka", "Kota Kasablanka LG Floor, Jl. Casablanca Raya Kav. 88, Jakarta Selatan"],
+        ["Bazar Menara Mandiri", "Menara Mandiri Lobby Selatan, Jl. Jenderal Sudirman Kav. 54-55, Jakarta Selatan"],
+        ["Culinary Week Gandaria City", "Gandaria City Main Atrium, Jl. Sultan Iskandar Muda, Jakarta Selatan"],
+        ["Bazar Pegawai Kementerian PUPR", "Halaman Gedung Utama Kementerian PUPR, Jl. Pattimura No. 20, Jakarta Selatan"],
+        ["Pop-Up Booth Pesona Square", "Pesona Square Atrium Utama, Jl. Ir. H. Juanda No. 99, Kota Depok"],
+        ["Bazar UMKM Cilandak Town Square", "Cilandak Town Square Corridor Tengah, Jl. TB Simatupang Kav. 17, Jakarta Selatan"],
+        ["Festival Roti Pondok Indah Mall", "Pondok Indah Mall 1 North Skywalk, Kebayoran Lama, Jakarta Selatan"],
+        ["Bazar Karyawan Bank Syariah Indonesia", "The Tower BSI Lobby, Jl. Jenderal Gatot Subroto Kav. 27, Jakarta Selatan"],
+        ["Pop-Up Corner AEON Mall Tanjung Barat", "AEON Mall Tanjung Barat GF, Jl. Raya Tanjung Barat No. 163, Jakarta Selatan"],
+        ["Bazar Kuliner Wisma BNI 46", "Wisma BNI 46 Food Court Plaza, Jl. Jenderal Sudirman Kav. 1, Jakarta Pusat"],
+        ["Pekan UMKM Transpark Juanda", "Transpark Mall Juanda Atrium, Jl. Ir. H. Juanda, Bekasi Timur"],
+        ["Pop-Up Booth Bintaro Jaya Xchange", "Bintaro Jaya Xchange Mall LG, Pondok Aren, Tangerang Selatan"],
+        ["Bazar Instansi Kementerian Keuangan", "Gedung Djuanda I Kementerian Keuangan, Lapangan Banteng Timur, Jakarta Pusat"],
+      ];
+      const [baseTitle, location] = venues[i % venues.length]!;
+      const batch = i < venues.length ? "" : ` · Seri ${Math.floor(i / venues.length) + 1}`;
+      return [
+        `${baseTitle}${batch}`,
+        location,
+        -(i % 3),
+        1 + (i % 4),
+        1,
+        i % 9 !== 8,
+      ];
+    }),
   ];
 
   const events: AdminEventItem[] = eventSeeds.map(

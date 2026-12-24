@@ -105,6 +105,7 @@ export function SuperadminSnackboxView() {
     unitCost: "",
     imageUrl: null as string | null,
     isPublished: true,
+    canSellIndividually: false,
   });
   const [itemErrors, setItemErrors] = useState<Record<string, string>>({});
 
@@ -231,7 +232,13 @@ export function SuperadminSnackboxView() {
 
   function openCreateItem() {
     setEditingItem(null);
-    setItemForm({ name: "", unitCost: "", imageUrl: null, isPublished: true });
+    setItemForm({
+      name: "",
+      unitCost: "",
+      imageUrl: null,
+      isPublished: true,
+      canSellIndividually: false,
+    });
     setItemErrors({});
     setItemModalOpen(true);
   }
@@ -243,6 +250,7 @@ export function SuperadminSnackboxView() {
       unitCost: formatThousandsId(item.unitCost),
       imageUrl: item.imageUrl,
       isPublished: item.isPublished,
+      canSellIndividually: false,
     });
     setItemErrors({});
     setItemModalOpen(true);
@@ -276,6 +284,9 @@ export function SuperadminSnackboxView() {
       unitCost: costRes.value,
       imageUrl: itemForm.imageUrl,
       isPublished: itemForm.isPublished,
+      ...(editingItem
+        ? { canSellIndividually: itemForm.canSellIndividually }
+        : {}),
     };
 
     setItemModalOpen(false);
@@ -854,17 +865,46 @@ export function SuperadminSnackboxView() {
             )}
           </div>
 
-          <label className="inline-flex items-center gap-2 type-secondary text-ink">
-            <input
-              type="checkbox"
-              checked={itemForm.isPublished}
-              onChange={(e) =>
-                setItemForm((f) => ({ ...f, isPublished: e.target.checked }))
-              }
-              className="size-4 accent-primary"
-            />
-            Tampilkan pilihan ini di Landing Page
-          </label>
+          <div className="space-y-2.5 rounded-control border border-ink/12 bg-surface-subtle p-3">
+            <label className="inline-flex items-center gap-2 type-secondary text-ink">
+              <input
+                type="checkbox"
+                checked={itemForm.isPublished}
+                onChange={(e) =>
+                  setItemForm((f) => ({ ...f, isPublished: e.target.checked }))
+                }
+                className="size-4 accent-primary"
+              />
+              Tampilkan pilihan ini di Landing Page
+            </label>
+
+            {editingItem && (
+              <div className="border-t border-ink/10 pt-2.5">
+                <label className="inline-flex items-start gap-2 type-secondary text-ink">
+                  <input
+                    type="checkbox"
+                    checked={itemForm.canSellIndividually}
+                    onChange={(e) =>
+                      setItemForm((f) => ({
+                        ...f,
+                        canSellIndividually: e.target.checked,
+                      }))
+                    }
+                    className="mt-1 size-4 accent-primary"
+                  />
+                  <span>
+                    <span className="font-bold">
+                      Pindahkan ke Produk Katalog Satuan
+                    </span>
+                    <span className="mt-0.5 block type-meta text-muted">
+                      Item akan dijual satuan di Katalog &amp; POS SPG (hanya
+                      tampil di Isian Snack Box bila terpasang pada paket aktif).
+                    </span>
+                  </span>
+                </label>
+              </div>
+            )}
+          </div>
 
           <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4">
             <button

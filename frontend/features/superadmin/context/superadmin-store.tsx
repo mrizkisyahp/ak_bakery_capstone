@@ -140,8 +140,9 @@ export interface CreateProductInput {
   description: string;
   imageUrl: string | null;
   isAvailable: boolean;
-  isBestSeller: boolean;
+  isBestSeller?: boolean;
   isPublished: boolean;
+  canSellIndividually?: boolean;
 }
 
 export interface CreateSnackBoxInput {
@@ -159,6 +160,7 @@ export interface CreateSnackItemInput {
   unitCost: number;
   imageUrl: string | null;
   isPublished: boolean;
+  canSellIndividually?: boolean;
 }
 
 export interface CreateFaqInput {
@@ -1317,6 +1319,7 @@ export function SuperadminStoreProvider({
   // --- PRODUCTS ---
   const createProduct = useCallback(
     async (input: CreateProductInput): Promise<ActionFeedback> => {
+      const canSellIndividually = input.canSellIndividually ?? true;
       if (isApiMode) {
         return runApiMutation(
           () =>
@@ -1332,20 +1335,50 @@ export function SuperadminStoreProvider({
                 composition: input.composition,
                 description: input.description,
                 is_active: input.isAvailable,
-                can_sell_individually: true,
+                can_sell_individually: canSellIndividually,
                 is_published: input.isPublished,
               },
               input.imageUrl,
             ),
-          `Produk "${input.name}" berhasil ditambahkan.`,
+          canSellIndividually
+            ? `Produk "${input.name}" berhasil ditambahkan.`
+            : `"${input.name}" ditambahkan sebagai isian custom Snack Box.`,
         );
       }
 
       const now = nowWibIso();
+      if (!canSellIndividually) {
+        const createdItem: SuperadminSnackItem = {
+          id: makeId("sitem"),
+          version: 1,
+          name: input.name,
+          unitCost: input.hpp || input.unitPrice,
+          imageUrl: input.imageUrl,
+          isPublished: input.isPublished,
+          updatedAt: now,
+        };
+        setSnackItems((prev) => [createdItem, ...prev]);
+        appendAudit({
+          action: "CREATE",
+          module: "Snack Box",
+          entityName: `Isian Custom · ${createdItem.name}`,
+          summary: `Menambahkan "${createdItem.name}" sebagai khusus isian custom Snack Box.`,
+          changes: [
+            { field: "Tujuan penjualan", before: null, after: "Khusus Isian Snack Box" },
+            { field: "HPP", before: null, after: formatRupiah(createdItem.unitCost) },
+          ],
+        });
+        return {
+          ok: true,
+          message: `"${createdItem.name}" ditambahkan sebagai isian custom Snack Box.`,
+        };
+      }
+
       const created: SuperadminProduct = {
         id: makeId("prod"),
         version: 1,
         ...input,
+        isBestSeller: input.isBestSeller ?? false,
         updatedAt: now,
       };
       setProducts((prev) => [created, ...prev]);
@@ -1381,6 +1414,7 @@ export function SuperadminStoreProvider({
     async (id: string, input: CreateProductInput): Promise<ActionFeedback> => {
       const target = products.find((p) => p.id === id);
       if (!target) return { ok: false, message: "Produk tidak ditemukan." };
+      const canSellIndividually = input.canSellIndividually ?? true;
 
       if (isApiMode) {
         return runApiMutation(
@@ -1398,13 +1432,50 @@ export function SuperadminStoreProvider({
                 composition: input.composition,
                 description: input.description,
                 is_active: input.isAvailable,
+                can_sell_individually: canSellIndividually,
                 is_published: input.isPublished,
                 version: target.version,
               },
               input.imageUrl,
             ),
-          `Perubahan produk "${input.name}" berhasil disimpan.`,
+          canSellIndividually
+            ? `Perubahan produk "${input.name}" berhasil disimpan.`
+            : `"${input.name}" dipindahkan ke daftar Isian Custom Snack Box.`,
         );
+      }
+
+      const now = nowWibIso();
+      if (!canSellIndividually) {
+        setProducts((prev) => prev.filter((p) => p.id !== id));
+        setSnackItems((prev) => [
+          {
+            id: target.id,
+            version: target.version + 1,
+            name: input.name,
+            unitCost: input.hpp || input.unitPrice,
+            imageUrl: input.imageUrl,
+            isPublished: input.isPublished,
+            updatedAt: now,
+          },
+          ...prev.filter((i) => i.id !== id),
+        ]);
+        appendAudit({
+          action: "UPDATE",
+          module: "Snack Box",
+          entityName: input.name,
+          summary: `Memindahkan "${input.name}" menjadi khusus isian custom Snack Box.`,
+          changes: [
+            {
+              field: "Tujuan penjualan",
+              before: "Produk Katalog Satuan",
+              after: "Khusus Isian Snack Box",
+            },
+          ],
+        });
+        return {
+          ok: true,
+          message: `"${input.name}" dipindahkan ke daftar Isian Custom Snack Box.`,
+        };
       }
 
       const changes: AuditDiffItem[] = [];
@@ -1437,11 +1508,16 @@ export function SuperadminStoreProvider({
         });
       }
 
-      const now = nowWibIso();
       setProducts((prev) =>
         prev.map((p) =>
           p.id === id
-            ? { ...p, ...input, version: p.version + 1, updatedAt: now }
+            ? {
+                ...p,
+                ...input,
+                isBestSeller: input.isBestSeller ?? p.isBestSeller,
+                version: p.version + 1,
+                updatedAt: now,
+              }
             : p,
         ),
       );
@@ -1796,6 +1872,7 @@ export function SuperadminStoreProvider({
     ): Promise<ActionFeedback> => {
       const target = snackItems.find((i) => i.id === id);
       if (!target) return { ok: false, message: "Isian tidak ditemukan." };
+      const moveToCatalog = input.canSellIndividually === true;
 
       if (isApiMode) {
         return runApiMutation(
@@ -1806,12 +1883,58 @@ export function SuperadminStoreProvider({
                 name: input.name,
                 hpp: input.unitCost,
                 is_published: input.isPublished,
+                ...(input.canSellIndividually !== undefined
+                  ? { can_sell_individually: input.canSellIndividually }
+                  : {}),
                 version: target.version,
               },
               input.imageUrl,
             ),
-          `Isian "${input.name}" berhasil disimpan.`,
+          moveToCatalog
+            ? `"${input.name}" dipindahkan ke Produk Katalog Satuan.`
+            : `Isian "${input.name}" berhasil disimpan.`,
         );
+      }
+
+      if (moveToCatalog) {
+        const now = nowWibIso();
+        setSnackItems((prev) => prev.filter((i) => i.id !== id));
+        setProducts((prev) => [
+          {
+            id: target.id,
+            version: target.version + 1,
+            name: input.name,
+            categorySlug: productCategories[0]?.id ?? "kue-tradisional",
+            categoryLabel: productCategories[0]?.name ?? "Kue tradisional",
+            unitPrice: Math.max(input.unitCost, 1000),
+            hpp: input.unitCost,
+            composition: "-",
+            description: `Produk ${input.name} AK Bakery.`,
+            imageUrl: input.imageUrl,
+            isAvailable: true,
+            isBestSeller: false,
+            isPublished: input.isPublished,
+            updatedAt: now,
+          },
+          ...prev.filter((p) => p.id !== id),
+        ]);
+        appendAudit({
+          action: "UPDATE",
+          module: "Produk",
+          entityName: input.name,
+          summary: `Memindahkan isian "${input.name}" ke Produk Katalog Satuan.`,
+          changes: [
+            {
+              field: "Tujuan penjualan",
+              before: "Khusus Isian Snack Box",
+              after: "Produk Katalog Satuan",
+            },
+          ],
+        });
+        return {
+          ok: true,
+          message: `"${input.name}" dipindahkan ke Produk Katalog Satuan.`,
+        };
       }
 
       setSnackItems((prev) =>
@@ -1837,7 +1960,7 @@ export function SuperadminStoreProvider({
       });
       return { ok: true, message: `Isian "${input.name}" berhasil disimpan.` };
     },
-    [snackItems, isApiMode, runApiMutation, appendAudit],
+    [snackItems, productCategories, isApiMode, runApiMutation, appendAudit],
   );
 
   const toggleSnackItemVisibility = useCallback(

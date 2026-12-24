@@ -398,6 +398,38 @@ export function buildSuperadminMockData(
     ["Healthy Lifestyle Expo Pondok Indah", "Pameran gaya hidup sehat menampilkan lini sourdough alami AK Bakery.", "Pondok Indah Mall 2 Atrium, Kebayoran Lama, Jakarta Selatan", -22, -20, false, 2610000],
     ["Festival Kuliner Cinere", "Festival kuliner tahunan warga Cinere dan Depok Barat.", "Cinere Bellevue Suites, Jl. Merawan No. 23, Cinere, Kota Depok", -16, -14, true, 2940000],
     ["Telkom Landmark Culinary Day", "Bazar karyawan Telkom Group di area lobby utama.", "Telkom Landmark Tower, Jl. Gatot Subroto Kav. 52, Jakarta Selatan", -10, -8, true, 2410000],
+    // 28 event tambahan yang sedang berlangsung (total 30 event berlangsung termasuk 2 event awal)
+    ...Array.from({ length: 28 }, (_, i): [string, string, string, number, number, boolean, number] => {
+      const venues: Array<[string, string]> = [
+        ["Bazar Gedung BRI II", "Gedung BRI II Lobby Utama, Jl. Jenderal Sudirman Kav. 44-46, Jakarta Pusat"],
+        ["Pop-Up Mall Kota Kasablanka", "Kota Kasablanka LG Floor, Jl. Casablanca Raya Kav. 88, Jakarta Selatan"],
+        ["Bazar Menara Mandiri", "Menara Mandiri Lobby Selatan, Jl. Jenderal Sudirman Kav. 54-55, Jakarta Selatan"],
+        ["Culinary Week Gandaria City", "Gandaria City Main Atrium, Jl. Sultan Iskandar Muda, Jakarta Selatan"],
+        ["Bazar Pegawai Kementerian PUPR", "Halaman Gedung Utama Kementerian PUPR, Jl. Pattimura No. 20, Jakarta Selatan"],
+        ["Pop-Up Booth Pesona Square", "Pesona Square Atrium Utama, Jl. Ir. H. Juanda No. 99, Kota Depok"],
+        ["Bazar UMKM Cilandak Town Square", "Cilandak Town Square Corridor Tengah, Jl. TB Simatupang Kav. 17, Jakarta Selatan"],
+        ["Festival Roti Pondok Indah Mall", "Pondok Indah Mall 1 North Skywalk, Kebayoran Lama, Jakarta Selatan"],
+        ["Bazar Karyawan Bank Syariah Indonesia", "The Tower BSI Lobby, Jl. Jenderal Gatot Subroto Kav. 27, Jakarta Selatan"],
+        ["Pop-Up Corner AEON Mall Tanjung Barat", "AEON Mall Tanjung Barat GF, Jl. Raya Tanjung Barat No. 163, Jakarta Selatan"],
+        ["Bazar Kuliner Wisma BNI 46", "Wisma BNI 46 Food Court Plaza, Jl. Jenderal Sudirman Kav. 1, Jakarta Pusat"],
+        ["Pekan UMKM Transpark Juanda", "Transpark Mall Juanda Atrium, Jl. Ir. H. Juanda, Bekasi Timur"],
+        ["Pop-Up Booth Bintaro Jaya Xchange", "Bintaro Jaya Xchange Mall LG, Pondok Aren, Tangerang Selatan"],
+        ["Bazar Instansi Kementerian Keuangan", "Gedung Djuanda I Kementerian Keuangan, Lapangan Banteng Timur, Jakarta Pusat"],
+      ];
+      const [baseTitle, location] = venues[i % venues.length]!;
+      const batch = i < venues.length ? "" : ` · Seri ${Math.floor(i / venues.length) + 1}`;
+      const startOffset = -(i % 3); // 0, -1, atau -2
+      const endOffset = 1 + (i % 4); // +1 s.d. +4 (selalu berlangsung hari ini)
+      return [
+        `${baseTitle}${batch}`,
+        `Booth pop-up harian AK Bakery menyajikan salt bread, sourdough, dan roti manis segar di ${baseTitle}.`,
+        location,
+        startOffset,
+        endOffset,
+        i % 9 !== 8,
+        520000 + ((i * 145000) % 1650000),
+      ];
+    }),
   ];
 
   const spgPool = users.filter((u) => u.role === "SPG" && u.isActive);
@@ -457,28 +489,64 @@ export function buildSuperadminMockData(
                   ],
           },
           ...(idx === 0
-            ? [
-                {
-                  id: "31000000-0000-4000-8000-000000000099",
+            ? Array.from({ length: 29 }, (_, extraIdx) => {
+                // 2 periode mendatang (+10..+13, +24..+27) dan 27 periode selesai (mundur per 14 hari)
+                const isExtraUpcoming = extraIdx < 2;
+                const extraStartOffset = isExtraUpcoming
+                  ? 10 + extraIdx * 14
+                  : -((extraIdx - 1) * 14 + 5);
+                const extraEndOffset = extraStartOffset + (extraIdx % 2 === 0 ? 4 : 3);
+                const smescoSpots = [
+                  "Gedung Smesco lantai 1, depan eskalator menuju lantai 2, Jakarta Selatan",
+                  "Gedung Smesco lantai 3, Koridor Utama Booth B-12, Jakarta Selatan",
+                  "Gedung Smesco Exhibition Hall A, Jl. Gatot Subroto Kav. 94, Jakarta Selatan",
+                  "Gedung Smesco Lobby Selatan, Area Bazar Karyawan, Jakarta Selatan",
+                  "Gedung Smesco lantai 2, Zona Kuliner UMKM, Jakarta Selatan",
+                ];
+                const extraSpg1 = spgPool[(extraIdx + 1) % spgPool.length]!;
+                const extraSpg2 = spgPool[(extraIdx + 3) % spgPool.length]!;
+                const hasNoSpg = extraIdx === 1 || extraIdx === 12;
+                const hasTwoSpgs = !hasNoSpg && extraIdx % 3 === 0;
+                const rev1 = isExtraUpcoming ? 0 : 1850000 + ((extraIdx * 275000) % 2400000);
+                const rev2 = isExtraUpcoming ? 0 : Math.round(rev1 * 0.64);
+                const baseAsgNum = 1000 + extraIdx * 2;
+
+                return {
+                  id: `31000000-0000-4000-8000-${String(101 + extraIdx).padStart(12, "0")}`,
                   version: 1,
-                  startsAt: "2026-08-03T00:00:00+07:00",
-                  endsAt: "2026-08-08T00:00:00+07:00",
-                  location:
-                    "Gedung Smesco lantai 1, depan eskalator menuju lantai 2, Jakarta Selatan",
-                  assignments: [
-                    {
-                      id: "32000000-0000-4000-8000-000000000099",
-                      userId: spgPool[0]!.id,
-                      spgName: spgPool[0]!.fullName,
-                      salesCount: 82,
-                      itemsSold: 215,
-                      revenue: 3120000,
-                      remainingStockPcs: 0,
-                      pendingConfirmations: 0,
-                    },
-                  ],
-                },
-              ]
+                  startsAt: wibIso(addDays(todayKey, extraStartOffset), "00:00:00"),
+                  endsAt: wibIso(addDays(todayKey, extraEndOffset), "00:00:00"),
+                  location: smescoSpots[extraIdx % smescoSpots.length]!,
+                  assignments: hasNoSpg
+                    ? []
+                    : [
+                        {
+                          id: `32000000-0000-4000-8000-${String(baseAsgNum + 1).padStart(12, "0")}`,
+                          userId: extraSpg1.id,
+                          spgName: extraSpg1.fullName,
+                          salesCount: isExtraUpcoming ? 0 : 32 + ((extraIdx * 7) % 58),
+                          itemsSold: isExtraUpcoming ? 0 : 95 + ((extraIdx * 19) % 165),
+                          revenue: rev1,
+                          remainingStockPcs: 0,
+                          pendingConfirmations: 0,
+                        },
+                        ...(hasTwoSpgs
+                          ? [
+                              {
+                                id: `32000000-0000-4000-8000-${String(baseAsgNum + 2).padStart(12, "0")}`,
+                                userId: extraSpg2.id,
+                                spgName: extraSpg2.fullName,
+                                salesCount: isExtraUpcoming ? 0 : 21 + ((extraIdx * 5) % 40),
+                                itemsSold: isExtraUpcoming ? 0 : 64 + ((extraIdx * 11) % 110),
+                                revenue: rev2,
+                                remainingStockPcs: 0,
+                                pendingConfirmations: 0,
+                              },
+                            ]
+                          : []),
+                      ],
+                };
+              })
             : []),
         ],
       };
@@ -640,7 +708,7 @@ export function buildSuperadminMockData(
   );
 
   // 15 Feedback Links (QR tied-to-event)
-  const feedbackLinks: SuperadminFeedbackLink[] = events.map((evt, idx) => {
+  const feedbackLinks: SuperadminFeedbackLink[] = events.slice(0, 15).map((evt, idx) => {
     const period = evt.periods[0]!;
     const slug = evt.name
       .toLowerCase()
