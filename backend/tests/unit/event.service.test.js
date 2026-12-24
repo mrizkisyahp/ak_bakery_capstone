@@ -498,4 +498,282 @@ describe('event.service', () => {
         assert.equal(updatedPeriod.event_is_published, true);
         assert.equal(updatedPeriod.location, 'Lobby Baru');
     });
+
+    it('getPeriodDeleteImpact menghitung rincian tabel, dampak finansial, dan daftar peringatan', async () => {
+        const service = createEventService({
+            db: {
+                query: async (sql) => {
+                    if (/FROM public\.event_periods p/.test(sql)) {
+                        return {
+                            rows: [
+                                {
+                                    id: PERIOD_ID,
+                                    event_id: EVENT_ID,
+                                    event_name: 'SMESCO',
+                                    location: 'Jakarta',
+                                    starts_at: new Date('2026-10-27T17:00:00.000Z'),
+                                    ends_at: new Date('2026-10-28T17:00:00.000Z'),
+                                    version: '1',
+                                },
+                            ],
+                        };
+                    }
+                    if (/posted_sales_revenue/.test(sql)) {
+                        return {
+                            rows: [
+                                {
+                                    sales_posted_count: 5,
+                                    sales_void_count: 1,
+                                    posted_sales_revenue: '750000.00',
+                                    sale_items_count: 12,
+                                    sale_item_components_count: 2,
+                                    expenses_posted_count: 2,
+                                    expenses_void_count: 0,
+                                    posted_expenses_amount: '200000.00',
+                                    event_assignments_count: 1,
+                                    event_daily_stocks_count: 6,
+                                    stock_deliveries_count: 2,
+                                    stock_delivery_items_count: 6,
+                                    stock_history_count: 14,
+                                    feedback_links_count: 1,
+                                    feedbacks_count: 3,
+                                },
+                            ],
+                        };
+                    }
+                    return { rows: [] };
+                },
+            },
+            auditService: { recordAuditLog: async () => {} },
+        });
+
+        const impact = await service.getPeriodDeleteImpact(PERIOD_ID);
+        assert.equal(impact.period.event_name, 'SMESCO');
+        assert.equal(impact.counts.sales_posted, 5);
+        assert.equal(impact.counts.feedbacks, 3);
+        assert.equal(impact.financial_impact.lost_sales_revenue, 750000);
+        assert.equal(impact.financial_impact.lost_expenses_amount, 200000);
+        assert.equal(impact.financial_impact.net_cashflow_delta, -550000);
+        assert.ok(impact.warnings.length >= 4);
+    });
+
+    it('deletePeriod menjalankan cascade delete 11 tabel anak + event_periods dalam 1 transaksi dan mencatat audit log', async () => {
+        const executedDeletes = [];
+        const auditCalls = [];
+        const mock = createMockTxPool({
+            handlers: async (sql) => {
+                if (/FROM public\.event_periods[\s\S]*FOR UPDATE/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                id: PERIOD_ID,
+                                event_id: EVENT_ID,
+                                starts_at: new Date('2026-10-27T17:00:00.000Z'),
+                                ends_at: new Date('2026-10-28T17:00:00.000Z'),
+                                location: 'Lobby Depok',
+                                version: '1',
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            },
+                        ],
+                    };
+                }
+                if (/FROM public\.events/.test(sql)) {
+                    return { rows: [{ id: EVENT_ID, name: 'Bazar Test' }] };
+                }
+                if (/posted_sales_revenue/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                sales_posted_count: 1,
+                                sales_void_count: 0,
+                                posted_sales_revenue: '50000.00',
+                                sale_items_count: 2,
+                                sale_item_components_count: 0,
+                                expenses_posted_count: 0,
+                                expenses_void_count: 0,
+                                posted_expenses_amount: '0.00',
+                                event_assignments_count: 1,
+                                event_daily_stocks_count: 2,
+                                stock_deliveries_count: 1,
+                                stock_delivery_items_count: 2,
+                                stock_history_count: 3,
+                                feedback_links_count: 1,
+                                feedbacks_count: 0,
+                            },
+                        ],
+                    };
+                }
+                const delMatch = /DELETE FROM public\.(\w+)/.exec(sql);
+                if (delMatch) {
+                    executedDeletes.push(delMatch[1]);
+                    return { rows: [], rowCount: 1 };
+                }
+                return { rows: [] };
+            },
+        });
+
+        const service = createEventService({
+            db: mock.db,
+            auditService: {
+                recordAuditLog: async (_client, entry) => {
+                    auditCalls.push(entry);
+                },
+            },
+        });
+
+        await assert.rejects(
+            () =>
+                service.deletePeriod({
+                    actorId: OWNER_ID,
+                    actorSessionId: SESSION_ID,
+                    periodId: PERIOD_ID,
+                    reason: 'Salah input jadwal',
+                    cascade: false,
+                }),
+            (err) => err.statusCode === 400
+        );
+
+        const result = await service.deletePeriod({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            periodId: PERIOD_ID,
+            reason: 'Jadwal bazar dibatalkan',
+            cascade: true,
+        });
+
+        assert.equal(result.deleted_period_id, PERIOD_ID);
+        assert.equal(result.financial_impact.lost_sales_revenue, 50000);
+        assert.deepEqual(executedDeletes, [
+            'stock_history',
+            'sale_item_components',
+            'sale_items',
+            'sales',
+            'expenses',
+            'stock_delivery_items',
+            'stock_deliveries',
+            'event_daily_stocks',
+            'event_assignments',
+            'feedbacks',
+            'feedback_links',
+            'event_periods',
+        ]);
+        assert.equal(auditCalls.length, 1);
+        assert.equal(auditCalls[0].action, 'EVENT_PERIOD_DELETED');
+        assert.equal(auditCalls[0].reason, 'Jadwal bazar dibatalkan');
+    });
+
+    it('deleteEvent menolak 409 jika memiliki transaksi keuangan, dan menghapus bersih jika tanpa transaksi keuangan', async () => {
+        const blockedMock = createMockTxPool({
+            handlers: async (sql) => {
+                if (/FROM public\.events[\s\S]*FOR UPDATE/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                id: EVENT_ID,
+                                name: 'SMESCO',
+                                description: null,
+                                image_url: null,
+                                is_active: true,
+                                is_published: true,
+                                version: '1',
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            },
+                        ],
+                    };
+                }
+                if (/FROM public\.event_periods[\s\S]*FOR UPDATE/.test(sql)) {
+                    return { rows: [{ id: PERIOD_ID }] };
+                }
+                if (/sales_count/.test(sql)) {
+                    return { rows: [{ sales_count: 3, expenses_count: 0 }] };
+                }
+                return { rows: [] };
+            },
+        });
+        const blockedService = createEventService({
+            db: blockedMock.db,
+            auditService: { recordAuditLog: async () => {} },
+        });
+
+        await assert.rejects(
+            () =>
+                blockedService.deleteEvent({
+                    actorId: OWNER_ID,
+                    actorSessionId: SESSION_ID,
+                    eventId: EVENT_ID,
+                    reason: 'Coba hapus event bertransaksi',
+                }),
+            (err) => err.statusCode === 409 && err.errorCode === 'EVENT_HAS_FINANCIAL_RECORDS'
+        );
+
+        const executedDeletes = [];
+        const auditCalls = [];
+        const cleanMock = createMockTxPool({
+            handlers: async (sql) => {
+                if (/FROM public\.events[\s\S]*FOR UPDATE/.test(sql)) {
+                    return {
+                        rows: [
+                            {
+                                id: EVENT_ID,
+                                name: 'Bazar Salah Input',
+                                description: null,
+                                image_url: null,
+                                is_active: true,
+                                is_published: false,
+                                version: '1',
+                                created_at: new Date(),
+                                updated_at: new Date(),
+                            },
+                        ],
+                    };
+                }
+                if (/FROM public\.event_periods[\s\S]*FOR UPDATE/.test(sql)) {
+                    return { rows: [{ id: PERIOD_ID }] };
+                }
+                if (/sales_count/.test(sql)) {
+                    return { rows: [{ sales_count: 0, expenses_count: 0 }] };
+                }
+                const delMatch = /DELETE FROM public\.(\w+)/.exec(sql);
+                if (delMatch) {
+                    executedDeletes.push(delMatch[1]);
+                    return { rows: [], rowCount: 1 };
+                }
+                return { rows: [] };
+            },
+        });
+        const cleanService = createEventService({
+            db: cleanMock.db,
+            auditService: {
+                recordAuditLog: async (_client, entry) => {
+                    auditCalls.push(entry);
+                },
+            },
+        });
+
+        const deleted = await cleanService.deleteEvent({
+            actorId: OWNER_ID,
+            actorSessionId: SESSION_ID,
+            eventId: EVENT_ID,
+            reason: 'Event batal sebelum dibuka',
+        });
+
+        assert.equal(deleted.deleted_event_id, EVENT_ID);
+        assert.equal(deleted.deleted_periods_count, 1);
+        assert.deepEqual(executedDeletes, [
+            'stock_history',
+            'stock_delivery_items',
+            'stock_deliveries',
+            'event_daily_stocks',
+            'event_assignments',
+            'feedbacks',
+            'feedback_links',
+            'event_periods',
+            'events',
+        ]);
+        assert.equal(auditCalls.length, 1);
+        assert.equal(auditCalls[0].action, 'EVENT_DELETED');
+        assert.equal(auditCalls[0].reason, 'Event batal sebelum dibuka');
+    });
 });

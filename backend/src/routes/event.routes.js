@@ -6,6 +6,7 @@ const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createEventSchema,
     updateEventSchema,
+    deleteEventSchema,
     listEventsQuerySchema,
 } = require('../validators/event.validator');
 const { successResponse } = require('../utils/response');
@@ -142,6 +143,29 @@ function createEventsRouter({
                 });
 
                 return successResponse(res, 200, 'Event berhasil diperbarui.', { event });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.delete(
+        '/:id',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateUuidParam('id', 'event'),
+        express.json({ limit: '16kb' }),
+        validate(deleteEventSchema, { stripUnknown: false }),
+        async (req, res, next) => {
+            try {
+                const result = await eventService.deleteEvent({
+                    actorId: req.auth.user.id,
+                    actorSessionId: req.auth.sessionId,
+                    eventId: req.params.id,
+                    reason: req.body.reason,
+                });
+
+                return successResponse(res, 200, 'Event berhasil dihapus permanen.', result);
             } catch (error) {
                 return next(error);
             }

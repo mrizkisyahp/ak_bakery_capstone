@@ -4,6 +4,7 @@ const { validateQuery, validateUuidParam, emptyQuerySchema } = validate;
 const {
     createEventPeriodSchema,
     updateEventPeriodSchema,
+    deleteEventPeriodSchema,
     listEventPeriodsQuerySchema,
 } = require('../validators/event.validator');
 const { successResponse } = require('../utils/response');
@@ -113,6 +114,56 @@ function createEventPeriodsRouter({
                 });
 
                 return successResponse(res, 200, 'Periode event berhasil diperbarui.', { period });
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.get(
+        '/:id/delete-impact',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateUuidParam('id', 'periode event'),
+        validateQuery(emptyQuerySchema),
+        async (req, res, next) => {
+            try {
+                const impact = await eventService.getPeriodDeleteImpact(req.params.id);
+                return successResponse(
+                    res,
+                    200,
+                    'Ringkasan dampak penghapusan periode event.',
+                    impact
+                );
+            } catch (error) {
+                return next(error);
+            }
+        }
+    );
+
+    router.delete(
+        '/:id',
+        requireAuth(),
+        requireRole('SUPERADMIN'),
+        validateUuidParam('id', 'periode event'),
+        express.json({ limit: '16kb' }),
+        validate(deleteEventPeriodSchema, { stripUnknown: false }),
+        async (req, res, next) => {
+            try {
+                const result = await eventService.deletePeriod({
+                    actorId: req.auth.user.id,
+                    actorSessionId: req.auth.sessionId,
+                    periodId: req.params.id,
+                    reason: req.body.reason,
+                    cascade: req.body.cascade,
+                });
+
+                return successResponse(
+                    res,
+                    200,
+                    'Periode event beserta data turunannya berhasil dihapus permanen.',
+                    result
+                );
             } catch (error) {
                 return next(error);
             }

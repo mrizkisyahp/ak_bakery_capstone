@@ -3,10 +3,12 @@ const assert = require('node:assert/strict');
 const {
     createEventSchema,
     updateEventSchema,
+    deleteEventSchema,
     listEventsQuerySchema,
     listPublicEventsQuerySchema,
     createEventPeriodSchema,
     updateEventPeriodSchema,
+    deleteEventPeriodSchema,
     listEventPeriodsQuerySchema,
     createEventAssignmentSchema,
     updateEventAssignmentSchema,
@@ -223,5 +225,32 @@ describe('event.validator', () => {
         assert.equal(enabled.value.include_summary, 'true');
 
         assert.ok(listEventAssignmentsQuerySchema.validate({ include_summary: 'yes' }).error);
+    });
+
+    it('deleteEventSchema dan deleteEventPeriodSchema memvalidasi alasan wajib, cascade true, dan menolak field asing', () => {
+        const okEvent = deleteEventSchema.validate({ reason: '  Event dibatalkan  ' });
+        assert.equal(okEvent.error, undefined);
+        assert.equal(okEvent.value.reason, 'Event dibatalkan');
+
+        assert.ok(deleteEventSchema.validate({}).error);
+        assert.ok(deleteEventSchema.validate({ reason: 'abc' }).error);
+        assert.ok(deleteEventSchema.validate({ reason: 'Valid reason', extra: true }).error);
+
+        const okPeriod = deleteEventPeriodSchema.validate({
+            reason: '  Salah input tanggal bazar  ',
+            cascade: true,
+        });
+        assert.equal(okPeriod.error, undefined);
+        assert.equal(okPeriod.value.reason, 'Salah input tanggal bazar');
+        assert.equal(okPeriod.value.cascade, true);
+
+        assert.ok(deleteEventPeriodSchema.validate({ reason: 'Valid reason' }).error);
+        assert.ok(deleteEventPeriodSchema.validate({ reason: 'Valid reason', cascade: false }).error);
+        assert.ok(deleteEventPeriodSchema.validate({ reason: 'Valid reason', cascade: 'true' }).error);
+        assert.ok(deleteEventPeriodSchema.validate({ reason: '1234', cascade: true }).error);
+        assert.ok(
+            deleteEventPeriodSchema.validate({ reason: 'Valid reason', cascade: true, extra: 1 })
+                .error
+        );
     });
 });

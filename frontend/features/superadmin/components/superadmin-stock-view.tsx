@@ -3118,12 +3118,17 @@ export function SuperadminStockView() {
                   </div>
                   <div className="mt-2 flex flex-wrap gap-4 type-meta tabular-nums text-ink">
                     <span>
-                      Stok awal: <strong>{h.initialBefore}</strong> →{" "}
+                      Total stok dikirim: <strong>{h.initialBefore}</strong> →{" "}
                       <strong>{h.initialAfter} pcs</strong>
                     </span>
                     <span>
-                      Sisa booth: <strong>{h.availableBefore}</strong> →{" "}
+                      Stok sisa di booth: <strong>{h.availableBefore}</strong> →{" "}
                       <strong>{h.availableAfter} pcs</strong>
+                      {h.action === "DELIVERY_DISPATCH" && (
+                        <span className="ml-1 text-muted">
+                          (menunggu konfirmasi)
+                        </span>
+                      )}
                     </span>
                   </div>
                   {h.reason && (

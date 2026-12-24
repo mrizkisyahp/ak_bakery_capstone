@@ -318,6 +318,41 @@ const listEventAssignmentsQuerySchema = Joi.object({
     sort_order: sortOrderQueryField('desc'),
 }).unknown(false);
 
+const deleteReasonField = Joi.string()
+    .trim()
+    .min(5)
+    .max(500)
+    .pattern(NO_NUL_BYTE_REGEX)
+    .messages({
+        'string.base': 'Alasan penghapusan wajib berupa teks.',
+        'string.empty': 'Alasan penghapusan wajib diisi.',
+        'string.min': 'Alasan penghapusan minimal 5 karakter.',
+        'string.max': 'Alasan penghapusan maksimal 500 karakter.',
+        'string.pattern.base': 'Alasan penghapusan mengandung karakter yang tidak diizinkan.',
+        'any.required': 'Alasan penghapusan wajib diisi.',
+    });
+
+const deleteEventSchema = Joi.object({
+    reason: deleteReasonField.required(),
+})
+    .unknown(false)
+    .required();
+
+const deleteEventPeriodSchema = Joi.object({
+    reason: deleteReasonField.required(),
+    cascade: Joi.boolean()
+        .strict()
+        .valid(true)
+        .required()
+        .messages({
+            'boolean.base': 'Konfirmasi cascade wajib berupa boolean true.',
+            'any.only': 'Penghapusan periode event wajib menyertakan cascade: true.',
+            'any.required': 'Penghapusan periode event wajib menyertakan cascade: true.',
+        }),
+})
+    .unknown(false)
+    .required();
+
 const listSpgAssignmentsQuerySchema = Joi.object({
     ...paginationQueryFields,
     status: Joi.string()
@@ -334,10 +369,12 @@ module.exports = {
     SPG_ASSIGNMENT_STATUSES,
     createEventSchema,
     updateEventSchema,
+    deleteEventSchema,
     listEventsQuerySchema,
     listPublicEventsQuerySchema,
     createEventPeriodSchema,
     updateEventPeriodSchema,
+    deleteEventPeriodSchema,
     listEventPeriodsQuerySchema,
     createEventAssignmentSchema,
     updateEventAssignmentSchema,

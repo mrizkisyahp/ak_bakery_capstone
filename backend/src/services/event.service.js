@@ -1174,16 +1174,466 @@ function createEventService({
         }
     }
 
+    function normalizeDeleteReason(rawReason) {
+        if (typeof rawReason !== 'string') {
+            throw new AppError('Alasan penghapusan wajib berupa teks.', 400);
+        }
+        const trimmed = rawReason.trim();
+        if (trimmed.length < 5) {
+            throw new AppError('Alasan penghapusan minimal 5 karakter.', 400);
+        }
+        if (trimmed.length > 500) {
+            throw new AppError('Alasan penghapusan maksimal 500 karakter.', 400);
+        }
+        if (trimmed.includes('\u0000')) {
+            throw new AppError('Alasan penghapusan mengandung karakter yang tidak diizinkan.', 400);
+        }
+        return trimmed;
+    }
+
+    async function computePeriodDeleteImpact(queryable, periodId) {
+        const { rows } = await queryable.query(
+            `SELECT
+                (SELECT COUNT(*)::int FROM public.sales WHERE period_id = $1 AND status = 'POSTED') AS sales_posted_count,
+                (SELECT COUNT(*)::int FROM public.sales WHERE period_id = $1 AND status = 'VOID') AS sales_void_count,
+                (SELECT COALESCE(SUM(total_amount), 0)::numeric(18,2) FROM public.sales WHERE period_id = $1 AND status = 'POSTED') AS posted_sales_revenue,
+                (SELECT COUNT(*)::int FROM public.sale_items si JOIN public.sales s ON s.id = si.sale_id WHERE s.period_id = $1) AS sale_items_count,
+                (SELECT COUNT(*)::int FROM public.sale_item_components sic JOIN public.sale_items si ON si.id = sic.sale_item_id JOIN public.sales s ON s.id = si.sale_id WHERE s.period_id = $1) AS sale_item_components_count,
+                (SELECT COUNT(*)::int FROM public.expenses WHERE period_id = $1 AND status = 'POSTED') AS expenses_posted_count,
+                (SELECT COUNT(*)::int FROM public.expenses WHERE period_id = $1 AND status = 'VOID') AS expenses_void_count,
+                (SELECT COALESCE(SUM(amount), 0)::numeric(18,2) FROM public.expenses WHERE period_id = $1 AND status = 'POSTED') AS posted_expenses_amount,
+                (SELECT COUNT(*)::int FROM public.event_assignments WHERE period_id = $1) AS event_assignments_count,
+                (SELECT COUNT(*)::int FROM public.event_daily_stocks WHERE period_id = $1) AS event_daily_stocks_count,
+                (SELECT COUNT(*)::int FROM public.stock_deliveries WHERE period_id = $1) AS stock_deliveries_count,
+                (SELECT COUNT(*)::int FROM public.stock_delivery_items sdi JOIN public.stock_deliveries sd ON sd.id = sdi.delivery_id WHERE sd.period_id = $1) AS stock_delivery_items_count,
+                (SELECT COUNT(*)::int FROM public.stock_history sh JOIN public.event_daily_stocks eds ON eds.id = sh.daily_stock_id WHERE eds.period_id = $1) AS stock_history_count,
+                (SELECT COUNT(*)::int FROM public.feedback_links WHERE period_id = $1) AS feedback_links_count,
+                (SELECT COUNT(*)::int FROM public.feedbacks WHERE period_id = $1) AS feedbacks_count`,
+            [periodId]
+        );
+        const r = rows[0] || {};
+        const postedSalesRevenue = Number(r.posted_sales_revenue || 0);
+        const postedExpensesAmount = Number(r.posted_expenses_amount || 0);
+        const counts = {
+            sales_posted: Number(r.sales_posted_count || 0),
+            sales_void: Number(r.sales_void_count || 0),
+            sale_items: Number(r.sale_items_count || 0),
+            sale_item_components: Number(r.sale_item_components_count || 0),
+            expenses_posted: Number(r.expenses_posted_count || 0),
+            expenses_void: Number(r.expenses_void_count || 0),
+            event_assignments: Number(r.event_assignments_count || 0),
+            event_daily_stocks: Number(r.event_daily_stocks_count || 0),
+            stock_deliveries: Number(r.stock_deliveries_count || 0),
+            stock_delivery_items: Number(r.stock_delivery_items_count || 0),
+            stock_history: Number(r.stock_history_count || 0),
+            feedback_links: Number(r.feedback_links_count || 0),
+            feedbacks: Number(r.feedbacks_count || 0),
+        };
+        const financial_impact = {
+            lost_sales_revenue: postedSalesRevenue,
+            lost_expenses_amount: postedExpensesAmount,
+            net_cashflow_delta: postedExpensesAmount - postedSalesRevenue,
+        };
+        const warnings = [];
+        if (counts.sales_posted > 0 || postedSalesRevenue > 0) {
+            warnings.push(
+                `${counts.sales_posted} transaksi penjualan aktif senilai Rp ${postedSalesRevenue.toLocaleString('id-ID')} akan dihapus permanen dan mengurangi omzet Dashboard.`
+            );
+        }
+        if (counts.expenses_posted > 0 || postedExpensesAmount > 0) {
+            warnings.push(
+                `${counts.expenses_posted} catatan pengeluaran aktif senilai Rp ${postedExpensesAmount.toLocaleString('id-ID')} akan dihapus permanen.`
+            );
+        }
+        if (counts.feedback_links > 0 || counts.feedbacks > 0) {
+            warnings.push(
+                `${counts.feedback_links} tautan QR ulasan akan mati permanen dan ${counts.feedbacks} ulasan pelanggan terkait akan terhapus.`
+            );
+        }
+        if (counts.event_assignments > 0) {
+            warnings.push(
+                `${counts.event_assignments} penugasan SPG pada periode ini akan terhapus permanen.`
+            );
+        }
+        warnings.push('Penghapusan bersifat permanen dan tidak dapat dikembalikan.');
+        return { counts, financial_impact, warnings };
+    }
+
+    async function getPeriodDeleteImpact(periodId) {
+        const normalizedPeriodId = normalizeUuid(periodId);
+        if (!isValidUuid(normalizedPeriodId)) {
+            throw new AppError('ID periode event tidak valid.', 400);
+        }
+
+        const { rows } = await db.query(
+            `SELECT p.id, p.event_id, p.starts_at, p.ends_at, p.location, p.version,
+                    e.name AS event_name
+             FROM public.event_periods p
+             INNER JOIN public.events e ON e.id = p.event_id
+             WHERE p.id = $1`,
+            [normalizedPeriodId]
+        );
+        const period = rows[0];
+        if (!period) {
+            throw new AppError('Periode event tidak ditemukan.', 404);
+        }
+
+        const impact = await computePeriodDeleteImpact(db, normalizedPeriodId);
+        return {
+            period: {
+                id: period.id,
+                event_id: period.event_id,
+                event_name: period.event_name,
+                location: period.location,
+                starts_at: period.starts_at,
+                ends_at: period.ends_at,
+                version: Number(period.version),
+            },
+            ...impact,
+        };
+    }
+
+    async function deletePeriod({ actorId, actorSessionId, periodId, reason, cascade } = {}) {
+        const normalizedPeriodId = normalizeUuid(periodId);
+        if (!isValidUuid(normalizedPeriodId)) {
+            throw new AppError('ID periode event tidak valid.', 400);
+        }
+        const normalizedReason = normalizeDeleteReason(reason);
+        if (cascade !== true) {
+            throw new AppError(
+                'Penghapusan periode event wajib menyertakan cascade: true.',
+                400
+            );
+        }
+
+        let client;
+        let inTransaction = false;
+        let rollbackError = null;
+        try {
+            client = await db.pool.connect();
+            await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+            inTransaction = true;
+
+            const actor = await verifyActorInTx(client, {
+                actorId,
+                actorSessionId,
+                allowedRoles: ['SUPERADMIN'],
+            });
+
+            const { rows } = await client.query(
+                `SELECT ${PERIOD_COLUMNS}
+                 FROM public.event_periods
+                 WHERE id = $1
+                 FOR UPDATE`,
+                [normalizedPeriodId]
+            );
+            const target = rows[0];
+            if (!target) {
+                throw new AppError('Periode event tidak ditemukan.', 404);
+            }
+
+            const { rows: [parentEvent] } = await client.query(
+                `SELECT id, name
+                 FROM public.events
+                 WHERE id = $1`,
+                [target.event_id]
+            );
+
+            const impact = await computePeriodDeleteImpact(client, normalizedPeriodId);
+
+            const rStockHistory = await client.query(
+                `DELETE FROM public.stock_history
+                 WHERE daily_stock_id IN (SELECT id FROM public.event_daily_stocks WHERE period_id = $1)
+                    OR sale_id IN (SELECT id FROM public.sales WHERE period_id = $1)
+                    OR delivery_item_id IN (
+                        SELECT sdi.id
+                        FROM public.stock_delivery_items sdi
+                        INNER JOIN public.stock_deliveries sd ON sd.id = sdi.delivery_id
+                        WHERE sd.period_id = $1
+                    )`,
+                [normalizedPeriodId]
+            );
+            const rSaleComponents = await client.query(
+                `DELETE FROM public.sale_item_components
+                 WHERE sale_item_id IN (
+                     SELECT si.id
+                     FROM public.sale_items si
+                     INNER JOIN public.sales s ON s.id = si.sale_id
+                     WHERE s.period_id = $1
+                 )`,
+                [normalizedPeriodId]
+            );
+            const rSaleItems = await client.query(
+                `DELETE FROM public.sale_items
+                 WHERE sale_id IN (SELECT id FROM public.sales WHERE period_id = $1)`,
+                [normalizedPeriodId]
+            );
+            const rSales = await client.query(
+                `DELETE FROM public.sales WHERE period_id = $1`,
+                [normalizedPeriodId]
+            );
+            const rExpenses = await client.query(
+                `DELETE FROM public.expenses WHERE period_id = $1`,
+                [normalizedPeriodId]
+            );
+            const rDeliveryItems = await client.query(
+                `DELETE FROM public.stock_delivery_items
+                 WHERE delivery_id IN (SELECT id FROM public.stock_deliveries WHERE period_id = $1)
+                    OR daily_stock_id IN (SELECT id FROM public.event_daily_stocks WHERE period_id = $1)`,
+                [normalizedPeriodId]
+            );
+            const rDeliveries = await client.query(
+                `DELETE FROM public.stock_deliveries WHERE period_id = $1`,
+                [normalizedPeriodId]
+            );
+            const rDailyStocks = await client.query(
+                `DELETE FROM public.event_daily_stocks WHERE period_id = $1`,
+                [normalizedPeriodId]
+            );
+            const rAssignments = await client.query(
+                `DELETE FROM public.event_assignments WHERE period_id = $1`,
+                [normalizedPeriodId]
+            );
+            const rFeedbacks = await client.query(
+                `DELETE FROM public.feedbacks WHERE period_id = $1`,
+                [normalizedPeriodId]
+            );
+            const rFeedbackLinks = await client.query(
+                `DELETE FROM public.feedback_links WHERE period_id = $1`,
+                [normalizedPeriodId]
+            );
+            await client.query(
+                `DELETE FROM public.event_periods WHERE id = $1`,
+                [normalizedPeriodId]
+            );
+
+            const deletedCounts = {
+                stock_history: rStockHistory.rowCount || 0,
+                sale_item_components: rSaleComponents.rowCount || 0,
+                sale_items: rSaleItems.rowCount || 0,
+                sales: rSales.rowCount || 0,
+                expenses: rExpenses.rowCount || 0,
+                stock_delivery_items: rDeliveryItems.rowCount || 0,
+                stock_deliveries: rDeliveries.rowCount || 0,
+                event_daily_stocks: rDailyStocks.rowCount || 0,
+                event_assignments: rAssignments.rowCount || 0,
+                feedbacks: rFeedbacks.rowCount || 0,
+                feedback_links: rFeedbackLinks.rowCount || 0,
+            };
+
+            await auditService.recordAuditLog(client, {
+                actorId: actor.id,
+                action: 'EVENT_PERIOD_DELETED',
+                entityType: 'EVENT_PERIOD',
+                entityId: target.id,
+                beforeData: {
+                    ...buildPeriodAuditSnapshot(target),
+                    event_name: parentEvent ? parentEvent.name : null,
+                    deleted_counts: deletedCounts,
+                    financial_impact: impact.financial_impact,
+                },
+                afterData: null,
+                reason: normalizedReason,
+            });
+
+            await client.query('COMMIT');
+            inTransaction = false;
+
+            return {
+                deleted_period_id: target.id,
+                event_id: target.event_id,
+                deleted_counts: deletedCounts,
+                financial_impact: impact.financial_impact,
+            };
+        } catch (error) {
+            if (inTransaction && client) {
+                await client.query('ROLLBACK').catch((failure) => {
+                    rollbackError = failure;
+                });
+            }
+            throw mapPgEventError(error);
+        } finally {
+            if (client) {
+                client.release(rollbackError);
+            }
+        }
+    }
+
+    async function deleteEvent({ actorId, actorSessionId, eventId, reason } = {}) {
+        const normalizedEventId = normalizeUuid(eventId);
+        if (!isValidUuid(normalizedEventId)) {
+            throw new AppError('ID event tidak valid.', 400);
+        }
+        const normalizedReason = normalizeDeleteReason(reason);
+
+        let client;
+        let inTransaction = false;
+        let rollbackError = null;
+        try {
+            client = await db.pool.connect();
+            await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+            inTransaction = true;
+
+            const actor = await verifyActorInTx(client, {
+                actorId,
+                actorSessionId,
+                allowedRoles: ['SUPERADMIN'],
+            });
+
+            const { rows } = await client.query(
+                `SELECT ${EVENT_COLUMNS}
+                 FROM public.events
+                 WHERE id = $1
+                 FOR UPDATE`,
+                [normalizedEventId]
+            );
+            const target = rows[0];
+            if (!target) {
+                throw new AppError('Event tidak ditemukan.', 404);
+            }
+
+            const { rows: periodRows } = await client.query(
+                `SELECT id
+                 FROM public.event_periods
+                 WHERE event_id = $1
+                 ORDER BY id ASC
+                 FOR UPDATE`,
+                [normalizedEventId]
+            );
+            const periodIds = periodRows.map((p) => p.id);
+
+            const deletedCounts = {
+                event_periods: 0,
+                stock_history: 0,
+                stock_delivery_items: 0,
+                stock_deliveries: 0,
+                event_daily_stocks: 0,
+                event_assignments: 0,
+                feedbacks: 0,
+                feedback_links: 0,
+            };
+
+            if (periodIds.length > 0) {
+                const { rows: finRows } = await client.query(
+                    `SELECT
+                        (SELECT COUNT(*)::int FROM public.sales WHERE period_id = ANY($1::uuid[])) AS sales_count,
+                        (SELECT COUNT(*)::int FROM public.expenses WHERE period_id = ANY($1::uuid[])) AS expenses_count`,
+                    [periodIds]
+                );
+                const fin = finRows[0] || {};
+                if (Number(fin.sales_count || 0) > 0 || Number(fin.expenses_count || 0) > 0) {
+                    throw new AppError(
+                        'Event ini sudah memiliki riwayat transaksi keuangan sehingga tidak dapat dihapus permanen. Sembunyikan event dari Landing Page untuk menonaktifkannya secara aman.',
+                        409,
+                        'EVENT_HAS_FINANCIAL_RECORDS'
+                    );
+                }
+
+                const rStockHistory = await client.query(
+                    `DELETE FROM public.stock_history
+                     WHERE daily_stock_id IN (SELECT id FROM public.event_daily_stocks WHERE period_id = ANY($1::uuid[]))
+                        OR delivery_item_id IN (
+                            SELECT sdi.id
+                            FROM public.stock_delivery_items sdi
+                            INNER JOIN public.stock_deliveries sd ON sd.id = sdi.delivery_id
+                            WHERE sd.period_id = ANY($1::uuid[])
+                        )`,
+                    [periodIds]
+                );
+                const rDeliveryItems = await client.query(
+                    `DELETE FROM public.stock_delivery_items
+                     WHERE delivery_id IN (SELECT id FROM public.stock_deliveries WHERE period_id = ANY($1::uuid[]))
+                        OR daily_stock_id IN (SELECT id FROM public.event_daily_stocks WHERE period_id = ANY($1::uuid[]))`,
+                    [periodIds]
+                );
+                const rDeliveries = await client.query(
+                    `DELETE FROM public.stock_deliveries WHERE period_id = ANY($1::uuid[])`,
+                    [periodIds]
+                );
+                const rDailyStocks = await client.query(
+                    `DELETE FROM public.event_daily_stocks WHERE period_id = ANY($1::uuid[])`,
+                    [periodIds]
+                );
+                const rAssignments = await client.query(
+                    `DELETE FROM public.event_assignments WHERE period_id = ANY($1::uuid[])`,
+                    [periodIds]
+                );
+                const rFeedbacks = await client.query(
+                    `DELETE FROM public.feedbacks WHERE period_id = ANY($1::uuid[])`,
+                    [periodIds]
+                );
+                const rFeedbackLinks = await client.query(
+                    `DELETE FROM public.feedback_links WHERE period_id = ANY($1::uuid[])`,
+                    [periodIds]
+                );
+                const rPeriods = await client.query(
+                    `DELETE FROM public.event_periods WHERE id = ANY($1::uuid[])`,
+                    [periodIds]
+                );
+
+                deletedCounts.stock_history = rStockHistory.rowCount || 0;
+                deletedCounts.stock_delivery_items = rDeliveryItems.rowCount || 0;
+                deletedCounts.stock_deliveries = rDeliveries.rowCount || 0;
+                deletedCounts.event_daily_stocks = rDailyStocks.rowCount || 0;
+                deletedCounts.event_assignments = rAssignments.rowCount || 0;
+                deletedCounts.feedbacks = rFeedbacks.rowCount || 0;
+                deletedCounts.feedback_links = rFeedbackLinks.rowCount || 0;
+                deletedCounts.event_periods = rPeriods.rowCount || 0;
+            }
+
+            await client.query(
+                `DELETE FROM public.events WHERE id = $1`,
+                [normalizedEventId]
+            );
+
+            await auditService.recordAuditLog(client, {
+                actorId: actor.id,
+                action: 'EVENT_DELETED',
+                entityType: 'EVENT',
+                entityId: target.id,
+                beforeData: {
+                    ...buildEventAuditSnapshot(target),
+                    deleted_counts: deletedCounts,
+                },
+                afterData: null,
+                reason: normalizedReason,
+            });
+
+            await client.query('COMMIT');
+            inTransaction = false;
+
+            return {
+                deleted_event_id: target.id,
+                deleted_periods_count: deletedCounts.event_periods,
+                deleted_counts: deletedCounts,
+            };
+        } catch (error) {
+            if (inTransaction && client) {
+                await client.query('ROLLBACK').catch((failure) => {
+                    rollbackError = failure;
+                });
+            }
+            throw mapPgEventError(error);
+        } finally {
+            if (client) {
+                client.release(rollbackError);
+            }
+        }
+    }
+
     return {
         listEvents,
         listPublicEvents,
         getEventById,
         createEvent,
         updateEvent,
+        deleteEvent,
         listPeriods,
         getPeriodById,
         createPeriod,
         updatePeriod,
+        getPeriodDeleteImpact,
+        deletePeriod,
     };
 }
 

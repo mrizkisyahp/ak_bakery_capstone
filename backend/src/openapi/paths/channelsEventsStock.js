@@ -344,6 +344,30 @@ const paths = {
                 }),
             },
         }),
+        delete: op({
+            operationId: 'deleteEvent',
+            tags: ['Events & SPG'],
+            summary: 'Hapus permanen event tanpa transaksi keuangan (SUPERADMIN, Safe Hard Delete)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['reason'],
+                additionalProperties: false,
+                properties: {
+                    reason: { type: 'string', minLength: 5, maxLength: 500, example: 'Event dibatalkan sebelum dimulai.' },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 409, 500],
+            responses: {
+                200: okRes('Event berhasil dihapus permanen.', {
+                    type: 'object',
+                    properties: {
+                        deleted_event_id: uuidSchema(),
+                        deleted_periods_count: { type: 'integer' },
+                        deleted_counts: { type: 'object' },
+                    },
+                }),
+            },
+        }),
     },
     '/api/v1/event-periods': {
         get: op({
@@ -423,6 +447,52 @@ const paths = {
                 200: okRes('Periode event berhasil diperbarui.', {
                     type: 'object',
                     properties: { period: { $ref: '#/components/schemas/EventPeriodRecord' } },
+                }),
+            },
+        }),
+        delete: op({
+            operationId: 'deleteEventPeriod',
+            tags: ['Events & SPG'],
+            summary: 'Hapus permanen periode event beserta seluruh data turunannya (SUPERADMIN, Cascade Hard Delete)',
+            requestBody: jsonBody({
+                type: 'object',
+                required: ['reason', 'cascade'],
+                additionalProperties: false,
+                properties: {
+                    reason: { type: 'string', minLength: 5, maxLength: 500, example: 'Jadwal bazar batal atau salah input tanggal.' },
+                    cascade: { type: 'boolean', enum: [true] },
+                },
+            }),
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Periode event beserta data turunannya berhasil dihapus permanen.', {
+                    type: 'object',
+                    properties: {
+                        deleted_period_id: uuidSchema(),
+                        event_id: uuidSchema(),
+                        deleted_counts: { type: 'object' },
+                        financial_impact: { type: 'object' },
+                    },
+                }),
+            },
+        }),
+    },
+    '/api/v1/event-periods/{id}/delete-impact': {
+        parameters: [pathUuidParam('id', 'UUID periode event.')],
+        get: op({
+            operationId: 'getEventPeriodDeleteImpact',
+            tags: ['Events & SPG'],
+            summary: 'Preview dampak & kerugian sebelum cascade hard delete periode event (SUPERADMIN)',
+            errorCodes: [400, 401, 403, 404, 500],
+            responses: {
+                200: okRes('Ringkasan dampak penghapusan periode event.', {
+                    type: 'object',
+                    properties: {
+                        period: { type: 'object' },
+                        counts: { type: 'object' },
+                        financial_impact: { type: 'object' },
+                        warnings: { type: 'array', items: { type: 'string' } },
+                    },
                 }),
             },
         }),
