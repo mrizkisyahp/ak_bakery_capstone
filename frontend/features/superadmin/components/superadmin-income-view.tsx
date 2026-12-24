@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Download,
   Info,
-  Lock,
   Pencil,
   Plus,
   Receipt,
@@ -1671,32 +1670,6 @@ export function SuperadminIncomeView() {
                     branchId: nextChannel === "TRANSMART" ? f.branchId : "",
                     periodId: nextChannel === "EVENT" ? f.periodId : "",
                   }));
-                  // Saat berpindah ke kanal Event (OWNER_EVENT_BACKFILL), kembalikan harga satuan ke harga master
-                  if (nextChannel === "EVENT") {
-                    setSaleItems((prev) =>
-                      prev.map((row) => {
-                        if (row.source === "CATALOG") {
-                          const p = products.find((x) => x.id === row.refId);
-                          if (p) {
-                            return {
-                              ...row,
-                              unitPrice: formatThousandsId(p.unitPrice),
-                              unitHpp: formatThousandsId(p.hpp),
-                            };
-                          }
-                        } else if (row.source === "SNACKBOX") {
-                          const box = snackBoxes.find((x) => x.id === row.refId);
-                          if (box) {
-                            return {
-                              ...row,
-                              unitPrice: formatThousandsId(box.pricePerPiece),
-                            };
-                          }
-                        }
-                        return row;
-                      }),
-                    );
-                  }
                   setErrors((err) => ({
                     ...err,
                     branchId: "",
@@ -2022,6 +1995,31 @@ export function SuperadminIncomeView() {
                   const rowMargin = rowSubtotal - rowHpp;
                   const prefix = `item-${idx}`;
 
+                  const masterProd =
+                    item.source === "CATALOG"
+                      ? products.find((p) => p.id === item.refId)
+                      : undefined;
+                  const masterBox =
+                    item.source === "SNACKBOX"
+                      ? snackBoxes.find((b) => b.id === item.refId)
+                      : undefined;
+                  const masterPrice =
+                    masterProd?.unitPrice ?? masterBox?.pricePerPiece ?? null;
+                  const masterHpp =
+                    masterProd?.hpp ??
+                    (masterBox
+                      ? Math.round(masterBox.pricePerPiece * 0.55) +
+                        masterBox.packagingCost
+                      : null);
+                  const isPriceOverridden =
+                    masterPrice !== null &&
+                    item.unitPrice.trim() !== "" &&
+                    priceNum !== masterPrice;
+                  const isHppOverridden =
+                    masterHpp !== null &&
+                    item.unitHpp.trim() !== "" &&
+                    hppNum !== masterHpp;
+
                   return (
                     <div
                       key={item.id}
@@ -2189,96 +2187,142 @@ export function SuperadminIncomeView() {
                         </div>
 
                         <div className="md:col-span-5">
-                          {form.channel === "EVENT" ? (
-                            <>
-                              <Tooltip label="Pada pencatatan susulan Event, harga satuan dikunci mengikuti master produk pada tanggal event.">
-                                <label className="inline-flex items-center gap-1 type-meta font-bold text-ink">
-                                  <span>Harga satuan (Rp)</span>
-                                  <Lock
-                                    aria-hidden="true"
-                                    className="size-3 text-muted"
-                                  />
-                                </label>
-                              </Tooltip>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                readOnly
-                                aria-readonly="true"
-                                value={item.unitPrice}
-                                placeholder="20.000"
-                                className="hit-target mt-1 w-full cursor-default rounded-control border border-ink/20 bg-surface-subtle px-3 type-secondary tabular-nums text-muted"
-                              />
-                              <p className="mt-1 type-meta text-muted">
-                                Mengikuti harga master pada tanggal event
-                              </p>
-                            </>
-                          ) : (
-                            <>
-                              <label className="block type-meta font-bold text-ink">
-                                Harga satuan (Rp){" "}
-                                <span className="text-danger">*</span>
-                              </label>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                value={item.unitPrice}
-                                onChange={(e) => {
-                                  const val = formatThousandsId(e.target.value);
-                                  setSaleItems((prev) =>
-                                    prev.map((x) =>
-                                      x.id === item.id
-                                        ? { ...x, unitPrice: val }
-                                        : x,
-                                    ),
-                                  );
-                                  setErrors((err) => ({
-                                    ...err,
-                                    [`${prefix}-price`]: "",
-                                  }));
-                                }}
-                                placeholder="20.000"
-                                className={cn(
-                                  "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-secondary tabular-nums text-ink",
-                                  errors[`${prefix}-price`]
-                                    ? "border-danger"
-                                    : "border-ink/50",
-                                )}
-                              />
-                              {errors[`${prefix}-price`] && (
-                                <p
-                                  role="alert"
-                                  className="mt-1 type-meta text-danger"
-                                >
-                                  {errors[`${prefix}-price`]}
-                                </p>
-                              )}
-                            </>
-                          )}
-                        </div>
-
-                        <div className="md:col-span-4">
-                          <Tooltip label="HPP selalu diambil otomatis dari master produk. Untuk mengubah HPP, edit melalui menu Produk.">
-                            <label className="inline-flex items-center gap-1 type-meta font-bold text-ink">
-                              <span>Est. HPP satuan (Rp)</span>
-                              <Lock
-                                aria-hidden="true"
-                                className="size-3 text-muted"
-                              />
-                            </label>
-                          </Tooltip>
+                          <label className="block type-meta font-bold text-ink">
+                            Harga satuan (Rp){" "}
+                            <span className="text-danger">*</span>
+                          </label>
                           <input
                             type="text"
                             inputMode="numeric"
-                            readOnly
-                            aria-readonly="true"
-                            value={item.unitHpp}
-                            placeholder="0"
-                            className="hit-target mt-1 w-full cursor-default rounded-control border border-ink/20 bg-surface-subtle px-3 type-secondary tabular-nums text-muted"
+                            value={item.unitPrice}
+                            onChange={(e) => {
+                              const val = formatThousandsId(e.target.value);
+                              setSaleItems((prev) =>
+                                prev.map((x) =>
+                                  x.id === item.id
+                                    ? { ...x, unitPrice: val }
+                                    : x,
+                                ),
+                              );
+                              setErrors((err) => ({
+                                ...err,
+                                [`${prefix}-price`]: "",
+                              }));
+                            }}
+                            placeholder="20.000"
+                            className={cn(
+                              "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-secondary tabular-nums text-ink",
+                              errors[`${prefix}-price`]
+                                ? "border-danger"
+                                : isPriceOverridden
+                                  ? "border-warning bg-surface-warm/30"
+                                  : "border-ink/50",
+                            )}
                           />
-                          <p className="mt-1 type-meta text-muted">
-                            Otomatis dari master produk
-                          </p>
+                          {errors[`${prefix}-price`] ? (
+                            <p
+                              role="alert"
+                              className="mt-1 type-meta text-danger"
+                            >
+                              {errors[`${prefix}-price`]}
+                            </p>
+                          ) : isPriceOverridden && masterPrice !== null ? (
+                            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta text-ink">
+                              <span className="font-bold text-primary">
+                                Override master ({formatRupiah(masterPrice)})
+                              </span>
+                              <span className="text-muted">
+                                · tercatat di Audit Log
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSaleItems((prev) =>
+                                    prev.map((x) =>
+                                      x.id === item.id
+                                        ? {
+                                            ...x,
+                                            unitPrice:
+                                              formatThousandsId(masterPrice),
+                                          }
+                                        : x,
+                                    ),
+                                  )
+                                }
+                                className="font-bold text-primary underline underline-offset-2 hover:text-primary-hover"
+                              >
+                                Reset
+                              </button>
+                            </p>
+                          ) : form.channel === "EVENT" ? (
+                            <p className="mt-1 type-meta text-muted">
+                              Default master event; bisa diubah bila ada
+                              penyesuaian
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div className="md:col-span-4">
+                          <label className="block type-meta font-bold text-ink">
+                            Est. HPP satuan (Rp)
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={item.unitHpp}
+                            onChange={(e) => {
+                              const val = formatThousandsId(e.target.value);
+                              setSaleItems((prev) =>
+                                prev.map((x) =>
+                                  x.id === item.id ? { ...x, unitHpp: val } : x,
+                                ),
+                              );
+                              setErrors((err) => ({
+                                ...err,
+                                [`${prefix}-hpp`]: "",
+                              }));
+                            }}
+                            placeholder="11.500"
+                            className={cn(
+                              "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-secondary tabular-nums text-ink",
+                              errors[`${prefix}-hpp`]
+                                ? "border-danger"
+                                : isHppOverridden
+                                  ? "border-warning bg-surface-warm/30"
+                                  : "border-ink/50",
+                            )}
+                          />
+                          {isHppOverridden && masterHpp !== null ? (
+                            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta text-ink">
+                              <span className="font-bold text-primary">
+                                Override ({formatRupiah(masterHpp)})
+                              </span>
+                              <span className="text-muted">· Audit Log</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSaleItems((prev) =>
+                                    prev.map((x) =>
+                                      x.id === item.id
+                                        ? {
+                                            ...x,
+                                            unitHpp:
+                                              formatThousandsId(masterHpp),
+                                          }
+                                        : x,
+                                    ),
+                                  )
+                                }
+                                className="font-bold text-primary underline underline-offset-2 hover:text-primary-hover"
+                              >
+                                Reset
+                              </button>
+                            </p>
+                          ) : (
+                            <p className="mt-1 type-meta text-muted">
+                              Otomatis dari master; bisa disesuaikan
+                            </p>
+                          )}
                         </div>
                       </div>
 
