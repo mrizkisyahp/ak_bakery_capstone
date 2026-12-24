@@ -23,7 +23,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 export const CHANNEL_KIND_LABELS: Record<SalesChannelKind, string> = {
   CONSIGNMENT: "Konsinyasi (Transmart)",
   EVENT: "Event / Bazar",
-  ONLINE: "Online (GoFood/GrabFood/ShopeeFood)",
+  ONLINE: "Online",
   DIRECT: "Direct / WhatsApp & B2B",
 };
 
