@@ -2348,26 +2348,41 @@ export function SuperadminStoreProvider({
           );
         }
 
-        const saleItemsPayload = (input.lineItems ?? []).map((line) => {
+        const saleItemsPayload: Array<{
+          product_id?: string;
+          snackbox_id?: string;
+          quantity: number;
+          unit_price?: number;
+        }> = [];
+
+        for (const line of input.lineItems ?? []) {
           const matchedProduct = products.find(
             (p) => p.name.toLowerCase() === line.name.toLowerCase(),
           );
-          return matchedProduct
-            ? {
-                product_id: matchedProduct.id,
-                quantity: line.quantity,
-                unit_price: line.unitPrice,
-                unit_hpp: line.unitHpp,
-              }
-            : {
-                custom_name: line.customDetails
-                  ? `${line.name} (${line.customDetails})`
-                  : line.name,
-                quantity: line.quantity,
-                unit_price: line.unitPrice,
-                unit_hpp: line.unitHpp,
-              };
-        });
+          if (matchedProduct) {
+            saleItemsPayload.push({
+              product_id: matchedProduct.id,
+              quantity: line.quantity,
+              unit_price: line.unitPrice,
+            });
+            continue;
+          }
+          const matchedSnackBox = snackBoxes.find(
+            (sb) => sb.name.toLowerCase() === line.name.toLowerCase(),
+          );
+          if (matchedSnackBox) {
+            saleItemsPayload.push({
+              snackbox_id: matchedSnackBox.id,
+              quantity: line.quantity,
+              unit_price: line.unitPrice,
+            });
+            continue;
+          }
+          return {
+            ok: false,
+            message: `Item "${line.name}" belum terdaftar di master Produk atau Paket Snack Box. Pilih dari katalog yang tersedia terlebih dahulu.`,
+          };
+        }
 
         const isEventBackfill = input.channel === "EVENT";
         const isConsignment = input.channel === "TRANSMART";
@@ -2427,6 +2442,7 @@ export function SuperadminStoreProvider({
       isApiMode,
       incomeCategories,
       products,
+      snackBoxes,
       resolveChannelId,
       runApiMutation,
       appendAudit,
