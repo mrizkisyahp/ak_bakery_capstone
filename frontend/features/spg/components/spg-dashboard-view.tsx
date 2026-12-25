@@ -333,14 +333,13 @@ export function SpgDashboardView() {
         >
           <p className="inline-flex items-center gap-2 type-secondary font-bold text-ink">
             <Bell aria-hidden="true" className="size-4 shrink-0 text-primary" />
-            Ada {pendingDeliveriesCount} pengiriman stok dari Owner menunggu
-            konfirmasi Anda.
+            Ada {pendingDeliveriesCount} kiriman stok baru menunggu diterima.
           </p>
           <Link
             href="/spg/notifikasi"
             className="hit-target inline-flex items-center rounded-control bg-primary px-3.5 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
           >
-            Konfirmasi sekarang
+            Terima Barang
           </Link>
         </div>
       )}

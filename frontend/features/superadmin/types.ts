@@ -269,6 +269,7 @@ export interface SuperadminIncome {
   version: number;
   dateKey: string; // YYYY-MM-DD WIB
   recordedAt: string;
+  timingBasis?: "EXACT" | "DATE_ONLY";
   kind: "SALE" | "NON_SALE";
   categoryId?: string | null;
   incomeClass?: IncomeClass;

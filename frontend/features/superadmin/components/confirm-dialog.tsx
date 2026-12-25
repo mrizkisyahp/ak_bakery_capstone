@@ -136,10 +136,10 @@ export function ConfirmActionDialog({
           handleClose();
         }
       }}
-      className="dialog-stage m-auto max-h-[90dvh] w-[min(36rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-panel border border-ink/20 bg-surface-card p-0 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.24)]"
+      className="dialog-stage m-auto max-h-[90dvh] w-[min(36rem,calc(100vw-1.5rem))] overflow-x-hidden overflow-y-auto overscroll-contain rounded-panel border border-ink/20 bg-surface-card p-0 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.24)]"
     >
       {config && (
-        <div className="p-5 md:p-6">
+        <div className="p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <span
@@ -261,7 +261,7 @@ export function ConfirmActionDialog({
               : "Perubahan ini akan dicatat otomatis di Audit Log."}
           </p>
 
-          <div className="mt-5 flex flex-wrap justify-end gap-2.5 border-t border-ink/12 pt-4">
+          <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-ink/12 pt-4 sm:flex sm:flex-wrap sm:justify-end">
             <button
               ref={cancelBtnRef}
               type="button"
@@ -335,14 +335,14 @@ export function FormModalDialog({
         onClose();
       }}
       className={cn(
-        "dialog-stage m-auto max-h-[90dvh] overflow-y-auto overscroll-contain rounded-panel border border-ink/20 bg-surface-card p-0 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.24)]",
+        "dialog-stage m-auto max-h-[90dvh] overflow-x-hidden overflow-y-auto overscroll-contain rounded-panel border border-ink/20 bg-surface-card p-0 text-ink shadow-[0_16px_42px_rgb(31_28_24/0.24)]",
         maxWidthClass,
       )}
     >
       {open && (
         <div>
-          <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-ink/12 bg-surface-card px-5 py-4 md:px-6">
-            <div>
+          <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-ink/12 bg-surface-card px-4 py-3.5 sm:px-6 sm:py-4">
+            <div className="min-w-0">
               <h2 id={titleId} className="type-heading text-ink">
                 {title}
               </h2>
@@ -359,7 +359,7 @@ export function FormModalDialog({
               <X aria-hidden="true" className="size-5" />
             </button>
           </div>
-          <div className="p-5 md:p-6">{children}</div>
+          <div className="p-4 sm:p-6">{children}</div>
         </div>
       )}
     </dialog>

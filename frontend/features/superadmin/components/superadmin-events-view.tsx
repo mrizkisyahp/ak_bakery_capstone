@@ -26,7 +26,9 @@ import {
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { ClientPaginationBar } from "@/components/ui/pagination-bar";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SafeImage } from "@/components/ui/safe-image";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { VisibilitySwitch } from "@/components/ui/visibility-switch";
 import {
@@ -1114,14 +1116,24 @@ export function SuperadminEventsView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 136,
-      minWidth: 128,
+      initialWidth: 128,
+      minWidth: 120,
       cell: (e) => (
-        <div className="inline-flex items-center justify-end gap-1.5">
-          <Tooltip label="Tambah periode jadwal">
-            <button
-              type="button"
-              onClick={() => {
+        <RowActionMenu
+          primaryAction={{
+            label: "Ubah",
+            ariaLabel: `Ubah ${e.name}`,
+            icon: <Pencil aria-hidden="true" className="size-3.5 shrink-0" />,
+            onClick: () => openEditEvent(e),
+          }}
+          menuAriaLabel={`Aksi lainnya untuk ${e.name}`}
+          items={[
+            {
+              id: "add-period",
+              label: "Tambah Periode",
+              description: "Jadwal & lokasi pelaksanaan baru",
+              icon: <CalendarPlus aria-hidden="true" className="size-4" />,
+              onSelect: () => {
                 setEditingPeriod(null);
                 setPeriodModalEvent(e);
                 setPeriodForm({
@@ -1130,34 +1142,19 @@ export function SuperadminEventsView() {
                   location: e.periods[0]?.location ?? "",
                 });
                 setPeriodErrors({});
-              }}
-              aria-label={`Tambah periode untuk ${e.name}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-            >
-              <CalendarPlus aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Ubah info event">
-            <button
-              type="button"
-              onClick={() => openEditEvent(e)}
-              aria-label={`Ubah ${e.name}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Hapus event (soft delete bila sudah ada transaksi)">
-            <button
-              type="button"
-              onClick={() => requestDeleteEvent(e)}
-              aria-label={`Hapus ${e.name}`}
-              className="hit-target grid place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream"
-            >
-              <Trash2 aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-        </div>
+              },
+            },
+            {
+              id: "delete",
+              label: "Hapus Event",
+              description: "Arsip bila sudah ada transaksi",
+              icon: <Trash2 aria-hidden="true" className="size-4" />,
+              tone: "danger",
+              separatorBefore: true,
+              onSelect: () => requestDeleteEvent(e),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -1702,21 +1699,23 @@ export function SuperadminEventsView() {
                 <label className="block type-secondary font-bold text-ink">
                   Pilih SPG aktif
                 </label>
-                <select
+                <SearchableSelect
                   value={selectedSpgId}
-                  onChange={(e) => setSelectedSpgId(e.target.value)}
-                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
-                >
-                  {activeSpgUsers
+                  onChange={setSelectedSpgId}
+                  placeholder="Cari & pilih SPG aktif…"
+                  searchPlaceholder="Cari nama atau username SPG…"
+                  emptyText="Tidak ada SPG aktif yang tersedia."
+                  className="mt-1"
+                  options={activeSpgUsers
                     .filter(
                       (u) => !assignTarget?.assignedUserIds.includes(u.id),
                     )
-                    .map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.fullName} ({u.username})
-                      </option>
-                    ))}
-                </select>
+                    .map((u) => ({
+                      value: u.id,
+                      label: u.fullName,
+                      sublabel: `@${u.username}`,
+                    }))}
+                />
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

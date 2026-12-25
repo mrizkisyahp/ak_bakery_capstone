@@ -20,8 +20,15 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from "@/components/ui/searchable-select";
 import { Tooltip } from "@/components/ui/tooltip";
-import { formatEventDateRangeShort } from "@/features/spg/lib/format-spg";
+import {
+  formatEventDateRangeShort,
+  formatWibTime,
+} from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import {
   EXPENSE_SCOPE_FORM_LABELS,
@@ -55,6 +62,11 @@ import {
   type ConfirmActionConfig,
 } from "./confirm-dialog";
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
+import {
+  DateRangeFilterBar,
+  INITIAL_DATE_RANGE,
+  type DateRangeFilterState,
+} from "./date-range-filter-bar";
 import { FinanceExportModal } from "./finance-export-modal";
 
 const EMPTY_EXPENSE_SUMMARY: ExpensePageSummary = {
@@ -91,6 +103,8 @@ export function SuperadminExpenseView() {
     "all" | ExpenseReportTreatment
   >("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [dateRange, setDateRange] =
+    useState<DateRangeFilterState>(INITIAL_DATE_RANGE);
 
   // State real-time server-side pagination (mode API)
   const [serverPage, setServerPage] = useState(1);
@@ -147,6 +161,8 @@ export function SuperadminExpenseView() {
           scope: scopeFilter !== "all" ? scopeFilter : undefined,
           reportTreatment:
             treatmentFilter !== "all" ? treatmentFilter : undefined,
+          fromDate: dateRange.fromDate || undefined,
+          toDate: dateRange.toDate || undefined,
           sortBy: serverSortCol === "amount" ? "amount" : "transaction_date",
           sortOrder: serverSortDir,
         });
@@ -179,6 +195,8 @@ export function SuperadminExpenseView() {
     categoryFilter,
     scopeFilter,
     treatmentFilter,
+    dateRange.fromDate,
+    dateRange.toDate,
     serverSortCol,
     serverSortDir,
     reloadTick,
@@ -293,6 +311,8 @@ export function SuperadminExpenseView() {
         return false;
       }
       if (statusFilter !== "all" && e.status !== statusFilter) return false;
+      if (dateRange.fromDate && e.dateKey < dateRange.fromDate) return false;
+      if (dateRange.toDate && e.dateKey > dateRange.toDate) return false;
       return true;
     });
   }, [
@@ -303,6 +323,8 @@ export function SuperadminExpenseView() {
     scopeFilter,
     treatmentFilter,
     statusFilter,
+    dateRange.fromDate,
+    dateRange.toDate,
   ]);
 
   const stats = useMemo(() => {
@@ -313,7 +335,12 @@ export function SuperadminExpenseView() {
         postedCount: expenseSummary.postedTransactions,
       };
     }
-    const posted = expenses.filter((e) => e.status === "POSTED");
+    const posted = expenses.filter((e) => {
+      if (e.status !== "POSTED") return false;
+      if (dateRange.fromDate && e.dateKey < dateRange.fromDate) return false;
+      if (dateRange.toDate && e.dateKey > dateRange.toDate) return false;
+      return true;
+    });
     const total = posted.reduce((s, e) => s + e.amount, 0);
     const eventLinked = posted
       .filter((e) => Boolean(e.eventName))
@@ -323,7 +350,52 @@ export function SuperadminExpenseView() {
       eventLinked,
       postedCount: posted.length,
     };
-  }, [isApiMode, expenseSummary, expenses]);
+  }, [
+    isApiMode,
+    expenseSummary,
+    expenses,
+    dateRange.fromDate,
+    dateRange.toDate,
+  ]);
+
+  const expenseCategorySelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      dynamicExpenseCategories.map((cat) => ({
+        value: cat,
+        label: cat,
+      })),
+    [dynamicExpenseCategories],
+  );
+
+  const eventPeriodSelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      eventPeriodOptions.map((ep) => ({
+        value: ep.periodId,
+        label: `${ep.eventName} · ${ep.dateRange}`,
+        sublabel: ep.location,
+      })),
+    [eventPeriodOptions],
+  );
+
+  const activeBranchSelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      activeBranches.map((b) => ({
+        value: b.id,
+        label: b.name,
+        sublabel: b.city || b.partnerName || undefined,
+      })),
+    [activeBranches],
+  );
+
+  const allBranchSelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      consignmentBranches.map((b) => ({
+        value: b.id,
+        label: b.name,
+        sublabel: b.city || b.partnerName || undefined,
+      })),
+    [consignmentBranches],
+  );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -571,7 +643,7 @@ export function SuperadminExpenseView() {
       cell: (e) => (
         <div className="tabular-nums">
           <p className="font-bold text-ink">{e.dateKey}</p>
-          <p className="type-meta text-muted">{e.recordedAt.slice(11, 16)} WIB</p>
+          <p className="type-meta text-muted">{formatWibTime(e.recordedAt)}</p>
         </div>
       ),
     },
@@ -656,16 +728,16 @@ export function SuperadminExpenseView() {
       initialWidth: 185,
       cell: (e) =>
         e.status === "POSTED" ? (
-          <div className="inline-flex items-center justify-end gap-1.5">
+          <div className="inline-flex items-center justify-end gap-1.5 md:flex-nowrap">
             <Tooltip label="Koreksi catatan pengeluaran">
               <button
                 type="button"
                 onClick={() => openEditModal(e)}
                 aria-label={`Koreksi pengeluaran ${e.category}`}
-                className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+                className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle md:h-8 md:min-h-8"
               >
-                <Pencil aria-hidden="true" className="size-3.5" />
-                Koreksi
+                <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>Koreksi</span>
               </button>
             </Tooltip>
             <Tooltip label="Batalkan (Void) pengeluaran ini">
@@ -673,9 +745,10 @@ export function SuperadminExpenseView() {
                 type="button"
                 onClick={() => requestVoid(e)}
                 aria-label={`Batalkan (Void) ${e.category}`}
-                className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
+                className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-control border border-danger/40 bg-surface-card px-2.5 type-meta font-bold text-danger transition-colors duration-150 hover:bg-danger hover:text-cream md:h-8 md:min-h-8"
               >
-                <Ban aria-hidden="true" className="size-4" />
+                <Ban aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>Void</span>
               </button>
             </Tooltip>
           </div>
@@ -690,16 +763,15 @@ export function SuperadminExpenseView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="type-heading text-ink">Pengeluaran Operasional</h1>
-          <p className="mt-1 type-secondary text-muted">
-            Catat biaya bahan baku, kemasan, sewa booth event, operasional SPG,
-            dan pengiriman.
+          <p className="mt-1 hidden type-secondary text-muted sm:block">
+            Catat biaya bahan baku, kemasan, sewa booth event, dan operasional.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
           <button
             type="button"
             onClick={() => setExportOpen(true)}
-            className="hit-target inline-flex items-center gap-1.5 rounded-control border border-secondary/40 bg-surface-card px-4 type-secondary font-bold text-secondary transition-colors duration-150 hover:bg-secondary hover:text-cream"
+            className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control border border-secondary/40 bg-surface-card px-3 type-secondary font-bold text-secondary transition-colors duration-150 hover:bg-secondary hover:text-cream sm:px-4"
           >
             <Download aria-hidden="true" className="size-4 shrink-0" />
             <span>Ekspor Laporan</span>
@@ -715,7 +787,7 @@ export function SuperadminExpenseView() {
               setErrors({});
               setModalOpen(true);
             }}
-            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
+            className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control bg-primary px-3 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover sm:px-4"
           >
             <Plus aria-hidden="true" className="size-4 shrink-0" />
             <span>Catat Pengeluaran</span>
@@ -739,6 +811,15 @@ export function SuperadminExpenseView() {
         onDismiss={() => setFeedback(null)}
       />
 
+      <DateRangeFilterBar
+        value={dateRange}
+        todayKey={todayKey}
+        onChange={(next) => {
+          setDateRange(next);
+          setServerPage(1);
+        }}
+      />
+
       {serverError && (
         <div
           role="alert"
@@ -755,15 +836,15 @@ export function SuperadminExpenseView() {
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
-          <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4">
+        <div className="col-span-2 min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3.5 sm:col-span-1 md:p-4">
+          <p className="flex min-w-0 items-center gap-1.5 type-meta font-bold text-muted">
             <Receipt aria-hidden="true" className="size-4 shrink-0 text-primary" />
             <span title="Total Pengeluaran" className="min-w-0 max-w-full truncate">
               Total Pengeluaran
             </span>
           </p>
-          <p className="mt-1.5 text-base font-bold leading-tight tabular-nums text-ink md:text-2xl">
+          <p className="mt-1.5 text-xl font-bold leading-tight tabular-nums text-ink md:text-2xl">
             {formatRupiah(stats.total)}
           </p>
         </div>
@@ -846,13 +927,15 @@ export function SuperadminExpenseView() {
           categoryFilter !== "all" ||
           scopeFilter !== "all" ||
           treatmentFilter !== "all" ||
-          statusFilter !== "all"
+          statusFilter !== "all" ||
+          dateRange.preset !== "ALL"
         }
         onResetExternalFilters={() => {
           setCategoryFilter("all");
           setScopeFilter("all");
           setTreatmentFilter("all");
           setStatusFilter("all");
+          setDateRange(INITIAL_DATE_RANGE);
           setServerPage(1);
         }}
         rowHighlight={(e) => (e.status === "VOID" ? "danger" : "default")}
@@ -977,24 +1060,21 @@ export function SuperadminExpenseView() {
               <label className="block type-secondary font-bold text-ink">
                 Kategori <span className="text-danger">*</span>
               </label>
-              <select
+              <SearchableSelect
                 value={form.category || dynamicExpenseCategories[0] || ""}
-                onChange={(e) => {
-                  setForm((f) => ({ ...f, category: e.target.value }));
+                onChange={(next) => {
+                  setForm((f) => ({ ...f, category: next }));
                   setErrors((err) => ({ ...err, category: "" }));
                 }}
-                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
-              >
-                {dynamicExpenseCategories.length === 0 ? (
-                  <option value="">Belum ada kategori pengeluaran</option>
-                ) : (
-                  dynamicExpenseCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))
-                )}
-              </select>
+                options={expenseCategorySelectOptions}
+                placeholder="Pilih kategori pengeluaran…"
+                searchPlaceholder="Cari kategori pengeluaran…"
+                emptyText="Belum ada kategori pengeluaran."
+                className="mt-1"
+                buttonClassName={
+                  errors.category ? "border-danger" : "border-ink/25"
+                }
+              />
               {errors.category && (
                 <p role="alert" className="mt-1 type-meta text-danger">
                   {errors.category}
@@ -1095,24 +1175,21 @@ export function SuperadminExpenseView() {
                   Event &amp; Periode <span className="text-danger">*</span>
                 </span>
               </label>
-              <select
+              <SearchableSelect
                 value={form.periodId}
-                onChange={(e) => {
-                  setForm((f) => ({ ...f, periodId: e.target.value }));
+                onChange={(next) => {
+                  setForm((f) => ({ ...f, periodId: next }));
                   setErrors((err) => ({ ...err, periodId: "" }));
                 }}
-                className={cn(
-                  "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary",
-                  errors.periodId ? "border-danger" : "border-ink/25",
-                )}
-              >
-                <option value="">Pilih event &amp; periode…</option>
-                {eventPeriodOptions.map((ep) => (
-                  <option key={ep.periodId} value={ep.periodId}>
-                    {ep.eventName} · {ep.dateRange} ({ep.location})
-                  </option>
-                ))}
-              </select>
+                options={eventPeriodSelectOptions}
+                placeholder="Pilih event & periode…"
+                searchPlaceholder="Cari event, tanggal, atau lokasi…"
+                emptyText="Event tidak ditemukan."
+                className="mt-1"
+                buttonClassName={
+                  errors.periodId ? "border-danger" : "border-ink/25"
+                }
+              />
               {errors.periodId && (
                 <p role="alert" className="mt-1 type-meta text-danger">
                   {errors.periodId}
@@ -1129,25 +1206,21 @@ export function SuperadminExpenseView() {
                   Cabang Transmart <span className="text-danger">*</span>
                 </span>
               </label>
-              <select
+              <SearchableSelect
                 value={form.branchId}
-                onChange={(e) => {
-                  setForm((f) => ({ ...f, branchId: e.target.value }));
+                onChange={(next) => {
+                  setForm((f) => ({ ...f, branchId: next }));
                   setErrors((err) => ({ ...err, branchId: "" }));
                 }}
-                className={cn(
-                  "hit-target mt-1 w-full rounded-control border bg-surface-card px-3 type-body text-ink transition-colors duration-150 focus:border-primary",
-                  errors.branchId ? "border-danger" : "border-ink/25",
-                )}
-              >
-                <option value="">Pilih cabang Transmart…</option>
-                {activeBranches.map((branch) => (
-                  <option key={branch.id} value={branch.id}>
-                    {branch.name}
-                    {branch.city ? ` — ${branch.city}` : ""}
-                  </option>
-                ))}
-              </select>
+                options={activeBranchSelectOptions}
+                placeholder="Pilih cabang Transmart…"
+                searchPlaceholder="Cari cabang Transmart…"
+                emptyText="Cabang tidak ditemukan."
+                className="mt-1"
+                buttonClassName={
+                  errors.branchId ? "border-danger" : "border-ink/25"
+                }
+              />
               {errors.branchId && (
                 <p role="alert" className="mt-1 type-meta text-danger">
                   {errors.branchId}
@@ -1231,20 +1304,17 @@ export function SuperadminExpenseView() {
                 <label className="block type-secondary font-bold text-ink">
                   Kategori <span className="text-danger">*</span>
                 </label>
-                <select
+                <SearchableSelect
                   value={editForm.category}
-                  onChange={(e) => {
-                    setEditForm((f) => ({ ...f, category: e.target.value }));
+                  onChange={(next) => {
+                    setEditForm((f) => ({ ...f, category: next }));
                     setEditErrors((err) => ({ ...err, category: "" }));
                   }}
-                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
-                >
-                  {dynamicExpenseCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
+                  options={expenseCategorySelectOptions}
+                  placeholder="Pilih kategori pengeluaran…"
+                  searchPlaceholder="Cari kategori pengeluaran…"
+                  className="mt-1"
+                />
               </div>
             </div>
 
@@ -1333,21 +1403,17 @@ export function SuperadminExpenseView() {
                 <label className="block type-secondary font-bold text-ink">
                   Event &amp; Periode <span className="text-danger">*</span>
                 </label>
-                <select
+                <SearchableSelect
                   value={editForm.periodId}
-                  onChange={(e) => {
-                    setEditForm((f) => ({ ...f, periodId: e.target.value }));
+                  onChange={(next) => {
+                    setEditForm((f) => ({ ...f, periodId: next }));
                     setEditErrors((err) => ({ ...err, periodId: "" }));
                   }}
-                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
-                >
-                  <option value="">Pilih event &amp; periode…</option>
-                  {eventPeriodOptions.map((ep) => (
-                    <option key={ep.periodId} value={ep.periodId}>
-                      {ep.eventName} · {ep.dateRange}
-                    </option>
-                  ))}
-                </select>
+                  options={eventPeriodSelectOptions}
+                  placeholder="Pilih event & periode…"
+                  searchPlaceholder="Cari event atau tanggal…"
+                  className="mt-1"
+                />
                 {editErrors.periodId && (
                   <p role="alert" className="mt-1 type-meta text-danger">
                     {editErrors.periodId}
@@ -1361,22 +1427,17 @@ export function SuperadminExpenseView() {
                 <label className="block type-secondary font-bold text-ink">
                   Cabang Transmart <span className="text-danger">*</span>
                 </label>
-                <select
+                <SearchableSelect
                   value={editForm.branchId}
-                  onChange={(e) => {
-                    setEditForm((f) => ({ ...f, branchId: e.target.value }));
+                  onChange={(next) => {
+                    setEditForm((f) => ({ ...f, branchId: next }));
                     setEditErrors((err) => ({ ...err, branchId: "" }));
                   }}
-                  className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
-                >
-                  <option value="">Pilih cabang Transmart…</option>
-                  {consignmentBranches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                      {b.city ? ` — ${b.city}` : ""}
-                    </option>
-                  ))}
-                </select>
+                  options={allBranchSelectOptions}
+                  placeholder="Pilih cabang Transmart…"
+                  searchPlaceholder="Cari cabang Transmart…"
+                  className="mt-1"
+                />
                 {editErrors.branchId && (
                   <p role="alert" className="mt-1 type-meta text-danger">
                     {editErrors.branchId}

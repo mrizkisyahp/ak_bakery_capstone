@@ -99,7 +99,7 @@ export async function EventSection() {
         ) : (
           <SnapCarousel
             label={`Event ${label.toLowerCase()}`}
-            slideClassName="w-[88%] md:w-[calc(50%-0.5rem)] xl:w-[calc(33.333%-0.75rem)]"
+            slideClassName="w-[88%] md:w-[calc((100%-1rem)/2)] xl:w-[calc((100%-2rem)/3)]"
           >
             {list.map((event) => (
               <EventCard key={event.id} event={event} />

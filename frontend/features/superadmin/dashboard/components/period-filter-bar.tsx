@@ -105,7 +105,7 @@ export function PeriodFilterBar({
     <section
       ref={barRef}
       aria-label="Filter periode waktu dashboard"
-      className="rounded-panel border border-ink/12 bg-surface-card p-3"
+      className="relative rounded-panel border border-ink/12 bg-surface-card p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* 5 tombol mutually exclusive */}
@@ -141,7 +141,7 @@ export function PeriodFilterBar({
           })}
 
           {/* Tombol 4: Pilih Tahun (netral saat nonaktif) */}
-          <div className="relative">
+          <div className="sm:relative">
             <button
               type="button"
               aria-expanded={openMenu === "year"}
@@ -170,7 +170,7 @@ export function PeriodFilterBar({
               <div
                 role="listbox"
                 aria-label="Daftar tahun tersedia"
-                className="absolute left-0 top-full z-30 mt-2 w-48 rounded-panel border border-ink/15 bg-surface-card p-1.5 shadow-lg"
+                className="absolute inset-x-3 top-full z-30 mt-2 rounded-panel border border-ink/15 bg-surface-card p-1.5 shadow-lg sm:inset-x-auto sm:left-0 sm:w-48"
               >
                 {meta.availableYears.map((yr) => {
                   const selected = isYearActive && filter.year === yr;
@@ -207,7 +207,7 @@ export function PeriodFilterBar({
           </div>
 
           {/* Tombol 5: Rentang Tanggal (netral saat nonaktif) */}
-          <div className="relative">
+          <div className="sm:relative">
             <button
               type="button"
               aria-expanded={openMenu === "custom"}
@@ -246,7 +246,7 @@ export function PeriodFilterBar({
               <div
                 role="dialog"
                 aria-label="Pilih rentang tanggal"
-                className="absolute left-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-panel border border-ink/15 bg-surface-card p-4 shadow-lg sm:w-80"
+                className="absolute inset-x-3 top-full z-30 mt-2 rounded-panel border border-ink/15 bg-surface-card p-4 shadow-lg sm:inset-x-auto sm:left-0 sm:w-80"
               >
                 <p className="type-label text-ink">Pilih Rentang Tanggal</p>
                 <p className="mt-0.5 type-meta text-muted">

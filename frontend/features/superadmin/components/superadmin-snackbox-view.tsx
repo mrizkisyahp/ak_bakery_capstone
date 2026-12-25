@@ -13,6 +13,7 @@ import {
 import { useState, type FormEvent } from "react";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Tabs } from "@/components/ui/tabs";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { VisibilitySwitch } from "@/components/ui/visibility-switch";
 import { formatWibDateTimeShort } from "@/features/spg/lib/format-spg";
@@ -382,43 +383,39 @@ export function SuperadminSnackboxView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 195,
+      initialWidth: 128,
+      minWidth: 120,
       cell: (b) => (
-        <div className="inline-flex items-center justify-end gap-1.5">
-          <Tooltip label="Galeri multi-foto paket">
-            <button
-              type="button"
-              onClick={() => setGalleryTarget(b)}
-              aria-label={`Kelola galeri foto ${b.name}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-            >
-              <Images aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Riwayat versi resep & kemasan">
-            <button
-              type="button"
-              onClick={() => void openVersionHistory(b)}
-              aria-label={`Riwayat versi ${b.name}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-            >
-              <History aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Ubah paket">
-            <button
-              type="button"
-              onClick={() => openEditBox(b)}
-              aria-label={`Ubah ${b.name}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Hapus paket">
-            <button
-              type="button"
-              onClick={() =>
+        <RowActionMenu
+          primaryAction={{
+            label: "Ubah",
+            ariaLabel: `Ubah ${b.name}`,
+            icon: <Pencil aria-hidden="true" className="size-3.5 shrink-0" />,
+            onClick: () => openEditBox(b),
+          }}
+          menuAriaLabel={`Aksi lainnya untuk ${b.name}`}
+          items={[
+            {
+              id: "gallery",
+              label: "Galeri Foto",
+              description: "Kelola multi-foto paket",
+              icon: <Images aria-hidden="true" className="size-4" />,
+              onSelect: () => setGalleryTarget(b),
+            },
+            {
+              id: "version-history",
+              label: "Riwayat Versi",
+              description: "Log resep & kemasan paket",
+              icon: <History aria-hidden="true" className="size-4" />,
+              onSelect: () => void openVersionHistory(b),
+            },
+            {
+              id: "delete",
+              label: "Hapus Paket",
+              icon: <Trash2 aria-hidden="true" className="size-4" />,
+              tone: "danger",
+              separatorBefore: true,
+              onSelect: () =>
                 setConfirmConfig({
                   title: `Hapus paket "${b.name}"?`,
                   description: "Paket akan dihapus dari daftar aktif.",
@@ -426,15 +423,10 @@ export function SuperadminSnackboxView() {
                   tone: "danger",
                   changes: [{ field: "Paket", before: b.name, after: "Dihapus" }],
                   onConfirm: async () => setFeedback(await deleteSnackBox(b.id)),
-                })
-              }
-              aria-label={`Hapus ${b.name}`}
-              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
-            >
-              <Trash2 aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-        </div>
+                }),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -495,17 +487,18 @@ export function SuperadminSnackboxView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 96,
+      initialWidth: 110,
       cell: (i) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <Tooltip label="Ubah isian">
+          <Tooltip label="Ubah isian custom">
             <button
               type="button"
               onClick={() => openEditItem(i)}
               aria-label={`Ubah ${i.name}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+              className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle md:h-8 md:min-h-8"
             >
-              <Pencil aria-hidden="true" className="size-4" />
+              <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>Ubah</span>
             </button>
           </Tooltip>
         </div>
@@ -538,8 +531,8 @@ export function SuperadminSnackboxView() {
         onDismiss={() => setFeedback(null)}
       />
 
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4">
+        <div className="col-span-2 min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 sm:col-span-1 md:p-4">
           <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <PackageCheck
               aria-hidden="true"

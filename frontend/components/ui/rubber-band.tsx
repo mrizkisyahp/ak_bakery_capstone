@@ -36,6 +36,10 @@ export function RubberBandContainer({
   const [isReleasing, setIsReleasing] = useState(false);
 
   useEffect(() => {
+    // Sumbu vertikal (axis="y") sengaja tidak memakai translate3d tarik-paksa agar tidak membuka celah
+    // container kosong di bawah sidebar / wrapper konten saat scroll mencapai batas bawah.
+    if (axis === "y") return;
+
     const el = containerRef.current;
     if (!el) return;
 
@@ -61,33 +65,18 @@ export function RubberBandContainer({
 
     function onWheel(event: WheelEvent) {
       if (prefersReduced() || !el) return;
-      if (axis === "y") {
-        const atTop = el.scrollTop <= 0;
-        const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-        const pullingTop = atTop && event.deltaY < 0;
-        const pullingBottom = atBottom && event.deltaY > 0;
-        if (!pullingTop && !pullingBottom) return;
-        wheelAccumRef.current = Math.max(
-          -180,
-          Math.min(180, wheelAccumRef.current - event.deltaY * 0.45),
-        );
-        applyResistance(wheelAccumRef.current);
-        scheduleSnapBack(140);
-      } else {
-        const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY)
-          ? event.deltaX
-          : 0;
-        if (delta === 0) return;
-        const atStart = el.scrollLeft <= 0;
-        const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
-        if (!(atStart && delta < 0) && !(atEnd && delta > 0)) return;
-        wheelAccumRef.current = Math.max(
-          -180,
-          Math.min(180, wheelAccumRef.current - delta * 0.45),
-        );
-        applyResistance(wheelAccumRef.current);
-        scheduleSnapBack(140);
-      }
+      const delta =
+        Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : 0;
+      if (delta === 0) return;
+      const atStart = el.scrollLeft <= 0;
+      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+      if (!(atStart && delta < 0) && !(atEnd && delta > 0)) return;
+      wheelAccumRef.current = Math.max(
+        -180,
+        Math.min(180, wheelAccumRef.current - delta * 0.45),
+      );
+      applyResistance(wheelAccumRef.current);
+      scheduleSnapBack(140);
     }
 
     function onTouchStart(event: TouchEvent) {
@@ -101,20 +90,11 @@ export function RubberBandContainer({
       if (prefersReduced() || !el || !touchStartRef.current) return;
       const touch = event.touches[0];
       if (!touch) return;
-      if (axis === "y") {
-        const deltaY = touch.clientY - touchStartRef.current.y;
-        const atTop = el.scrollTop <= 0;
-        const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-        if ((atTop && deltaY > 0) || (atBottom && deltaY < 0)) {
-          applyResistance(deltaY * 0.6);
-        }
-      } else {
-        const deltaX = touch.clientX - touchStartRef.current.x;
-        const atStart = el.scrollLeft <= 0;
-        const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
-        if ((atStart && deltaX > 0) || (atEnd && deltaX < 0)) {
-          applyResistance(deltaX * 0.6);
-        }
+      const deltaX = touch.clientX - touchStartRef.current.x;
+      const atStart = el.scrollLeft <= 0;
+      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+      if ((atStart && deltaX > 0) || (atEnd && deltaX < 0)) {
+        applyResistance(deltaX * 0.6);
       }
     }
 
@@ -145,20 +125,24 @@ export function RubberBandContainer({
     };
   }, [axis, maxPullPx]);
 
+  if (axis === "y") {
+    return (
+      <div ref={containerRef} className={cn("overscroll-y-contain", className)}>
+        {children}
+      </div>
+    );
+  }
+
   const style: CSSProperties = {
     transform:
-      offset === 0
-        ? undefined
-        : axis === "y"
-          ? `translate3d(0, ${offset.toFixed(1)}px, 0)`
-          : `translate3d(${offset.toFixed(1)}px, 0, 0)`,
+      offset === 0 ? undefined : `translate3d(${offset.toFixed(1)}px, 0, 0)`,
     transition: isReleasing
       ? "transform 340ms cubic-bezier(0.22, 1.25, 0.36, 1)"
       : "none",
   };
 
   return (
-    <div ref={containerRef} className={cn("overscroll-contain", className)}>
+    <div ref={containerRef} className={cn("overscroll-x-contain", className)}>
       <div style={style}>{children}</div>
     </div>
   );

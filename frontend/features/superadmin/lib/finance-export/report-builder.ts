@@ -28,6 +28,24 @@ export type ExportFileFormat = "PDF" | "EXCEL";
 
 export const REPORT_CHANNEL_LABELS = SALES_CHANNEL_LABELS;
 
+/**
+ * Label akuntansi baku Bahasa Indonesia untuk klasifikasi pengeluaran (tanpa kode enum sistem).
+ */
+export const ACCOUNTING_EXPENSE_TREATMENT_LABELS: Record<
+  ExpenseReportTreatment,
+  string
+> = {
+  OPERATING_EXPENSE: "Beban Operasional",
+  COGS_PURCHASE: "Pembelian Bahan Baku & Kemasan",
+  OWNER_DRAW_OR_PETTY_CASH: "Prive Pemilik & Kas Kecil",
+  UNCLASSIFIED: "Belum Diklasifikasi",
+};
+
+export const ACCOUNTING_INCOME_CLASS_LABELS: Record<IncomeClass, string> = {
+  OTHER_REVENUE: "Pendapatan Usaha Lainnya",
+  CAPITAL: "Setoran Modal Pemilik",
+};
+
 export const MONTH_NAMES_ID = [
   "Januari",
   "Februari",
@@ -85,7 +103,12 @@ export interface FinanceReportSummary {
   totalExpense: number; // seluruh kas keluar aktif
   operatingProfit: number; // grossProfit + otherRevenue - operatingExpense
   operatingMarginPct: number;
-  netCashflow: number; // totalIncome - totalExpense
+  cogsRatioPct: number; // estimatedHpp / salesRevenue * 100
+  opexRatioPct: number; // operatingExpense / operatingRevenue * 100
+  averageOrderValue: number; // rata-rata nominal per transaksi penjualan aktif
+  operatingCashflow: number; // Arus kas bersih dari aktivitas operasi
+  financingCashflow: number; // Arus kas bersih dari aktivitas pendanaan (setoran modal - prive)
+  netCashflow: number; // operatingCashflow + financingCashflow (= totalIncome - totalExpense)
   activeSalesCount: number;
   activeNonSaleCount: number;
   totalItemsSold: number;
@@ -118,6 +141,8 @@ export interface PaymentBreakdownRow {
 
 export interface ExpenseCategoryRow {
   category: string;
+  treatment: ExpenseReportTreatment;
+  treatmentLabel: string;
   txCount: number;
   amount: number;
   sharePct: number;
@@ -417,6 +442,7 @@ export async function fetchFinanceRecordsForPeriod(
         version: number;
         transaction_date: string;
         transaction_at?: string | null;
+        timing_basis?: "EXACT" | "DATE_ONLY";
         channel_code?: string | null;
         channel_kind?: string | null;
         channel_name?: string | null;
@@ -460,6 +486,7 @@ export async function fetchFinanceRecordsForPeriod(
           | "COGS_PURCHASE"
           | "OWNER_DRAW_OR_PETTY_CASH"
           | null;
+        payment_method?: PaymentMethod;
         amount: string | number;
         period_id?: string | null;
         event_name?: string | null;
@@ -494,6 +521,7 @@ export async function fetchFinanceRecordsForPeriod(
         version: s.version,
         dateKey: s.transaction_date,
         recordedAt: s.transaction_at ?? `${s.transaction_date}T00:00:00+07:00`,
+        timingBasis: s.timing_basis ?? (s.transaction_at ? "EXACT" : "DATE_ONLY"),
         kind: "SALE",
         channel: mapChannelCode(s.channel_kind ?? s.channel_code, s.channel_name),
         branchId: s.branch_id ?? null,
@@ -542,6 +570,7 @@ export async function fetchFinanceRecordsForPeriod(
       recordedAt: exp.created_at ?? `${exp.transaction_date}T00:00:00+07:00`,
       category: exp.category_name ?? "Operasional",
       reportTreatment: exp.category_report_treatment ?? "UNCLASSIFIED",
+      paymentMethod: exp.payment_method ?? "TRANSFER",
       amount: Number(exp.amount ?? 0),
       periodId: exp.period_id ?? null,
       eventName: exp.event_name ?? null,
@@ -652,7 +681,20 @@ export function buildFinanceReportData(options: {
   const operatingProfit = grossProfit + otherRevenue - operatingExpense;
   const operatingMarginPct =
     operatingRevenue > 0 ? (operatingProfit / operatingRevenue) * 100 : 0;
-  const netCashflow = totalIncome - totalExpense;
+  const cogsRatioPct =
+    salesRevenue > 0 ? (estimatedHpp / salesRevenue) * 100 : 0;
+  const opexRatioPct =
+    operatingRevenue > 0 ? (operatingExpense / operatingRevenue) * 100 : 0;
+  const averageOrderValue =
+    activeSalesCount > 0 ? salesRevenue / activeSalesCount : 0;
+  const operatingCashflow =
+    salesRevenue +
+    otherRevenue -
+    cogsPurchaseExpense -
+    operatingExpense -
+    unclassifiedExpense;
+  const financingCashflow = capitalInflow - ownerDrawExpense;
+  const netCashflow = operatingCashflow + financingCashflow;
 
   const summary: FinanceReportSummary = {
     salesRevenue,
@@ -671,6 +713,11 @@ export function buildFinanceReportData(options: {
     totalExpense,
     operatingProfit,
     operatingMarginPct,
+    cogsRatioPct,
+    opexRatioPct,
+    averageOrderValue,
+    operatingCashflow,
+    financingCashflow,
     netCashflow,
     activeSalesCount,
     activeNonSaleCount,
@@ -742,10 +789,18 @@ export function buildFinanceReportData(options: {
     })
     .sort((a, b) => b.amount - a.amount);
 
-  // 3. Breakdown Pengeluaran per Kategori
-  const expCatAcc = new Map<string, { txCount: number; amount: number }>();
+  // 3. Breakdown Pengeluaran per Kategori (disertai klasifikasi akuntansi baku)
+  const expCatAcc = new Map<
+    string,
+    { txCount: number; amount: number; treatment: ExpenseReportTreatment }
+  >();
   for (const exp of postedExpenses) {
-    const cur = expCatAcc.get(exp.category) ?? { txCount: 0, amount: 0 };
+    const treatment = resolveExpenseTreatment(exp);
+    const cur = expCatAcc.get(exp.category) ?? {
+      txCount: 0,
+      amount: 0,
+      treatment,
+    };
     cur.txCount += 1;
     cur.amount += exp.amount;
     expCatAcc.set(exp.category, cur);
@@ -753,6 +808,8 @@ export function buildFinanceReportData(options: {
   const byExpenseCategory: ExpenseCategoryRow[] = [...expCatAcc.entries()]
     .map(([category, v]) => ({
       category,
+      treatment: v.treatment,
+      treatmentLabel: ACCOUNTING_EXPENSE_TREATMENT_LABELS[v.treatment],
       txCount: v.txCount,
       amount: v.amount,
       sharePct: totalExpense > 0 ? (v.amount / totalExpense) * 100 : 0,
@@ -958,8 +1015,15 @@ export function buildFinanceReportData(options: {
     summary.totalExpense = sTotalOut;
     summary.operatingProfit = sOpProfit;
     summary.operatingMarginPct = sOpRev > 0 ? (sOpProfit / sOpRev) * 100 : 0;
+    summary.cogsRatioPct = sSalesRev > 0 ? (sHpp / sSalesRev) * 100 : 0;
+    summary.opexRatioPct = sOpRev > 0 ? (sOpExp / sOpRev) * 100 : 0;
+    summary.operatingCashflow =
+      sSalesRev + sOtherRev - sCogsExp - sOpExp - sUnclassExp;
+    summary.financingCashflow = sCapIn - sDrawExp;
     summary.netCashflow = sNetCash;
     summary.activeSalesCount = srvFin.sales_gross_profit.posted_transactions;
+    summary.averageOrderValue =
+      summary.activeSalesCount > 0 ? sSalesRev / summary.activeSalesCount : 0;
     if (srvProd?.reconciliation) {
       summary.totalItemsSold =
         (srvProd.reconciliation.standalone_units_total ?? 0) +
@@ -1008,8 +1072,12 @@ export function buildFinanceReportData(options: {
           return srvFin.operating_profit_estimate.expenses_by_category
             .map((ec) => {
               const amt = Number(ec.total_amount ?? 0);
+              const treatment: ExpenseReportTreatment =
+                ec.report_treatment ?? "UNCLASSIFIED";
               return {
                 category: ec.category_name,
+                treatment,
+                treatmentLabel: ACCOUNTING_EXPENSE_TREATMENT_LABELS[treatment],
                 txCount: ec.posted_transactions,
                 amount: amt,
                 sharePct: totalOut > 0 ? (amt / totalOut) * 100 : 0,

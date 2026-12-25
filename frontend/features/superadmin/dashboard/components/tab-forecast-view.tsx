@@ -773,9 +773,62 @@ export function TabForecastView({
             </ConfirmPulseButton>
           </div>
 
+          {/* Mobile (<768px): Kartu prediksi bebas scroll horizontal */}
+          <ul className="mt-4 max-h-80 divide-y divide-ink/10 overflow-y-auto overscroll-contain rounded-control border border-ink/10 md:hidden">
+            {visiblePredictions.map((p) => {
+              const isSelected = p.productId === effectiveSelectedId;
+              const modeColor =
+                p.predictionMode === "ml_adaptive_ridge_fs02"
+                  ? "text-primary"
+                  : p.predictionMode === "historical_median_fallback"
+                    ? "text-secondary"
+                    : "text-muted";
+              return (
+                <li key={p.productId}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProductId(p.productId)}
+                    className={cn(
+                      "hit-target flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition-colors duration-150",
+                      isSelected
+                        ? "bg-surface-warm"
+                        : "bg-surface-card hover:bg-surface-app/80",
+                    )}
+                  >
+                    <div className="flex w-full items-start justify-between gap-2">
+                      <span className="min-w-0 font-bold type-secondary text-ink">
+                        {p.productName}
+                      </span>
+                      <span className="shrink-0 font-bold type-secondary tabular-nums text-primary">
+                        {p.predictedWeeklyQtyW4 !== null
+                          ? `${formatIntegerId(p.predictedWeeklyQtyW4)} pcs`
+                          : "–"}
+                      </span>
+                    </div>
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2 type-meta tabular-nums">
+                      <span className="text-muted">
+                        Rentang{" "}
+                        {p.lowerBoundP10 !== null && p.upperBoundP90 !== null
+                          ? `${formatIntegerId(p.lowerBoundP10)}–${formatIntegerId(p.upperBoundP90)}`
+                          : "–"}{" "}
+                        · Rerata{" "}
+                        {p.rollingMean4 !== null
+                          ? `${formatDecimalId(p.rollingMean4, 0)} pcs`
+                          : "–"}
+                      </span>
+                      <span className={cn("font-bold", modeColor)}>
+                        {FORECAST_MODE_LABELS[p.predictionMode]}
+                      </span>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
           <RubberBandContainer
             axis="y"
-            className="mt-4 max-h-72 overflow-auto rounded-control border border-ink/10"
+            className="mt-4 hidden max-h-72 overflow-auto rounded-control border border-ink/10 md:block"
           >
             <table className="w-full min-w-[30rem] border-collapse text-left type-meta">
               <thead className="sticky top-0 z-10 bg-surface-subtle text-muted">

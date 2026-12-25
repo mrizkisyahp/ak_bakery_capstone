@@ -223,20 +223,21 @@ export function SuperadminFaqView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 120,
+      initialWidth: 175,
       cell: (f) => (
-        <div className="inline-flex items-center justify-end gap-1.5">
-          <Tooltip label="Ubah FAQ">
+        <div className="inline-flex items-center justify-end gap-1.5 md:flex-nowrap">
+          <Tooltip label="Ubah pertanyaan & jawaban FAQ">
             <button
               type="button"
               onClick={() => openEdit(f)}
               aria-label="Ubah FAQ"
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+              className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle md:h-8 md:min-h-8"
             >
-              <Pencil aria-hidden="true" className="size-4" />
+              <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>Ubah</span>
             </button>
           </Tooltip>
-          <Tooltip label="Hapus FAQ">
+          <Tooltip label="Hapus entri FAQ">
             <button
               type="button"
               onClick={() =>
@@ -253,9 +254,10 @@ export function SuperadminFaqView() {
                 })
               }
               aria-label="Hapus FAQ"
-              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+              className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-control border border-danger/40 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream md:h-8 md:min-h-8"
             >
-              <Trash2 aria-hidden="true" className="size-4" />
+              <Trash2 aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>Hapus</span>
             </button>
           </Tooltip>
         </div>
@@ -321,8 +323,8 @@ export function SuperadminFaqView() {
         onDismiss={() => setFeedback(null)}
       />
 
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4">
+        <div className="col-span-2 min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 sm:col-span-1 md:p-4">
           <p className="flex min-w-0 flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <HelpCircle
               aria-hidden="true"

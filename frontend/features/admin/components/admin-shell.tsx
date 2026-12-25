@@ -232,7 +232,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   }, [drawerOpen]);
 
   return (
-    <div className="min-h-dvh bg-surface-app text-ink md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="min-h-dvh overflow-x-clip bg-surface-app text-ink md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       {/* Desktop & Tablet Sidebar (>= 768px) — konsisten 1:1 dengan SpgShell */}
       <aside className="hidden border-r border-ink/12 bg-surface-card md:sticky md:top-0 md:flex md:h-dvh md:flex-col">
         <div className="flex items-center gap-2.5 border-b border-ink/12 px-5 py-4">

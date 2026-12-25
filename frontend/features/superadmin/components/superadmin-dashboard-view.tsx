@@ -155,17 +155,17 @@ export function SuperadminDashboardView() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
           <Link
             href="/superadmin/keuangan/pemasukan"
-            className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
+            className="hit-target col-span-2 inline-flex items-center justify-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover sm:col-span-1"
           >
             <Plus aria-hidden="true" className="size-4 shrink-0" />
             <span>Catat Penjualan</span>
           </Link>
           <Link
             href="/superadmin/stok"
-            className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control border border-ink/20 bg-surface-card px-4 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+            className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control border border-ink/20 bg-surface-card px-3 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle sm:px-4"
           >
             <Truck aria-hidden="true" className="size-4 shrink-0 text-secondary" />
             <span>Kirim Stok</span>
@@ -173,7 +173,7 @@ export function SuperadminDashboardView() {
           <button
             type="button"
             onClick={() => setExportOpen(true)}
-            className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control border border-secondary/40 bg-surface-card px-4 type-secondary font-bold text-secondary transition-colors duration-150 hover:bg-secondary hover:text-cream"
+            className="hit-target inline-flex items-center justify-center gap-1.5 rounded-control border border-secondary/40 bg-surface-card px-3 type-secondary font-bold text-secondary transition-colors duration-150 hover:bg-secondary hover:text-cream sm:px-4"
           >
             <Download aria-hidden="true" className="size-4 shrink-0" />
             <span>Ekspor Laporan</span>

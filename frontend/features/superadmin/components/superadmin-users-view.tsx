@@ -10,7 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
-import { Tooltip } from "@/components/ui/tooltip";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
 import type { AuthRole } from "@/features/auth/types";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -272,23 +272,24 @@ export function SuperadminUsersView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 185,
+      initialWidth: 128,
+      minWidth: 120,
       cell: (u) => (
-        <div className="inline-flex items-center justify-end gap-1.5">
-          <Tooltip label="Ubah profil & peran">
-            <button
-              type="button"
-              onClick={() => openEdit(u)}
-              aria-label={`Ubah akun ${u.fullName}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Kirim tautan reset kata sandi">
-            <button
-              type="button"
-              onClick={() =>
+        <RowActionMenu
+          primaryAction={{
+            label: "Ubah",
+            ariaLabel: `Ubah akun ${u.fullName}`,
+            icon: <Pencil aria-hidden="true" className="size-3.5 shrink-0" />,
+            onClick: () => openEdit(u),
+          }}
+          menuAriaLabel={`Aksi lainnya untuk ${u.fullName}`}
+          items={[
+            {
+              id: "reset-password",
+              label: "Kirim Reset Sandi",
+              description: "Kirim tautan reset ke email",
+              icon: <KeyRound aria-hidden="true" className="size-4" />,
+              onSelect: () =>
                 setConfirmConfig({
                   title: `Kirim reset kata sandi untuk "${u.fullName}"?`,
                   description: `Tautan reset kata sandi akan dikirim ke email ${u.email}. Tautan reset sebelumnya (jika ada) akan otomatis dibatalkan.`,
@@ -307,18 +308,15 @@ export function SuperadminUsersView() {
                   ],
                   onConfirm: async () =>
                     setFeedback(await resetUserPassword(u.id)),
-                })
-              }
-              aria-label={`Reset kata sandi ${u.fullName}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
-            >
-              <KeyRound aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label={u.isActive ? "Nonaktifkan akun" : "Aktifkan akun"}>
-            <button
-              type="button"
-              onClick={() =>
+                }),
+            },
+            {
+              id: "toggle-active",
+              label: u.isActive ? "Nonaktifkan Akun" : "Aktifkan Akun",
+              icon: <Power aria-hidden="true" className="size-4" />,
+              tone: u.isActive ? "danger" : "success",
+              separatorBefore: true,
+              onSelect: () =>
                 setConfirmConfig({
                   title: `${u.isActive ? "Nonaktifkan" : "Aktifkan"} akun "${u.fullName}"?`,
                   description: u.isActive
@@ -335,20 +333,10 @@ export function SuperadminUsersView() {
                   ],
                   onConfirm: async () =>
                     setFeedback(await toggleUserActive(u.id)),
-                })
-              }
-              aria-label={`${u.isActive ? "Nonaktifkan" : "Aktifkan"} ${u.fullName}`}
-              className={cn(
-                "hit-target grid place-items-center rounded-control border transition-colors duration-150",
-                u.isActive
-                  ? "border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
-                  : "border-success/50 bg-surface-card text-success hover:bg-success hover:text-cream",
-              )}
-            >
-              <Power aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-        </div>
+                }),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -378,8 +366,8 @@ export function SuperadminUsersView() {
         onDismiss={() => setFeedback(null)}
       />
 
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4">
+        <div className="col-span-2 min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 sm:col-span-1 md:p-4">
           <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <Users aria-hidden="true" className="size-4 shrink-0 text-primary" />
             <span>Total Akun</span>

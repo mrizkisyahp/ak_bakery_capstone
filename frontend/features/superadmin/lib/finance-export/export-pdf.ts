@@ -1,14 +1,17 @@
 import { BRAND_LOGO_MARK_SRC } from "@/components/ui/brand-logo";
 import { siteConfig } from "@/config/site";
-import { PAYMENT_LABELS } from "@/features/spg/lib/format-spg";
+import { PAYMENT_LABELS, formatWibTime } from "@/features/spg/lib/format-spg";
 import { formatRupiah } from "@/lib/format";
 import {
+  ACCOUNTING_EXPENSE_TREATMENT_LABELS,
   REPORT_CHANNEL_LABELS,
   formatDateIdShort,
+  resolveExpenseTreatment,
   type FinanceReportData,
 } from "./report-builder";
 
 const MAROON: [number, number, number] = [154, 29, 34];
+const TEAL: [number, number, number] = [53, 93, 103];
 const CREAM: [number, number, number] = [255, 251, 230];
 const BUTTER: [number, number, number] = [255, 244, 179];
 const SUBTLE: [number, number, number] = [247, 245, 240];
@@ -23,15 +26,17 @@ function fmtPct(value: number): string {
   return `${value.toFixed(1).replace(".", ",")}%`;
 }
 
-function fmtSignedRp(value: number): string {
-  if (value < 0) return `-${formatRupiah(Math.abs(value))}`;
+/**
+ * Format mata uang standar akuntansi Indonesia: nilai negatif/pengurang ditulis dalam tanda kurung (Rp ...).
+ */
+function fmtAccountingRp(value: number): string {
+  if (value < 0) return `(${formatRupiah(Math.abs(value))})`;
   return formatRupiah(value);
 }
 
 /**
- * Menormalkan karakter Unicode non-WinAnsi (seperti tanda minus matematika U+2212,
- * em-dash, tanda kutip kurva, atau emoji) agar font bawaan jsPDF (Helvetica) selalu
- * merender spasi huruf secara normal dan tidak keluar dari batas tabel.
+ * Menormalkan karakter Unicode non-WinAnsi agar font bawaan jsPDF (Helvetica) selalu
+ * merender spasi huruf secara rapi dan tidak keluar dari batas kolom tabel.
  */
 function sanitizePdfText(raw: string): string {
   return raw
@@ -49,10 +54,17 @@ function safeRows(rows: string[][]): string[][] {
   return rows.map((row) => row.map((cell) => sanitizePdfText(cell)));
 }
 
-/**
- * Mengonversi emblem logo AK Bakery (WebP) ke PNG Data URL via canvas
- * agar dapat disematkan dengan tajam ke dalam kop PDF jsPDF.
- */
+function formatIncomeTimestamp(
+  recordedAt: string,
+  kind: "SALE" | "NON_SALE",
+  timingBasis?: "EXACT" | "DATE_ONLY",
+): string {
+  if (kind === "SALE" && timingBasis === "DATE_ONLY") {
+    return "Rekap harian";
+  }
+  return formatWibTime(recordedAt);
+}
+
 async function loadBrandLogoPngDataUrl(): Promise<string | null> {
   if (typeof window === "undefined") return null;
   try {
@@ -76,15 +88,16 @@ async function loadBrandLogoPngDataUrl(): Promise<string | null> {
 }
 
 /**
- * Menghasilkan dokumen PDF laporan keuangan A4 profesional bergaya editorial AK Bakery:
- * - Kop resmi + logo AK Bakery + metadata periode & kode dokumen
- * - 4 Kartu KPI Eksekutif
- * - Laporan Laba Rugi & Arus Kas (P&L)
- * - Rekap Periodik (Harian / Bulanan Jan–Des)
- * - Rincian Pemasukan per Kanal & Metode Pembayaran
- * - Rincian Pengeluaran per Kategori & Cakupan Biaya
- * - Buku Besar Pemasukan & Buku Besar Pengeluaran lengkap (auto-paginated + repeating headers)
- * - Catatan Akuntansi, Blok Tanda Tangan Pengesahan, & Nomor Halaman di setiap lembar
+ * Menghasilkan Laporan Keuangan PDF A4 berstandar akuntansi UMKM (SAK EMKM):
+ * - Kop resmi + identitas entitas, periode buku, mata uang IDR, & kode dokumen
+ * - Ringkasan Eksekutif (4 KPI Utama + Rasio Keuangan Kunci)
+ * - 1. Laporan Laba Rugi (Income Statement) terpisah dengan kode akun & rincian beban operasional
+ * - 2. Laporan Arus Kas (Direct Method — Aktivitas Operasi & Aktivitas Pendanaan)
+ * - 3. Rekap Periodik (Harian / Bulanan)
+ * - 4. Rincian Pendapatan per Kanal & Metode Pembayaran
+ * - 5. Rincian Pengeluaran per Kategori (dengan Klasifikasi Akuntansi baku) & Cakupan Biaya
+ * - 6. Buku Besar Pemasukan & 7. Buku Besar Pengeluaran (waktu WIB akurat + status audit)
+ * - 8. Catatan atas Laporan Keuangan (CaLK) & Blok Pengesahan 3 Kolom
  */
 export async function exportFinanceReportPdf(
   report: FinanceReportData,
@@ -121,38 +134,46 @@ export async function exportFinanceReportPdf(
     return currentY;
   }
 
-  function drawSectionHeading(title: string, y: number): number {
-    const safeY = ensureSpace(y, 16);
+  function drawSectionHeading(title: string, subtitle: string, y: number): number {
+    const safeY = ensureSpace(y, 18);
     doc.setFillColor(...MAROON);
-    doc.rect(marginX, safeY, 2.2, 5.5, "F");
+    doc.rect(marginX, safeY, 2.2, 6, "F");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(10.5);
+    doc.setFontSize(10.2);
     doc.setTextColor(...INK);
-    doc.text(title, marginX + 4.5, safeY + 4.2);
+    doc.text(sanitizePdfText(title), marginX + 4.5, safeY + 4.3);
+
+    if (subtitle) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.4);
+      doc.setTextColor(...MUTED);
+      doc.text(sanitizePdfText(subtitle), marginX + 4.5, safeY + 8.3);
+      return safeY + 11;
+    }
     return safeY + 8;
   }
 
   // =========================================================================
-  // 1. KOP LAPORAN RESMI AK BAKERY
+  // KOP LAPORAN RESMI ENTITAS
   // =========================================================================
   doc.setFillColor(...MAROON);
-  doc.rect(0, 0, pageWidth, 31, "F");
+  doc.rect(0, 0, pageWidth, 32, "F");
 
   let textStartX = marginX;
   if (logoPng) {
     doc.setFillColor(...CREAM);
-    doc.circle(marginX + 8.5, 15.5, 8.5, "F");
-    doc.addImage(logoPng, "PNG", marginX + 1.2, 8.2, 14.6, 14.6);
+    doc.circle(marginX + 8.5, 16, 8.5, "F");
+    doc.addImage(logoPng, "PNG", marginX + 1.2, 8.7, 14.6, 14.6);
     textStartX = marginX + 21;
   }
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
+  doc.setFontSize(13.5);
   doc.setTextColor(...CREAM);
   doc.text("ADIS KIRANI BAKERY", textStartX, 12.5);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(255, 240, 200);
   doc.text(
     sanitizePdfText(
@@ -165,50 +186,68 @@ export async function exportFinanceReportPdf(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(...CREAM);
-  doc.text(sanitizePdfText(report.period.typeLabel.toUpperCase()), textStartX, 24.5);
+  doc.text(
+    sanitizePdfText(report.period.typeLabel.toUpperCase()),
+    textStartX,
+    24.8,
+  );
 
-  // Meta kanan di dalam kop
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
+  doc.setFontSize(7.8);
   doc.setTextColor(...CREAM);
-  doc.text(sanitizePdfText(`Kode: ${report.period.reportCode}`), pageWidth - marginX, 12, {
-    align: "right",
-  });
-  doc.text(sanitizePdfText(`Dicetak: ${report.generatedAtWib}`), pageWidth - marginX, 17.5, {
-    align: "right",
-  });
-  doc.text(sanitizePdfText(`Disiapkan: ${report.preparedBy}`), pageWidth - marginX, 23, {
-    align: "right",
-  });
+  doc.text(
+    sanitizePdfText(`No. Dokumen: ${report.period.reportCode}`),
+    pageWidth - marginX,
+    11.5,
+    { align: "right" },
+  );
+  doc.text(
+    sanitizePdfText(`Tanggal Cetak: ${report.generatedAtWib}`),
+    pageWidth - marginX,
+    16.8,
+    { align: "right" },
+  );
+  doc.text(
+    sanitizePdfText(`Mata Uang: Rupiah Indonesia (IDR)`),
+    pageWidth - marginX,
+    22.1,
+    { align: "right" },
+  );
+  doc.text(
+    sanitizePdfText(`Disiapkan oleh: ${report.preparedBy}`),
+    pageWidth - marginX,
+    27.4,
+    { align: "right" },
+  );
 
-  // Bar periode di bawah kop
+  // Bar metadata periode
   doc.setFillColor(...CREAM);
-  doc.rect(0, 31, pageWidth, 9, "F");
+  doc.rect(0, 32, pageWidth, 9, "F");
   doc.setDrawColor(...BORDER);
-  doc.line(0, 40, pageWidth, 40);
+  doc.line(0, 41, pageWidth, 41);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.3);
   doc.setTextColor(...INK);
   doc.text(
-    sanitizePdfText(`Periode Laporan: ${report.period.displayLabel}`),
+    sanitizePdfText(`Periode Pelaporan: ${report.period.displayLabel}`),
     marginX,
-    36.8,
+    37.7,
   );
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...MUTED);
   doc.text(
     report.includeVoided
-      ? "Lampiran Void: Disertakan (tidak dihitung ke total)"
-      : "Filter Status: Hanya Transaksi Aktif (Posted)",
+      ? "Lampiran Void: Disertakan (dikecualikan dari saldo)"
+      : "Cakupan Data: Hanya Transaksi Aktif",
     pageWidth - marginX,
-    36.8,
+    37.7,
     { align: "right" },
   );
 
-  let y = 45;
+  let y = 46;
 
   // =========================================================================
-  // 2. 4 KARTU KPI EKSEKUTIF
+  // RINGKASAN EKSEKUTIF (4 KPI UTAMA + STRIP RASIO KEUANGAN KUNCI)
   // =========================================================================
   const s = report.summary;
   const cardGap = 3.5;
@@ -223,29 +262,29 @@ export async function exportFinanceReportPdf(
     accentBg?: [number, number, number];
   }> = [
     {
-      label: "TOTAL PEMASUKAN",
-      value: formatRupiah(s.totalIncome),
-      sub: `${s.activeSalesCount + s.activeNonSaleCount} trx | ${s.totalItemsSold} item`,
+      label: "PENDAPATAN USAHA",
+      value: formatRupiah(s.operatingRevenue),
+      sub: `${s.activeSalesCount} penjualan | ${s.totalItemsSold} item`,
       valueColor: MAROON,
       accentBg: CREAM,
     },
     {
-      label: "TOTAL PENGELUARAN",
-      value: formatRupiah(s.totalExpense),
-      sub: `${s.activeExpenseCount} nota operasional`,
-      valueColor: INK,
+      label: "LABA KOTOR",
+      value: fmtAccountingRp(s.grossProfit),
+      sub: `Margin kotor ${fmtPct(s.grossMarginPct)}`,
+      valueColor: s.grossProfit >= 0 ? SUCCESS : DANGER,
+    },
+    {
+      label: "LABA USAHA",
+      value: fmtAccountingRp(s.operatingProfit),
+      sub: `Margin usaha ${fmtPct(s.operatingMarginPct)}`,
+      valueColor: s.operatingProfit >= 0 ? SUCCESS : DANGER,
     },
     {
       label: "ARUS KAS BERSIH",
-      value: fmtSignedRp(s.netCashflow),
-      sub: "Kas masuk - kas keluar",
+      value: fmtAccountingRp(s.netCashflow),
+      sub: `Kas masuk ${formatRupiah(s.totalIncome)}`,
       valueColor: s.netCashflow >= 0 ? SUCCESS : DANGER,
-    },
-    {
-      label: "EST. LABA USAHA",
-      value: fmtSignedRp(s.operatingProfit),
-      sub: `Margin ${fmtPct(s.operatingMarginPct)}`,
-      valueColor: s.operatingProfit >= 0 ? SUCCESS : DANGER,
     },
   ];
 
@@ -261,161 +300,161 @@ export async function exportFinanceReportPdf(
     doc.text(card.label, cx + 2.8, y + 5.2);
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.6);
+    doc.setFontSize(9.4);
     doc.setTextColor(...card.valueColor);
-    doc.text(card.value, cx + 2.8, y + 11.8);
+    doc.text(sanitizePdfText(card.value), cx + 2.8, y + 11.8);
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(6.8);
+    doc.setFontSize(6.6);
     doc.setTextColor(...MUTED);
-    doc.text(card.sub, cx + 2.8, y + 16.8);
+    doc.text(sanitizePdfText(card.sub), cx + 2.8, y + 16.8);
   });
 
-  y += cardH + 7;
+  y += cardH + 3.5;
+
+  // Strip Rasio Keuangan Utama (Executive Financial Ratios)
+  doc.setFillColor(...SUBTLE);
+  doc.setDrawColor(...BORDER);
+  doc.roundedRect(marginX, y, contentWidth, 9.5, 1.5, 1.5, "FD");
+  const ratioItems = [
+    `Rasio HPP: ${fmtPct(s.cogsRatioPct)}`,
+    `Rasio Beban Ops.: ${fmtPct(s.opexRatioPct)}`,
+    `Rata-Rata Transaksi (AOV): ${formatRupiah(Math.round(s.averageOrderValue))}`,
+    `Total Kas Keluar: ${formatRupiah(s.totalExpense)}`,
+  ];
+  const ratioStep = contentWidth / ratioItems.length;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.3);
+  doc.setTextColor(...INK);
+  ratioItems.forEach((text, i) => {
+    doc.text(
+      sanitizePdfText(text),
+      marginX + ratioStep * i + ratioStep / 2,
+      y + 6,
+      { align: "center" },
+    );
+  });
+
+  y += 14.5;
 
   // =========================================================================
-  // 3. TABEL LABA RUGI & ARUS KAS (P&L)
+  // 1. LAPORAN LABA RUGI (INCOME STATEMENT — STANDAR SAK EMKM)
   // =========================================================================
-  y = drawSectionHeading("1. Ringkasan Laba Rugi & Arus Kas", y);
+  y = drawSectionHeading(
+    "1. Laporan Laba Rugi (Income Statement)",
+    "Disajikan dalam Rupiah (IDR). Nilai dalam tanda kurung menunjukkan pengurang atau rugi.",
+    y,
+  );
 
-  const pnlRowsMeta: Array<{
+  const operatingExpenseCategories = report.byExpenseCategory.filter(
+    (ec) => ec.treatment === "OPERATING_EXPENSE",
+  );
+
+  type StatementRowMeta = {
     cells: [string, string, string, string];
-    highlight?: "cream" | "butter" | "subtle";
-    amountTone?: "gross" | "operating" | "cashflow";
-  }> = [
+    style?: "section" | "subtotal" | "total";
+    toneValue?: number;
+  };
+
+  const incomeStatementRows: StatementRowMeta[] = [
+    {
+      cells: ["4000", "PENDAPATAN USAHA", "", ""],
+      style: "section",
+    },
     {
       cells: [
-        "Pendapatan Penjualan (Produk & Snack Box)",
+        "4100",
+        "   Pendapatan Penjualan (Produk & Snack Box)",
         formatRupiah(s.salesRevenue),
         s.operatingRevenue > 0
           ? fmtPct((s.salesRevenue / s.operatingRevenue) * 100)
           : "-",
-        `${s.activeSalesCount} transaksi aktif (${s.totalItemsSold} pcs/box)`,
       ],
     },
     {
       cells: [
-        "Pendapatan Lain-Lain (Non-Penjualan)",
+        "4200",
+        "   Pendapatan Usaha Lainnya",
         formatRupiah(s.otherRevenue),
         s.operatingRevenue > 0
           ? fmtPct((s.otherRevenue / s.operatingRevenue) * 100)
           : "-",
-        "Pemasukan usaha non-penjualan (OTHER_REVENUE)",
-      ],
-    },
-    ...(s.capitalInflow > 0
-      ? [
-          {
-            cells: [
-              "Setoran Modal Owner (Non-Usaha)",
-              formatRupiah(s.capitalInflow),
-              s.totalIncome > 0
-                ? fmtPct((s.capitalInflow / s.totalIncome) * 100)
-                : "-",
-              "Masuk Arus Kas, tidak dihitung sebagai Laba Usaha",
-            ] as [string, string, string, string],
-          },
-        ]
-      : []),
-    {
-      cells: [
-        "Total Kas Masuk (Pemasukan Bruto)",
-        formatRupiah(s.totalIncome),
-        s.totalIncome > 0 ? "100,0%" : "-",
-        "Total seluruh pemasukan berstatus Aktif",
-      ],
-      highlight: "cream",
-    },
-    {
-      cells: [
-        "(-) Estimasi HPP (Harga Pokok Penjualan)",
-        fmtSignedRp(-s.estimatedHpp),
-        s.salesRevenue > 0
-          ? fmtPct((s.estimatedHpp / s.salesRevenue) * 100)
-          : "-",
-        "Estimasi biaya pokok atas item terjual",
       ],
     },
     {
       cells: [
-        "Estimasi Laba Kotor (Gross Profit)",
-        fmtSignedRp(s.grossProfit),
+        "",
+        "Total Pendapatan Usaha",
+        formatRupiah(s.operatingRevenue),
+        s.operatingRevenue > 0 ? "100,0%" : "-",
+      ],
+      style: "subtotal",
+    },
+    {
+      cells: ["5000", "BEBAN POKOK PENJUALAN", "", ""],
+      style: "section",
+    },
+    {
+      cells: [
+        "5100",
+        "   Estimasi Harga Pokok Penjualan (HPP)",
+        fmtAccountingRp(-s.estimatedHpp),
+        s.salesRevenue > 0 ? fmtPct(s.cogsRatioPct) : "-",
+      ],
+    },
+    {
+      cells: [
+        "",
+        "LABA (RUGI) KOTOR",
+        fmtAccountingRp(s.grossProfit),
         fmtPct(s.grossMarginPct),
-        "Pendapatan Penjualan dikurangi Estimasi HPP",
       ],
-      highlight: "subtle",
-      amountTone: "gross",
+      style: "subtotal",
+      toneValue: s.grossProfit,
     },
     {
-      cells: [
-        "(-) Beban Operasional (OPERATING_EXPENSE)",
-        fmtSignedRp(-s.operatingExpense),
-        s.operatingRevenue > 0
-          ? fmtPct((s.operatingExpense / s.operatingRevenue) * 100)
-          : "-",
-        "Biaya operasional murni (bebas hitung ganda COGS)",
-      ],
+      cells: ["6000", "BEBAN OPERASIONAL", "", ""],
+      style: "section",
     },
-    {
-      cells: [
-        "Estimasi Laba Usaha (Operating Profit)",
-        fmtSignedRp(s.operatingProfit),
-        fmtPct(s.operatingMarginPct),
-        "Laba Kotor + Pendapatan Lain dikurangi Beban Operasional",
-      ],
-      highlight: "butter",
-      amountTone: "operating",
-    },
-    {
-      cells: [
-        "Belanja Bahan & Kemasan (COGS_PURCHASE)",
-        fmtSignedRp(-s.cogsPurchaseExpense),
-        s.totalExpense > 0
-          ? fmtPct((s.cogsPurchaseExpense / s.totalExpense) * 100)
-          : "-",
-        "Dicatat di Arus Kas (sudah diwakili HPP pada Laba Usaha)",
-      ],
-    },
-    ...(s.ownerDrawExpense + s.unclassifiedExpense > 0
-      ? [
+    ...(operatingExpenseCategories.length > 0
+      ? operatingExpenseCategories.map((cat, idx): StatementRowMeta => ({
+          cells: [
+            `61${String(idx + 1).padStart(2, "0")}`,
+            `   ${cat.category} (${cat.txCount} nota)`,
+            fmtAccountingRp(-cat.amount),
+            s.operatingRevenue > 0
+              ? fmtPct((cat.amount / s.operatingRevenue) * 100)
+              : "-",
+          ],
+        }))
+      : [
           {
             cells: [
-              "Prive / Kas Kecil & Biaya Non-Operasional",
-              fmtSignedRp(-(s.ownerDrawExpense + s.unclassifiedExpense)),
-              s.totalExpense > 0
-                ? fmtPct(
-                    ((s.ownerDrawExpense + s.unclassifiedExpense) /
-                      s.totalExpense) *
-                      100,
-                  )
-                : "-",
-              "Memengaruhi Arus Kas Bersih, bukan Laba Usaha",
+              "6100",
+              "   Beban Operasional Periode Berjalan",
+              fmtAccountingRp(-s.operatingExpense),
+              s.operatingRevenue > 0 ? fmtPct(s.opexRatioPct) : "-",
             ] as [string, string, string, string],
           },
-        ]
-      : []),
+        ]),
     {
       cells: [
-        "Total Kas Keluar (Seluruh Pengeluaran)",
-        fmtSignedRp(-s.totalExpense),
-        s.totalIncome > 0
-          ? fmtPct((s.totalExpense / s.totalIncome) * 100)
-          : "-",
-        `${s.activeExpenseCount} nota pengeluaran berstatus Aktif`,
+        "",
+        "Total Beban Operasional",
+        fmtAccountingRp(-s.operatingExpense),
+        s.operatingRevenue > 0 ? fmtPct(s.opexRatioPct) : "-",
       ],
-      highlight: "subtle",
+      style: "subtotal",
     },
     {
       cells: [
-        "Arus Kas Bersih (Net Cashflow)",
-        fmtSignedRp(s.netCashflow),
-        s.totalIncome > 0
-          ? fmtPct((s.netCashflow / s.totalIncome) * 100)
-          : "-",
-        "Total Kas Masuk dikurangi Total Kas Keluar",
+        "",
+        "ESTIMASI LABA (RUGI) USAHA",
+        fmtAccountingRp(s.operatingProfit),
+        fmtPct(s.operatingMarginPct),
       ],
-      highlight: "cream",
-      amountTone: "cashflow",
+      style: "total",
+      toneValue: s.operatingProfit,
     },
   ];
 
@@ -426,46 +465,41 @@ export async function exportFinanceReportPdf(
     headStyles: {
       fillColor: MAROON,
       textColor: CREAM,
-      fontSize: 8.2,
+      fontSize: 8.1,
       fontStyle: "bold",
     },
     bodyStyles: {
       fontSize: 8,
       textColor: INK,
-      cellPadding: 2.2,
+      cellPadding: 2.1,
       overflow: "linebreak",
     },
-    alternateRowStyles: { fillColor: SUBTLE },
-    head: [["Pos Keuangan", "Nominal (Rp)", "Rasio", "Keterangan"]],
-    body: safeRows(pnlRowsMeta.map((r) => r.cells)),
+    head: [["Kode", "Pos Laporan Laba Rugi", "Jumlah (Rp)", "% Pendapatan"]],
+    body: safeRows(incomeStatementRows.map((r) => r.cells)),
     columnStyles: {
-      0: { cellWidth: 62 },
-      1: { halign: "right", cellWidth: 32 },
-      2: { halign: "right", cellWidth: 16 },
-      3: { cellWidth: contentWidth - 110 },
+      0: { cellWidth: 16, halign: "center" },
+      1: { cellWidth: contentWidth - 78 },
+      2: { cellWidth: 38, halign: "right" },
+      3: { cellWidth: 24, halign: "right" },
     },
     didParseCell(data) {
       if (data.section !== "body") return;
-      const meta = pnlRowsMeta[data.row.index];
+      const meta = incomeStatementRows[data.row.index];
       if (!meta) return;
-      if (meta.highlight) {
+      if (meta.style === "section") {
         data.cell.styles.fontStyle = "bold";
-        data.cell.styles.fillColor =
-          meta.highlight === "butter"
-            ? BUTTER
-            : meta.highlight === "cream"
-              ? CREAM
-              : SUBTLE;
+        data.cell.styles.fillColor = SUBTLE;
+        data.cell.styles.textColor = MAROON;
+      } else if (meta.style === "subtotal") {
+        data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fillColor = CREAM;
+      } else if (meta.style === "total") {
+        data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fillColor = BUTTER;
+        data.cell.styles.fontSize = 8.4;
       }
-      if (data.column.index === 1 && meta.amountTone) {
-        if (meta.amountTone === "gross") {
-          data.cell.styles.textColor = s.grossProfit >= 0 ? SUCCESS : DANGER;
-        } else if (meta.amountTone === "operating") {
-          data.cell.styles.textColor =
-            s.operatingProfit >= 0 ? SUCCESS : DANGER;
-        } else if (meta.amountTone === "cashflow") {
-          data.cell.styles.textColor = s.netCashflow >= 0 ? SUCCESS : DANGER;
-        }
+      if (data.column.index === 2 && meta.toneValue !== undefined) {
+        data.cell.styles.textColor = meta.toneValue >= 0 ? SUCCESS : DANGER;
       }
     },
   });
@@ -473,11 +507,176 @@ export async function exportFinanceReportPdf(
   y = getLastTableY(y) + 7;
 
   // =========================================================================
-  // 4. REKAP PERIODIK (HARIAN / BULANAN)
+  // 2. LAPORAN ARUS KAS (STATEMENT OF CASH FLOWS — METODE LANGSUNG)
+  // =========================================================================
+  y = drawSectionHeading(
+    "2. Laporan Arus Kas (Metode Langsung)",
+    "Memisahkan arus kas Aktivitas Operasi dan Aktivitas Pendanaan Pemilik sesuai kaidah pelaporan kas.",
+    y,
+  );
+
+  const cashflowRows: StatementRowMeta[] = [
+    {
+      cells: ["I", "ARUS KAS DARI AKTIVITAS OPERASI", "", ""],
+      style: "section",
+    },
+    {
+      cells: [
+        "",
+        "   Penerimaan kas dari penjualan pelanggan",
+        formatRupiah(s.salesRevenue),
+        `${s.activeSalesCount} transaksi`,
+      ],
+    },
+    ...(s.otherRevenue > 0
+      ? [
+          {
+            cells: [
+              "",
+              "   Penerimaan kas dari pendapatan usaha lainnya",
+              formatRupiah(s.otherRevenue),
+              "Pemasukan usaha non-penjualan",
+            ] as [string, string, string, string],
+          },
+        ]
+      : []),
+    {
+      cells: [
+        "",
+        "   Pembayaran kas untuk pembelian bahan baku & kemasan",
+        fmtAccountingRp(-s.cogsPurchaseExpense),
+        "Belanja produksi & persediaan",
+      ],
+    },
+    {
+      cells: [
+        "",
+        "   Pembayaran kas untuk beban operasional",
+        fmtAccountingRp(-s.operatingExpense),
+        "Biaya operasional rutin & event",
+      ],
+    },
+    ...(s.unclassifiedExpense > 0
+      ? [
+          {
+            cells: [
+              "",
+              "   Pembayaran kas yang belum diklasifikasi",
+              fmtAccountingRp(-s.unclassifiedExpense),
+              "Perlu peninjauan kategori biaya",
+            ] as [string, string, string, string],
+          },
+        ]
+      : []),
+    {
+      cells: [
+        "",
+        "Arus Kas Bersih dari Aktivitas Operasi",
+        fmtAccountingRp(s.operatingCashflow),
+        s.totalIncome > 0
+          ? `${fmtPct((s.operatingCashflow / s.totalIncome) * 100)} dari kas masuk`
+          : "-",
+      ],
+      style: "subtotal",
+      toneValue: s.operatingCashflow,
+    },
+    {
+      cells: ["II", "ARUS KAS DARI AKTIVITAS PENDANAAN (PEMILIK)", "", ""],
+      style: "section",
+    },
+    {
+      cells: [
+        "",
+        "   Setoran modal pemilik",
+        formatRupiah(s.capitalInflow),
+        "Penambahan modal tunai/rekening",
+      ],
+    },
+    {
+      cells: [
+        "",
+        "   Penarikan pemilik (prive) & kas kecil",
+        fmtAccountingRp(-s.ownerDrawExpense),
+        "Pengeluaran non-usaha / prive",
+      ],
+    },
+    {
+      cells: [
+        "",
+        "Arus Kas Bersih dari Aktivitas Pendanaan",
+        fmtAccountingRp(s.financingCashflow),
+        "Setoran modal dikurangi penarikan",
+      ],
+      style: "subtotal",
+      toneValue: s.financingCashflow,
+    },
+    {
+      cells: [
+        "",
+        "KENAIKAN / (PENURUNAN) BERSIH KAS & SETARA KAS",
+        fmtAccountingRp(s.netCashflow),
+        `Masuk ${formatRupiah(s.totalIncome)} | Keluar ${formatRupiah(s.totalExpense)}`,
+      ],
+      style: "total",
+      toneValue: s.netCashflow,
+    },
+  ];
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    theme: "grid",
+    headStyles: {
+      fillColor: TEAL,
+      textColor: CREAM,
+      fontSize: 8.1,
+      fontStyle: "bold",
+    },
+    bodyStyles: {
+      fontSize: 8,
+      textColor: INK,
+      cellPadding: 2.1,
+      overflow: "linebreak",
+    },
+    head: [["Bag.", "Aktivitas Arus Kas", "Jumlah (Rp)", "Keterangan"]],
+    body: safeRows(cashflowRows.map((r) => r.cells)),
+    columnStyles: {
+      0: { cellWidth: 12, halign: "center" },
+      1: { cellWidth: contentWidth - 98 },
+      2: { cellWidth: 38, halign: "right" },
+      3: { cellWidth: 48 },
+    },
+    didParseCell(data) {
+      if (data.section !== "body") return;
+      const meta = cashflowRows[data.row.index];
+      if (!meta) return;
+      if (meta.style === "section") {
+        data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fillColor = SUBTLE;
+        data.cell.styles.textColor = TEAL;
+      } else if (meta.style === "subtotal") {
+        data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fillColor = CREAM;
+      } else if (meta.style === "total") {
+        data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fillColor = BUTTER;
+        data.cell.styles.fontSize = 8.3;
+      }
+      if (data.column.index === 2 && meta.toneValue !== undefined) {
+        data.cell.styles.textColor = meta.toneValue >= 0 ? SUCCESS : DANGER;
+      }
+    },
+  });
+
+  y = getLastTableY(y) + 7;
+
+  // =========================================================================
+  // 3. REKAP PERIODIK (HARIAN / BULANAN)
   // =========================================================================
   if (report.periodicSeries.length > 0) {
     y = drawSectionHeading(
-      `2. Rekap ${report.periodicGranularity === "MONTHLY" ? "Bulanan" : "Harian"} Periode Laporan`,
+      `3. Rekap ${report.periodicGranularity === "MONTHLY" ? "Bulanan" : "Harian"} Periode Laporan`,
+      "Ringkasan pergerakan pemasukan, estimasi HPP, kas keluar, dan kinerja usaha per periode.",
       y,
     );
 
@@ -485,22 +684,22 @@ export async function exportFinanceReportPdf(
       startY: y,
       margin: { left: marginX, right: marginX },
       theme: "grid",
-      headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.8 },
-      bodyStyles: { fontSize: 7.8, textColor: INK, cellPadding: 2 },
+      headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.7 },
+      bodyStyles: { fontSize: 7.7, textColor: INK, cellPadding: 2 },
       footStyles: {
         fillColor: BUTTER,
         textColor: INK,
         fontStyle: "bold",
-        fontSize: 8,
+        fontSize: 7.9,
       },
       alternateRowStyles: { fillColor: SUBTLE },
       head: [
         [
           report.periodicGranularity === "MONTHLY" ? "Bulan" : "Tanggal",
           "Trx",
-          "Pemasukan",
+          "Kas Masuk",
           "Est. HPP",
-          "Pengeluaran",
+          "Kas Keluar",
           "Arus Kas Bersih",
           "Est. Laba Usaha",
         ],
@@ -512,8 +711,8 @@ export async function exportFinanceReportPdf(
           formatRupiah(p.income),
           formatRupiah(p.hpp),
           formatRupiah(p.expense),
-          fmtSignedRp(p.netCashflow),
-          fmtSignedRp(p.operatingProfit),
+          fmtAccountingRp(p.netCashflow),
+          fmtAccountingRp(p.operatingProfit),
         ]),
       ),
       foot: [
@@ -523,12 +722,12 @@ export async function exportFinanceReportPdf(
           formatRupiah(s.totalIncome),
           formatRupiah(s.estimatedHpp),
           formatRupiah(s.totalExpense),
-          fmtSignedRp(s.netCashflow),
-          fmtSignedRp(s.operatingProfit),
+          fmtAccountingRp(s.netCashflow),
+          fmtAccountingRp(s.operatingProfit),
         ],
       ],
       columnStyles: {
-        0: { cellWidth: 32 },
+        0: { cellWidth: 31 },
         1: { halign: "right", cellWidth: 12 },
         2: { halign: "right" },
         3: { halign: "right" },
@@ -542,18 +741,33 @@ export async function exportFinanceReportPdf(
   }
 
   // =========================================================================
-  // 5. ANALISIS KANAL, METODE BAYAR, & KATEGORI PENGELUARAN
+  // 4. ANALISIS PENDAPATAN PER KANAL & METODE PEMBAYARAN
   // =========================================================================
-  y = drawSectionHeading("3. Rincian Pemasukan per Kanal & Metode Pembayaran", y);
+  y = drawSectionHeading(
+    "4. Rincian Pendapatan per Kanal & Metode Pembayaran",
+    "Kontribusi omzet, estimasi margin kotor per kanal penjualan, dan distribusi metode pembayaran.",
+    y,
+  );
 
   autoTable(doc, {
     startY: y,
     margin: { left: marginX, right: marginX },
     theme: "grid",
-    headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.8 },
-    bodyStyles: { fontSize: 7.8, textColor: INK, cellPadding: 2 },
+    headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.7 },
+    bodyStyles: { fontSize: 7.7, textColor: INK, cellPadding: 2 },
     alternateRowStyles: { fillColor: SUBTLE },
-    head: [["Kanal Penjualan", "Trx", "Qty", "Omzet (Rp)", "Est. HPP", "Laba Kotor", "Porsi"]],
+    head: [
+      [
+        "Kanal Penjualan",
+        "Trx",
+        "Qty",
+        "Omzet (Rp)",
+        "Est. HPP",
+        "Laba Kotor",
+        "Margin",
+        "Porsi",
+      ],
+    ],
     body: safeRows(
       report.byChannel.length > 0
         ? report.byChannel.map((ch) => [
@@ -562,18 +776,31 @@ export async function exportFinanceReportPdf(
             String(ch.totalQty),
             formatRupiah(ch.revenue),
             formatRupiah(ch.hpp),
-            formatRupiah(ch.grossProfit),
+            fmtAccountingRp(ch.grossProfit),
+            fmtPct(ch.marginPct),
             fmtPct(ch.sharePct),
           ])
-        : [["Belum ada pemasukan aktif pada periode ini", "-", "-", "Rp 0", "Rp 0", "Rp 0", "0,0%"]],
+        : [
+            [
+              "Belum ada pemasukan aktif pada periode ini",
+              "-",
+              "-",
+              "Rp 0",
+              "Rp 0",
+              "Rp 0",
+              "0,0%",
+              "0,0%",
+            ],
+          ],
     ),
     columnStyles: {
-      1: { halign: "right", cellWidth: 12 },
-      2: { halign: "right", cellWidth: 14 },
+      1: { halign: "right", cellWidth: 11 },
+      2: { halign: "right", cellWidth: 12 },
       3: { halign: "right" },
       4: { halign: "right" },
       5: { halign: "right" },
-      6: { halign: "right", cellWidth: 16 },
+      6: { halign: "right", cellWidth: 15 },
+      7: { halign: "right", cellWidth: 14 },
     },
   });
 
@@ -584,8 +811,8 @@ export async function exportFinanceReportPdf(
       startY: y,
       margin: { left: marginX, right: marginX },
       theme: "grid",
-      headStyles: { fillColor: [53, 93, 103], textColor: CREAM, fontSize: 7.8 },
-      bodyStyles: { fontSize: 7.8, textColor: INK, cellPadding: 2 },
+      headStyles: { fillColor: TEAL, textColor: CREAM, fontSize: 7.7 },
+      bodyStyles: { fontSize: 7.7, textColor: INK, cellPadding: 2 },
       alternateRowStyles: { fillColor: SUBTLE },
       head: [["Metode Pembayaran", "Jumlah Transaksi", "Nominal (Rp)", "Porsi"]],
       body: safeRows(
@@ -607,30 +834,55 @@ export async function exportFinanceReportPdf(
     y += 4;
   }
 
-  y = drawSectionHeading("4. Rincian Pengeluaran per Kategori & Cakupan Biaya", y);
+  // =========================================================================
+  // 5. ANALISIS PENGELUARAN PER KATEGORI & CAKUPAN BIAYA
+  // =========================================================================
+  y = drawSectionHeading(
+    "5. Rincian Pengeluaran per Kategori & Cakupan Biaya",
+    "Setiap kategori dikelompokkan menurut klasifikasi akuntansi standar tanpa kode internal sistem.",
+    y,
+  );
 
   autoTable(doc, {
     startY: y,
     margin: { left: marginX, right: marginX },
     theme: "grid",
-    headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.8 },
-    bodyStyles: { fontSize: 7.8, textColor: INK, cellPadding: 2 },
+    headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.7 },
+    bodyStyles: { fontSize: 7.7, textColor: INK, cellPadding: 2 },
     alternateRowStyles: { fillColor: SUBTLE },
-    head: [["Kategori Pengeluaran", "Jumlah Nota", "Nominal (Rp)", "Porsi"]],
+    head: [
+      [
+        "Kategori Pengeluaran",
+        "Klasifikasi Akuntansi",
+        "Nota",
+        "Nominal (Rp)",
+        "Porsi",
+      ],
+    ],
     body: safeRows(
       report.byExpenseCategory.length > 0
         ? report.byExpenseCategory.map((ec) => [
             ec.category,
+            ec.treatmentLabel,
             String(ec.txCount),
             formatRupiah(ec.amount),
             fmtPct(ec.sharePct),
           ])
-        : [["Belum ada pengeluaran aktif pada periode ini", "-", "Rp 0", "0,0%"]],
+        : [
+            [
+              "Belum ada pengeluaran aktif pada periode ini",
+              "-",
+              "-",
+              "Rp 0",
+              "0,0%",
+            ],
+          ],
     ),
     columnStyles: {
-      1: { halign: "right", cellWidth: 28 },
-      2: { halign: "right", cellWidth: 42 },
-      3: { halign: "right", cellWidth: 22 },
+      1: { cellWidth: 48 },
+      2: { halign: "right", cellWidth: 14 },
+      3: { halign: "right", cellWidth: 34 },
+      4: { halign: "right", cellWidth: 16 },
     },
   });
 
@@ -641,10 +893,12 @@ export async function exportFinanceReportPdf(
       startY: y,
       margin: { left: marginX, right: marginX },
       theme: "grid",
-      headStyles: { fillColor: [53, 93, 103], textColor: CREAM, fontSize: 7.8 },
-      bodyStyles: { fontSize: 7.8, textColor: INK, cellPadding: 2 },
+      headStyles: { fillColor: TEAL, textColor: CREAM, fontSize: 7.7 },
+      bodyStyles: { fontSize: 7.7, textColor: INK, cellPadding: 2 },
       alternateRowStyles: { fillColor: SUBTLE },
-      head: [["Cakupan Biaya Operasional", "Jumlah Nota", "Nominal (Rp)", "Porsi"]],
+      head: [
+        ["Cakupan Unit Biaya", "Jumlah Nota", "Nominal (Rp)", "Porsi"],
+      ],
       body: safeRows(
         report.byExpenseScope.map((sc) => [
           sc.label,
@@ -668,7 +922,8 @@ export async function exportFinanceReportPdf(
   // 6. BUKU BESAR PEMASUKAN & PENJUALAN (DETAIL)
   // =========================================================================
   y = drawSectionHeading(
-    `5. Buku Besar Pemasukan & Penjualan (${report.incomeRows.length} catatan)`,
+    `6. Buku Besar Pemasukan & Penjualan (${report.incomeRows.length} catatan)`,
+    "Seluruh waktu dikonversi ke Waktu Indonesia Barat (WIB). Transaksi Void dicetak miring merah.",
     y,
   );
 
@@ -676,31 +931,56 @@ export async function exportFinanceReportPdf(
     startY: y,
     margin: { left: marginX, right: marginX },
     theme: "grid",
-    headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.3 },
-    bodyStyles: { fontSize: 7.2, textColor: INK, cellPadding: 1.8, overflow: "linebreak" },
+    headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.2 },
+    bodyStyles: {
+      fontSize: 7.1,
+      textColor: INK,
+      cellPadding: 1.8,
+      overflow: "linebreak",
+    },
     footStyles: {
       fillColor: BUTTER,
       textColor: INK,
       fontStyle: "bold",
-      fontSize: 7.5,
+      fontSize: 7.4,
     },
     alternateRowStyles: { fillColor: SUBTLE },
     head: [
-      ["No", "Tanggal", "Kanal", "Referensi & Rincian", "Qty", "Bayar", "Nominal (Rp)", "Status"],
+      [
+        "No",
+        "Tanggal & Waktu",
+        "Kanal",
+        "Referensi & Rincian",
+        "Qty",
+        "Bayar",
+        "Nominal (Rp)",
+        "Status",
+      ],
     ],
     body: safeRows(
       report.incomeRows.length > 0
         ? report.incomeRows.map((inc, idx) => [
             String(idx + 1),
-            `${formatDateIdShort(inc.dateKey)}\n${inc.recordedAt.slice(11, 16)} WIB`,
+            `${formatDateIdShort(inc.dateKey)}\n${formatIncomeTimestamp(inc.recordedAt, inc.kind, inc.timingBasis)}`,
             REPORT_CHANNEL_LABELS[inc.channel],
-            `${inc.referenceLabel}\n${inc.itemsSummary}${inc.voidReason ? `\nAlasan Void: ${inc.voidReason}` : ""}`,
+            `${inc.referenceLabel}\n${inc.itemsSummary}${inc.voidReason ? `\nAlasan batal: ${inc.voidReason}` : ""}`,
             String(inc.quantity),
             PAYMENT_LABELS[inc.paymentMethod],
             formatRupiah(inc.totalAmount),
-            inc.status === "VOID" ? "VOID" : "Aktif",
+            inc.status === "VOID" ? "Batal" : "Aktif",
           ])
-        : [["-", "-", "-", "Tidak ada catatan pemasukan pada periode ini", "0", "-", "Rp 0", "-"]],
+        : [
+            [
+              "-",
+              "-",
+              "-",
+              "Tidak ada catatan pemasukan pada periode ini",
+              "0",
+              "-",
+              "Rp 0",
+              "-",
+            ],
+          ],
     ),
     foot: [
       [
@@ -711,21 +991,24 @@ export async function exportFinanceReportPdf(
         String(s.totalItemsSold),
         "",
         formatRupiah(s.totalIncome),
-        s.voidIncomeCount > 0 ? `${s.voidIncomeCount} Void` : "",
+        s.voidIncomeCount > 0 ? `${s.voidIncomeCount} Batal` : "",
       ],
     ],
     columnStyles: {
       0: { halign: "center", cellWidth: 8 },
-      1: { cellWidth: 21 },
-      2: { cellWidth: 24 },
+      1: { cellWidth: 23 },
+      2: { cellWidth: 23 },
       3: { cellWidth: "auto" },
       4: { halign: "right", cellWidth: 10 },
       5: { cellWidth: 14 },
-      6: { halign: "right", cellWidth: 26 },
-      7: { halign: "center", cellWidth: 14 },
+      6: { halign: "right", cellWidth: 25 },
+      7: { halign: "center", cellWidth: 13 },
     },
     didParseCell(data) {
-      if (data.section === "body" && report.incomeRows[data.row.index]?.status === "VOID") {
+      if (
+        data.section === "body" &&
+        report.incomeRows[data.row.index]?.status === "VOID"
+      ) {
         data.cell.styles.fillColor = DANGER_BG;
         data.cell.styles.textColor = DANGER;
         data.cell.styles.fontStyle = "italic";
@@ -736,10 +1019,11 @@ export async function exportFinanceReportPdf(
   y = getLastTableY(y) + 7;
 
   // =========================================================================
-  // 7. BUKU BESAR PENGELUARAN OPERASIONAL (DETAIL)
+  // 7. BUKU BESAR PENGELUARAN (DETAIL)
   // =========================================================================
   y = drawSectionHeading(
-    `6. Buku Besar Pengeluaran Operasional (${report.expenseRows.length} catatan)`,
+    `7. Buku Besar Pengeluaran (${report.expenseRows.length} catatan)`,
+    "Mencatat kategori, klasifikasi akuntansi, metode pembayaran, serta unit biaya terkait.",
     y,
   );
 
@@ -747,19 +1031,36 @@ export async function exportFinanceReportPdf(
     startY: y,
     margin: { left: marginX, right: marginX },
     theme: "grid",
-    headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.3 },
-    bodyStyles: { fontSize: 7.2, textColor: INK, cellPadding: 1.8, overflow: "linebreak" },
+    headStyles: { fillColor: MAROON, textColor: CREAM, fontSize: 7.2 },
+    bodyStyles: {
+      fontSize: 7.1,
+      textColor: INK,
+      cellPadding: 1.8,
+      overflow: "linebreak",
+    },
     footStyles: {
       fillColor: BUTTER,
       textColor: INK,
       fontStyle: "bold",
-      fontSize: 7.5,
+      fontSize: 7.4,
     },
     alternateRowStyles: { fillColor: SUBTLE },
-    head: [["No", "Tanggal", "Kategori", "Cakupan & Keterangan", "Nominal (Rp)", "Status"]],
+    head: [
+      [
+        "No",
+        "Tanggal & Waktu",
+        "Kategori & Klasifikasi",
+        "Cakupan & Keterangan",
+        "Bayar",
+        "Nominal (Rp)",
+        "Status",
+      ],
+    ],
     body: safeRows(
       report.expenseRows.length > 0
         ? report.expenseRows.map((exp, idx) => {
+            const treatmentLabel =
+              ACCOUNTING_EXPENSE_TREATMENT_LABELS[resolveExpenseTreatment(exp)];
             const scopeTag = exp.eventName
               ? `[Event: ${exp.eventName}]`
               : exp.branchName
@@ -767,14 +1068,25 @@ export async function exportFinanceReportPdf(
                 : "[Umum / Central Kitchen]";
             return [
               String(idx + 1),
-              `${formatDateIdShort(exp.dateKey)}\n${exp.recordedAt.slice(11, 16)} WIB`,
-              exp.category,
-              `${scopeTag} ${exp.notes}${exp.voidReason ? `\nAlasan Void: ${exp.voidReason}` : ""}`,
+              `${formatDateIdShort(exp.dateKey)}\n${formatWibTime(exp.recordedAt)}`,
+              `${exp.category}\n${treatmentLabel}`,
+              `${scopeTag} ${exp.notes}${exp.voidReason ? `\nAlasan batal: ${exp.voidReason}` : ""}`,
+              exp.paymentMethod ? PAYMENT_LABELS[exp.paymentMethod] : "-",
               formatRupiah(exp.amount),
-              exp.status === "VOID" ? "VOID" : "Aktif",
+              exp.status === "VOID" ? "Batal" : "Aktif",
             ];
           })
-        : [["-", "-", "-", "Tidak ada catatan pengeluaran pada periode ini", "Rp 0", "-"]],
+        : [
+            [
+              "-",
+              "-",
+              "-",
+              "Tidak ada catatan pengeluaran pada periode ini",
+              "-",
+              "Rp 0",
+              "-",
+            ],
+          ],
     ),
     foot: [
       [
@@ -782,20 +1094,25 @@ export async function exportFinanceReportPdf(
         "TOTAL AKTIF",
         "",
         `${s.activeExpenseCount} nota aktif`,
+        "",
         formatRupiah(s.totalExpense),
-        s.voidExpenseCount > 0 ? `${s.voidExpenseCount} Void` : "",
+        s.voidExpenseCount > 0 ? `${s.voidExpenseCount} Batal` : "",
       ],
     ],
     columnStyles: {
       0: { halign: "center", cellWidth: 8 },
-      1: { cellWidth: 22 },
-      2: { cellWidth: 32 },
+      1: { cellWidth: 23 },
+      2: { cellWidth: 34 },
       3: { cellWidth: "auto" },
-      4: { halign: "right", cellWidth: 28 },
-      5: { halign: "center", cellWidth: 15 },
+      4: { cellWidth: 14 },
+      5: { halign: "right", cellWidth: 25 },
+      6: { halign: "center", cellWidth: 13 },
     },
     didParseCell(data) {
-      if (data.section === "body" && report.expenseRows[data.row.index]?.status === "VOID") {
+      if (
+        data.section === "body" &&
+        report.expenseRows[data.row.index]?.status === "VOID"
+      ) {
         data.cell.styles.fillColor = DANGER_BG;
         data.cell.styles.textColor = DANGER;
         data.cell.styles.fontStyle = "italic";
@@ -806,47 +1123,65 @@ export async function exportFinanceReportPdf(
   y = getLastTableY(y) + 8;
 
   // =========================================================================
-  // 8. CATATAN AKUNTANSI & BLOK PENGESAHAN
+  // 8. CATATAN ATAS LAPORAN KEUANGAN (CaLK) & PENGESAHAN 3 KOLOM
   // =========================================================================
-  y = ensureSpace(y, 38);
+  const notesList = [
+    "1. Dasar Penyusunan: Laporan disusun mengacu pada praktik pelaporan keuangan UMKM (SAK EMKM sederhana) dalam mata uang Rupiah Indonesia (IDR) dan zona waktu Waktu Indonesia Barat (WIB).",
+    "2. Pemisahan Laba Rugi & Arus Kas: Estimasi Laba Usaha hanya memperhitungkan Pendapatan Usaha, Estimasi HPP item terjual, dan Beban Operasional. Pembelian Bahan Baku & Kemasan, Setoran Modal, serta Prive Pemilik disajikan pada Laporan Arus Kas agar tidak terjadi penghitungan ganda terhadap HPP.",
+    "3. Kebijakan Audit Transaksi Batal (Void): Seluruh transaksi berstatus Batal disimpan demi jejak audit permanen dan dikecualikan dari seluruh penghitungan saldo.",
+    ...(s.unclassifiedExpense > 0
+      ? [
+          `4. Perhatian Klasifikasi: Terdapat pengeluaran sebesar ${formatRupiah(s.unclassifiedExpense)} yang belum memiliki klasifikasi akuntansi pada Master Kategori Pengeluaran. Lengkapi klasifikasi agar pemisahan Laba Usaha dan Arus Kas semakin presisi.`,
+        ]
+      : []),
+  ];
+
+  const notesHeight = 8 + notesList.length * 7.8;
+  y = ensureSpace(y, notesHeight + 34);
 
   doc.setFillColor(...SUBTLE);
   doc.setDrawColor(...BORDER);
-  doc.roundedRect(marginX, y, contentWidth, 12.5, 1.5, 1.5, "FD");
+  doc.roundedRect(marginX, y, contentWidth, notesHeight, 1.5, 1.5, "FD");
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.8);
   doc.setTextColor(...INK);
-  doc.text("Catatan Akuntansi & Audit:", marginX + 3, y + 4.8);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.2);
-  doc.setTextColor(...MUTED);
-  doc.text(
-    "Seluruh nilai pada Ringkasan Laba Rugi dan Arus Kas hanya menghitung transaksi berstatus Aktif (Posted). Transaksi berstatus VOID tetap ditampilkan sebagai jejak audit tanpa memengaruhi omzet, HPP, maupun pengeluaran.",
-    marginX + 3,
-    y + 9.2,
-    { maxWidth: contentWidth - 6 },
-  );
-
-  y += 18;
-  const sigBoxW = 64;
-  const leftSigX = marginX + 6;
-  const rightSigX = pageWidth - marginX - sigBoxW - 6;
+  doc.text("Catatan atas Laporan Keuangan (CaLK):", marginX + 3, y + 5);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
+  doc.setFontSize(7.1);
   doc.setTextColor(...MUTED);
-  doc.text("Disiapkan oleh,", leftSigX, y);
-  doc.text("Disetujui oleh,", rightSigX, y);
+  let noteY = y + 9.2;
+  for (const line of notesList) {
+    const wrapped = doc.splitTextToSize(sanitizePdfText(line), contentWidth - 6);
+    doc.text(wrapped, marginX + 3, noteY);
+    noteY += wrapped.length * 3.3 + 1.2;
+  }
 
-  doc.setDrawColor(...BORDER);
-  doc.line(leftSigX, y + 14, leftSigX + sigBoxW, y + 14);
-  doc.line(rightSigX, y + 14, rightSigX + sigBoxW, y + 14);
+  y += notesHeight + 9;
 
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.2);
-  doc.setTextColor(...INK);
-  doc.text(sanitizePdfText(report.preparedBy), leftSigX, y + 18.5);
-  doc.text("Owner - Adis Kirani Bakery", rightSigX, y + 18.5);
+  // Blok pengesahan 3 kolom (Disiapkan, Diperiksa, Disetujui)
+  const sigBoxW = 50;
+  const sigGap = (contentWidth - sigBoxW * 3) / 2;
+  const sigPositions = [
+    { x: marginX, role: "Disiapkan oleh,", signer: report.preparedBy },
+    { x: marginX + sigBoxW + sigGap, role: "Diperiksa oleh,", signer: "Bagian Keuangan / Akuntan" },
+    { x: marginX + (sigBoxW + sigGap) * 2, role: "Disetujui oleh,", signer: "Owner - Adis Kirani Bakery" },
+  ];
+
+  sigPositions.forEach((sig) => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.8);
+    doc.setTextColor(...MUTED);
+    doc.text(sig.role, sig.x, y);
+
+    doc.setDrawColor(...BORDER);
+    doc.line(sig.x, y + 14, sig.x + sigBoxW, y + 14);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.9);
+    doc.setTextColor(...INK);
+    doc.text(sanitizePdfText(sig.signer), sig.x, y + 18.2);
+  });
 
   // Running footer & nomor halaman di setiap lembar
   const totalPages = doc.getNumberOfPages();
@@ -855,7 +1190,7 @@ export async function exportFinanceReportPdf(
     doc.setDrawColor(...BORDER);
     doc.line(marginX, pageHeight - 12, pageWidth - marginX, pageHeight - 12);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.4);
     doc.setTextColor(...MUTED);
     doc.text(
       sanitizePdfText(

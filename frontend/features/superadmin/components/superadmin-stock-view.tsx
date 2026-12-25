@@ -24,13 +24,24 @@ import {
   X,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { ClientPaginationBar } from "@/components/ui/pagination-bar";
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from "@/components/ui/searchable-select";
 import { Tabs } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   formatEventDateRangeShort,
   formatWibDateTimeShort,
+  formatWibTime,
 } from "@/features/spg/lib/format-spg";
 import { cn } from "@/lib/cn";
 import { useSuperadminStore } from "../context/superadmin-store";
@@ -92,6 +103,7 @@ const PERIOD_LIFECYCLE_ORDER: Record<PeriodLifecycle, number> = {
 };
 
 const PERIODS_PER_PAGE = 5;
+const QUEUE_PAGE_SIZE = 5;
 
 function toWibDateKey(iso: string, exclusiveEnd = false): string {
   const ts = new Date(iso).getTime();
@@ -204,13 +216,20 @@ export function SuperadminStockView() {
     dispatchStockBatch,
     confirmDeliveryByOwner,
     rescheduleDeliveryItem,
-    reviseDiscrepancyDelivery,
+    resolveDiscrepancyDelivery,
     cancelPendingDelivery,
     correctDailyStock,
     loadDailyStockHistory,
   } = useSuperadminStore();
 
-  // Filter utama: Periode & Hari
+  // Filter 2-tahap: Event -> Periode Event -> Hari
+  const [eventFilter, setEventFilter] = useState<string>(() => {
+    if (initialPeriodParam === "all") return "all";
+    const ownerEvt = events.find((e) =>
+      e.periods.some((p) => p.id === initialPeriodParam),
+    );
+    return ownerEvt?.id ?? "all";
+  });
   const [periodFilter, setPeriodFilter] = useState(initialPeriodParam);
   const [selectedDayKey, setSelectedDayKey] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -225,6 +244,13 @@ export function SuperadminStockView() {
     Record<string, boolean>
   >({});
   const [statusFilter, setStatusFilter] = useState("all");
+  const [queueExpanded, setQueueExpanded] = useState(true);
+  const [queueStatusFilter, setQueueStatusFilter] = useState<
+    "all" | "NEEDS_REVIEW" | "IN_TRANSIT"
+  >("all");
+  const [queueSearch, setQueueSearch] = useState("");
+  const [queuePage, setQueuePage] = useState(1);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
   const [confirmConfig, setConfirmConfig] =
@@ -378,7 +404,20 @@ export function SuperadminStockView() {
     return map;
   }, [stockDeliveries]);
 
-  // Filter stok harian sesuai periode, hari, kondisi, & pencarian
+  // Lookup kiriman pending/selisih per (periodId|stockDate|productId) untuk aksi inline 1-halaman
+  const pendingDeliveriesByStockKey = useMemo(() => {
+    const map = new Map<string, SuperadminStockDelivery[]>();
+    for (const d of stockDeliveries) {
+      if (d.status !== "NEEDS_REVIEW" && d.status !== "IN_TRANSIT") continue;
+      const key = `${d.periodId}|${d.targetDate}|${d.productId}`;
+      const list = map.get(key) ?? [];
+      list.push(d);
+      map.set(key, list);
+    }
+    return map;
+  }, [stockDeliveries]);
+
+  // Filter stok harian sesuai event, periode, hari, kondisi, & pencarian
   const matchesRowFilters = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return (row: SuperadminDailyStock) => {
@@ -411,23 +450,38 @@ export function SuperadminStockView() {
 
   const scopedDailyStocks = useMemo(() => {
     return dailyStocks.filter((row) => {
-      if (periodFilter !== "all" && row.periodId !== periodFilter) return false;
-      if (
-        periodFilter !== "all" &&
-        selectedDayKey !== "all" &&
-        row.stockDate !== selectedDayKey
-      ) {
-        return false;
+      if (periodFilter !== "all") {
+        if (row.periodId !== periodFilter) return false;
+        if (selectedDayKey !== "all" && row.stockDate !== selectedDayKey) {
+          return false;
+        }
+      } else if (eventFilter !== "all") {
+        const meta = periodById.get(row.periodId);
+        if (meta?.eventId !== eventFilter) return false;
       }
       return matchesRowFilters(row);
     });
-  }, [dailyStocks, periodFilter, selectedDayKey, matchesRowFilters]);
+  }, [
+    dailyStocks,
+    periodFilter,
+    eventFilter,
+    periodById,
+    selectedDayKey,
+    matchesRowFilters,
+  ]);
 
-  // Filter kiriman sesuai periode aktif
+  // Filter kiriman sesuai event & periode aktif
   const scopedDeliveries = useMemo(() => {
-    if (periodFilter === "all") return stockDeliveries;
-    return stockDeliveries.filter((d) => d.periodId === periodFilter);
-  }, [stockDeliveries, periodFilter]);
+    if (periodFilter !== "all") {
+      return stockDeliveries.filter((d) => d.periodId === periodFilter);
+    }
+    if (eventFilter !== "all") {
+      return stockDeliveries.filter(
+        (d) => periodById.get(d.periodId)?.eventId === eventFilter,
+      );
+    }
+    return stockDeliveries;
+  }, [stockDeliveries, periodFilter, eventFilter, periodById]);
 
   const counts = useMemo(
     () => ({
@@ -454,10 +508,52 @@ export function SuperadminStockView() {
 
   const monitorRows = useMemo(
     () =>
-      scopedDeliveries.filter(
-        (d) => d.status === "NEEDS_REVIEW" || d.status === "IN_TRANSIT",
-      ),
+      scopedDeliveries
+        .filter(
+          (d) => d.status === "NEEDS_REVIEW" || d.status === "IN_TRANSIT",
+        )
+        .sort((a, b) => {
+          // Prioritaskan Selisih SPG (NEEDS_REVIEW) paling atas, lalu tanggal tertua/terdekat
+          if (a.status !== b.status) {
+            return a.status === "NEEDS_REVIEW" ? -1 : 1;
+          }
+          return a.targetDate.localeCompare(b.targetDate);
+        }),
     [scopedDeliveries],
+  );
+
+  const filteredQueueRows = useMemo(() => {
+    const q = queueSearch.trim().toLowerCase();
+    return monitorRows.filter((d) => {
+      if (queueStatusFilter !== "all" && d.status !== queueStatusFilter) {
+        return false;
+      }
+      if (
+        q &&
+        !d.productName.toLowerCase().includes(q) &&
+        !d.eventName.toLowerCase().includes(q) &&
+        !d.spgName.toLowerCase().includes(q) &&
+        !d.targetDate.includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [monitorRows, queueStatusFilter, queueSearch]);
+
+  const queueTotalPages = Math.max(
+    1,
+    Math.ceil(filteredQueueRows.length / QUEUE_PAGE_SIZE),
+  );
+  const safeQueuePage = Math.min(queuePage, queueTotalPages);
+  const paginatedQueueRows = useMemo(() => {
+    const start = (safeQueuePage - 1) * QUEUE_PAGE_SIZE;
+    return filteredQueueRows.slice(start, start + QUEUE_PAGE_SIZE);
+  }, [filteredQueueRows, safeQueuePage]);
+
+  const inTransitOnQueuePage = useMemo(
+    () => paginatedQueueRows.filter((d) => d.status === "IN_TRANSIT"),
+    [paginatedQueueRows],
   );
 
   const allDeliveryRows = useMemo(() => {
@@ -469,6 +565,7 @@ export function SuperadminStockView() {
   const filteredPeriodsOverview = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allPeriods.filter((p) => {
+      if (eventFilter !== "all" && p.eventId !== eventFilter) return false;
       if (lifecycleFilter !== "all" && p.lifecycle !== lifecycleFilter) {
         return false;
       }
@@ -494,6 +591,7 @@ export function SuperadminStockView() {
     });
   }, [
     allPeriods,
+    eventFilter,
     lifecycleFilter,
     stockConditionFilter,
     searchQuery,
@@ -511,7 +609,31 @@ export function SuperadminStockView() {
     return filteredPeriodsOverview.slice(start, start + PERIODS_PER_PAGE);
   }, [filteredPeriodsOverview, safePeriodPage]);
 
-  // Helper memilih periode (reset hari terpilih ke hari yang relevan)
+  // Helper 2-tahap memilih Event -> Periode Event
+  function selectEventScope(nextEventId: string) {
+    setEventFilter(nextEventId);
+    setPeriodPage(1);
+    if (nextEventId === "all") {
+      setPeriodFilter("all");
+      setSelectedDayKey("all");
+      return;
+    }
+    const evtPeriods = allPeriods.filter((p) => p.eventId === nextEventId);
+    const preferred =
+      evtPeriods.find((p) => p.lifecycle === "ACTIVE") ?? evtPeriods[0];
+    if (preferred) {
+      setPeriodFilter(preferred.periodId);
+      setSelectedDayKey(
+        todayKey >= preferred.startKey && todayKey <= preferred.endKey
+          ? todayKey
+          : "all",
+      );
+    } else {
+      setPeriodFilter("all");
+      setSelectedDayKey("all");
+    }
+  }
+
   function selectPeriodScope(nextPeriodId: string) {
     setPeriodFilter(nextPeriodId);
     setPeriodPage(1);
@@ -520,6 +642,9 @@ export function SuperadminStockView() {
       return;
     }
     const meta = periodById.get(nextPeriodId);
+    if (meta) {
+      setEventFilter(meta.eventId);
+    }
     if (meta && todayKey >= meta.startKey && todayKey <= meta.endKey) {
       setSelectedDayKey(todayKey);
     } else {
@@ -527,11 +652,69 @@ export function SuperadminStockView() {
     }
   }
 
-  // Untuk modal Kirim Stok: lookup event & periode terpilih
-  const selectedDispatchEvent = useMemo(
-    () => events.find((e) => e.id === dispatchForm.eventId) ?? events[0],
-    [events, dispatchForm.eventId],
+  // Opsi SearchableSelect 2-tahap (Event -> Periode) & Modal Kirim Stok
+  const eventFilterOptions = useMemo<SearchableSelectOption[]>(() => {
+    const opts: SearchableSelectOption[] = [
+      {
+        value: "all",
+        label: `Semua Event (${events.length} event)`,
+        sublabel: `${allPeriods.length} total periode`,
+      },
+    ];
+    for (const evt of events) {
+      const evtPeriods = allPeriods.filter((p) => p.eventId === evt.id);
+      const activeCount = evtPeriods.filter((p) => p.lifecycle === "ACTIVE").length;
+      opts.push({
+        value: evt.id,
+        label: evt.name,
+        sublabel:
+          activeCount > 0
+            ? `${evtPeriods.length} periode · Sedang berlangsung`
+            : `${evtPeriods.length} periode`,
+        badge: activeCount > 0 ? "Aktif" : undefined,
+      });
+    }
+    return opts;
+  }, [events, allPeriods]);
+
+  const periodFilterOptionsForEvent = useMemo<SearchableSelectOption[]>(() => {
+    if (eventFilter === "all") return [];
+    const evtPeriods = allPeriods.filter((p) => p.eventId === eventFilter);
+    return [
+      {
+        value: "all",
+        label: `Semua Periode Event Ini (${evtPeriods.length})`,
+      },
+      ...evtPeriods.map((p) => ({
+        value: p.periodId,
+        label: `${p.totalEditions > 1 ? `Periode #${p.editionNumber} · ` : ""}${p.dateRangeShort}`,
+        sublabel: p.location,
+        badge: PERIOD_LIFECYCLE_LABEL[p.lifecycle],
+      })),
+    ];
+  }, [allPeriods, eventFilter]);
+
+  const dispatchEventOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      events.map((evt) => ({
+        value: evt.id,
+        label: evt.name,
+        sublabel: `${evt.periods.length} periode`,
+      })),
+    [events],
   );
+
+  const dispatchPeriodOptions = useMemo<SearchableSelectOption[]>(() => {
+    const targetEventId = dispatchForm.eventId || events[0]?.id || "";
+    return allPeriods
+      .filter((p) => p.eventId === targetEventId)
+      .map((p) => ({
+        value: p.periodId,
+        label: `${p.totalEditions > 1 ? `#${p.editionNumber} · ` : ""}${p.dateRangeShort}`,
+        sublabel: p.location,
+        badge: PERIOD_LIFECYCLE_LABEL[p.lifecycle],
+      }));
+  }, [allPeriods, dispatchForm.eventId, events]);
 
   const selectedDispatchPeriodMeta = useMemo(
     () =>
@@ -779,16 +962,58 @@ export function SuperadminStockView() {
     });
   }
 
+  function openResolveDiscrepancyModal(delivery: SuperadminStockDelivery) {
+    setRevisingDelivery(delivery);
+    setReviseQty(
+      formatThousandsId(String(delivery.reportedQty ?? delivery.dispatchedQty)),
+    );
+    setReviseNote("");
+    setReviseError(null);
+  }
+
+  function requestQuickResolveDiscrepancy(delivery: SuperadminStockDelivery) {
+    const acceptedQty = delivery.reportedQty ?? delivery.dispatchedQty;
+    setConfirmConfig({
+      title: `Selesaikan selisih & terima ${acceptedQty} pcs ${delivery.productName}?`,
+      description:
+        "Aksi 1-klik ini menyetujui hitungan fisik SPG, memperbarui jumlah kiriman, dan langsung memasukkan stok ke saldo booth tanpa perlu menunggu konfirmasi ulang SPG.",
+      confirmLabel: `Terima ${acceptedQty} pcs Sekarang`,
+      changes: [
+        {
+          field: "Jumlah kirim awal",
+          before: `${delivery.dispatchedQty} pcs`,
+          after: `${acceptedQty} pcs (fisik SPG)`,
+        },
+        {
+          field: "Status & stok booth",
+          before: "Perlu Ditinjau (Selisih)",
+          after: `Diterima (+${acceptedQty} pcs masuk booth)`,
+        },
+        ...(delivery.reviewNote
+          ? [{ field: "Catatan SPG", before: null, after: delivery.reviewNote }]
+          : []),
+      ],
+      onConfirm: async () =>
+        setFeedback(
+          await resolveDiscrepancyDelivery(
+            delivery.id,
+            acceptedQty,
+            `Selisih diselesaikan 1-klik sesuai laporan fisik SPG (${acceptedQty} pcs).`,
+          ),
+        ),
+    });
+  }
+
   function handleReviseSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!revisingDelivery) return;
     const qtyRes = validatePositiveInt(
       stripNonDigits(reviseQty),
-      "Jumlah revisi",
+      "Jumlah final disepakati",
       5000,
     );
     if (qtyRes.error || qtyRes.value === null) {
-      setReviseError(qtyRes.error ?? "Jumlah revisi tidak valid.");
+      setReviseError(qtyRes.error ?? "Jumlah tidak valid.");
       return;
     }
 
@@ -797,24 +1022,25 @@ export function SuperadminStockView() {
     const note = reviseNote.trim();
     setRevisingDelivery(null);
     setConfirmConfig({
-      title: `Revisi kiriman menjadi ${nextQty} pcs dan kirim ulang?`,
-      description: `Status kiriman akan kembali ke "Menunggu SPG" agar ${target.spgName} dapat mengonfirmasi ulang jumlah terbaru.`,
-      confirmLabel: "Simpan Perubahan",
+      title: `Selesaikan selisih & terima ${nextQty} pcs ${target.productName}?`,
+      description:
+        "Jumlah kiriman akan diperbarui menjadi jumlah disepakati dan langsung dikonfirmasi diterima ke stok booth.",
+      confirmLabel: "Selesaikan & Terima Stok",
       onBack: () => setRevisingDelivery(target),
       changes: [
         {
-          field: "Jumlah dikirim",
-          before: `${target.dispatchedQty} pcs`,
+          field: "Jumlah diterima",
+          before: `${target.dispatchedQty} pcs (lapor SPG: ${target.reportedQty ?? "–"} pcs)`,
           after: `${nextQty} pcs`,
         },
         {
           field: "Status kiriman",
           before: "Perlu Ditinjau (Selisih)",
-          after: "Menunggu SPG",
+          after: "Diterima (Masuk Stok Booth)",
         },
       ],
       onConfirm: async () =>
-        setFeedback(await reviseDiscrepancyDelivery(target.id, nextQty, note)),
+        setFeedback(await resolveDiscrepancyDelivery(target.id, nextQty, note)),
     });
   }
 
@@ -850,6 +1076,57 @@ export function SuperadminStockView() {
       ],
       onConfirm: async (reason) =>
         setFeedback(await confirmDeliveryByOwner(delivery.id, reason ?? "")),
+    });
+  }
+
+  function requestBulkConfirmQueuePage() {
+    if (inTransitOnQueuePage.length === 0) return;
+    const targets = [...inTransitOnQueuePage];
+    const totalPcs = targets.reduce((sum, d) => sum + d.dispatchedQty, 0);
+    setConfirmConfig({
+      title: `Konfirmasi terima massal ${targets.length} kiriman (${totalPcs} pcs)?`,
+      description:
+        "Aksi massal hanya memproses kiriman berstatus Menunggu SPG pada halaman antrean ini agar aman diaudit. Item berstatus Selisih SPG tetap diverifikasi satu per satu.",
+      confirmLabel: `Konfirmasi ${targets.length} Kiriman`,
+      requireReason: true,
+      reasonLabel: "Alasan konfirmasi massal oleh Owner",
+      reasonPlaceholder:
+        "Contoh: Fisik seluruh kiriman pagi sudah diverifikasi langsung di booth…",
+      changes: targets.map((d) => ({
+        field: `${d.productName} (${d.targetDate})`,
+        before: "Menunggu SPG",
+        after: `Diterima (+${d.dispatchedQty} pcs)`,
+      })),
+      onConfirm: async (reason) => {
+        setBulkBusy(true);
+        let okCount = 0;
+        let failCount = 0;
+        let lastError = "";
+        try {
+          for (const item of targets) {
+            const res = await confirmDeliveryByOwner(item.id, reason ?? "");
+            if (res.ok) {
+              okCount += 1;
+            } else {
+              failCount += 1;
+              lastError = res.message;
+            }
+          }
+          setFeedback(
+            failCount === 0
+              ? {
+                  ok: true,
+                  message: `${okCount} kiriman berhasil dikonfirmasi diterima secara massal.`,
+                }
+              : {
+                  ok: false,
+                  message: `${okCount} berhasil, ${failCount} gagal (${lastError}).`,
+                },
+          );
+        } finally {
+          setBulkBusy(false);
+        }
+      },
     });
   }
 
@@ -951,6 +1228,20 @@ export function SuperadminStockView() {
   }
 
   function openCorrectStockModal(row: SuperadminDailyStock) {
+    // Blokir & arahkan ke Selesaikan Selisih jika produk masih memiliki kiriman NEEDS_REVIEW agar stok tidak tercatat ganda
+    const stockKey = `${row.periodId}|${row.stockDate}|${row.productId}`;
+    const discrepancyDelivery = (
+      pendingDeliveriesByStockKey.get(stockKey) ?? []
+    ).find((d) => d.status === "NEEDS_REVIEW");
+    if (discrepancyDelivery) {
+      setFeedback({
+        ok: false,
+        message: `Produk "${row.productName}" masih memiliki laporan selisih SPG. Selesaikan selisih terlebih dahulu agar stok tidak tercatat ganda.`,
+      });
+      openResolveDiscrepancyModal(discrepancyDelivery);
+      return;
+    }
+
     setCorrectingStock(row);
     setCorrectInitial(formatThousandsId(String(row.initialStock)));
     setCorrectRemaining(formatThousandsId(String(row.realTimeStock)));
@@ -1048,15 +1339,185 @@ export function SuperadminStockView() {
     }
   }
 
-  // Render tabel baris produk di dalam 1 tanggal tertentu (tanpa kolom Event/Tanggal yang repetitif!)
+  // Render daftar produk di dalam 1 tanggal: kartu stacked di mobile (<768px) & tabel di desktop (>=768px)
   function renderDayStockTable(rows: SuperadminDailyStock[]) {
     return (
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[600px] border-collapse text-left">
+      <>
+        {/* Mobile (<768px): Kartu ringkas bebas scroll horizontal */}
+        <div className="divide-y divide-ink/10 md:hidden">
+          {rows.map((r) => {
+            const pct =
+              r.sellThroughPct !== null
+                ? Math.round(r.sellThroughPct)
+                : r.initialStock > 0
+                  ? Math.round((r.soldQty / r.initialStock) * 100)
+                  : 0;
+            const rowDeliveries =
+              pendingDeliveriesByStockKey.get(
+                `${r.periodId}|${r.stockDate}|${r.productId}`,
+              ) ?? [];
+            const discrepancyItem = rowDeliveries.find(
+              (d) => d.status === "NEEDS_REVIEW",
+            );
+            const inTransitItem = rowDeliveries.find(
+              (d) => d.status === "IN_TRANSIT",
+            );
+
+            return (
+              <div
+                key={r.id}
+                className={cn(
+                  "space-y-2.5 p-3.5",
+                  discrepancyItem || r.needsReviewQty > 0
+                    ? "bg-surface-warm/70"
+                    : r.realTimeStock === 0
+                      ? "bg-surface-subtle/30"
+                      : "bg-surface-card",
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="type-secondary font-bold text-ink">
+                      {r.productName}
+                    </p>
+                    {r.categoryName && (
+                      <p className="type-meta text-muted">{r.categoryName}</p>
+                    )}
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full px-2.5 py-0.5 type-meta font-bold tabular-nums",
+                      r.realTimeStock === 0
+                        ? "border border-ink/20 bg-surface-subtle text-muted"
+                        : r.realTimeStock <= 5
+                          ? "bg-warning text-ink"
+                          : "bg-secondary/15 text-secondary",
+                    )}
+                  >
+                    Sisa {r.realTimeStock} pcs
+                  </span>
+                </div>
+
+                {discrepancyItem && (
+                  <p className="flex items-center gap-1.5 rounded-control border border-warning bg-surface-card px-2.5 py-1.5 type-meta font-bold text-ink">
+                    <AlertTriangle
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-primary"
+                    />
+                    <span>
+                      Selisih SPG: fisik {discrepancyItem.reportedQty ?? "–"} pcs
+                      (kirim {discrepancyItem.dispatchedQty} pcs)
+                    </span>
+                  </p>
+                )}
+
+                <dl className="grid grid-cols-3 gap-2 rounded-control border border-ink/10 bg-surface-subtle/60 p-2 text-center tabular-nums">
+                  <div className="min-w-0">
+                    <dt className="text-[11px] text-muted">Alokasi</dt>
+                    <dd className="type-secondary font-bold text-ink">
+                      {r.initialStock}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[11px] text-muted">Terjual</dt>
+                    <dd className="type-secondary font-bold text-success">
+                      {r.soldQty} ({pct}%)
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[11px] text-muted">Status</dt>
+                    <dd className="truncate type-meta font-bold text-ink">
+                      {discrepancyItem
+                        ? "Selisih SPG"
+                        : inTransitItem
+                          ? `+${inTransitItem.dispatchedQty} tunggu`
+                          : r.realTimeStock === 0
+                            ? "Habis"
+                            : r.realTimeStock <= 5
+                              ? "Menipis"
+                              : "Aman"}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {discrepancyItem ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          requestQuickResolveDiscrepancy(discrepancyItem)
+                        }
+                        className="hit-target inline-flex items-center gap-1 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
+                      >
+                        <CheckCircle2
+                          aria-hidden="true"
+                          className="size-3.5"
+                        />
+                        Selesaikan ({discrepancyItem.reportedQty ?? discrepancyItem.dispatchedQty} pcs)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openResolveDiscrepancyModal(discrepancyItem)
+                        }
+                        className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle"
+                      >
+                        Ubah Qty
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {inTransitItem && (
+                        <button
+                          type="button"
+                          onClick={() => requestOwnerConfirm(inTransitItem)}
+                          className="hit-target inline-flex items-center gap-1 rounded-control border border-secondary bg-surface-card px-2.5 type-meta font-bold text-secondary hover:bg-secondary hover:text-cream"
+                        >
+                          <CheckCircle2
+                            aria-hidden="true"
+                            className="size-3.5"
+                          />
+                          Terima (+{inTransitItem.dispatchedQty})
+                        </button>
+                      )}
+                      {r.receivedStock > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => openCorrectStockModal(r)}
+                          className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-3 type-meta font-bold text-ink hover:bg-surface-subtle"
+                        >
+                          <SlidersHorizontal
+                            aria-hidden="true"
+                            className="size-3.5"
+                          />
+                          Opname Fisik
+                        </button>
+                      )}
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void openHistoryModal(r)}
+                    aria-label={`Riwayat mutasi ${r.productName} tanggal ${r.stockDate}`}
+                    className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/25 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle"
+                  >
+                    <History aria-hidden="true" className="size-3.5" />
+                    Riwayat
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Tablet & Desktop (>=768px): Tabel lengkap */}
+        <div className="hidden overflow-x-auto md:block">
+          <table className="w-full min-w-[640px] border-collapse text-left">
           <thead>
             <tr className="border-b border-ink/12 bg-surface-subtle/60 type-meta font-bold text-muted">
               <th className="px-3.5 py-2.5">Produk</th>
-              <th className="px-3 py-2.5 text-right">Alokasi / Masuk</th>
+              <th className="px-3 py-2.5 text-right">Alokasi / Status Kiriman</th>
               <th className="px-3 py-2.5 text-right">Terjual</th>
               <th className="px-3 py-2.5 text-right">Sisa Booth</th>
               <th className="px-3.5 py-2.5 text-right">Aksi</th>
@@ -1070,12 +1531,23 @@ export function SuperadminStockView() {
                   : r.initialStock > 0
                     ? Math.round((r.soldQty / r.initialStock) * 100)
                     : 0;
+              const rowDeliveries =
+                pendingDeliveriesByStockKey.get(
+                  `${r.periodId}|${r.stockDate}|${r.productId}`,
+                ) ?? [];
+              const discrepancyItem = rowDeliveries.find(
+                (d) => d.status === "NEEDS_REVIEW",
+              );
+              const inTransitItem = rowDeliveries.find(
+                (d) => d.status === "IN_TRANSIT",
+              );
+
               return (
                 <tr
                   key={r.id}
                   className={cn(
                     "transition-colors duration-100 hover:bg-surface-subtle/40",
-                    r.needsReviewQty > 0
+                    discrepancyItem || r.needsReviewQty > 0
                       ? "bg-surface-warm/70"
                       : r.realTimeStock === 0
                         ? "bg-surface-subtle/30"
@@ -1087,18 +1559,28 @@ export function SuperadminStockView() {
                     {r.categoryName && (
                       <p className="type-meta text-muted">{r.categoryName}</p>
                     )}
+                    {discrepancyItem?.reviewNote && (
+                      <p className="mt-0.5 type-meta font-bold text-primary">
+                        SPG: &ldquo;{discrepancyItem.reviewNote}&rdquo;
+                      </p>
+                    )}
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums">
                     <p className="font-bold text-ink">{r.initialStock} pcs</p>
                     <div className="mt-0.5 flex flex-wrap justify-end gap-1">
+                      {discrepancyItem ? (
+                        <span className="rounded-full bg-warning px-2 py-0.5 text-[11px] font-bold text-ink">
+                          SPG lapor {discrepancyItem.reportedQty ?? "–"} pcs (kirim{" "}
+                          {discrepancyItem.dispatchedQty})
+                        </span>
+                      ) : r.needsReviewQty > 0 ? (
+                        <span className="rounded-full bg-warning px-2 py-0.5 text-[11px] font-bold text-ink">
+                          Perlu tinjau selisih
+                        </span>
+                      ) : null}
                       {r.inTransitQty > 0 && (
                         <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-bold text-primary">
-                          +{r.inTransitQty} menunggu
-                        </span>
-                      )}
-                      {r.needsReviewQty > 0 && (
-                        <span className="rounded-full bg-warning px-2 py-0.5 text-[11px] font-bold text-ink">
-                          {r.needsReviewQty} selisih
+                          +{r.inTransitQty} tunggu konfirmasi
                         </span>
                       )}
                       {r.inTransitQty === 0 && r.needsReviewQty === 0 && (
@@ -1113,7 +1595,7 @@ export function SuperadminStockView() {
                     <p className="text-[11px] text-muted">
                       {pct}% terjual
                       {r.manualAdjustment !== 0
-                        ? ` · kor ${r.manualAdjustment > 0 ? "+" : ""}${r.manualAdjustment}`
+                        ? ` · opname ${r.manualAdjustment > 0 ? "+" : ""}${r.manualAdjustment}`
                         : ""}
                     </p>
                   </td>
@@ -1139,28 +1621,89 @@ export function SuperadminStockView() {
                     </p>
                   </td>
                   <td className="px-3.5 py-2.5 text-right">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      <Tooltip label="Koreksi stok awal / sisa fisik">
-                        <button
-                          type="button"
-                          onClick={() => openCorrectStockModal(r)}
-                          className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle"
-                        >
-                          <SlidersHorizontal
-                            aria-hidden="true"
-                            className="size-3.5"
-                          />
-                          Koreksi
-                        </button>
-                      </Tooltip>
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      {discrepancyItem ? (
+                        <>
+                          <Tooltip label="Terima langsung jumlah fisik laporan SPG (1-klik) agar stok tidak ganda">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                requestQuickResolveDiscrepancy(discrepancyItem)
+                              }
+                              className="hit-target inline-flex items-center gap-1 rounded-control bg-primary px-2.5 type-meta font-bold text-cream hover:bg-primary-hover"
+                            >
+                              <CheckCircle2
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                              Selesaikan Selisih
+                            </button>
+                          </Tooltip>
+                          <Tooltip label="Ubah jumlah final sebelum diterima">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openResolveDiscrepancyModal(discrepancyItem)
+                              }
+                              className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-2 type-meta font-bold text-ink hover:bg-surface-subtle"
+                            >
+                              <RefreshCw
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                            </button>
+                          </Tooltip>
+                        </>
+                      ) : (
+                        <>
+                          {inTransitItem && (
+                            <Tooltip label="Konfirmasi penerimaan kiriman atas nama Owner">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  requestOwnerConfirm(inTransitItem)
+                                }
+                                className="hit-target inline-flex items-center gap-1 rounded-control border border-secondary bg-surface-card px-2.5 type-meta font-bold text-secondary hover:bg-secondary hover:text-cream"
+                              >
+                                <CheckCircle2
+                                  aria-hidden="true"
+                                  className="size-3.5"
+                                />
+                                Terima
+                              </button>
+                            </Tooltip>
+                          )}
+                          <Tooltip
+                            label={
+                              r.receivedStock > 0
+                                ? "Opname fisik: sesuaikan sisa stok yang sudah diterima di booth"
+                                : "Opname fisik hanya tersedia setelah stok diterima di booth"
+                            }
+                          >
+                            <button
+                              type="button"
+                              disabled={r.receivedStock <= 0}
+                              onClick={() => openCorrectStockModal(r)}
+                              className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                              <SlidersHorizontal
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                              Opname Fisik
+                            </button>
+                          </Tooltip>
+                        </>
+                      )}
                       <Tooltip label="Lihat riwayat mutasi stok harian ini">
                         <button
                           type="button"
                           onClick={() => void openHistoryModal(r)}
                           aria-label={`Riwayat mutasi ${r.productName} tanggal ${r.stockDate}`}
-                          className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+                          className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/25 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle"
                         >
-                          <History aria-hidden="true" className="size-4" />
+                          <History aria-hidden="true" className="size-3.5 shrink-0" />
+                          <span>Riwayat</span>
                         </button>
                       </Tooltip>
                     </div>
@@ -1170,7 +1713,8 @@ export function SuperadminStockView() {
             })}
           </tbody>
         </table>
-      </div>
+        </div>
+      </>
     );
   }
 
@@ -1266,7 +1810,7 @@ export function SuperadminStockView() {
         return (
           <div className="tabular-nums">
             <p className="font-bold text-ink">{d.targetDate}</p>
-            <p className="type-meta text-muted">{d.sentAt.slice(11, 16)} WIB</p>
+            <p className="type-meta text-muted">{formatWibTime(d.sentAt)}</p>
             {isPastPending && (
               <span className="mt-0.5 inline-block rounded-full bg-warning px-2 py-0.5 text-[11px] font-bold text-ink">
                 Historis
@@ -1359,23 +1903,29 @@ export function SuperadminStockView() {
         return (
           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
             {d.status === "NEEDS_REVIEW" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setRevisingDelivery(d);
-                  setReviseQty(
-                    formatThousandsId(
-                      String(d.reportedQty ?? d.dispatchedQty),
-                    ),
-                  );
-                  setReviseNote("");
-                  setReviseError(null);
-                }}
-                className="hit-target inline-flex items-center gap-1 rounded-control bg-primary px-2.5 type-meta font-bold text-cream hover:bg-primary-hover"
-              >
-                <RefreshCw aria-hidden="true" className="size-3.5" />
-                Revisi
-              </button>
+              <>
+                <Tooltip label="Terima langsung sesuai laporan fisik SPG (1-klik)">
+                  <button
+                    type="button"
+                    onClick={() => requestQuickResolveDiscrepancy(d)}
+                    className="hit-target inline-flex items-center gap-1 rounded-control bg-primary px-2.5 type-meta font-bold text-cream hover:bg-primary-hover"
+                  >
+                    <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                    Selesaikan Selisih
+                  </button>
+                </Tooltip>
+                <Tooltip label="Sesuaikan jumlah final sebelum diterima">
+                  <button
+                    type="button"
+                    onClick={() => openResolveDiscrepancyModal(d)}
+                    aria-label={`Sesuaikan jumlah ${d.productName}`}
+                    className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle"
+                  >
+                    <RefreshCw aria-hidden="true" className="size-3.5 shrink-0" />
+                    <span>Ubah Qty</span>
+                  </button>
+                </Tooltip>
+              </>
             )}
             {d.status === "IN_TRANSIT" && (
               <Tooltip
@@ -1406,9 +1956,10 @@ export function SuperadminStockView() {
                   type="button"
                   onClick={() => openRescheduleModal(d)}
                   aria-label={`Pindah tanggal kiriman ${d.productName}`}
-                  className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+                  className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/25 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle"
                 >
-                  <CalendarClock aria-hidden="true" className="size-4" />
+                  <CalendarClock aria-hidden="true" className="size-3.5 shrink-0" />
+                  <span>Pindah</span>
                 </button>
               </Tooltip>
             )}
@@ -1418,9 +1969,10 @@ export function SuperadminStockView() {
                   type="button"
                   onClick={() => requestCancel(d)}
                   aria-label={`Batalkan kiriman ${d.productName}`}
-                  className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+                  className="hit-target inline-flex items-center gap-1 rounded-control border border-danger/40 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
                 >
-                  <Ban aria-hidden="true" className="size-4" />
+                  <Ban aria-hidden="true" className="size-3.5 shrink-0" />
+                  <span>Batal</span>
                 </button>
               </Tooltip>
             )}
@@ -1435,15 +1987,6 @@ export function SuperadminStockView() {
     const n = Number.parseInt(stripNonDigits(item.qty), 10);
     return sum + (Number.isFinite(n) && n > 0 ? n : 0);
   }, 0);
-
-  // Periode cepat (Berlangsung & Mendatang) untuk tombol pintas di atas
-  const quickFocusPeriods = useMemo(
-    () =>
-      allPeriods
-        .filter((p) => p.lifecycle === "ACTIVE" || p.lifecycle === "UPCOMING")
-        .slice(0, 4),
-    [allPeriods],
-  );
 
   // Slot hari lengkap untuk periode aktif (termasuk tanggal di luar rentang bila ada data lama)
   const activePeriodDaySlots = useMemo(() => {
@@ -1467,15 +2010,6 @@ export function SuperadminStockView() {
     return base;
   }, [activePeriodMeta, stocksByPeriodAndDate]);
 
-  const activePeriodsByLifecycle = useMemo(
-    () => ({
-      ACTIVE: allPeriods.filter((p) => p.lifecycle === "ACTIVE"),
-      UPCOMING: allPeriods.filter((p) => p.lifecycle === "UPCOMING"),
-      PAST: allPeriods.filter((p) => p.lifecycle === "PAST"),
-    }),
-    [allPeriods],
-  );
-
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1483,16 +2017,16 @@ export function SuperadminStockView() {
           <h1 className="type-heading text-ink">
             Stok Harian &amp; Konfirmasi SPG
           </h1>
-          <p className="mt-1 type-secondary text-muted">
-            Stok dikelompokkan tegas per periode event dan hari pelaksanaan agar
-            alokasi pagi, sisa booth, dan selisih antar-periode tidak tercampur.
+          <p className="mt-1 hidden type-secondary text-muted sm:block">
+            Kelola alokasi harian, selesaikan selisih SPG, dan opname sisa stok
+            dalam satu halaman terpadu.
           </p>
         </div>
         <button
           type="button"
           onClick={() => openDispatchModal()}
           disabled={events.length === 0 || products.length === 0}
-          className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover disabled:opacity-50"
+          className="hit-target inline-flex w-full items-center justify-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover disabled:opacity-50 sm:w-auto"
         >
           <Truck aria-hidden="true" className="size-4" />
           {activePeriodMeta && selectedDayKey !== "all"
@@ -1506,111 +2040,100 @@ export function SuperadminStockView() {
         onDismiss={() => setFeedback(null)}
       />
 
-      {/* Pemilih Periode Event Persisten (Context Switcher) */}
+      {/* Filter 2-Tahap Searchable (Stabil tanpa layout shift): Event -> Periode Event */}
       <div className="rounded-panel border border-ink/15 bg-surface-card p-3.5 md:p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-start">
+          <div className="md:col-span-5">
             <label
-              htmlFor="stock-period-switcher"
-              className="inline-flex items-center gap-1.5 type-secondary font-bold text-ink"
+              htmlFor="stock-event-switcher"
+              className="mb-1 inline-flex items-center gap-1.5 type-meta font-bold text-ink"
             >
               <CalendarDays
                 aria-hidden="true"
-                className="size-4 text-primary"
+                className="size-3.5 text-primary"
               />
-              Fokus Periode Event:
+              1. Pilih Event
             </label>
-            <select
-              id="stock-period-switcher"
-              value={periodFilter}
-              onChange={(e) => selectPeriodScope(e.target.value)}
-              className="hit-target max-w-full rounded-control border border-ink/40 bg-surface-card px-3 type-secondary font-bold text-ink sm:min-w-[300px]"
+            <SearchableSelect
+              id="stock-event-switcher"
+              value={eventFilter}
+              onChange={(nextEventId) => {
+                selectEventScope(nextEventId);
+                setQueuePage(1);
+              }}
+              options={eventFilterOptions}
+              placeholder="Semua Event…"
+              searchPlaceholder="Cari nama event…"
+              emptyText="Event tidak ditemukan."
+            />
+          </div>
+
+          <div className="md:col-span-5">
+            <label
+              htmlFor="stock-period-switcher"
+              className="mb-1 inline-flex items-center gap-1.5 type-meta font-bold text-ink"
             >
-              <option value="all">
-                Semua Periode ({allPeriods.length} periode · terkelompok)
-              </option>
-              {activePeriodsByLifecycle.ACTIVE.length > 0 && (
-                <optgroup label="Sedang Berlangsung">
-                  {activePeriodsByLifecycle.ACTIVE.map((p) => (
-                    <option key={p.periodId} value={p.periodId}>
-                      [Berlangsung] {p.label}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {activePeriodsByLifecycle.UPCOMING.length > 0 && (
-                <optgroup label="Mendatang">
-                  {activePeriodsByLifecycle.UPCOMING.map((p) => (
-                    <option key={p.periodId} value={p.periodId}>
-                      [Mendatang] {p.label}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {activePeriodsByLifecycle.PAST.length > 0 && (
-                <optgroup label="Selesai">
-                  {activePeriodsByLifecycle.PAST.map((p) => (
-                    <option key={p.periodId} value={p.periodId}>
-                      [Selesai] {p.label}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            {periodFilter !== "all" && (
-              <button
-                type="button"
-                onClick={() => selectPeriodScope("all")}
-                className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/25 bg-surface-subtle px-2.5 type-meta font-bold text-ink hover:bg-surface-warm"
+              <CalendarClock
+                aria-hidden="true"
+                className={cn(
+                  "size-3.5",
+                  eventFilter === "all" ? "text-muted" : "text-secondary",
+                )}
+              />
+              2. Pilih Periode Event
+            </label>
+            {eventFilter === "all" ? (
+              <Tooltip
+                multiline
+                align="left"
+                label="Pilih Event pada kolom di sebelah kiri terlebih dahulu untuk memilih periode event."
+                className="block w-full"
               >
-                <ArrowLeft aria-hidden="true" className="size-3.5" />
-                Semua Periode
-              </button>
+                <SearchableSelect
+                  id="stock-period-switcher"
+                  value=""
+                  disabled
+                  onChange={() => {}}
+                  options={[]}
+                  placeholder="Pilih event terlebih dahulu…"
+                  ariaLabel="Pilih periode event (nonaktif, pilih event terlebih dahulu)"
+                />
+              </Tooltip>
+            ) : (
+              <SearchableSelect
+                id="stock-period-switcher"
+                value={periodFilter}
+                onChange={(nextPeriodId) => {
+                  selectPeriodScope(nextPeriodId);
+                  setQueuePage(1);
+                }}
+                options={periodFilterOptionsForEvent}
+                placeholder="Pilih periode event…"
+                searchPlaceholder="Cari tanggal atau lokasi periode…"
+                emptyText="Periode tidak ditemukan."
+              />
+            )}
+            {eventFilter === "all" && (
+              <p className="mt-1 type-meta text-muted">
+                Pilih event terlebih dahulu untuk menyaring periode.
+              </p>
             )}
           </div>
 
-          {quickFocusPeriods.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="type-meta text-muted">Akses cepat:</span>
-              {quickFocusPeriods.map((p) => {
-                const isSelected = periodFilter === p.periodId;
-                return (
-                  <button
-                    key={p.periodId}
-                    type="button"
-                    onClick={() =>
-                      selectPeriodScope(isSelected ? "all" : p.periodId)
-                    }
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 type-meta font-bold transition-colors duration-150",
-                      isSelected
-                        ? "border-primary bg-primary text-cream"
-                        : "border-ink/20 bg-surface-subtle text-ink hover:bg-surface-warm",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "size-2 rounded-full",
-                        p.lifecycle === "ACTIVE"
-                          ? isSelected
-                            ? "bg-cream"
-                            : "bg-success"
-                          : isSelected
-                            ? "bg-cream/80"
-                            : "bg-warning",
-                      )}
-                    />
-                    <span
-                      title={p.eventName}
-                      className="max-w-[160px] truncate"
-                    >
-                      {p.eventName}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="md:col-span-2 md:pt-6">
+            <button
+              type="button"
+              disabled={eventFilter === "all"}
+              onClick={() => {
+                selectEventScope("all");
+                setQueuePage(1);
+              }}
+              className="hit-target inline-flex w-full items-center justify-center gap-1 rounded-control border border-ink/25 bg-surface-subtle px-3 type-meta font-bold text-ink transition-colors hover:bg-surface-warm disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <ArrowLeft aria-hidden="true" className="size-3.5" />
+              Reset
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1693,8 +2216,287 @@ export function SuperadminStockView() {
         </div>
       </div>
 
+      {/* Panel Antrean Konfirmasi & Selisih SPG terpadu — langsung terlihat tanpa pindah tab */}
+      {monitorRows.length > 0 && (
+        <section
+          aria-label="Antrean selisih dan konfirmasi kiriman stok"
+          className={cn(
+            "overflow-hidden rounded-panel border bg-surface-card",
+            counts.needsReview > 0
+              ? "border-warning shadow-xs"
+              : "border-primary/25",
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => setQueueExpanded((prev) => !prev)}
+            className={cn(
+              "flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors",
+              counts.needsReview > 0
+                ? "bg-surface-warm/80 hover:bg-surface-warm"
+                : "bg-surface-subtle/70 hover:bg-surface-subtle",
+            )}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
+              <span className="truncate type-secondary font-bold text-ink">
+                Perlu Tindakan ({monitorRows.length}):{" "}
+                {counts.needsReview > 0
+                  ? `${counts.needsReview} selisih SPG`
+                  : ""}
+                {counts.needsReview > 0 && counts.inTransit > 0 ? " · " : ""}
+                {counts.inTransit > 0
+                  ? `${counts.inTransit} menunggu konfirmasi`
+                  : ""}
+              </span>
+            </div>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-4 shrink-0 text-muted transition-transform duration-150",
+                queueExpanded && "rotate-180",
+              )}
+            />
+          </button>
+
+          {queueExpanded && (
+            <div>
+              {/* Toolbar filter, pencarian, dan konfirmasi massal agar tetap ringan meski ada 150+ antrean */}
+              {(monitorRows.length > 1 ||
+                queueStatusFilter !== "all" ||
+                queueSearch.trim().length > 0) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 bg-surface-subtle/40 px-3.5 py-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: "all", label: `Semua (${monitorRows.length})` },
+                        {
+                          id: "NEEDS_REVIEW",
+                          label: `Selisih (${counts.needsReview})`,
+                        },
+                        {
+                          id: "IN_TRANSIT",
+                          label: `Menunggu (${counts.inTransit})`,
+                        },
+                      ] as const
+                    ).map((pill) => {
+                      const active = queueStatusFilter === pill.id;
+                      return (
+                        <button
+                          key={pill.id}
+                          type="button"
+                          onClick={() => {
+                            setQueueStatusFilter(pill.id);
+                            setQueuePage(1);
+                          }}
+                          className={cn(
+                            "min-h-8 rounded-full border px-2.5 py-1 type-meta font-bold transition-colors",
+                            active
+                              ? "border-primary bg-primary text-cream"
+                              : "border-ink/20 bg-surface-card text-ink hover:bg-surface-warm",
+                          )}
+                        >
+                          {pill.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                    {monitorRows.length > QUEUE_PAGE_SIZE && (
+                      <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-initial">
+                        <Search
+                          aria-hidden="true"
+                          className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted"
+                        />
+                        <input
+                          type="search"
+                          value={queueSearch}
+                          onChange={(e) => {
+                            setQueueSearch(e.target.value);
+                            setQueuePage(1);
+                          }}
+                          placeholder="Cari di antrean…"
+                          aria-label="Cari produk, event, atau SPG dalam antrean"
+                          className="min-h-9 w-full rounded-control border border-ink/20 bg-surface-card pl-8 pr-2.5 type-meta text-ink placeholder:text-muted"
+                        />
+                      </div>
+                    )}
+
+                    {inTransitOnQueuePage.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={bulkBusy}
+                        onClick={requestBulkConfirmQueuePage}
+                        className="min-h-9 inline-flex items-center gap-1.5 rounded-control border border-secondary bg-surface-card px-3 type-meta font-bold text-secondary transition-colors hover:bg-secondary hover:text-cream disabled:opacity-50"
+                      >
+                        <CheckCircle2
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0"
+                        />
+                        <span>
+                          {bulkBusy
+                            ? "Memproses…"
+                            : `Terima ${inTransitOnQueuePage.length} Menunggu (Hal. Ini)`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {paginatedQueueRows.length === 0 ? (
+                <p className="border-t border-ink/10 px-4 py-6 text-center type-meta text-muted">
+                  Tidak ada antrean yang cocok dengan filter pencarian.
+                </p>
+              ) : (
+                <div className="divide-y divide-ink/10 border-t border-ink/10">
+                  {paginatedQueueRows.map((d) => {
+                const isDiscrepancy = d.status === "NEEDS_REVIEW";
+                const isPast = d.targetDate < todayKey;
+                const meta = periodById.get(d.periodId);
+                return (
+                  <div
+                    key={d.id}
+                    className={cn(
+                      "flex flex-col gap-2.5 p-3.5 sm:flex-row sm:items-center sm:justify-between",
+                      isDiscrepancy ? "bg-surface-warm/35" : "bg-surface-card",
+                    )}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[11px] font-bold",
+                            isDiscrepancy
+                              ? "bg-warning text-ink"
+                              : "bg-primary/12 text-primary",
+                          )}
+                        >
+                          {isDiscrepancy ? "Selisih SPG" : "Menunggu SPG"}
+                        </span>
+                        <span className="type-meta font-bold tabular-nums text-muted">
+                          {d.targetDate}
+                        </span>
+                        {isPast && (
+                          <span className="rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-bold text-danger">
+                            Lewat Hari Ini
+                          </span>
+                        )}
+                      </div>
+                      <p className="type-secondary font-bold text-ink">
+                        {d.productName}{" "}
+                        <span className="font-normal text-muted">
+                          · {meta ? meta.label : d.eventName}
+                        </span>
+                      </p>
+                      <p className="type-meta tabular-nums text-muted">
+                        Dikirim <strong className="text-ink">{d.dispatchedQty} pcs</strong>
+                        {d.reportedQty !== null && (
+                          <>
+                            {" · "}
+                            Fisik laporan {d.spgName}:{" "}
+                            <strong className="text-primary">
+                              {d.reportedQty} pcs
+                            </strong>
+                          </>
+                        )}
+                        {d.reviewNote ? ` — "${d.reviewNote}"` : ""}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                      {isDiscrepancy ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => requestQuickResolveDiscrepancy(d)}
+                            className="hit-target inline-flex items-center gap-1 rounded-control bg-primary px-3 type-meta font-bold text-cream hover:bg-primary-hover"
+                          >
+                            <CheckCircle2
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
+                            Terima {d.reportedQty ?? d.dispatchedQty} pcs
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openResolveDiscrepancyModal(d)}
+                            className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle"
+                          >
+                            Ubah Qty
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => requestOwnerConfirm(d)}
+                          className={cn(
+                            "hit-target inline-flex items-center gap-1 rounded-control px-3 type-meta font-bold",
+                            isPast
+                              ? "bg-primary text-cream hover:bg-primary-hover"
+                              : "border border-secondary bg-surface-card text-secondary hover:bg-secondary hover:text-cream",
+                          )}
+                        >
+                          <CheckCircle2
+                            aria-hidden="true"
+                            className="size-3.5"
+                          />
+                          Konfirmasi Terima
+                        </button>
+                      )}
+                      <Tooltip label="Pindah tanggal target kiriman">
+                        <button
+                          type="button"
+                          onClick={() => openRescheduleModal(d)}
+                          aria-label={`Pindah tanggal ${d.productName}`}
+                          className="hit-target inline-flex items-center gap-1 rounded-control border border-ink/25 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle"
+                        >
+                          <CalendarClock aria-hidden="true" className="size-3.5 shrink-0" />
+                          <span>Pindah</span>
+                        </button>
+                      </Tooltip>
+                      <Tooltip label="Batalkan kiriman ini">
+                        <button
+                          type="button"
+                          onClick={() => requestCancel(d)}
+                          aria-label={`Batalkan kiriman ${d.productName}`}
+                          className="hit-target inline-flex items-center gap-1 rounded-control border border-danger/40 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
+                        >
+                          <Ban aria-hidden="true" className="size-3.5 shrink-0" />
+                          <span>Batal</span>
+                        </button>
+                      </Tooltip>
+                    </div>
+                  </div>
+                );
+              })}
+                </div>
+              )}
+
+              {filteredQueueRows.length > QUEUE_PAGE_SIZE && (
+                <div className="border-t border-ink/10 p-2.5">
+                  <ClientPaginationBar
+                    currentPage={safeQueuePage}
+                    totalItems={filteredQueueRows.length}
+                    pageSize={QUEUE_PAGE_SIZE}
+                    onPageChange={setQueuePage}
+                    itemLabel="antrean tindakan"
+                    ariaLabel="Navigasi halaman antrean konfirmasi stok"
+                    className="border-0 bg-transparent px-1 py-0.5"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
       <Tabs
-        label="Tampilan stok harian dan pengiriman"
+        label="Tampilan stok harian dan riwayat pengiriman"
         defaultTabId="daily"
         variant="underline"
         onTabChange={() => setStatusFilter("all")}
@@ -1875,8 +2677,8 @@ export function SuperadminStockView() {
                 </div>
 
                 {/* Filter pencarian & kondisi di dalam periode */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="relative min-w-[220px] flex-1 max-w-md">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <div className="relative w-full min-w-0 sm:min-w-[220px] sm:flex-1 sm:max-w-md">
                     <Search
                       aria-hidden="true"
                       className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
@@ -1889,7 +2691,7 @@ export function SuperadminStockView() {
                       className="hit-target w-full rounded-control border border-ink/40 bg-surface-card pl-9 pr-3 type-secondary text-ink"
                     />
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                     <select
                       aria-label="Filter kondisi sisa stok"
                       value={stockConditionFilter}
@@ -1902,7 +2704,7 @@ export function SuperadminStockView() {
                             | "pending",
                         )
                       }
-                      className="hit-target rounded-control border border-ink/40 bg-surface-card px-3 type-secondary text-ink"
+                      className="hit-target w-full rounded-control border border-ink/40 bg-surface-card px-3 type-secondary text-ink sm:w-auto"
                     >
                       <option value="all">Semua kondisi</option>
                       <option value="remaining">Masih ada sisa (&gt; 0)</option>
@@ -1960,8 +2762,8 @@ export function SuperadminStockView() {
             ) : (
               /* MODE B: SEMUA PERIODE — TERKELOMPOK JELAS PER PERIODE (TIDAK TERCAMPUR!) */
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="relative min-w-[220px] flex-1 max-w-md">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <div className="relative w-full min-w-0 sm:min-w-[220px] sm:flex-1 sm:max-w-md">
                     <Search
                       aria-hidden="true"
                       className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
@@ -1977,7 +2779,7 @@ export function SuperadminStockView() {
                       className="hit-target w-full rounded-control border border-ink/40 bg-surface-card pl-9 pr-3 type-secondary text-ink"
                     />
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                     <select
                       aria-label="Filter status periode"
                       value={lifecycleFilter}
@@ -1987,7 +2789,7 @@ export function SuperadminStockView() {
                         );
                         setPeriodPage(1);
                       }}
-                      className="hit-target rounded-control border border-ink/40 bg-surface-card px-3 type-secondary text-ink"
+                      className="hit-target w-full rounded-control border border-ink/40 bg-surface-card px-3 type-secondary text-ink sm:w-auto"
                     >
                       <option value="all">Semua status periode</option>
                       <option value="ACTIVE">Sedang Berlangsung</option>
@@ -2289,37 +3091,8 @@ export function SuperadminStockView() {
             ),
           },
           {
-            id: "monitor",
-            label: `Perlu Ditinjau & Menunggu (${monitorRows.length})`,
-            content: (
-              <SuperadminDataTable
-                rows={monitorRows}
-                getRowId={(d) => d.id}
-                columns={deliveryColumns}
-                defaultSortColumnId="date"
-                defaultSortDirection="desc"
-                caption="Tabel kiriman stok menunggu konfirmasi atau selisih"
-                searchPlaceholder="Cari produk, event, atau nama SPG…"
-                searchFilter={(d, q) =>
-                  d.productName.toLowerCase().includes(q) ||
-                  d.eventName.toLowerCase().includes(q) ||
-                  d.spgName.toLowerCase().includes(q)
-                }
-                hasActiveExternalFilters={periodFilter !== "all"}
-                onResetExternalFilters={() => selectPeriodScope("all")}
-                rowHighlight={(d) =>
-                  d.status === "NEEDS_REVIEW" || d.targetDate < todayKey
-                    ? "warning"
-                    : "default"
-                }
-                emptyTitle="Tidak ada kiriman yang menunggu"
-                emptyDescription="Semua pengiriman stok telah dikonfirmasi. Klik Kirim Stok Harian untuk mengirim tambahan roti."
-              />
-            ),
-          },
-          {
             id: "all",
-            label: `Semua Riwayat Kiriman (${scopedDeliveries.length})`,
+            label: `Riwayat Kiriman (${scopedDeliveries.length})`,
             content: (
               <SuperadminDataTable
                 rows={allDeliveryRows}
@@ -2335,11 +3108,13 @@ export function SuperadminStockView() {
                   d.spgName.toLowerCase().includes(q)
                 }
                 hasActiveExternalFilters={
-                  statusFilter !== "all" || periodFilter !== "all"
+                  statusFilter !== "all" ||
+                  periodFilter !== "all" ||
+                  eventFilter !== "all"
                 }
                 onResetExternalFilters={() => {
                   setStatusFilter("all");
-                  selectPeriodScope("all");
+                  selectEventScope("all");
                 }}
                 rowHighlight={(d) =>
                   d.status === "NEEDS_REVIEW"
@@ -2384,11 +3159,11 @@ export function SuperadminStockView() {
               <label className="block type-secondary font-bold text-ink">
                 Event tujuan <span className="text-danger">*</span>
               </label>
-              <select
+              <SearchableSelect
                 value={dispatchForm.eventId}
-                onChange={(e) => {
+                onChange={(nextEventId) => {
                   const nextEvtPeriods = allPeriods.filter(
-                    (p) => p.eventId === e.target.value,
+                    (p) => p.eventId === nextEventId,
                   );
                   const preferred = nextEvtPeriods[0];
                   let nextDate = todayKey;
@@ -2401,7 +3176,7 @@ export function SuperadminStockView() {
                   }
                   setDispatchForm((f) => ({
                     ...f,
-                    eventId: e.target.value,
+                    eventId: nextEventId,
                     periodId: preferred?.periodId ?? "",
                     targetDate: nextDate,
                   }));
@@ -2411,14 +3186,11 @@ export function SuperadminStockView() {
                     targetDate: "",
                   }));
                 }}
-                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
-              >
-                {events.map((evt) => (
-                  <option key={evt.id} value={evt.id}>
-                    {evt.name}
-                  </option>
-                ))}
-              </select>
+                options={dispatchEventOptions}
+                placeholder="Pilih event tujuan…"
+                searchPlaceholder="Cari nama event…"
+                className="mt-1"
+              />
               {dispatchErrors.eventId && (
                 <p role="alert" className="mt-1 type-meta text-danger">
                   {dispatchErrors.eventId}
@@ -2430,10 +3202,10 @@ export function SuperadminStockView() {
               <label className="block type-secondary font-bold text-ink">
                 Periode event <span className="text-danger">*</span>
               </label>
-              <select
+              <SearchableSelect
                 value={dispatchForm.periodId}
-                onChange={(e) => {
-                  const nextMeta = periodById.get(e.target.value);
+                onChange={(nextPeriodId) => {
+                  const nextMeta = periodById.get(nextPeriodId);
                   let nextDate = todayKey;
                   if (nextMeta) {
                     if (nextDate < nextMeta.startKey) {
@@ -2444,25 +3216,16 @@ export function SuperadminStockView() {
                   }
                   setDispatchForm((f) => ({
                     ...f,
-                    periodId: e.target.value,
+                    periodId: nextPeriodId,
                     targetDate: nextDate,
                   }));
                   setDispatchErrors((err) => ({ ...err, targetDate: "" }));
                 }}
-                className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
-              >
-                {allPeriods
-                  .filter(
-                    (p) => p.eventId === (selectedDispatchEvent?.id ?? ""),
-                  )
-                  .map((p) => (
-                    <option key={p.periodId} value={p.periodId}>
-                      [{PERIOD_LIFECYCLE_LABEL[p.lifecycle]}]{" "}
-                      {p.totalEditions > 1 ? `#${p.editionNumber} · ` : ""}
-                      {p.dateRangeShort} · {p.location.split(",")[0]}
-                    </option>
-                  ))}
-              </select>
+                options={dispatchPeriodOptions}
+                placeholder="Pilih periode event…"
+                searchPlaceholder="Cari tanggal atau lokasi…"
+                className="mt-1"
+              />
             </div>
           </div>
 
@@ -2639,20 +3402,32 @@ export function SuperadminStockView() {
             )}
 
             <div className="space-y-2">
-              {dispatchForm.items.map((row, index) => (
-                <div
-                  key={row.rowId}
-                  className="rounded-control border border-ink/12 bg-surface-card p-2.5"
-                >
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_130px_auto] sm:items-center">
-                    <div>
-                      <label className="sr-only">
-                        Produk baris {index + 1}
-                      </label>
-                      <select
+              {(() => {
+                const usedIds = new Set(
+                  dispatchForm.items.map((it) => it.productId).filter(Boolean),
+                );
+                return dispatchForm.items.map((row, index) => (
+                  <div
+                    key={row.rowId}
+                    className="rounded-control border border-ink/12 bg-surface-card p-2.5"
+                  >
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_130px_auto] sm:items-start">
+                      <SearchableSelect
                         value={row.productId}
-                        onChange={(e) => {
-                          const nextVal = e.target.value;
+                        ariaLabel={`Pilih produk baris ${index + 1}`}
+                        placeholder="Cari & pilih produk…"
+                        searchPlaceholder="Ketik nama atau kategori produk…"
+                        emptyText="Produk tidak ditemukan."
+                        options={products.map((p) => ({
+                          value: p.id,
+                          label: p.name,
+                          sublabel: p.categoryLabel,
+                          badge:
+                            p.id !== row.productId && usedIds.has(p.id)
+                              ? "Sudah ada"
+                              : undefined,
+                        }))}
+                        onChange={(nextVal) => {
                           setDispatchForm((f) => ({
                             ...f,
                             items: f.items.map((it) =>
@@ -2666,60 +3441,59 @@ export function SuperadminStockView() {
                             [`item-${row.rowId}`]: "",
                           }));
                         }}
-                        className="hit-target w-full rounded-control border border-ink/40 bg-surface-card px-3 type-secondary text-ink"
-                      >
-                        {products.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({p.categoryLabel})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        aria-label={`Jumlah pcs produk baris ${index + 1}`}
-                        value={row.qty}
-                        onChange={(e) => {
-                          const formatted = formatThousandsId(e.target.value);
-                          setDispatchForm((f) => ({
-                            ...f,
-                            items: f.items.map((it) =>
-                              it.rowId === row.rowId
-                                ? { ...it, qty: formatted }
-                                : it,
-                            ),
-                          }));
-                          setDispatchErrors((err) => ({
-                            ...err,
-                            [`item-${row.rowId}`]: "",
-                          }));
-                        }}
-                        placeholder="0"
-                        className="hit-target w-full rounded-control border border-ink/40 bg-surface-card px-3 text-right type-secondary font-bold tabular-nums text-ink"
                       />
-                      <span className="shrink-0 type-meta text-muted">pcs</span>
-                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => removeDispatchItemRow(row.rowId)}
-                      disabled={dispatchForm.items.length <= 1}
-                      aria-label={`Hapus baris produk ${index + 1}`}
-                      className="hit-target grid place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream disabled:opacity-35"
-                    >
-                      <Trash2 aria-hidden="true" className="size-4" />
-                    </button>
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:contents">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label={`Jumlah pcs produk baris ${index + 1}`}
+                            value={row.qty}
+                            onChange={(e) => {
+                              const formatted = formatThousandsId(
+                                e.target.value,
+                              );
+                              setDispatchForm((f) => ({
+                                ...f,
+                                items: f.items.map((it) =>
+                                  it.rowId === row.rowId
+                                    ? { ...it, qty: formatted }
+                                    : it,
+                                ),
+                              }));
+                              setDispatchErrors((err) => ({
+                                ...err,
+                                [`item-${row.rowId}`]: "",
+                              }));
+                            }}
+                            placeholder="0"
+                            className="hit-target w-full rounded-control border border-ink/40 bg-surface-card px-3 text-right type-secondary font-bold tabular-nums text-ink"
+                          />
+                          <span className="shrink-0 type-meta text-muted">
+                            pcs
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => removeDispatchItemRow(row.rowId)}
+                          disabled={dispatchForm.items.length <= 1}
+                          aria-label={`Hapus baris produk ${index + 1}`}
+                          className="hit-target grid place-items-center rounded-control border border-danger/35 bg-surface-card text-danger hover:bg-danger hover:text-cream disabled:opacity-35"
+                        >
+                          <Trash2 aria-hidden="true" className="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                    {dispatchErrors[`item-${row.rowId}`] && (
+                      <p role="alert" className="mt-1 type-meta text-danger">
+                        {dispatchErrors[`item-${row.rowId}`]}
+                      </p>
+                    )}
                   </div>
-                  {dispatchErrors[`item-${row.rowId}`] && (
-                    <p role="alert" className="mt-1 type-meta text-danger">
-                      {dispatchErrors[`item-${row.rowId}`]}
-                    </p>
-                  )}
-                </div>
-              ))}
+                ));
+              })()}
             </div>
 
             <div className="flex items-center justify-between border-t border-ink/10 pt-2.5 type-secondary">
@@ -2749,10 +3523,10 @@ export function SuperadminStockView() {
         </form>
       </FormModalDialog>
 
-      {/* Modal Revisi Selisih */}
+      {/* Modal Selesaikan Selisih (Ubah Qty & Terima Langsung) */}
       <FormModalDialog
         open={Boolean(revisingDelivery)}
-        title="Revisi Selisih Kiriman"
+        title="Selesaikan Selisih & Terima Stok"
         subtitle={
           revisingDelivery
             ? `${revisingDelivery.productName} · ${revisingDelivery.eventName}`
@@ -2780,7 +3554,7 @@ export function SuperadminStockView() {
 
             <div>
               <label className="block type-secondary font-bold text-ink">
-                Jumlah revisi yang disepakati (pcs){" "}
+                Jumlah final yang diterima di booth (pcs){" "}
                 <span className="text-danger">*</span>
               </label>
               <input
@@ -2801,17 +3575,21 @@ export function SuperadminStockView() {
                   {reviseError}
                 </p>
               )}
+              <p className="mt-1 type-meta text-muted">
+                Setelah disimpan, kiriman langsung berstatus Diterima dan menambah
+                stok booth secara otomatis.
+              </p>
             </div>
 
             <div>
               <label className="block type-secondary font-bold text-ink">
-                Catatan revisi (opsional)
+                Catatan penyelesaian (opsional)
               </label>
               <input
                 type="text"
                 value={reviseNote}
                 onChange={(e) => setReviseNote(e.target.value)}
-                placeholder="Contoh: Disesuaikan dengan hitungan fisik 18 pcs."
+                placeholder="Contoh: Disepakati sesuai hitungan fisik 18 pcs di booth."
                 className="hit-target mt-1 w-full rounded-control border border-ink/50 bg-surface-card px-3 type-body text-ink"
               />
             </div>
@@ -2828,7 +3606,7 @@ export function SuperadminStockView() {
                 type="submit"
                 className="hit-target rounded-control bg-primary px-4 type-secondary font-bold text-cream hover:bg-primary-hover"
               >
-                Simpan Perubahan
+                Selesaikan &amp; Terima Stok
               </button>
             </div>
           </form>
@@ -2947,10 +3725,10 @@ export function SuperadminStockView() {
         )}
       </FormModalDialog>
 
-      {/* Modal Koreksi Stok Harian */}
+      {/* Modal Opname Fisik Stok Booth (khusus stok yang sudah diterima) */}
       <FormModalDialog
         open={Boolean(correctingStock)}
-        title="Koreksi Stok Harian Event"
+        title="Opname Fisik Stok Booth"
         subtitle={
           correctingStock
             ? `${correctingStock.productName} · ${correctingStock.eventName} (${correctingStock.stockDate})`

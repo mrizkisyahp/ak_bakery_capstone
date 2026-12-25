@@ -112,16 +112,8 @@ export function SuperadminDataTable<T>({
   const [pageSize, setPageSize] = useState<number>(defaultPageSize);
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Lebar kolom yang dapat diubah pengguna (drag handle di sisi kanan header)
-  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => {
-    const initial: Record<string, number> = {};
-    for (const col of columns) {
-      if (col.initialWidth) {
-        initial[col.id] = col.initialWidth;
-      }
-    }
-    return initial;
-  });
+  // Lebar kolom hanya di-pin saat pengguna menarik drag handle agar tabel awal selalu muat di viewport
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
 
   const dragStateRef = useRef<{
     colId: string;
@@ -185,7 +177,7 @@ export function SuperadminDataTable<T>({
 
   function isColumnSortable(col: DataTableColumn<T>): boolean {
     if (server) {
-      return Boolean(server.onSortChange && (col.serverSortable ?? Boolean(col.sortValue)));
+      return Boolean(server.onSortChange && col.serverSortable);
     }
     return Boolean(col.sortValue);
   }
@@ -265,11 +257,7 @@ export function SuperadminDataTable<T>({
   function handleResizeReset(col: DataTableColumn<T>) {
     setColumnWidths((prev) => {
       const next = { ...prev };
-      if (col.initialWidth) {
-        next[col.id] = col.initialWidth;
-      } else {
-        delete next[col.id];
-      }
+      delete next[col.id];
       return next;
     });
   }
@@ -279,7 +267,7 @@ export function SuperadminDataTable<T>({
     () =>
       columns.filter((col) =>
         server
-          ? Boolean(server.onSortChange && (col.serverSortable ?? Boolean(col.sortValue)))
+          ? Boolean(server.onSortChange && col.serverSortable)
           : Boolean(col.sortValue),
       ),
     [columns, server],
@@ -303,7 +291,7 @@ export function SuperadminDataTable<T>({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 max-w-full space-y-3">
       {/* Toolbar Pencarian & Filter */}
       <div className="rounded-panel border border-ink/15 bg-surface-card p-3.5 md:p-4">
         <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
@@ -335,7 +323,7 @@ export function SuperadminDataTable<T>({
           )}
 
           {filterControls && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center [&>select]:w-full [&>select]:min-w-0 sm:[&>select]:w-auto">
               {filterControls}
             </div>
           )}
@@ -494,8 +482,8 @@ export function SuperadminDataTable<T>({
           </RubberBandContainer>
 
           {/* Tablet & Desktop (>=768px): Tabel lengkap dengan sort & resize kolom */}
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full border-collapse text-left">
+          <div className="hidden max-w-full overflow-x-auto md:block">
+            <table className="w-full max-w-full border-collapse text-left">
               {caption && <caption className="sr-only">{caption}</caption>}
               <thead className="border-b border-ink/15 bg-surface-subtle">
                 <tr>
@@ -518,10 +506,8 @@ export function SuperadminDataTable<T>({
                         aria-sort={ariaSort}
                         style={
                           width
-                            ? { width: `${width}px`, minWidth: `${col.minWidth ?? 96}px` }
-                            : col.minWidth
-                              ? { minWidth: `${col.minWidth}px` }
-                              : undefined
+                            ? { width: `${width}px`, minWidth: `${col.minWidth ?? 88}px` }
+                            : undefined
                         }
                         className={cn(
                           "relative select-none px-3.5 py-3 type-meta font-bold text-ink",
@@ -608,9 +594,10 @@ export function SuperadminDataTable<T>({
           </div>
 
           {/* Footer Pagination */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink/12 bg-surface-subtle px-4 py-2.5">
-            <label className="inline-flex items-center gap-2 type-meta text-muted">
-              <span>Baris per halaman</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/12 bg-surface-subtle px-3 py-2.5 sm:px-4">
+            <label className="inline-flex items-center gap-1.5 type-meta text-muted sm:gap-2">
+              <span className="hidden sm:inline">Baris per halaman</span>
+              <span className="sm:hidden">Baris</span>
               <select
                 value={activePageSize}
                 onChange={(e) => {
@@ -632,10 +619,11 @@ export function SuperadminDataTable<T>({
               </select>
             </label>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <span className="type-meta tabular-nums text-muted">
-                Halaman <strong className="text-ink">{safePage}</strong> /{" "}
-                {totalPages}
+                <span className="hidden sm:inline">Halaman </span>
+                <span className="sm:hidden">Hal </span>
+                <strong className="text-ink">{safePage}</strong> / {totalPages}
               </span>
               <button
                 type="button"
@@ -763,9 +751,9 @@ function MobileDataCard<T>({
   return (
     <article className={cn("p-3.5", cardBgClass)}>
       {/* Baris Utama: Identitas + Badge Status */}
-      <div className="flex items-start justify-between gap-2.5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         {primaryCol && (
-          <div className="min-w-0 flex-1 type-secondary text-ink">
+          <div className="min-w-0 flex-1 break-words type-secondary text-ink">
             {primaryCol.cell(row)}
           </div>
         )}
@@ -774,20 +762,26 @@ function MobileDataCard<T>({
         )}
       </div>
 
-      {/* Grid Detail Atribut (2 kolom rapi tanpa potongan) */}
+      {/* Grid Detail Atribut (otomatis 2 kolom untuk atribut singkat, 1 kolom penuh untuk teks panjang) */}
       {detailCols.length > 0 && (
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 border-t border-ink/10 pt-2.5">
-          {detailCols.map((col) => (
-            <div
-              key={col.id}
-              className={cn(detailCols.length === 1 && "col-span-2")}
-            >
-              <dt className="type-meta font-bold text-muted">{col.header}</dt>
-              <dd className="mt-0.5 type-secondary tabular-nums text-ink">
-                {col.cell(row)}
-              </dd>
-            </div>
-          ))}
+          {detailCols.map((col) => {
+            const isWideCol =
+              detailCols.length === 1 ||
+              (col.minWidth ?? 0) >= 200 ||
+              (col.initialWidth ?? 0) >= 240;
+            return (
+              <div
+                key={col.id}
+                className={cn("min-w-0", isWideCol && "col-span-2")}
+              >
+                <dt className="type-meta font-bold text-muted">{col.header}</dt>
+                <dd className="mt-0.5 break-words type-secondary tabular-nums text-ink">
+                  {col.cell(row)}
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       )}
 
@@ -802,7 +796,7 @@ function MobileDataCard<T>({
 
       {/* Footer Aksi */}
       {actionsCol && (
-        <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5 border-t border-ink/10 pt-2.5">
+        <div className="mt-3 flex w-full flex-wrap items-center justify-end gap-2 border-t border-ink/10 pt-2.5">
           {actionsCol.cell(row)}
         </div>
       )}

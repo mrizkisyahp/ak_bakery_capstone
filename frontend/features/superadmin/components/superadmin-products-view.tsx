@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { ExpandableFilterChips } from "@/components/ui/expandable-filter-chips";
 import { SafeImage } from "@/components/ui/safe-image";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { VisibilitySwitch } from "@/components/ui/visibility-switch";
 import { formatWibDateTimeShort } from "@/features/spg/lib/format-spg";
@@ -447,51 +448,42 @@ export function SuperadminProductsView() {
       id: "actions",
       header: "Aksi",
       align: "right",
-      initialWidth: 195,
-      minWidth: 180,
+      initialWidth: 128,
+      minWidth: 120,
       cell: (p) => (
-        <div className="inline-flex items-center justify-end gap-1.5">
-          <Tooltip label="Galeri multi-foto produk">
-            <button
-              type="button"
-              onClick={() => setGalleryTarget(p)}
-              aria-label={`Kelola galeri foto ${p.name}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
-            >
-              <Images aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Riwayat perubahan harga & HPP">
-            <button
-              type="button"
-              onClick={() => void openPriceHistory(p)}
-              aria-label={`Riwayat harga ${p.name}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
-            >
-              <History aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Ubah produk">
-            <button
-              type="button"
-              onClick={() => openEditModal(p)}
-              aria-label={`Ubah ${p.name}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink transition-colors duration-150 hover:bg-surface-subtle"
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Hapus produk">
-            <button
-              type="button"
-              onClick={() => requestDelete(p)}
-              aria-label={`Hapus ${p.name}`}
-              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger transition-colors duration-150 hover:bg-danger hover:text-cream"
-            >
-              <Trash2 aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
-        </div>
+        <RowActionMenu
+          primaryAction={{
+            label: "Ubah",
+            ariaLabel: `Ubah ${p.name}`,
+            icon: <Pencil aria-hidden="true" className="size-3.5 shrink-0" />,
+            onClick: () => openEditModal(p),
+          }}
+          menuAriaLabel={`Aksi lainnya untuk ${p.name}`}
+          items={[
+            {
+              id: "gallery",
+              label: "Galeri Foto",
+              description: "Kelola multi-foto produk",
+              icon: <Images aria-hidden="true" className="size-4" />,
+              onSelect: () => setGalleryTarget(p),
+            },
+            {
+              id: "price-history",
+              label: "Riwayat Harga & HPP",
+              description: "Lihat log perubahan harga",
+              icon: <History aria-hidden="true" className="size-4" />,
+              onSelect: () => void openPriceHistory(p),
+            },
+            {
+              id: "delete",
+              label: "Hapus Produk",
+              icon: <Trash2 aria-hidden="true" className="size-4" />,
+              tone: "danger",
+              separatorBefore: true,
+              onSelect: () => requestDelete(p),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -520,9 +512,9 @@ export function SuperadminProductsView() {
         onDismiss={() => setFeedback(null)}
       />
 
-      {/* Ringkasan 1 baris (mobile & desktop) dengan ikon pembeda & sans-serif konsisten */}
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+      {/* Ringkasan KPI: mobile 1 hero + 2 sejajar; tablet/desktop 3 kolom */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4">
+        <div className="col-span-2 min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 sm:col-span-1 md:p-4">
           <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <Package aria-hidden="true" className="size-4 shrink-0 text-primary" />
             <span>Total Katalog</span>
@@ -534,7 +526,7 @@ export function SuperadminProductsView() {
             </span>
           </p>
         </div>
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
           <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <Eye aria-hidden="true" className="size-4 shrink-0 text-success" />
             <span>Ditampilkan</span>
@@ -546,20 +538,24 @@ export function SuperadminProductsView() {
             </span>
           </p>
         </div>
-        <Tooltip label="Dihitung otomatis dari 4 produk paling banyak terjual dalam 90 hari terakhir.">
-          <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+        <div className="min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+          <Tooltip
+            multiline
+            align="right"
+            label="Dihitung otomatis dari 4 produk paling banyak terjual dalam 90 hari terakhir."
+          >
             <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
               <Star aria-hidden="true" className="size-4 shrink-0 text-warning" />
               <span>Terlaris (90 hari)</span>
             </p>
-            <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-primary md:text-2xl">
-              {counts.bestSellers}{" "}
-              <span className="type-meta font-normal text-muted md:type-secondary">
-                Produk
-              </span>
-            </p>
-          </div>
-        </Tooltip>
+          </Tooltip>
+          <p className="mt-1.5 text-lg font-bold leading-tight tabular-nums text-primary md:text-2xl">
+            {counts.bestSellers}{" "}
+            <span className="type-meta font-normal text-muted md:type-secondary">
+              Produk
+            </span>
+          </p>
+        </div>
       </div>
 
       {/* Filter Kategori Berbentuk Chip Expandable (7 awal + expand mengalir penuh) */}

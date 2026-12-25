@@ -641,39 +641,64 @@ export function buildSuperadminMockData(
     },
   );
 
-  // 16 Kiriman Stok ke Booth Event
+  // 36 Kiriman Stok ke Booth Event (24 aktif: 10 NEEDS_REVIEW selisih + 14 IN_TRANSIT menunggu konfirmasi, 10 RECEIVED, 2 CANCELLED)
+  // Memungkinkan simulasi langsung tampilan paginasi, filter, pencarian, dan konfirmasi massal pada panel antrean stok
   const deliveryStatuses: Array<SuperadminStockDelivery["status"]> = [
+    // 10 Selisih SPG (NEEDS_REVIEW)
     "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    // 14 Menunggu Konfirmasi SPG (IN_TRANSIT)
     "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    "IN_TRANSIT",
+    // 10 Sudah Diterima + 2 Dibatalkan (untuk riwayat & stok harian aktif)
+    "RECEIVED",
+    "RECEIVED",
+    "RECEIVED",
+    "RECEIVED",
+    "RECEIVED",
+    "RECEIVED",
+    "RECEIVED",
+    "RECEIVED",
     "RECEIVED",
     "RECEIVED",
     "CANCELLED",
-    "IN_TRANSIT",
-    "NEEDS_REVIEW",
-    "RECEIVED",
-    "RECEIVED",
-    "RECEIVED",
-    "IN_TRANSIT",
-    "RECEIVED",
-    "RECEIVED",
     "CANCELLED",
-    "RECEIVED",
-    "RECEIVED",
   ];
 
   const stockDeliveries: SuperadminStockDelivery[] = deliveryStatuses.map(
     (status, idx) => {
-      const evt = events[idx % 2]!;
+      const evt = events[idx % 3]!;
       const period = evt.periods[0]!;
       const prod = products[idx % products.length]!;
       const spg = spgPool[idx % spgPool.length]!;
-      const dayKey = idx < 6 ? todayKey : idx < 12 ? yesterdayKey : twoDaysAgo;
+      const dayKey =
+        idx % 3 === 0 ? todayKey : idx % 3 === 1 ? yesterdayKey : twoDaysAgo;
       const dispatchedQty = 10 + ((idx * 3) % 18);
       const reportedQty =
         status === "RECEIVED"
           ? dispatchedQty
           : status === "NEEDS_REVIEW"
-            ? Math.max(1, dispatchedQty - 2)
+            ? Math.max(1, dispatchedQty - (1 + (idx % 3)))
             : null;
       const hour = String(7 + (idx % 9)).padStart(2, "0");
 

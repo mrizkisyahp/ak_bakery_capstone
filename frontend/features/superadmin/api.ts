@@ -1202,6 +1202,8 @@ export async function patchSuperadminIncome(
 
 export async function postSuperadminManualSale(payload: {
   entry_mode?: "OWNER_MANUAL" | "OWNER_EVENT_BACKFILL";
+  timing_basis?: "DATE_ONLY" | "EXACT";
+  transaction_at?: string;
   channel_id: string;
   branch_id?: string | null;
   period_id?: string | null;
@@ -1217,12 +1219,24 @@ export async function postSuperadminManualSale(payload: {
     unit_hpp?: number;
   }>;
 }): Promise<void> {
-  const { entry_mode, branch_id, period_id, ...rest } = payload;
+  const {
+    entry_mode,
+    timing_basis,
+    transaction_at,
+    branch_id,
+    period_id,
+    ...rest
+  } = payload;
+  const resolvedTimingBasis =
+    timing_basis === "EXACT" && transaction_at ? "EXACT" : "DATE_ONLY";
   await apiClient.post(
     "/sales",
     {
       entry_mode: entry_mode ?? "OWNER_MANUAL",
-      timing_basis: "DATE_ONLY",
+      timing_basis: resolvedTimingBasis,
+      ...(resolvedTimingBasis === "EXACT" && transaction_at
+        ? { transaction_at }
+        : {}),
       ...(branch_id ? { branch_id } : {}),
       ...(period_id ? { period_id } : {}),
       ...rest,
@@ -1691,12 +1705,20 @@ export async function postReviseDeliveryItem(
   version: number,
   quantity: number,
   reason: string,
-): Promise<void> {
-  await apiClient.post(`/stock-delivery-items/${itemId}/revise`, {
+): Promise<number> {
+  const { data } = await apiClient.post<{
+    item?: { version?: number };
+    version?: number;
+  }>(`/stock-delivery-items/${itemId}/revise`, {
     version,
     quantity,
     reason,
   });
+  const unwrapped = unwrapData<{
+    item?: { version?: number };
+    version?: number;
+  }>(data);
+  return Number(unwrapped.item?.version ?? unwrapped.version ?? version + 1);
 }
 
 export async function postCancelDeliveryItem(
@@ -2358,6 +2380,7 @@ interface BackendSaleRow {
   version: number;
   transaction_date: string;
   transaction_at?: string | null;
+  timing_basis?: "EXACT" | "DATE_ONLY";
   channel_code?: string | null;
   channel_kind?: string | null;
   channel_name?: string | null;
@@ -2508,6 +2531,7 @@ export async function fetchSuperadminSalesPage(params: {
       version: s.version,
       dateKey: s.transaction_date,
       recordedAt: s.transaction_at ?? `${s.transaction_date}T00:00:00+07:00`,
+      timingBasis: s.timing_basis ?? (s.transaction_at ? "EXACT" : "DATE_ONLY"),
       kind: "SALE",
       channel: mapChannelCode(s.channel_kind ?? s.channel_code, s.channel_name),
       branchId: s.branch_id ?? null,
@@ -2817,6 +2841,7 @@ export async function fetchSuperadminExpensesPage(params: {
 export async function fetchSuperadminAuditLogsPage(params: {
   page: number;
   limit: number;
+  actorId?: string;
   entityType?: string;
   action?: string;
   fromDate?: string;
@@ -2831,6 +2856,7 @@ export async function fetchSuperadminAuditLogsPage(params: {
     limit: Math.min(100, Math.max(1, params.limit)),
     sort_order: params.sortOrder ?? "desc",
   };
+  if (params.actorId) query.actor_id = params.actorId;
   if (params.entityType) query.entity_type = params.entityType;
   if (params.action) query.action = params.action;
   if (params.fromDate) query.from_date = params.fromDate;
