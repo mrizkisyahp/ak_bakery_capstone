@@ -68,7 +68,8 @@ export function FinanceExportModal({
   defaultPeriodType = "MONTHLY",
   onExportSuccess,
 }: FinanceExportModalProps) {
-  const { todayKey, profile, incomes, expenses } = useSuperadminStore();
+  const { todayKey, availableTransactionYears, profile, incomes, expenses } =
+    useSuperadminStore();
   const safeToday =
     todayKey ||
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(
@@ -78,17 +79,14 @@ export function FinanceExportModal({
   const currentMonth = Number(safeToday.slice(5, 7)) || 12;
 
   const yearChoices = useMemo(() => {
-    const years = new Set<number>([currentYear - 2, currentYear - 1, currentYear, currentYear + 1]);
-    for (const inc of incomes) {
-      const y = Number(inc.dateKey.slice(0, 4));
-      if (y >= 2020 && y <= 2100) years.add(y);
-    }
-    for (const exp of expenses) {
-      const y = Number(exp.dateKey.slice(0, 4));
-      if (y >= 2020 && y <= 2100) years.add(y);
-    }
+    const years = new Set<number>(
+      availableTransactionYears.length > 0
+        ? availableTransactionYears
+        : [currentYear],
+    );
+    years.add(currentYear);
     return [...years].sort((a, b) => b - a);
-  }, [currentYear, incomes, expenses]);
+  }, [availableTransactionYears, currentYear]);
 
   const [periodType, setPeriodType] =
     useState<ReportPeriodType>(defaultPeriodType);

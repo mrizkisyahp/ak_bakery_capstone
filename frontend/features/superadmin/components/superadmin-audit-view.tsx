@@ -89,7 +89,8 @@ function formatAuditTimeWib(iso: string): { date: string; time: string } {
 
 export function SuperadminAuditView() {
   const isApiMode = env.dataSource === "api";
-  const { todayKey, users, auditLogs, refreshData } = useSuperadminStore();
+  const { todayKey, availableTransactionYears, users, auditLogs, refreshData } =
+    useSuperadminStore();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [actorIdFilter, setActorIdFilter] = useState("all");
@@ -407,6 +408,7 @@ export function SuperadminAuditView() {
       <DateRangeFilterBar
         value={dateRange}
         todayKey={todayKey}
+        availableYears={availableTransactionYears}
         onChange={(next) => {
           setDateRange(next);
           setServerPage(1);

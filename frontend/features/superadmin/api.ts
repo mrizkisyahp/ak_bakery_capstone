@@ -87,6 +87,8 @@ export interface SuperadminRemoteBundle {
   stockDeliveries: SuperadminStockDelivery[];
   users: SuperadminUser[];
   auditLogs: SuperadminAuditLog[];
+  /** Tahun kalender yang benar-benar memiliki transaksi di backend (`meta.available_years`). */
+  availableYears: number[];
 }
 
 function makeIdempotencyKey(prefix: string): string {
@@ -198,6 +200,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     deliveriesRes,
     usersRes,
     bestSellersRes,
+    dashboardMetaRes,
   ] = await Promise.all([
     safeGet<{
       setting?: {
@@ -523,6 +526,11 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     safeGet<{
       products?: Array<{ id: string }>;
     }>("/public/catalog/best-sellers", { limit: 4 }),
+    safeGet<{
+      meta?: {
+        available_years?: number[];
+      };
+    }>("/dashboard/overview", { period: "this_month" }),
   ]);
 
   const nowIso = new Date().toISOString();
@@ -901,6 +909,22 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     isActive: b.is_active ?? true,
   }));
 
+  const currentWibYear =
+    Number(
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+      }).format(new Date()),
+    ) || new Date().getFullYear();
+
+  const availableYearSet = new Set<number>([currentWibYear]);
+  for (const yr of dashboardMetaRes?.meta?.available_years ?? []) {
+    if (Number.isInteger(yr) && yr >= 2000 && yr <= 2100) {
+      availableYearSet.add(yr);
+    }
+  }
+  const availableYears = [...availableYearSet].sort((a, b) => b - a);
+
   return {
     heroSlides,
     heroSettingVersion: heroSetting?.setting?.version,
@@ -925,6 +949,7 @@ export async function fetchSuperadminRemoteBundle(): Promise<SuperadminRemoteBun
     stockDeliveries,
     users,
     auditLogs,
+    availableYears,
   };
 }
 

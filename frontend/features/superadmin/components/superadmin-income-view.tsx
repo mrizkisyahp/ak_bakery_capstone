@@ -124,6 +124,7 @@ export function SuperadminIncomeView() {
   const isApiMode = env.dataSource === "api";
   const {
     todayKey,
+    availableTransactionYears,
     incomes,
     incomeCategories,
     salesChannelRecords,
@@ -1485,6 +1486,7 @@ export function SuperadminIncomeView() {
       <DateRangeFilterBar
         value={dateRange}
         todayKey={todayKey}
+        availableYears={availableTransactionYears}
         onChange={(next) => {
           setDateRange(next);
           setServerPage(1);

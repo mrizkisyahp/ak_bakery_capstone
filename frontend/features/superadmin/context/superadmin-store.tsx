@@ -292,6 +292,8 @@ export interface UpdateUserInput {
 
 interface SuperadminStoreValue {
   todayKey: string;
+  /** Daftar tahun transaksi riil dari backend (`meta.available_years`) atau mock, urut terbaru. */
+  availableTransactionYears: number[];
   profile: OwnerProfile;
   heroSlides: SuperadminHeroSlide[];
   productCategories: SuperadminProductCategory[];
@@ -920,6 +922,9 @@ export function SuperadminStoreProvider({
   const [auditLogs, setAuditLogs] = useState<SuperadminAuditLog[]>(() =>
     isApiMode ? [] : initialData.auditLogs,
   );
+  const [remoteAvailableYears, setRemoteAvailableYears] = useState<number[]>(
+    [],
+  );
   const [isLoading, setIsLoading] = useState<boolean>(isApiMode);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -967,6 +972,7 @@ export function SuperadminStoreProvider({
       setStockDeliveries(bundle.stockDeliveries);
       setUsers(bundle.users);
       setAuditLogs(bundle.auditLogs);
+      setRemoteAvailableYears(bundle.availableYears);
     },
     [],
   );
@@ -5233,6 +5239,42 @@ export function SuperadminStoreProvider({
     [users, isApiMode, runApiMutation, appendAudit],
   );
 
+  const availableTransactionYears = useMemo(() => {
+    const currentYear =
+      Number(initialData.todayKey.slice(0, 4)) || new Date().getFullYear();
+    const yearSet = new Set<number>([currentYear]);
+
+    if (isApiMode) {
+      for (const yr of remoteAvailableYears) {
+        if (Number.isInteger(yr) && yr >= 2000 && yr <= 2100) {
+          yearSet.add(yr);
+        }
+      }
+    } else {
+      for (const inc of incomes) {
+        const y = Number(inc.dateKey.slice(0, 4));
+        if (Number.isInteger(y) && y >= 2000 && y <= 2100) yearSet.add(y);
+      }
+      for (const exp of expenses) {
+        const y = Number(exp.dateKey.slice(0, 4));
+        if (Number.isInteger(y) && y >= 2000 && y <= 2100) yearSet.add(y);
+      }
+      for (const log of auditLogs) {
+        const y = Number(log.occurredAt.slice(0, 4));
+        if (Number.isInteger(y) && y >= 2000 && y <= 2100) yearSet.add(y);
+      }
+    }
+
+    return [...yearSet].sort((a, b) => b - a);
+  }, [
+    initialData.todayKey,
+    isApiMode,
+    remoteAvailableYears,
+    incomes,
+    expenses,
+    auditLogs,
+  ]);
+
   const pendingStockReviewCount = useMemo(
     () =>
       stockDeliveries.filter(
@@ -5270,6 +5312,7 @@ export function SuperadminStoreProvider({
       stockDeliveries,
       users,
       auditLogs,
+      availableTransactionYears,
       pendingStockReviewCount,
       pendingTestimonialCount,
       isLoading,
@@ -5372,6 +5415,7 @@ export function SuperadminStoreProvider({
       stockDeliveries,
       users,
       auditLogs,
+      availableTransactionYears,
       pendingStockReviewCount,
       pendingTestimonialCount,
       isLoading,
