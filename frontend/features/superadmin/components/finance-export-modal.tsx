@@ -606,8 +606,8 @@ export function FinanceExportModal({
                   PDF Laporan Resmi (.pdf)
                 </span>
                 <span className="mt-0.5 block type-meta text-muted">
-                  A4 siap cetak &amp; bagikan — kop AK Bakery, KPI, laba rugi,
-                  rekap kanal/biaya, buku besar, &amp; kolom pengesahan.
+                  A4 standar akuntansi (SAK EMKM) — Laba Rugi &amp; Arus Kas
+                  terpisah, rasio kunci, buku besar, CaLK, &amp; pengesahan.
                 </span>
               </span>
             </button>
@@ -639,8 +639,8 @@ export function FinanceExportModal({
                   Excel Multi-Sheet (.xlsx)
                 </span>
                 <span className="mt-0.5 block type-meta text-muted">
-                  5 lembar kerja terformat (Laba Rugi, Rekap Periodik, Analisis
-                  Kanal &amp; Biaya, Buku Besar Pemasukan &amp; Pengeluaran).
+                  6 lembar kerja berformula dinamis (Laba Rugi, Arus Kas, Rekap
+                  Periodik, Analisis Kanal &amp; Biaya, &amp; 2 Buku Besar).
                 </span>
               </span>
             </button>

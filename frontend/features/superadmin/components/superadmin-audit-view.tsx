@@ -9,6 +9,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from "@/components/ui/searchable-select";
 import { cn } from "@/lib/cn";
 import { env } from "@/lib/env";
 import {
@@ -16,13 +20,18 @@ import {
   type ServerPaginationMeta,
 } from "../api";
 import { useSuperadminStore } from "../context/superadmin-store";
-import { AUDIT_ENTITY_MAP } from "../lib/audit-labels";
+import { AUDIT_ACTION_MAP, AUDIT_ENTITY_MAP } from "../lib/audit-labels";
 import type {
   AuditActionType,
   AuditModule,
   SuperadminAuditLog,
 } from "../types";
 import { SuperadminDataTable, type DataTableColumn } from "./data-table";
+import {
+  DateRangeFilterBar,
+  INITIAL_DATE_RANGE,
+  type DateRangeFilterState,
+} from "./date-range-filter-bar";
 
 const ACTION_LABELS: Record<AuditActionType, string> = {
   CREATE: "Tambah",
@@ -80,13 +89,17 @@ function formatAuditTimeWib(iso: string): { date: string; time: string } {
 
 export function SuperadminAuditView() {
   const isApiMode = env.dataSource === "api";
-  const { auditLogs, refreshData } = useSuperadminStore();
+  const { todayKey, users, auditLogs, refreshData } = useSuperadminStore();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [actorIdFilter, setActorIdFilter] = useState("all");
   const [moduleFilter, setModuleFilter] = useState("all");
   const [entityTypeFilter, setEntityTypeFilter] = useState("all");
+  const [rawActionFilter, setRawActionFilter] = useState("all");
   const [actionFilter, setActionFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
+  const [dateRange, setDateRange] =
+    useState<DateRangeFilterState>(INITIAL_DATE_RANGE);
   const [expandedId, setExpandedId] = useState<string | null>(
     auditLogs[0]?.id ?? null,
   );
@@ -121,8 +134,12 @@ export function SuperadminAuditView() {
         const res = await fetchSuperadminAuditLogsPage({
           page: serverPage,
           limit: serverLimit,
+          actorId: actorIdFilter !== "all" ? actorIdFilter : undefined,
           entityType:
             entityTypeFilter !== "all" ? entityTypeFilter : undefined,
+          action: rawActionFilter !== "all" ? rawActionFilter : undefined,
+          fromDate: dateRange.fromDate || undefined,
+          toDate: dateRange.toDate || undefined,
           sortOrder: serverSortDir,
         });
         if (cancelled) return;
@@ -145,7 +162,55 @@ export function SuperadminAuditView() {
     return () => {
       cancelled = true;
     };
-  }, [isApiMode, serverPage, serverLimit, entityTypeFilter, serverSortDir, reloadTick]);
+  }, [
+    isApiMode,
+    serverPage,
+    serverLimit,
+    actorIdFilter,
+    entityTypeFilter,
+    rawActionFilter,
+    dateRange.fromDate,
+    dateRange.toDate,
+    serverSortDir,
+    reloadTick,
+  ]);
+
+  const actorFilterOptions = useMemo<SearchableSelectOption[]>(
+    () => [
+      { value: "all", label: "Semua pelaku" },
+      ...users.map((u) => ({
+        value: u.id,
+        label: u.fullName,
+        sublabel: `@${u.username}`,
+        badge: u.role === "SUPERADMIN" ? "OWNER" : u.role,
+      })),
+    ],
+    [users],
+  );
+
+  const entityFilterOptions = useMemo<SearchableSelectOption[]>(
+    () => [
+      { value: "all", label: "Semua objek / modul" },
+      ...Object.entries(AUDIT_ENTITY_MAP).map(([code, meta]) => ({
+        value: code,
+        label: meta.label,
+        sublabel: meta.module,
+      })),
+    ],
+    [],
+  );
+
+  const actionFilterOptions = useMemo<SearchableSelectOption[]>(
+    () => [
+      { value: "all", label: "Semua aksi" },
+      ...Object.entries(AUDIT_ACTION_MAP).map(([code, meta]) => ({
+        value: code,
+        label: meta.label,
+        sublabel: ACTION_LABELS[meta.actionType],
+      })),
+    ],
+    [],
+  );
 
   const filtered = useMemo(() => {
     if (isApiMode) return serverRows;
@@ -153,10 +218,23 @@ export function SuperadminAuditView() {
       if (moduleFilter !== "all" && log.module !== moduleFilter) return false;
       if (actionFilter !== "all" && log.action !== actionFilter) return false;
       if (roleFilter !== "all" && log.actorRole !== roleFilter) return false;
+      const logDateKey = log.occurredAt.slice(0, 10);
+      if (dateRange.fromDate && logDateKey < dateRange.fromDate) return false;
+      if (dateRange.toDate && logDateKey > dateRange.toDate) return false;
       return true;
     });
-  }, [isApiMode, serverRows, auditLogs, moduleFilter, actionFilter, roleFilter]);
+  }, [
+    isApiMode,
+    serverRows,
+    auditLogs,
+    moduleFilter,
+    actionFilter,
+    roleFilter,
+    dateRange.fromDate,
+    dateRange.toDate,
+  ]);
 
+  // Hanya kolom Waktu (WIB) yang mendukung server-side sort; kolom lain dinonaktifkan sort-nya
   const columns: DataTableColumn<SuperadminAuditLog>[] = [
     {
       id: "occurredAt",
@@ -178,7 +256,6 @@ export function SuperadminAuditView() {
       id: "actor",
       header: "Pelaku",
       initialWidth: 165,
-      sortValue: (l) => l.actorName,
       cell: (l) => (
         <div>
           <p className="font-bold text-ink">{l.actorName}</p>
@@ -203,7 +280,6 @@ export function SuperadminAuditView() {
       id: "module",
       header: "Modul & Aksi",
       initialWidth: 170,
-      sortValue: (l) => `${l.module}-${l.action}`,
       cell: (l) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="rounded-full bg-surface-subtle px-2.5 py-0.5 type-meta font-bold text-ink">
@@ -229,7 +305,6 @@ export function SuperadminAuditView() {
       header: "Ringkasan Perubahan",
       initialWidth: 340,
       minWidth: 240,
-      sortValue: (l) => l.entityName,
       cell: (l) => {
         const isOpen = expandedId === l.id;
         return (
@@ -269,10 +344,9 @@ export function SuperadminAuditView() {
               Hanya Baca (Immutable)
             </span>
           </div>
-          <p className="mt-1 type-secondary text-muted">
-            Rekam jejak otomatis setiap perubahan data di seluruh panel Owner,
-            Admin, dan SPG. Klik baris mana pun untuk melihat detail Sebelum →
-            Sesudah.
+          <p className="mt-1 hidden type-secondary text-muted sm:block">
+            Rekam jejak otomatis setiap perubahan data di panel Owner, Admin,
+            dan SPG. Klik baris untuk detail Sebelum → Sesudah.
           </p>
         </div>
 
@@ -321,7 +395,7 @@ export function SuperadminAuditView() {
       )}
 
       {/* Catatan SRS AL-04 */}
-      <aside className="flex items-center gap-2.5 rounded-panel border border-warning bg-surface-warm px-4 py-3 text-ink">
+      <aside className="hidden items-center gap-2.5 rounded-panel border border-warning bg-surface-warm px-4 py-3 text-ink sm:flex">
         <Info aria-hidden="true" className="size-4 shrink-0 text-primary" />
         <p className="type-secondary text-ink">
           <strong>Catatan Audit Log (AL-04):</strong> Log ini mencatat secara
@@ -329,6 +403,15 @@ export function SuperadminAuditView() {
           dihapus), bukan merupakan bukti persetujuan Owner atas tindakan Admin.
         </p>
       </aside>
+
+      <DateRangeFilterBar
+        value={dateRange}
+        todayKey={todayKey}
+        onChange={(next) => {
+          setDateRange(next);
+          setServerPage(1);
+        }}
+      />
 
       <SuperadminDataTable
         rows={filtered}
@@ -371,38 +454,66 @@ export function SuperadminAuditView() {
             : undefined
         }
         hasActiveExternalFilters={
-          isApiMode
-            ? entityTypeFilter !== "all"
+          dateRange.preset !== "ALL" ||
+          (isApiMode
+            ? actorIdFilter !== "all" ||
+              entityTypeFilter !== "all" ||
+              rawActionFilter !== "all"
             : moduleFilter !== "all" ||
               actionFilter !== "all" ||
-              roleFilter !== "all"
+              roleFilter !== "all")
         }
         onResetExternalFilters={() => {
+          setActorIdFilter("all");
           setEntityTypeFilter("all");
+          setRawActionFilter("all");
           setModuleFilter("all");
           setActionFilter("all");
           setRoleFilter("all");
+          setDateRange(INITIAL_DATE_RANGE);
           setServerPage(1);
         }}
         expandedRowId={expandedId}
         filterControls={
           isApiMode ? (
-            <select
-              aria-label="Filter jenis entitas audit"
-              value={entityTypeFilter}
-              onChange={(e) => {
-                setEntityTypeFilter(e.target.value);
-                setServerPage(1);
-              }}
-              className="hit-target rounded-control border border-ink/50 bg-surface-card px-3 type-secondary text-ink"
-            >
-              <option value="all">Semua objek audit</option>
-              {Object.entries(AUDIT_ENTITY_MAP).map(([code, meta]) => (
-                <option key={code} value={code}>
-                  {meta.label} ({meta.module})
-                </option>
-              ))}
-            </select>
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+              <SearchableSelect
+                ariaLabel="Filter pelaku audit"
+                value={actorIdFilter}
+                onChange={(next) => {
+                  setActorIdFilter(next || "all");
+                  setServerPage(1);
+                }}
+                options={actorFilterOptions}
+                placeholder="Semua pelaku"
+                searchPlaceholder="Cari nama atau username staf…"
+                className="w-full sm:w-52"
+              />
+              <SearchableSelect
+                ariaLabel="Filter objek atau modul audit"
+                value={entityTypeFilter}
+                onChange={(next) => {
+                  setEntityTypeFilter(next || "all");
+                  setServerPage(1);
+                }}
+                options={entityFilterOptions}
+                placeholder="Semua objek / modul"
+                searchPlaceholder="Cari objek atau modul…"
+                className="w-full sm:w-56"
+              />
+              <SearchableSelect
+                ariaLabel="Filter jenis aksi audit"
+                value={rawActionFilter}
+                onChange={(next) => {
+                  setRawActionFilter(next || "all");
+                  setServerPage(1);
+                }}
+                options={actionFilterOptions}
+                placeholder="Semua aksi"
+                searchPlaceholder="Cari jenis aksi…"
+                className="w-full sm:w-60"
+              />
+            </div>
           ) : (
             <>
               <select

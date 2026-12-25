@@ -306,9 +306,10 @@ export function SuperadminTestimonialsView() {
                 })
               }
               aria-label={`Hapus ulasan ${t.customerName}`}
-              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+              className="hit-target inline-flex items-center gap-1 rounded-control border border-danger/40 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream"
             >
-              <Trash2 aria-hidden="true" className="size-4" />
+              <Trash2 aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>Hapus</span>
             </button>
           </Tooltip>
         </div>
@@ -482,8 +483,8 @@ export function SuperadminTestimonialsView() {
         </aside>
       )}
 
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="rounded-panel border border-warning bg-surface-warm p-3 md:p-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4">
+        <div className="col-span-2 min-w-0 rounded-panel border border-warning bg-surface-warm p-3 sm:col-span-1 md:p-4">
           <p className="flex flex-col items-start gap-1 type-meta font-bold text-ink md:flex-row md:items-center md:gap-1.5">
             <Clock
               aria-hidden="true"

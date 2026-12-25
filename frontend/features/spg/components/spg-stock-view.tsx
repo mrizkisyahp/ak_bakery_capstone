@@ -54,6 +54,7 @@ export function SpgStockView() {
     dailyStocks,
     stockHistory,
     deliveries,
+    pendingDeliveriesCount,
   } = useSpgStore();
   const baseId = useId();
 
@@ -188,10 +189,38 @@ export function SpgStockView() {
     [sortedHistory, safeHistoryPage],
   );
 
+  const stockSubNav = (
+    <nav
+      aria-label="Navigasi menu stok booth"
+      className="grid grid-cols-2 gap-2 rounded-panel border border-ink/12 bg-surface-card p-1.5"
+    >
+      <span
+        aria-current="page"
+        className="hit-target inline-flex items-center justify-center gap-2 rounded-control bg-primary px-3 type-secondary font-bold text-cream"
+      >
+        <Package aria-hidden="true" className="size-4 shrink-0" />
+        <span>Stok Tersedia</span>
+      </span>
+      <Link
+        href="/spg/notifikasi"
+        className="hit-target inline-flex items-center justify-center gap-2 rounded-control px-3 type-secondary font-bold text-ink transition-colors duration-150 hover:bg-surface-subtle"
+      >
+        <PackageCheck aria-hidden="true" className="size-4 shrink-0 text-primary" />
+        <span>Terima Barang</span>
+        {pendingDeliveriesCount > 0 && (
+          <span className="rounded-full bg-danger px-2 py-0.5 text-[11px] font-bold tabular-nums text-cream">
+            {pendingDeliveriesCount}
+          </span>
+        )}
+      </Link>
+    </nav>
+  );
+
   if (!activeAssignment) {
     return (
       <div className="space-y-4">
         <h1 className="type-heading text-ink">Stok Booth</h1>
+        {deliveries.length > 0 && stockSubNav}
         <EmptyState
           icon={<CalendarDays aria-hidden="true" className="size-8" />}
           title="Belum ada stok booth aktif hari ini"
@@ -211,6 +240,37 @@ export function SpgStockView() {
 
   return (
     <div className="space-y-5">
+      {stockSubNav}
+
+      {/* Banner aksi cepat saat ada kiriman masuk yang menunggu diterima */}
+      {pendingDeliveriesCount > 0 && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-primary/35 bg-surface-warm px-4 py-3 text-ink"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-control bg-primary text-cream">
+              <Truck aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="type-label text-ink">
+                Ada {pendingDeliveriesCount} kiriman stok baru masuk
+              </p>
+              <p className="type-meta text-muted">
+                Cek fisik lalu terima barang agar stok langsung masuk ke Kasir.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/spg/notifikasi"
+            className="hit-target inline-flex items-center gap-1.5 rounded-control bg-primary px-4 type-secondary font-bold text-cream transition-colors duration-150 hover:bg-primary-hover"
+          >
+            <span>Cek &amp; Terima</span>
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </div>
+      )}
+
       {/* Header Event Aktif & 2 Kartu Ringkasan Stok yang Jelas */}
       <section aria-label="Ringkasan stok booth" className="space-y-4">
         <div className="rounded-panel bg-primary p-5 text-cream">

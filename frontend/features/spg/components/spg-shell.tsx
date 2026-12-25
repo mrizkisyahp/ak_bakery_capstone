@@ -7,6 +7,7 @@ import {
   CircleDollarSign,
   Home,
   Package,
+  PackageCheck,
   Plus,
   RefreshCw,
   type LucideIcon,
@@ -56,7 +57,7 @@ export function SpgShell({ children }: { children: ReactNode }) {
   const isNotifPage = pathname === "/spg/notifikasi";
 
   return (
-    <div className="min-h-dvh bg-surface-app text-ink md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="min-h-dvh overflow-x-clip bg-surface-app text-ink md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       {/* Desktop & Tablet Sidebar (tetap di kiri >= 768px) */}
       <aside className="hidden border-r border-ink/12 bg-surface-card md:sticky md:top-0 md:flex md:h-dvh md:flex-col">
         <div className="flex items-center gap-2.5 border-b border-ink/12 px-5 py-4">
@@ -133,8 +134,8 @@ export function SpgShell({ children }: { children: ReactNode }) {
             )}
           >
             <span className="inline-flex items-center gap-3">
-              <Bell aria-hidden="true" className="size-5 shrink-0" />
-              <span>Konfirmasi Stok</span>
+              <PackageCheck aria-hidden="true" className="size-5 shrink-0" />
+              <span>Terima Barang</span>
             </span>
             {pendingDeliveriesCount > 0 && (
               <span className="rounded-full bg-danger px-2 py-0.5 type-meta font-bold tabular-nums text-cream">
@@ -309,7 +310,11 @@ export function SpgShell({ children }: { children: ReactNode }) {
               </div>
 
               {PRIMARY_NAV.slice(2, 4).map((item) => {
-                const active = isRouteActive(pathname, item);
+                const active =
+                  isRouteActive(pathname, item) ||
+                  (item.href === "/spg/stok" && isNotifPage);
+                const showStockBadge =
+                  item.href === "/spg/stok" && pendingDeliveriesCount > 0;
                 const Icon = item.icon;
                 return (
                   <Link
@@ -317,13 +322,23 @@ export function SpgShell({ children }: { children: ReactNode }) {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "hit-target flex flex-col items-center justify-center gap-0.5 rounded-control px-1 py-1 text-center transition-colors duration-150",
+                      "hit-target relative flex flex-col items-center justify-center gap-0.5 rounded-control px-1 py-1 text-center transition-colors duration-150",
                       active
                         ? "bg-cream/20 text-cream"
                         : "text-cream/80 hover:text-cream",
                     )}
                   >
-                    <Icon aria-hidden="true" className="size-5" />
+                    <span className="relative">
+                      <Icon aria-hidden="true" className="size-5" />
+                      {showStockBadge && (
+                        <span
+                          aria-label={`${pendingDeliveriesCount} kiriman menunggu diterima`}
+                          className="absolute -right-2.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-warning px-1 text-[10px] font-bold leading-4 tabular-nums text-ink ring-2 ring-primary"
+                        >
+                          {pendingDeliveriesCount}
+                        </span>
+                      )}
+                    </span>
                     <span className="text-[11px] font-bold leading-none">
                       {item.shortLabel}
                     </span>

@@ -171,6 +171,8 @@ export interface CreateFaqInput {
 
 export interface CreateIncomeInput {
   dateKey: string;
+  /** Jam transaksi WIB opsional (HH:MM). Bila diisi -> timing_basis: "EXACT" */
+  transactionTime?: string;
   kind: "SALE" | "NON_SALE";
   categoryId?: string | null;
   channel: SalesChannel;
@@ -443,6 +445,11 @@ interface SuperadminStoreValue {
   reviseDiscrepancyDelivery: (
     deliveryId: string,
     revisedQty: number,
+    note: string,
+  ) => Promise<ActionFeedback>;
+  resolveDiscrepancyDelivery: (
+    deliveryId: string,
+    acceptedQty: number,
     note: string,
   ) => Promise<ActionFeedback>;
   cancelPendingDelivery: (
@@ -2562,12 +2569,23 @@ export function SuperadminStoreProvider({
           };
         }
 
+        const trimmedTime = input.transactionTime?.trim();
+        const hasExactTime = Boolean(
+          trimmedTime && /^\d{2}:\d{2}$/.test(trimmedTime),
+        );
+        // Konversi WIB (+07:00) ke ISO 8601 UTC standar (akhiran Z) agar selaras 100% dengan timestamptz server
+        const utcTransactionAt = hasExactTime
+          ? new Date(`${input.dateKey}T${trimmedTime}:00+07:00`).toISOString()
+          : undefined;
+
         return runApiMutation(
           () =>
             postSuperadminManualSale({
               entry_mode: isEventBackfill
                 ? "OWNER_EVENT_BACKFILL"
                 : "OWNER_MANUAL",
+              timing_basis: hasExactTime ? "EXACT" : "DATE_ONLY",
+              transaction_at: utcTransactionAt,
               channel_id: resolveChannelId(input.channel),
               branch_id: isConsignment ? input.branchId ?? null : null,
               period_id: isEventBackfill ? input.periodId ?? null : null,
@@ -2586,11 +2604,19 @@ export function SuperadminStoreProvider({
         );
       }
 
+      const trimmedMockTime = input.transactionTime?.trim();
+      const hasMockExactTime = Boolean(
+        trimmedMockTime && /^\d{2}:\d{2}$/.test(trimmedMockTime),
+      );
+      const recordedAt = hasMockExactTime
+        ? new Date(`${input.dateKey}T${trimmedMockTime}:00+07:00`).toISOString()
+        : `${input.dateKey}T00:00:00+07:00`;
       const created: SuperadminIncome = {
         id: makeId("inc"),
         version: 1,
         ...input,
-        recordedAt: nowWibIso(),
+        recordedAt,
+        timingBasis: hasMockExactTime ? "EXACT" : "DATE_ONLY",
         recordedBy: profile.fullName,
         status: "POSTED",
         voidReason: null,
@@ -4418,16 +4444,14 @@ export function SuperadminStoreProvider({
       const msg = `Kiriman direvisi menjadi ${revisedQty} pcs dan dikirim ulang ke ${target.spgName}.`;
 
       if (isApiMode) {
-        return runApiMutation(
-          () =>
-            postReviseDeliveryItem(
-              deliveryId,
-              target.version,
-              revisedQty,
-              note.trim() || "Penyesuaian jumlah kiriman berdasarkan laporan SPG",
-            ),
-          msg,
-        );
+        return runApiMutation(async () => {
+          await postReviseDeliveryItem(
+            deliveryId,
+            target.version,
+            revisedQty,
+            note.trim() || "Penyesuaian jumlah kiriman berdasarkan laporan SPG",
+          );
+        }, msg);
       }
 
       setStockDeliveries((prev) =>
@@ -4458,6 +4482,98 @@ export function SuperadminStoreProvider({
           },
         ],
         reason: note.trim() || undefined,
+      });
+      return { ok: true, message: msg };
+    },
+    [stockDeliveries, isApiMode, runApiMutation, appendAudit],
+  );
+
+  const resolveDiscrepancyDelivery = useCallback(
+    async (
+      deliveryId: string,
+      acceptedQty: number,
+      note: string,
+    ): Promise<ActionFeedback> => {
+      const target = stockDeliveries.find((d) => d.id === deliveryId);
+      if (!target) {
+        return { ok: false, message: "Data kiriman stok tidak ditemukan." };
+      }
+      if (target.status !== "NEEDS_REVIEW") {
+        return {
+          ok: false,
+          message:
+            "Hanya kiriman berstatus Perlu Ditinjau (Selisih) yang dapat diselesaikan.",
+        };
+      }
+      const trimmedNote =
+        note.trim() ||
+        `Selisih diselesaikan langsung oleh Owner sesuai hitungan fisik (${acceptedQty} pcs).`;
+      const msg = `Selisih diselesaikan: ${acceptedQty} pcs ${target.productName} langsung diterima & masuk stok booth.`;
+
+      if (isApiMode) {
+        return runApiMutation(async () => {
+          const nextVersion = await postReviseDeliveryItem(
+            deliveryId,
+            target.version,
+            acceptedQty,
+            trimmedNote,
+          );
+          await postConfirmDeliveryItemByOwner(
+            deliveryId,
+            nextVersion,
+            trimmedNote,
+          );
+        }, msg);
+      }
+
+      const delta = acceptedQty - target.dispatchedQty;
+      setStockDeliveries((prev) =>
+        prev.map((d) =>
+          d.id === deliveryId
+            ? {
+                ...d,
+                dispatchedQty: acceptedQty,
+                reportedQty: null,
+                status: "RECEIVED",
+                reviewNote: null,
+                confirmedAt: nowWibIso(),
+                version: d.version + 2,
+              }
+            : d,
+        ),
+      );
+      setDailyStocks((prev) =>
+        prev.map((ds) =>
+          ds.periodId === target.periodId &&
+          ds.stockDate === target.targetDate &&
+          ds.productId === target.productId
+            ? {
+                ...ds,
+                initialStock: Math.max(0, ds.initialStock + delta),
+                receivedStock: ds.receivedStock + acceptedQty,
+                realTimeStock: ds.realTimeStock + acceptedQty,
+                needsReviewQty: Math.max(
+                  0,
+                  ds.needsReviewQty - target.dispatchedQty,
+                ),
+                version: ds.version + 1,
+              }
+            : ds,
+        ),
+      );
+      appendAudit({
+        action: "REVISE",
+        module: "Stok",
+        entityName: `${target.productName} · ${target.eventName}`,
+        summary: `Menyelesaikan selisih ${target.productName} (${target.dispatchedQty} → ${acceptedQty} pcs) dan langsung mengonfirmasi diterima ke stok booth.`,
+        changes: [
+          {
+            field: "Jumlah diterima",
+            before: `${target.dispatchedQty} pcs (selisih)`,
+            after: `${acceptedQty} pcs (diterima)`,
+          },
+        ],
+        reason: trimmedNote,
       });
       return { ok: true, message: msg };
     },
@@ -5205,6 +5321,7 @@ export function SuperadminStoreProvider({
       confirmDeliveryByOwner,
       rescheduleDeliveryItem,
       reviseDiscrepancyDelivery,
+      resolveDiscrepancyDelivery,
       cancelPendingDelivery,
       correctDailyStock,
       loadDailyStockHistory,
@@ -5306,6 +5423,7 @@ export function SuperadminStoreProvider({
       confirmDeliveryByOwner,
       rescheduleDeliveryItem,
       reviseDiscrepancyDelivery,
+      resolveDiscrepancyDelivery,
       cancelPendingDelivery,
       correctDailyStock,
       loadDailyStockHistory,

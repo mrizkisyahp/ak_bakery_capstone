@@ -531,83 +531,146 @@ export function TabProductView({
                 Belum ada perubahan harga jual maupun HPP pada periode ini.
               </p>
             ) : (
-              <div className="mt-4 overflow-x-auto rounded-control border border-ink/10">
-                <table className="w-full border-collapse text-left type-meta">
-                  <thead className="bg-surface-subtle text-muted">
-                    <tr>
-                      <th className="px-3 py-2.5 font-bold">Produk</th>
-                      <th className="px-3 py-2.5 font-bold">Berlaku</th>
-                      <th className="px-3 py-2.5 font-bold">Lama → Baru</th>
-                      <th className="px-3 py-2.5 text-right font-bold">
-                        Margin
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ink/8 bg-surface-card tabular-nums">
-                    {overview.recentPriceChanges.items.map((item) => {
-                      const marginDropped =
-                        item.marginDeltaPp !== null && item.marginDeltaPp < 0;
-                      const hppChanged = item.oldHpp !== item.newHpp;
-                      const changeSummary = hppChanged
-                        ? `HPP ${formatCompactRupiahId(item.oldHpp).replace("Rp ", "")} → ${formatCompactRupiahId(item.newHpp).replace("Rp ", "")}${item.hppChangePct !== null ? ` (${item.hppChangePct > 0 ? "+" : ""}${formatPercentId(item.hppChangePct, 0)})` : ""}`
-                        : `Jual ${formatCompactRupiahId(item.oldRetailPrice).replace("Rp ", "")} → ${formatCompactRupiahId(item.newRetailPrice).replace("Rp ", "")}`;
+              <>
+                {/* Mobile (<768px): Kartu ketuk langsung bebas scroll horizontal */}
+                <ul className="mt-4 divide-y divide-ink/10 overflow-hidden rounded-control border border-ink/10 md:hidden">
+                  {overview.recentPriceChanges.items.map((item) => {
+                    const marginDropped =
+                      item.marginDeltaPp !== null && item.marginDeltaPp < 0;
+                    const hppChanged = item.oldHpp !== item.newHpp;
+                    const changeSummary = hppChanged
+                      ? `HPP ${formatCompactRupiahId(item.oldHpp).replace("Rp ", "")} → ${formatCompactRupiahId(item.newHpp).replace("Rp ", "")}${item.hppChangePct !== null ? ` (${item.hppChangePct > 0 ? "+" : ""}${formatPercentId(item.hppChangePct, 0)})` : ""}`
+                      : `Jual ${formatCompactRupiahId(item.oldRetailPrice).replace("Rp ", "")} → ${formatCompactRupiahId(item.newRetailPrice).replace("Rp ", "")}`;
 
-                      return (
-                        <tr
-                          key={item.priceHistoryId}
+                    return (
+                      <li key={item.priceHistoryId}>
+                        <button
+                          type="button"
                           onClick={() =>
                             setSelectedPriceProductId(item.productId)
                           }
                           className={cn(
-                            "cursor-pointer transition-colors duration-150",
+                            "hit-target flex w-full flex-col gap-1 px-3 py-2.5 text-left transition-colors duration-150",
                             marginDropped
                               ? "bg-surface-warm/70 hover:bg-surface-warm"
-                              : "hover:bg-surface-subtle/60",
+                              : "bg-surface-card hover:bg-surface-subtle/60",
                           )}
                         >
-                          <td className="px-3 py-2.5 font-bold text-ink">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedPriceProductId(item.productId);
-                              }}
-                              className="text-left hover:text-primary hover:underline"
-                            >
+                          <div className="flex w-full items-start justify-between gap-2">
+                            <span className="min-w-0 font-bold type-secondary text-ink">
                               {item.productName}
-                            </button>
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 text-muted">
-                            {formatDateShortId(item.effectiveAt)}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 text-ink">
-                            {changeSummary}
-                          </td>
-                          <td
+                            </span>
+                            <span
+                              className={cn(
+                                "shrink-0 type-meta font-bold tabular-nums",
+                                marginDropped ? "text-danger" : "text-success",
+                              )}
+                            >
+                              {formatPercentId(item.newMarginPct, 0)}
+                              {item.marginDeltaPp !== null &&
+                                item.marginDeltaPp !== 0 && (
+                                  <span className="ml-1">
+                                    ({item.marginDeltaPp > 0 ? "↑" : "↓"}{" "}
+                                    {formatPercentId(
+                                      Math.abs(item.marginDeltaPp),
+                                      0,
+                                    )}
+                                    )
+                                  </span>
+                                )}
+                            </span>
+                          </div>
+                          <div className="flex w-full flex-wrap items-center justify-between gap-2 type-meta tabular-nums">
+                            <span className="text-ink">{changeSummary}</span>
+                            <span className="text-muted">
+                              {formatDateShortId(item.effectiveAt)}
+                            </span>
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {/* Tablet & Desktop (>=768px): Tabel lengkap */}
+                <div className="mt-4 hidden overflow-x-auto rounded-control border border-ink/10 md:block">
+                  <table className="w-full border-collapse text-left type-meta">
+                    <thead className="bg-surface-subtle text-muted">
+                      <tr>
+                        <th className="px-3 py-2.5 font-bold">Produk</th>
+                        <th className="px-3 py-2.5 font-bold">Berlaku</th>
+                        <th className="px-3 py-2.5 font-bold">Lama → Baru</th>
+                        <th className="px-3 py-2.5 text-right font-bold">
+                          Margin
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-ink/8 bg-surface-card tabular-nums">
+                      {overview.recentPriceChanges.items.map((item) => {
+                        const marginDropped =
+                          item.marginDeltaPp !== null && item.marginDeltaPp < 0;
+                        const hppChanged = item.oldHpp !== item.newHpp;
+                        const changeSummary = hppChanged
+                          ? `HPP ${formatCompactRupiahId(item.oldHpp).replace("Rp ", "")} → ${formatCompactRupiahId(item.newHpp).replace("Rp ", "")}${item.hppChangePct !== null ? ` (${item.hppChangePct > 0 ? "+" : ""}${formatPercentId(item.hppChangePct, 0)})` : ""}`
+                          : `Jual ${formatCompactRupiahId(item.oldRetailPrice).replace("Rp ", "")} → ${formatCompactRupiahId(item.newRetailPrice).replace("Rp ", "")}`;
+
+                        return (
+                          <tr
+                            key={item.priceHistoryId}
+                            onClick={() =>
+                              setSelectedPriceProductId(item.productId)
+                            }
                             className={cn(
-                              "whitespace-nowrap px-3 py-2.5 text-right font-bold",
-                              marginDropped ? "text-danger" : "text-success",
+                              "cursor-pointer transition-colors duration-150",
+                              marginDropped
+                                ? "bg-surface-warm/70 hover:bg-surface-warm"
+                                : "hover:bg-surface-subtle/60",
                             )}
                           >
-                            {formatPercentId(item.newMarginPct, 0)}
-                            {item.marginDeltaPp !== null &&
-                              item.marginDeltaPp !== 0 && (
-                                <span className="ml-1">
-                                  ({item.marginDeltaPp > 0 ? "↑" : "↓"}{" "}
-                                  {formatPercentId(
-                                    Math.abs(item.marginDeltaPp),
-                                    0,
-                                  )}
-                                  )
-                                </span>
+                            <td className="px-3 py-2.5 font-bold text-ink">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedPriceProductId(item.productId);
+                                }}
+                                className="text-left hover:text-primary hover:underline"
+                              >
+                                {item.productName}
+                              </button>
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-muted">
+                              {formatDateShortId(item.effectiveAt)}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-ink">
+                              {changeSummary}
+                            </td>
+                            <td
+                              className={cn(
+                                "whitespace-nowrap px-3 py-2.5 text-right font-bold",
+                                marginDropped ? "text-danger" : "text-success",
                               )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            >
+                              {formatPercentId(item.newMarginPct, 0)}
+                              {item.marginDeltaPp !== null &&
+                                item.marginDeltaPp !== 0 && (
+                                  <span className="ml-1">
+                                    ({item.marginDeltaPp > 0 ? "↑" : "↓"}{" "}
+                                    {formatPercentId(
+                                      Math.abs(item.marginDeltaPp),
+                                      0,
+                                    )}
+                                    )
+                                  </span>
+                                )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
 
@@ -730,7 +793,7 @@ export function TabProductView({
                 <li
                   key={item.productId}
                   title={`Satuan: ${formatIntegerId(item.standaloneUnits)} pcs · Isi Snackbox: ${formatIntegerId(item.snackboxComponentUnits)} pcs`}
-                  className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,13rem)_auto_1fr_auto] sm:gap-3"
+                  className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[minmax(0,12rem)_8.5rem_1fr_7.5rem] sm:gap-3"
                 >
                   <span
                     title={`#${item.rank} ${item.productName}`}
@@ -739,7 +802,10 @@ export function TabProductView({
                     #{item.rank} {item.productName}
                   </span>
 
-                  <span className="w-fit rounded-full border border-ink/15 bg-surface-app px-2.5 py-0.5 type-meta text-muted">
+                  <span
+                    title={item.categoryName}
+                    className="w-fit max-w-full truncate rounded-full border border-ink/15 bg-surface-app px-2.5 py-0.5 type-meta text-muted"
+                  >
                     {item.categoryName}
                   </span>
 

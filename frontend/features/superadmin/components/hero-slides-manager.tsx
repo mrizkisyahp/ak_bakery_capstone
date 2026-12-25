@@ -298,9 +298,10 @@ export function HeroSlidesManager({
               type="button"
               onClick={() => openEdit(s)}
               aria-label={`Ubah ${s.title}`}
-              className="hit-target grid place-items-center rounded-control border border-ink/25 bg-surface-card text-ink hover:bg-surface-subtle"
+              className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-control border border-ink/30 bg-surface-card px-2.5 type-meta font-bold text-ink hover:bg-surface-subtle md:h-8 md:min-h-8"
             >
-              <Pencil aria-hidden="true" className="size-4" />
+              <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>Ubah</span>
             </button>
           </Tooltip>
           <Tooltip label="Hapus poster">
@@ -320,9 +321,10 @@ export function HeroSlidesManager({
                 })
               }
               aria-label={`Hapus ${s.title}`}
-              className="hit-target grid place-items-center rounded-control border border-danger/40 bg-surface-card text-danger hover:bg-danger hover:text-cream"
+              className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-control border border-danger/40 bg-surface-card px-2.5 type-meta font-bold text-danger hover:bg-danger hover:text-cream md:h-8 md:min-h-8"
             >
-              <Trash2 aria-hidden="true" className="size-4" />
+              <Trash2 aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>Hapus</span>
             </button>
           </Tooltip>
         </div>
@@ -388,9 +390,9 @@ export function HeroSlidesManager({
         onDismiss={() => setFeedback(null)}
       />
 
-      {/* KPI 1 baris sejajar dengan ikon pembeda & sans-serif konsisten */}
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="rounded-panel border border-ink/15 bg-surface-card p-3 md:p-4">
+      {/* KPI: mobile 1 hero + 2 sejajar; tablet/desktop 3 kolom */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4">
+        <div className="col-span-2 min-w-0 rounded-panel border border-ink/15 bg-surface-card p-3 sm:col-span-1 md:p-4">
           <p className="flex flex-col items-start gap-1 type-meta font-bold text-muted md:flex-row md:items-center md:gap-1.5">
             <Images aria-hidden="true" className="size-4 shrink-0 text-primary" />
             <span>Total Poster</span>

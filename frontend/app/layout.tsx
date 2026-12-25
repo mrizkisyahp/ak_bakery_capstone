@@ -72,7 +72,7 @@ const fontVariables = [fontDisplay, fontScript, fontBody]
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="id" className={fontVariables}>
+    <html lang="id" data-scroll-behavior="smooth" className={fontVariables}>
       <body className="bg-surface type-body text-ink">
         <Suspense fallback={null}>
           <RouteProgressBar />

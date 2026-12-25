@@ -299,7 +299,7 @@ export function SuperadminShell({ children }: { children: ReactNode }) {
   }, [drawerOpen]);
 
   return (
-    <div className="min-h-dvh bg-surface-app text-ink md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="min-h-dvh overflow-x-clip bg-surface-app text-ink md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       {/* Desktop & Tablet Sidebar (>= 768px) */}
       <aside className="hidden border-r border-ink/12 bg-surface-card md:sticky md:top-0 md:flex md:h-dvh md:flex-col">
         <div className="flex items-center gap-2.5 border-b border-ink/12 px-5 py-4">
@@ -357,7 +357,7 @@ export function SuperadminShell({ children }: { children: ReactNode }) {
         <main
           id="konten-utama"
           tabIndex={-1}
-          className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 md:px-8 md:py-7"
+          className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-3.5 py-4 sm:px-4 sm:py-5 md:px-8 md:py-7"
         >
           {loadError && (
             <div

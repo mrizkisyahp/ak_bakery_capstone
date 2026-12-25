@@ -69,9 +69,9 @@ export function Tabs({
         role="tablist"
         aria-label={label}
         className={cn(
-          "flex overflow-x-auto scrollbar-none",
+          "flex overflow-x-auto py-1 scrollbar-none",
           variant === "underline"
-            ? "gap-6 border-b border-ink/12"
+            ? "gap-5 border-b border-ink/12 pb-0 sm:gap-6"
             : "gap-2",
         )}
       >
@@ -95,7 +95,7 @@ export function Tabs({
               onClick={() => selectTab(tab.id)}
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={cn(
-                "hit-target inline-flex shrink-0 items-center gap-2 transition-colors duration-150",
+                "hit-target inline-flex shrink-0 items-center gap-2 transition-colors duration-150 active:scale-[0.98]",
                 variant === "underline"
                   ? "px-1 pb-3 type-label text-muted hover:text-ink aria-selected:text-primary"
                   : "rounded-full bg-surface-subtle px-4 type-script text-ink hover:bg-surface-warm aria-selected:bg-warning",
